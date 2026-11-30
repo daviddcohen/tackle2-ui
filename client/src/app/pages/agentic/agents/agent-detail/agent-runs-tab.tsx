@@ -5,7 +5,13 @@ import { Button, Label, LabelGroup } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { DevPaths } from "@app/Paths";
-import { AgentTestRun, EntityId, PlanRun, StageRun } from "@app/agentic";
+import {
+  AgentTestRun,
+  EntityId,
+  PlanRun,
+  StageRun,
+  stageRunDurationSeconds,
+} from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { SimplePagination } from "@app/components/SimplePagination";
 import {
@@ -16,7 +22,7 @@ import {
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { RunStatus } from "@app/pages/agentic/components/agentic-status";
-import { formatDuration, stageRunDurationSeconds } from "@app/utils/agentic";
+import { formatDuration } from "@app/utils/agentic";
 import { formatTableDate } from "@app/utils/utils";
 
 import {
@@ -255,8 +261,11 @@ const AddedSkillsCell: React.FC<{
       isCompact
       numLabels={2}
       aria-label={t("agentic.agentDetail.addedSkillsOfRun", {
-        application: run.application.name,
-        started: formatTableDate(new Date(run.startedAt)),
+        application: run.application?.name ?? t("agentic.common.unavailable"),
+        started:
+          run.startedAt != null
+            ? formatTableDate(new Date(run.startedAt))
+            : t("agentic.common.unavailable"),
       })}
       collapsedText={t("agentic.agentDetail.moreAddedSkills", {
         count: addedSkills.length - 2,
@@ -306,7 +315,7 @@ const TestRunsSection: React.FC<{
   linkCrumbs,
 }) => {
   const { t } = useTranslation();
-  const { notStarted } = useEmptyValues();
+  const { notStarted, unavailable } = useEmptyValues();
 
   const tableControls = useLocalTableControls({
     tableName: "agent-test-runs-table",
@@ -431,17 +440,21 @@ const TestRunsSection: React.FC<{
                         </Link>
                       </Td>
                       <Td {...getTdProps({ columnKey: "application" })}>
-                        <Link
-                          {...breadcrumbTo(
-                            generatePath(DevPaths.applicationDetails, {
-                              applicationId: String(run.application.id),
-                            }),
-                            "",
-                            linkCrumbs
-                          )}
-                        >
-                          {run.application.name}
-                        </Link>
+                        {run.application != null ? (
+                          <Link
+                            {...breadcrumbTo(
+                              generatePath(DevPaths.applicationDetails, {
+                                applicationId: String(run.application.id),
+                              }),
+                              "",
+                              linkCrumbs
+                            )}
+                          >
+                            {run.application.name}
+                          </Link>
+                        ) : (
+                          unavailable
+                        )}
                       </Td>
                       <Td
                         modifier="truncate"
@@ -465,7 +478,9 @@ const TestRunsSection: React.FC<{
                       >
                         {run.phase === "Pending"
                           ? notStarted
-                          : formatTableDate(new Date(run.startedAt))}
+                          : run.startedAt != null
+                            ? formatTableDate(new Date(run.startedAt))
+                            : unavailable}
                       </Td>
                     </TableRowContentWithControls>
                   </Tr>

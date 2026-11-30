@@ -10,7 +10,7 @@ import {
 } from "@patternfly/react-core";
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
-import { AgentRunUsage, ControllerRunPhase } from "@app/agentic";
+import { AgentRunUsage, RunStatus } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 
 import {
@@ -24,7 +24,7 @@ import {
 /** What the context usage of one stage can show. */
 interface ContextUsageSource {
   /** The stage's status: Pending has no agent run; "nearly full" is said only while Running. */
-  phase: ControllerRunPhase;
+  phase: RunStatus;
   /**
    * The agent run's usage; absent or without a window means "Not reported".
    * A running stage without any reading has not reported yet.
@@ -39,7 +39,7 @@ interface ContextUsageSource {
 /** "121K of 200K tokens (61%)", plus the peak once the stage is not running. */
 const useContextLabel = () => {
   const { t } = useTranslation();
-  return (usage: AgentRunUsage, percent: number, phase: ControllerRunPhase) => {
+  return (usage: AgentRunUsage, percent: number, phase: RunStatus) => {
     const values = {
       used: formatTokens(usage.contextUsed ?? 0),
       size: formatTokens(usage.contextSize ?? 0),
@@ -63,7 +63,7 @@ const useContextLabel = () => {
  * reported yet" for the whole run, and promises no update.
  */
 export const hasNoUsageYet = (
-  phase: ControllerRunPhase,
+  phase: RunStatus,
   usage: AgentRunUsage | undefined
 ) => phase === "Running" && !hasUsageReading(usage);
 

@@ -10,9 +10,7 @@
 import {
   Agent,
   AgentParameter,
-  AgentTestRun,
   EntityId,
-  ExecutionPolicy,
   HubSkillAssociationScope,
   MigrationPlan,
   ModelProjection,
@@ -67,6 +65,7 @@ import {
   startVerification,
 } from "./db";
 import { planApplications, planImpact, runsUsingPlan } from "./execution";
+import type { ExecutionPolicy, MockAgentTestRun } from "./fixtures";
 import {
   ResolutionContext,
   excludedSkillIdsOf,
@@ -624,7 +623,7 @@ export const deleteAgent = (id: EntityId) => {
 
 const TEST_RUN_MS = 3000;
 
-const presentTestRun = (run: AgentTestRun): AgentTestRun => {
+const presentTestRun = (run: MockAgentTestRun): MockAgentTestRun => {
   if (
     run.phase === "Running" &&
     Date.now() - Date.parse(run.startedAt) >= TEST_RUN_MS
@@ -646,7 +645,7 @@ export const listAgentTestRuns = (agentId?: EntityId | null) =>
     .map(presentTestRun);
 
 /** One test run by id (its AgentRun name), as the list shows it. */
-export const getAgentTestRun = (id: EntityId): AgentTestRun | undefined => {
+export const getAgentTestRun = (id: EntityId): MockAgentTestRun | undefined => {
   const run = db.agentTestRuns.find((candidate) => candidate.id === id);
   return run != null ? presentTestRun(run) : undefined;
 };
@@ -676,7 +675,7 @@ export const startAgentTestRun = (input: unknown) => {
     "Skill"
   );
   // Numbered across all test runs, in start order (the seeded ones are #1 to #3).
-  const run: AgentTestRun = {
+  const run: MockAgentTestRun = {
     id: nextId("agentTestRuns"),
     name: `Test run #${db.agentTestRuns.length + 1}`,
     agent: { id: agent.id, name: agent.name },

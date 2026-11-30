@@ -4,7 +4,7 @@ import { Skeleton } from "@patternfly/react-core";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
-import { ControllerRunPhase, StageRun, isCommitOf } from "@app/agentic";
+import { RunStatus, StageRun, isCommitOf } from "@app/agentic";
 import { ExternalLink } from "@app/components/ExternalLink";
 
 import { DetailSection, SectionEmpty } from "../../components/detail-section";
@@ -16,7 +16,7 @@ import { DetailSection, SectionEmpty } from "../../components/detail-section";
 /** Names the section, a region like Skills, by its heading. */
 const COMMITS_HEADING_ID = "stage-run-commits-heading";
 
-const isFinished = (phase: ControllerRunPhase) =>
+const isFinished = (phase: RunStatus) =>
   phase === "Succeeded" || phase === "Failed" || phase === "AwaitingApproval";
 
 /**
@@ -31,7 +31,7 @@ export const StageCommits: React.FC<{
   /** The application whose commits show; absent: every commit. */
   applicationId?: number;
   /** The phase that says whether the agent is done; default the stage's. */
-  phase?: ControllerRunPhase;
+  phase?: RunStatus;
   /** The application is not chosen yet. */
   isLoading?: boolean;
 }> = ({ stageRun, applicationId, phase = stageRun.status, isLoading }) => {

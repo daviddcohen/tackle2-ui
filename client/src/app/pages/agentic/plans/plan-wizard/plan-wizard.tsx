@@ -37,6 +37,7 @@ import {
   MigrationPlan,
   MigrationPlanRequest,
   ResolvePlanSkillsRequest,
+  planStagesInOrder,
 } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { NotificationsContext } from "@app/components/NotificationsContext";
@@ -45,8 +46,8 @@ import {
   planSkillsState,
   useCreateMigrationPlanMutation,
   useFetchAgents,
-  useFetchGateways,
   useFetchMigrationPlans,
+  useFetchModels,
   useResolvePlanSkills,
   useUpdateMigrationPlanMutation,
 } from "@app/queries/agentic";
@@ -183,10 +184,10 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
     fetchError: agentsFetchError,
   } = useFetchAgents();
   const {
-    gateways,
+    models,
     isLoading: isLoadingModels,
     fetchError: modelsFetchError,
-  } = useFetchGateways();
+  } = useFetchModels();
   const {
     migrationPlans,
     isLoading: isLoadingPlans,
@@ -195,7 +196,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
   const loadedAgents =
     isLoadingAgents || agentsFetchError != null ? undefined : agents;
   const loadedModels =
-    isLoadingModels || modelsFetchError != null ? undefined : gateways;
+    isLoadingModels || modelsFetchError != null ? undefined : models;
   const arePlansLoaded = !isLoadingPlans && plansFetchError == null;
 
   const isDuplicateName = React.useCallback(
@@ -331,17 +332,15 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
       reset({
         name: plan.name,
         description: plan.description,
-        stages: [...plan.stages]
-          .sort((a, b) => a.order - b.order)
-          .map((s) => ({
-            id: s.id,
-            formKey: `stage-${s.id}`,
-            name: s.name,
-            agentId: s.agent?.id ?? null,
-            instructions: s.instructions,
-            requiresApproval: s.requiresApproval,
-            order: s.order,
-          })),
+        stages: planStagesInOrder(plan).map((s) => ({
+          id: s.id,
+          formKey: `stage-${s.id}`,
+          name: s.name,
+          agentId: s.agent?.id ?? null,
+          instructions: s.instructions,
+          requiresApproval: s.requiresApproval,
+          order: s.order,
+        })),
         excludedSkillIds: (plan.excludedSkills ?? []).map((skill) => skill.id),
       });
       setExpandedStageKeys([]);

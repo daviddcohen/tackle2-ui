@@ -3,7 +3,6 @@
  * Agent test run <-> AgentRun (`/hub/agentic/agentruns`).
  */
 import type * as Crd from "@app/api/agentic/contract";
-import { isOperatorManaged } from "@app/utils/agentic";
 
 import {
   Agent,
@@ -16,6 +15,7 @@ import {
 import {
   ApplicationNameIndex,
   NameIndex,
+  isOperatorManaged,
   toEntityId,
   toEntityRef,
   toRunApplication,
@@ -136,28 +136,30 @@ export const isAgentTestRun = (run: Crd.AgentRun) =>
   run.metadata.labels?.[WORKFLOW_RUN_LABEL] == null;
 
 /**
- * AgentRun -> Agent test run. `application` is `{ id: 0, name: "" }` when the
- * run carries no application label or `APP_ID`.
+ * AgentRun -> Agent test run. `application` is omitted when the run carries
+ * no application label or `APP_ID`, `startedAt` when it has neither a start
+ * nor a creation time.
  */
 export const toAgentTestRun = (
   run: Crd.AgentRun,
   applicationNames?: ApplicationNameIndex
-): AgentTestRun => ({
-  id: toEntityId(run.metadata),
-  name: toEntityId(run.metadata),
-  agent: toEntityRef(run.spec.agentRef),
-  application: toRunApplication(
+): AgentTestRun => {
+  const application = toRunApplication(
     run.metadata,
     run.spec.env,
     applicationNames
-  ) ?? {
-    id: 0,
-    name: "",
-  },
-  task: run.spec.instructions ?? "",
-  phase: run.status?.phase ?? "Pending",
-  startedAt: run.status?.startTime ?? run.metadata.creationTimestamp ?? "",
-});
+  );
+  const startedAt = run.status?.startTime ?? run.metadata.creationTimestamp;
+  return {
+    id: toEntityId(run.metadata),
+    name: toEntityId(run.metadata),
+    agent: toEntityRef(run.spec.agentRef),
+    ...(application != null ? { application } : {}),
+    task: run.spec.instructions ?? "",
+    phase: run.status?.phase ?? "Pending",
+    ...(startedAt != null ? { startedAt } : {}),
+  };
+};
 
 /**
  * Agent test run request -> input for `createAgentRun` (`api/rest/agent-runs`).

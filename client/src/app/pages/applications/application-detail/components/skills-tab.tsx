@@ -4,6 +4,7 @@ import { Link, generatePath } from "react-router-dom";
 import { Button } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
+import { AttachedSkill, attachedSkillsFor } from "@app/agentic";
 import { Ref } from "@app/api/models";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { StateError } from "@app/components/StateError";
@@ -11,22 +12,18 @@ import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import i18n from "@app/i18n";
 import {
-  AttachedSkill,
-  attachedSkillsFor,
-  useLoadPolicyMarker,
-} from "@app/pages/agentic/components/attached-skills-list";
-import {
   DetailSection,
   DetailSections,
   LinkLabels,
   SectionEmpty,
 } from "@app/pages/agentic/components/detail-section";
+import { useLoadPolicyMarker } from "@app/pages/agentic/components/load-policy-marker";
 import {
   manageSkillsButtonId,
   useCanManageSkills,
 } from "@app/pages/agentic/components/manage-skills-modal";
 import { linkToPath } from "@app/pages/agentic/components/skill-origin";
-import { archetypePath } from "@app/pages/agentic/entity-paths";
+import { archetypePath } from "@app/pages/archetypes/paths";
 import { useFetchSkills } from "@app/queries/agentic";
 import { universalComparator } from "@app/utils/utils";
 

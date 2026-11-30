@@ -18,8 +18,8 @@ import { NotificationsContext } from "@app/components/NotificationsContext";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { useFetchGenerators } from "@app/queries/generators";
-import { isSameSet } from "@app/utils/agentic";
 import { refsToItems, toRefs } from "@app/utils/model-utils";
+import { isSameSet } from "@app/utils/utils";
 
 import { useTargetProfileMutation } from "../hooks/useArchetypeMutations";
 

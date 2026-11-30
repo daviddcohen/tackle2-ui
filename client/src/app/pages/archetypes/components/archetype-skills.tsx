@@ -14,20 +14,18 @@ import flex from "@patternfly/react-styles/css/utilities/Flex/flex";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { DevPaths } from "@app/Paths";
+import { attachedSkillsFor } from "@app/agentic";
 import { Archetype } from "@app/api/models";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
-import {
-  attachedSkillsFor,
-  useLoadPolicyMarker,
-} from "@app/pages/agentic/components/attached-skills-list";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import { LinkLabels } from "@app/pages/agentic/components/detail-section";
+import { useLoadPolicyMarker } from "@app/pages/agentic/components/load-policy-marker";
 import {
   ManageSkillsTarget,
   manageSkillsButtonId,
   useCanManageSkills,
 } from "@app/pages/agentic/components/manage-skills-modal";
-import { targetProfilesPath } from "@app/pages/agentic/entity-paths";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
+import { targetProfilesPath } from "@app/pages/archetypes/paths";
 import { useFetchSkills } from "@app/queries/agentic";
 import { universalComparator } from "@app/utils/utils";
 

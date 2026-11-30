@@ -5,6 +5,7 @@ import {
   EntityRef,
   MigrationPlan,
   StartApplicationMigrationsRequest,
+  isPreflightReady,
 } from "@app/agentic";
 import { Ref } from "@app/api/models";
 import { universalComparator } from "@app/utils/utils";
@@ -202,7 +203,7 @@ export const groupReadyApplicationsByPlan = (
   plans: MigrationPlan[],
   picks: TargetProfilePicks = {}
 ): StartGroup[] => {
-  const ready = rows.filter(({ migration }) => migration.preflight === "ready");
+  const ready = rows.filter(({ migration }) => isPreflightReady(migration));
   const planById = (id: EntityId) => plans.find((plan) => plan.id === id);
   const singlePlan =
     choice.planSelection === "single" ? planById(choice.planId) : undefined;

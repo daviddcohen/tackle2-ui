@@ -1,13 +1,12 @@
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
-import { PlanRun, StageRun } from "@app/agentic";
+import { PlanRun, StageRun, getStageAttention } from "@app/agentic";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 
 import {
   StageAttentionAlert,
   StageAttentionAlertProps,
-  getStageAttention,
 } from "./stage-attention-alert";
 
 jest.mock("react-i18next", () =>

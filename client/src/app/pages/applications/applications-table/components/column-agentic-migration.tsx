@@ -10,11 +10,10 @@ import {
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { MigrationStatus } from "@app/pages/agentic/components/agentic-status";
-
 import {
   MIGRATION_TAB_SEARCH,
   applicationDetailsPath,
-} from "../../components/agentic-migration/paths";
+} from "@app/pages/applications/paths";
 
 /** Statuses whose second line says where the run is: "{plan} · {stage}". */
 const IN_RUN: ApplicationMigrationDisplayStatus[] = [

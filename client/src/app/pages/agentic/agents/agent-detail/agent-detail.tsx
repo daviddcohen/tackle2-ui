@@ -16,24 +16,27 @@ import { useHasSomeScopes } from "@app/auth";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { PageHeader } from "@app/components/PageHeader";
-import { useFormModalState } from "@app/hooks/useFormModalState";
-import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import {
   DetailTabPanel,
   EntityDetailActions,
   EntityDetailLoading,
   EntityDetailUnavailable,
-} from "@app/pages/agentic/entity-detail";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
+} from "@app/components/entity-detail/entity-detail";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { useFormModalState } from "@app/hooks/useFormModalState";
+import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import {
   useDeleteAgentMutation,
   useFetchAgentById,
   useFetchAgentTestRuns,
-  useFetchGateways,
   useFetchMigrationPlans,
+  useFetchModels,
   useFetchPlanRuns,
 } from "@app/queries/agentic";
-import { agenticAgentRunsWriteScopes, agentsWriteScopes } from "@app/scopes";
+import {
+  agenticAgentRunsCreateScopes,
+  agenticAgentsWriteScopes,
+} from "@app/scopes";
 import { getAxiosErrorMessage } from "@app/utils/utils";
 
 import {
@@ -55,8 +58,8 @@ const AgentDetail: React.FC = () => {
   const { agentId = "" } = useParams<"agentId">();
   const navigate = useNavigate();
   const { pushNotification } = React.useContext(NotificationsContext);
-  const canManageAgents = useHasSomeScopes(agentsWriteScopes);
-  const canTestAgents = useHasSomeScopes(agenticAgentRunsWriteScopes);
+  const canManageAgents = useHasSomeScopes(agenticAgentsWriteScopes);
+  const canTestAgents = useHasSomeScopes(agenticAgentRunsCreateScopes);
   const deleteBlockedReason = useAgentDeleteBlockedReason();
   const [isTestOpen, setIsTestOpen] = React.useState(false);
 
@@ -69,10 +72,10 @@ const AgentDetail: React.FC = () => {
     fetchError: plansError,
   } = useFetchMigrationPlans();
   const {
-    gateways,
+    models,
     isLoading: isLoadingGateways,
-    fetchError: gatewaysError,
-  } = useFetchGateways();
+    fetchError: modelsError,
+  } = useFetchModels();
   const {
     planRuns,
     isLoading: isLoadingPlanRuns,
@@ -208,10 +211,8 @@ const AgentDetail: React.FC = () => {
         <PageSection hasBodyWrapper={false}>
           <AgentDetailsTab
             agent={agent}
-            gateway={gateways.find((gateway) => gateway.id === agent.model.id)}
-            isGatewayUnavailable={
-              gatewaysError != null && gateways.length === 0
-            }
+            gateway={models.find((gateway) => gateway.id === agent.model.id)}
+            isGatewayUnavailable={modelsError != null && models.length === 0}
             isGatewayLoading={isLoadingGateways}
             plansUsingAgent={plansUsingAgent}
             isLoadingPlans={isLoadingPlans}

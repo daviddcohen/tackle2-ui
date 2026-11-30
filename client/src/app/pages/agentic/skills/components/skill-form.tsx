@@ -57,12 +57,15 @@ import {
 } from "@app/queries/agentic";
 import { useFetchApplications } from "@app/queries/applications";
 import { useFetchArchetypes } from "@app/queries/archetypes";
-import { agentsWriteScopes, skillCollectionsWriteScopes } from "@app/scopes";
-import { isSameSet } from "@app/utils/agentic";
+import {
+  agenticAgentsWriteScopes,
+  agenticSkillCollectionsWriteScopes,
+} from "@app/scopes";
 import {
   duplicateNameCheck,
   getAxiosErrorMessage,
   getValidatedFromErrors,
+  isSameSet,
   isValidGitUrl,
 } from "@app/utils/utils";
 
@@ -194,10 +197,12 @@ export const SkillForm: React.FC<SkillFormProps> = ({
   // Associating a skill with an agent writes the agent's skills, so the
   // Agents field needs agent write access. Without it the field is disabled
   // and its values are sent back unchanged.
-  const canManageAgents = useHasSomeScopes(agentsWriteScopes);
+  const canManageAgents = useHasSomeScopes(agenticAgentsWriteScopes);
   // Membership is stored on each collection, so the Skill collections field
   // needs collection write access. Without it nothing is sent.
-  const canManageCollections = useHasSomeScopes(skillCollectionsWriteScopes);
+  const canManageCollections = useHasSomeScopes(
+    agenticSkillCollectionsWriteScopes
+  );
   // Known after a fresh read, not from the cache alone: the save replaces
   // the whole set, so a stale start could undo someone else's change.
   const isCollectionsKnown =

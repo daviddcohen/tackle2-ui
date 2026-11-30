@@ -21,31 +21,36 @@ import {
   MigrationPath,
   ResolvePlanSkillsRequest,
   getPlanConfigurationChecks,
+  planStagesInOrder,
 } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { adminViewScopes } from "@app/auth/roles-to-scopes";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
-import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
-import { useLinkComponent } from "@app/hooks/useLinkComponent";
-import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import {
   DetailTabPanel,
   EntityDetailActions,
   EntityDetailLoading,
   EntityDetailUnavailable,
-} from "@app/pages/agentic/entity-detail";
-import { targetProfilePath } from "@app/pages/agentic/entity-paths";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
+} from "@app/components/entity-detail/entity-detail";
+import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { useLinkComponent } from "@app/hooks/useLinkComponent";
+import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
+import { planApplicationsLocation } from "@app/pages/agentic/paths";
+import { targetProfilePath } from "@app/pages/archetypes/paths";
 import {
   planSkillsState,
   useFetchAgents,
-  useFetchGateways,
   useFetchMigrationPlanById,
+  useFetchModels,
   useFetchPlanRuns,
   useResolvePlanSkills,
 } from "@app/queries/agentic";
-import { plansWriteScopes } from "@app/scopes";
+import {
+  agenticGatewaysReadScopes,
+  agenticWorkflowsWriteScopes,
+} from "@app/scopes";
 
 import { ConfigurationStatus } from "../../components/agentic-status";
 import { CountLink } from "../../components/count-link";
@@ -65,16 +70,9 @@ import {
   getPlanDeleteBlocker,
   useDeletePlanDialog,
 } from "../components/plan-delete";
-import { planApplicationsLocation } from "../components/plan-paths";
 import { getRunBlocker, preflightPlanOf } from "../components/plan-run-blocker";
 import { StagesTable } from "../components/stages-table";
 import { PlanWizard } from "../plan-wizard/plan-wizard";
-
-/**
- * "View models" appears only for users who can open Models: the route needs `adminViewScopes`
- * (`Routes.tsx`) and the page reads gateways. Architects hold neither admin view scope, so they get no link.
- */
-const modelsReadScopes = ["agentic.gateways:get"];
 
 const PLAN_DETAIL_TABS = ["details", "runs"] as const;
 type PlanDetailTab = (typeof PLAN_DETAIL_TABS)[number];
@@ -125,9 +123,12 @@ const TargetProfilesFact: React.FC<{
 
 const PlanDetailsPage: React.FC = () => {
   const { t } = useTranslation();
-  const canManagePlans = useHasSomeScopes(plansWriteScopes);
+  const canManagePlans = useHasSomeScopes(agenticWorkflowsWriteScopes);
   const canOpenAdministration = useHasSomeScopes(adminViewScopes);
-  const canReadModels = useHasSomeScopes(modelsReadScopes);
+  // "View models" appears only for users who can open Models: the route
+  // needs `adminViewScopes` (`Routes.tsx`) and the page reads gateways.
+  // Architects hold neither admin view scope, so they get no link.
+  const canReadModels = useHasSomeScopes(agenticGatewaysReadScopes);
   const canViewModels = canOpenAdministration && canReadModels;
   const navigate = useNavigate();
   const { planId = "" } = useParams<"planId">();
@@ -139,10 +140,10 @@ const PlanDetailsPage: React.FC = () => {
     fetchError: agentsFetchError,
   } = useFetchAgents();
   const {
-    gateways,
+    models,
     isLoading: isLoadingModels,
     fetchError: modelsFetchError,
-  } = useFetchGateways();
+  } = useFetchModels();
   const {
     planRuns,
     isLoading: isLoadingRuns,
@@ -155,12 +156,10 @@ const PlanDetailsPage: React.FC = () => {
       migrationPlan == null
         ? undefined
         : {
-            stages: [...migrationPlan.stages]
-              .sort((a, b) => a.order - b.order)
-              .map((stage) => ({
-                agent: { id: stage.agent.id },
-                name: stage.name,
-              })),
+            stages: planStagesInOrder(migrationPlan).map((stage) => ({
+              agent: { id: stage.agent.id },
+              name: stage.name,
+            })),
             targetProfiles: (migrationPlan.migrationPaths ?? []).map(
               ({ targetProfile }) => ({ id: targetProfile.id })
             ),
@@ -217,7 +216,7 @@ const PlanDetailsPage: React.FC = () => {
   const loadedAgents =
     isLoadingAgents || agentsFetchError != null ? undefined : agents;
   const loadedModels =
-    isLoadingModels || modelsFetchError != null ? undefined : gateways;
+    isLoadingModels || modelsFetchError != null ? undefined : models;
   const configurationChecks = getPlanConfigurationChecks(
     migrationPlan,
     loadedAgents,
@@ -417,16 +416,14 @@ const PlanDetailsPage: React.FC = () => {
             >
               <StagesTable
                 aria-label={t("agentic.plan.stages")}
-                rows={[...migrationPlan.stages]
-                  .sort((a, b) => a.order - b.order)
-                  .map((stage) => ({
-                    key: stage.id,
-                    name: stage.name,
-                    agentId: stage.agent.id,
-                    agentName: stage.agent.name,
-                    instructions: stage.instructions,
-                    requiresApproval: stage.requiresApproval,
-                  }))}
+                rows={planStagesInOrder(migrationPlan).map((stage) => ({
+                  key: stage.id,
+                  name: stage.name,
+                  agentId: stage.agent.id,
+                  agentName: stage.agent.name,
+                  instructions: stage.instructions,
+                  requiresApproval: stage.requiresApproval,
+                }))}
                 agents={loadedAgents}
                 models={loadedModels}
                 isLoading={isLoadingConfiguration}

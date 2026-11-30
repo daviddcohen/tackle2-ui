@@ -14,6 +14,7 @@ import {
 } from "@app/api/rest";
 
 import { assessmentsByItemIdQueryKey } from "./assessments";
+import { pollUntilFirstLoadFails } from "./polling";
 import { useRetryUnlessNotFound } from "./retry";
 
 export const ARCHETYPES_QUERY_KEY = "archetypes";
@@ -66,7 +67,8 @@ export const useFetchArchetypeById = (
       id === undefined ? Promise.resolve(undefined) : getArchetypeById(id),
     onError: (error: AxiosError) => console.log("error, ", error),
     enabled: id !== undefined,
-    refetchInterval,
+    refetchInterval: (data, query) =>
+      pollUntilFirstLoadFails(data, query, refetchInterval),
     // A missing archetype is said right away (no retries on 404).
     retry,
   });

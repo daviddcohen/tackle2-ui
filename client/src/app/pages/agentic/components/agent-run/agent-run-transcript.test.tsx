@@ -7,7 +7,7 @@ import {
   StageAgentRun,
   TranscriptEntry,
 } from "@app/agentic";
-import { useFetchAgentRunTranscript } from "@app/queries/agentic-observability";
+import { useFetchAgentRunTranscript } from "@app/queries/agentic";
 // The chatbot's Markdown renderer as the test setup replaces it: it shows
 // the Markdown source and logs what it rendered.
 import { markdownRenders as mockMarkdownRenders } from "@app/test-config/chatbot-markdown-renderer";
@@ -18,7 +18,8 @@ import { OUTPUT_PREVIEW_LINES } from "./transcript-messages";
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
 );
-jest.mock("@app/queries/agentic-observability", () => ({
+jest.mock("@app/queries/agentic", () => ({
+  ...jest.requireActual("@app/queries/agentic"),
   useFetchAgentRunTranscript: jest.fn(),
 }));
 

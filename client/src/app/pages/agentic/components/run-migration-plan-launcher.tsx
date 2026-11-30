@@ -1,17 +1,20 @@
 import * as React from "react";
 
-import { ApplicationMigrationMap, PlanRun } from "@app/agentic";
+import {
+  ApplicationMigrationMap,
+  PlanRun,
+  PreflightFixedPlan,
+} from "@app/agentic";
 import { Ref } from "@app/api/models";
 import { useHasSomeScopes } from "@app/auth";
 import { BreadcrumbEntry } from "@app/hooks/useBreadcrumbs";
 import {
   MigrationPreflightModal,
   MigrationPreflightValues,
-  PreflightFixedPlan,
 } from "@app/pages/applications/components/agentic-migration/migration-preflight-modal";
 import { useStartMigrations } from "@app/pages/applications/components/agentic-migration/use-start-migrations";
 import { useFetchApplicationMigrations } from "@app/queries/agentic";
-import { agenticWorkflowRunsWriteScopes } from "@app/scopes";
+import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
 
 /**
  * Preflight values to run a failed run again for `targets`
@@ -59,7 +62,7 @@ interface RunMigrationPlanLauncherOptions {
  * The one "Run migration plan" launcher for the plan run page,
  * the stage page, the application Migration tab, the inventory and the
  * migration plans: the preflight modal and the start, which opens the
- * created run. `open` is undefined without `agenticWorkflowRunsWriteScopes`,
+ * created run. `open` is undefined without `agenticWorkflowRunsCreateScopes`,
  * so callers render no trigger; `open(applications)` runs those applications
  * instead of the hook's, and `open(applications, plan)` runs exactly that
  * plan on them (a plan's own Run migration plan action). Render `modal`
@@ -74,7 +77,7 @@ export const useRunMigrationPlanLauncher = ({
   linkCrumbs,
   onStarted,
 }: RunMigrationPlanLauncherOptions) => {
-  const canRun = useHasSomeScopes(agenticWorkflowRunsWriteScopes);
+  const canRun = useHasSomeScopes(agenticWorkflowRunsCreateScopes);
   // Open with the applications given to `open`, or undefined for the hook's.
   const [opened, setOpened] = React.useState<{
     applications?: Ref[];

@@ -6,7 +6,7 @@ import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { DevPaths } from "@app/Paths";
-import { ControllerRunPhase, HubRef } from "@app/agentic";
+import { HubRef, RunStatus as RunStatusValue } from "@app/agentic";
 import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 
 import { RunStatus } from "../../components/agentic-status";
@@ -28,7 +28,7 @@ import {
  * where the run or stage is and when it started, in subtle text.
  */
 export const RunStatusLine: React.FC<{
-  status: ControllerRunPhase;
+  status: RunStatusValue;
   children?: React.ReactNode;
 }> = ({ status, children }) => (
   <Flex spaceItems={{ default: "spaceItemsMd" }} className={spacing.mtSm}>

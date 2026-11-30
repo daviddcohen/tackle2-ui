@@ -50,20 +50,23 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
+import {
+  deleteActionProps,
+  disabledActionProps,
+} from "@app/components/action-props";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { VerificationStatusText } from "@app/pages/agentic/components/agentic-status";
 import {
-  useDeleteGatewayMutation,
+  useDeleteModelMutation,
   useFetchAgents,
-  useFetchGateways,
+  useFetchModels,
   useFetchProviders,
   useSetDefaultModelMutation,
 } from "@app/queries/agentic";
-import { modelsWriteScopes } from "@app/scopes";
-import { deleteActionProps, disabledActionProps } from "@app/utils/agentic";
+import { agenticGatewaysWriteScopes } from "@app/scopes";
 import {
   getAxiosErrorMessage,
   openModalAfterMenuClose,
@@ -77,10 +80,10 @@ import {
 
 const ModelsPage: React.FC = () => {
   const { t } = useTranslation();
-  const canManageModels = useHasSomeScopes(modelsWriteScopes);
+  const canManageModels = useHasSomeScopes(agenticGatewaysWriteScopes);
   const { pushNotification } = React.useContext(NotificationsContext);
-  const { gateways, isFetching, isLoading, fetchError, refetch } =
-    useFetchGateways();
+  const { models, isFetching, isLoading, fetchError, refetch } =
+    useFetchModels();
   // Usage comes from the agents query: never "Not used" or an enabled Delete before it succeeded.
   const {
     agents,
@@ -100,7 +103,7 @@ const ModelsPage: React.FC = () => {
     !providersError &&
     providers.length === 0;
   // An empty model list offers its next step only once that count is known.
-  const isEmptyStateWaiting = gateways.length === 0 && isLoadingProviders;
+  const isEmptyStateWaiting = models.length === 0 && isLoadingProviders;
   const providersLink = useLinkComponent(AdminPaths.providers);
   // Agent links from the Used by popover return here.
   const { to } = useBreadcrumbs(t("sidebar.models"), []);
@@ -111,7 +114,7 @@ const ModelsPage: React.FC = () => {
     React.useState<ModelProjection | null>(null);
   const [modelToSetDefault, setModelToSetDefault] =
     React.useState<ModelProjection | null>(null);
-  const currentDefault = gateways.find((model) => model.isOrganizationDefault);
+  const currentDefault = models.find((model) => model.isOrganizationDefault);
 
   const handleError = (error: AxiosError) => {
     pushNotification({
@@ -119,7 +122,7 @@ const ModelsPage: React.FC = () => {
       variant: "danger",
     });
   };
-  const { mutate: deleteModel } = useDeleteGatewayMutation(() => {
+  const { mutate: deleteModel } = useDeleteModelMutation(() => {
     pushNotification({
       title: t("agentic.model.deleted"),
       variant: "success",
@@ -136,7 +139,7 @@ const ModelsPage: React.FC = () => {
     tableName: "models-table",
     idProperty: "id",
     dataNameProperty: "name",
-    items: gateways,
+    items: models,
     columnNames: {
       name: t("terms.name"),
       provider: t("agentic.model.provider"),
@@ -271,7 +274,7 @@ const ModelsPage: React.FC = () => {
       </PageSection>
       <PageSection hasBodyWrapper={false}>
         <ConditionalRender
-          when={isFetching && !(gateways || fetchError)}
+          when={isFetching && !(models || fetchError)}
           then={<AppPlaceholder />}
         >
           <div
@@ -343,7 +346,7 @@ const ModelsPage: React.FC = () => {
                 isError={!!fetchError}
                 isNoData={currentPageItems.length === 0}
                 noDataEmptyState={
-                  gateways.length > 0 ? (
+                  models.length > 0 ? (
                     <NoDataEmptyState
                       title={t("message.noResultsFoundTitle")}
                       description={t("message.noResultsFoundBody")}

@@ -78,44 +78,18 @@ export const agenticConfigurationReadScopes = [
   "agentic.skills:get",
 ];
 
-export const modelsWriteScopes = [
+/**
+ * Models are controller Gateways. Provider connections are part of the Model
+ * configuration (the hub has no separate provider resource), so the provider
+ * pages use these scopes too.
+ */
+export const agenticGatewaysWriteScopes = [
   "agentic.gateways:post",
   "agentic.gateways:put",
   "agentic.gateways:delete",
 ];
 
-/**
- * Provider connections are part of the Gateway (Model) configuration: the hub
- * has no separate provider resource, so they share the gateway scopes.
- */
-export const providersWriteScopes = modelsWriteScopes;
-
-export const agentsWriteScopes = [
-  "agentic.agents:post",
-  "agentic.agents:put",
-  "agentic.agents:delete",
-];
-
-export const plansWriteScopes = [
-  "agentic.workflows:post",
-  "agentic.workflows:put",
-  "agentic.workflows:delete",
-];
-
-export const skillsWriteScopes = [
-  "agentic.skills:post",
-  "agentic.skills:put",
-  "agentic.skills:delete",
-];
-
-export const skillCollectionsWriteScopes = [
-  "agentic.skillcollections:post",
-  "agentic.skillcollections:put",
-  "agentic.skillcollections:delete",
-];
-
-export const agenticWorkflowRunsWriteScopes = ["agentic.workflowruns:post"];
-export const agenticAgentRunsWriteScopes = ["agentic.agentruns:post"];
+export const agenticGatewaysReadScopes = ["agentic.gateways:get"];
 
 export const analysisProfileWriteScopes = [
   "analysis.profiles:put",

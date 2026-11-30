@@ -6,11 +6,8 @@ import { List, ListItem } from "@patternfly/react-core";
 import { DevPaths } from "@app/Paths";
 import { SkillOrigin } from "@app/agentic";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
-import {
-  applicationSkillsPath,
-  archetypePath,
-  targetProfilePath,
-} from "@app/pages/agentic/entity-paths";
+import { applicationSkillsPath } from "@app/pages/applications/paths";
+import { archetypePath, targetProfilePath } from "@app/pages/archetypes/paths";
 
 /** What the page already says, so the From values need not repeat it. */
 export interface SkillOriginOptions {

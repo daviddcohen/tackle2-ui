@@ -66,7 +66,7 @@ const agents = [
   },
 ] as unknown as Agent[];
 
-const gateways = [
+const models = [
   {
     id: "9",
     name: "Claude 3.7 Sonnet",
@@ -79,7 +79,7 @@ const useEndpoints = (overrides: { agents?: AgenticFixtures["agents"] } = {}) =>
     skillCollections: [collection],
     skills,
     agents: overrides.agents ?? agents,
-    models: gateways,
+    models,
   });
 
 const renderPage = () =>

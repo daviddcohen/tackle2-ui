@@ -30,16 +30,16 @@ import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ExternalLink } from "@app/components/ExternalLink";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { PageHeader } from "@app/components/PageHeader";
-import { markdownPFComponents } from "@app/components/markdownPFComponents";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
-import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import {
   DetailTabPanel,
   EntityDetailActions,
   EntityDetailLoading,
   EntityDetailUnavailable,
-} from "@app/pages/agentic/entity-detail";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
+} from "@app/components/entity-detail/entity-detail";
+import { markdownPFComponents } from "@app/components/markdownPFComponents";
+import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import {
   useDeleteSkillMutation,
   useFetchAgents,
@@ -48,7 +48,10 @@ import {
   useFetchSkillPlans,
 } from "@app/queries/agentic";
 import { useFetchArchetypes } from "@app/queries/archetypes";
-import { agenticAgentRunsWriteScopes, skillsWriteScopes } from "@app/scopes";
+import {
+  agenticAgentRunsCreateScopes,
+  agenticSkillsWriteScopes,
+} from "@app/scopes";
 import { formatDate, getAxiosErrorMessage } from "@app/utils/utils";
 
 import { AgentTestModal } from "../../agents/components/agent-test-modal";
@@ -129,8 +132,8 @@ const SkillDetail: React.FC = () => {
   const { skillId = "" } = useParams<"skillId">();
   const navigate = useNavigate();
   const { pushNotification } = React.useContext(NotificationsContext);
-  const canManageSkills = useHasSomeScopes(skillsWriteScopes);
-  const canTestAgents = useHasSomeScopes(agenticAgentRunsWriteScopes);
+  const canManageSkills = useHasSomeScopes(agenticSkillsWriteScopes);
+  const canTestAgents = useHasSomeScopes(agenticAgentRunsCreateScopes);
 
   const { skill, isLoading, fetchError, isNotFound, refetch } =
     useFetchSkillById(skillId);
