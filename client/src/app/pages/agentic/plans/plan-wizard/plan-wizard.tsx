@@ -56,7 +56,8 @@ const AssignPlanToastMessage: React.FC = () => {
 
 /**
  * Create or edit a migration plan in four steps:
- * Plan details, Stages, Skills, Review. Next
+ * Plan details, Stages, Skills, Review (no Skills step on a server that
+ * cannot resolve a plan's skills, `planSkillResolve`). Next
  * stays disabled until the step is valid, and every control that blocks it
  * says why (the Skills step never blocks it). Creating visits the steps in
  * order; editing can open any step. Nothing renders, and nothing is
@@ -166,16 +167,18 @@ const PlanWizardForm: React.FC<{
           />
         </WizardStep>
 
-        <WizardStep id={SKILLS_STEP_ID} name={t("agentic.plan.skillsStep")}>
-          <SkillsStep
-            query={form.skillsQuery}
-            stageTitles={form.stageTitles}
-            hasTargetProfiles={usedByCount > 0}
-            excludedIds={values.excludedSkillIds}
-            onIncludeChange={form.setSkillIncluded}
-            isEdit={isEdit}
-          />
-        </WizardStep>
+        {capabilities.planSkillResolve && (
+          <WizardStep id={SKILLS_STEP_ID} name={t("agentic.plan.skillsStep")}>
+            <SkillsStep
+              query={form.skillsQuery}
+              stageTitles={form.stageTitles}
+              hasTargetProfiles={usedByCount > 0}
+              excludedIds={values.excludedSkillIds}
+              onIncludeChange={form.setSkillIncluded}
+              isEdit={isEdit}
+            />
+          </WizardStep>
+        )}
 
         <WizardStep
           id="step-review"

@@ -2,7 +2,12 @@ jest.unmock("react-router-dom");
 
 import { MemoryRouter } from "react-router-dom";
 
-import { ApplicationMigrationView, PlanRun, SkillsByStage } from "@app/agentic";
+import {
+  ApplicationMigrationView,
+  PlanRun,
+  SkillsByStage,
+  StageAgentRun,
+} from "@app/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { withCapabilities } from "@app/test-config/capabilities";
 import {
@@ -24,6 +29,7 @@ const mockState: {
   planRun?: PlanRun;
   runError?: unknown;
   runLoading?: boolean;
+  agentRuns?: StageAgentRun[];
   planRuns?: PlanRun[];
   planRunsLoading?: boolean;
   planRunsError?: unknown;
@@ -49,6 +55,7 @@ jest.mock("@app/queries/agentic", () => ({
     isLoading: mockState.runLoading ?? false,
     fetchError: mockState.runError ?? null,
   }),
+  useFetchPlanRunAgentRuns: () => ({ agentRuns: mockState.agentRuns ?? [] }),
   useFetchPlanRuns: (
     planId?: string,
     { applicationId }: { applicationId?: number } = {}
@@ -209,6 +216,7 @@ describe("MigrationTab", () => {
     mockState.planRun = undefined;
     mockState.runError = undefined;
     mockState.runLoading = undefined;
+    mockState.agentRuns = undefined;
     mockState.planRuns = undefined;
     mockState.planRunsLoading = undefined;
     mockState.planRunsError = undefined;
@@ -565,7 +573,32 @@ describe("MigrationTab", () => {
       expect(status).toHaveTextContent("agentic.runStatus.succeeded");
     });
 
-    it("says Unavailable for the target profile and plan without target profile plans", () => {
+    it("names the latest run's plan, and Unavailable for the target profile, without target profile plans", () => {
+      withCapabilities({ targetProfilePlans: false });
+      // The composed view: configured, no target profile, no plan of its own.
+      mockState.migration = view({
+        plan: undefined,
+        targetProfile: undefined,
+        archetype: undefined,
+        planRun: runRef,
+        planRunPlan: { id: "2", name: "Spring Boot upgrade" },
+        runPhase: "Running",
+      });
+      mockState.planRun = run("Running", [
+        stageRun(1, "Prepare proposal", "Running"),
+      ]);
+      renderTab(application([{ id: 4, name: "Java EE Application" }]));
+      expect(fact("terms.targetProfile")).toHaveTextContent(
+        "agentic.common.unavailable"
+      );
+      expect(
+        within(fact("agentic.entity.migrationPlan")).getByRole("link", {
+          name: "Spring Boot upgrade",
+        })
+      ).toHaveAttribute("href", "/migration-plans/2");
+    });
+
+    it("says Unavailable for the target profile and plan without target profile plans or a run plan", () => {
       withCapabilities({ targetProfilePlans: false });
       // The composed view: configured, no target profile, no plan.
       mockState.migration = view({
@@ -804,6 +837,103 @@ describe("MigrationTab", () => {
       };
       renderTab();
       expect(within(latestRun()).queryByText("terms.targetProfile")).toBeNull();
+    });
+
+    it("says Not run for the stages an ended run never started", () => {
+      mockState.migration = view({
+        planRun: runRef,
+        runPhase: "Failed",
+        stages: [
+          { stageName: "Prepare proposal", phase: "Failed" },
+          { stageName: "Migrate", phase: "Pending" },
+        ],
+      });
+      mockState.planRun = run("Failed", [
+        stageRun(1, "Prepare proposal", "Failed"),
+        stageRun(2, "Migrate", "Pending"),
+      ]);
+      renderTab();
+      const rows = within(
+        screen.getByRole("grid", { name: "agentic.stageRunsTable.label" })
+      ).getAllByRole("row");
+      expect(rows[2]).toHaveTextContent("agentic.runStatus.notRun");
+      expect(rows[2]).not.toHaveTextContent("agentic.runStatus.pending");
+    });
+
+    it("says Not run once this application's run ended, while another application's goes on", () => {
+      mockState.migration = view({
+        planRun: runRef,
+        runPhase: "Failed",
+        stages: [
+          { stageName: "Prepare proposal", phase: "Failed" },
+          { stageName: "Migrate", phase: "Pending" },
+        ],
+      });
+      // Policy Administration still runs stage 2: the run has not ended.
+      mockState.planRun = run("Running", [
+        stageRun(1, "Prepare proposal", "Failed"),
+        stageRun(2, "Migrate", "Running"),
+      ]);
+      renderTab();
+      const rows = within(
+        screen.getByRole("grid", { name: "agentic.stageRunsTable.label" })
+      ).getAllByRole("row");
+      expect(rows[2]).toHaveTextContent("agentic.runStatus.notRun");
+      expect(rows[2]).not.toHaveTextContent("agentic.runStatus.pending");
+    });
+
+    it("reads this application's failure reason and stage ends from the run's agent runs", () => {
+      // The Hub's view has each stage's phase only: no reason, no end.
+      mockState.migration = view({
+        planRun: runRef,
+        runPhase: "Failed",
+        stages: [
+          { stageName: "Prepare proposal", phase: "Succeeded" },
+          { stageName: "Migrate", phase: "Failed" },
+        ],
+      });
+      mockState.planRun = run("Failed", [
+        stageRun(1, "Prepare proposal", "Succeeded"),
+        stageRun(2, "Migrate", "Failed"),
+      ]);
+      const agentRun = (
+        stageId: string,
+        applicationId: number,
+        overrides: Partial<StageAgentRun>
+      ): StageAgentRun => ({
+        name: `run-1-${stageId}-${applicationId}`,
+        runId: "1",
+        stageId,
+        application: { id: applicationId, name: `App ${applicationId}` },
+        phase: "Succeeded",
+        containers: [],
+        ...overrides,
+      });
+      mockState.agentRuns = [
+        agentRun("s1", 1, { completedAt: "2026-11-10T10:20:00Z" }),
+        agentRun("s2", 2, {
+          phase: "Failed",
+          failureReason: "Policy Administration did not build.",
+        }),
+        agentRun("s2", 1, {
+          phase: "Failed",
+          completedAt: "2026-11-10T10:45:00Z",
+          failureReason: "The agent hit its turn limit.",
+        }),
+      ];
+      renderTab();
+      expect(
+        screen.getByText("The agent hit its turn limit.")
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Policy Administration did not build.")
+      ).toBeNull();
+      const stages = within(
+        screen.getByRole("grid", { name: "agentic.stageRunsTable.label" })
+      ).getAllByRole("row");
+      expect(stages[1]).toHaveTextContent("2026-11-10 10:20");
+      expect(stages[2]).toHaveTextContent("2026-11-10 10:45");
+      expect(stages[2]).not.toHaveTextContent("The agent hit its turn limit.");
     });
 
     it("sends the user to the run when it cannot be read and needs action", () => {

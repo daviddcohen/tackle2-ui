@@ -19,6 +19,8 @@ export interface ApplicationStagesTableProps {
    * stage names are text, never links by name.
    */
   stages: ApplicationMigrationStageExecution[];
+  /** The run has ended: a stage that never ran reads "Not run". */
+  runEnded?: boolean;
 }
 
 /**
@@ -27,6 +29,7 @@ export interface ApplicationStagesTableProps {
  */
 export const ApplicationStagesTable: React.FC<ApplicationStagesTableProps> = ({
   stages,
+  runEnded,
 }) => {
   const { t } = useTranslation();
   const columns = {
@@ -61,7 +64,7 @@ export const ApplicationStagesTable: React.FC<ApplicationStagesTableProps> = ({
               )}
             </Td>
             <Td dataLabel={columns.status} modifier="nowrap">
-              <RunStatus status={stage.phase} />
+              <RunStatus status={stage.phase} runEnded={runEnded} />
             </Td>
             <Td dataLabel={columns.completed} modifier="nowrap">
               {stage.completedAt ? (

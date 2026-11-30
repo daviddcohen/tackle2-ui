@@ -384,18 +384,22 @@ describe("PlanDetailsPage Skills by stage", () => {
     await waitFor(() => expect(table.parentElement).toHaveFocus());
   });
 
-  it("says Unavailable, and asks for nothing, without plan skill resolution on the server", async () => {
+  it("leaves the section out, and asks for nothing, without plan skill resolution on the server", async () => {
     withCapabilities({ planSkillResolve: false });
     useEndpoints(plan, () => preview());
     renderPlan();
-    const section = await skillsSection();
-    expect(await within(section).findByText("Unavailable")).toBeInTheDocument();
+    // The page has loaded: its Stages section is there.
     expect(
-      within(section).getByText(
+      await screen.findByRole("heading", { level: 2, name: /^Stages/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Skills by stage" })
+    ).toBeNull();
+    expect(
+      screen.queryByText(
         "This server cannot list the skills of a migration plan."
       )
-    ).toBeInTheDocument();
-    expect(within(section).queryByRole("button")).toBeNull();
+    ).toBeNull();
     expect(resolveRequests).toHaveLength(0);
   });
 

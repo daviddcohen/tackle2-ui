@@ -13,6 +13,7 @@ import {
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
 import { isAgenticEnabled } from "@app/Constants";
+import { capabilities } from "@app/agentic/capabilities";
 import { Archetype, Ref, Tag, TagRef } from "@app/api/models";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { RiskLabel } from "@app/components/RiskLabel";
@@ -83,7 +84,8 @@ export const TabDetailsContent: React.FC<{
           </DescriptionListDescription>
         </DescriptionListGroup>
 
-        {isAgenticEnabled && (
+        {/* Only where the server keeps skills attached to archetypes. */}
+        {isAgenticEnabled && capabilities.hubScopeSkills && (
           <DescriptionListGroup>
             <ArchetypeSkillsTerm
               archetype={archetype}

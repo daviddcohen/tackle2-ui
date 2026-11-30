@@ -46,6 +46,7 @@ jest.mock("@app/queries/agentic", () => ({
     isLoading: false,
     fetchError: null,
   }),
+  useFetchPlanRunAgentRuns: () => ({ agentRuns: [] }),
   useFetchPlanRuns: () => ({
     planRuns: [],
     isLoading: false,

@@ -517,6 +517,31 @@ describe("MigrationPreflightModal, skills by stage", () => {
     expect(screen.getByRole("button", { name: /^Run on / })).toBeEnabled();
   });
 
+  it("leaves the review out when the server reports no skills by stage at all", async () => {
+    withCapabilities({ planSkillResolve: false, applicationMigrations: false });
+    renderModal({ 13: view({ skills: undefined }) });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Run on / })).toBeEnabled()
+    );
+    expect(
+      screen.queryByRole("button", { name: /^Review skills by stage/ })
+    ).toBeNull();
+    expect(screen.queryByText(INTRO)).toBeNull();
+    expect(resolveRequests).toHaveLength(0);
+  });
+
+  it("offers no clearing in its intro where a run cannot exclude a skill", async () => {
+    withCapabilities({ skillExclusions: false });
+    const user = userEvent.setup();
+    renderModal({ 13: view() });
+    await openPreview(user);
+    expect(
+      await screen.findByRole("grid", { name: "Skills by stage" })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(INTRO)).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
   it("shows a load error that never blocks Run, with Try again", async () => {
     resolveStatus = 500;
     const user = userEvent.setup();

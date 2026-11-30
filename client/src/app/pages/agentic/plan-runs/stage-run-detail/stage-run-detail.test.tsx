@@ -311,6 +311,31 @@ describe("StageRunDetail", () => {
         expect(screen.queryByText(reason)).toBeNull();
       }
     });
+
+    it("says Not run for a stage that never ran once the run ended, Pending while it runs", async () => {
+      useRun(failed);
+      const { unmount } = renderStage("2");
+      const title = await screen.findByRole("heading", { level: 1 });
+      const header = title.closest(
+        ".pf-v6-c-page__main-section"
+      ) as HTMLElement;
+      expect(
+        await within(header).findByText(/^Stage 2 of 2 in/)
+      ).toBeInTheDocument();
+      expect(within(header).getByText("Not run")).toBeInTheDocument();
+      expect(within(header).queryByText("Pending")).toBeNull();
+      unmount();
+
+      useRun(awaiting);
+      renderStage("2");
+      const runningHeader = (
+        await screen.findByRole("heading", { level: 1 })
+      ).closest(".pf-v6-c-page__main-section") as HTMLElement;
+      expect(
+        await within(runningHeader).findByText("Pending")
+      ).toBeInTheDocument();
+      expect(within(runningHeader).queryByText("Not run")).toBeNull();
+    });
   });
 
   describe("tabs", () => {

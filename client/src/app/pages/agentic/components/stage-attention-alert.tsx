@@ -143,6 +143,12 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
    * failed for {application}"); the decision stays the stage's.
    */
   applicationName?: string;
+  /**
+   * A run on several applications that failed for more than one of them:
+   * the application whose failure reason (the stage output) the alert
+   * shows. The reason then names it ("{application}: {reason}").
+   */
+  failureApplicationName?: string;
   /** Application tab: the failure as the application view reports it, instead of the stage output. */
   failureDetails?: { summary?: string; evidence?: string[] };
   /**
@@ -300,6 +306,7 @@ const AttentionAlert: React.FC<
   restartBlockedReason,
   planRunTo,
   applicationName,
+  failureApplicationName,
   permissionRequest,
 }) => {
   const { t } = useTranslation();
@@ -385,7 +392,14 @@ const AttentionAlert: React.FC<
             </>
           )
         : firstLine(stage?.output) && (
-            <Content component="p">{firstLine(stage?.output)}</Content>
+            <Content component="p">
+              {failureApplicationName != null
+                ? t("agentic.stageAttention.failureReasonOf", {
+                    application: failureApplicationName,
+                    reason: firstLine(stage?.output),
+                  })
+                : firstLine(stage?.output)}
+            </Content>
           );
     return (
       <Alert

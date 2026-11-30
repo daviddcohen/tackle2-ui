@@ -188,10 +188,18 @@ const toCommits = (
     : undefined;
 };
 
+/**
+ * A batch stage (`BatchStage`) -> Stage run. Its status aggregates the
+ * applications that ran it or still can: a part not started in a workflow
+ * run that has ended never runs, so it does not keep the stage Running
+ * (Pending only when no application ran it). `runsEnded` is per workflow
+ * run of the batch, in batch order.
+ */
 const toStageRun = (
   stage: BatchStage,
   index: number,
   applications: (HubRef | undefined)[],
+  runsEnded: readonly boolean[],
   {
     agentNames,
     stageApproval = false,
@@ -202,7 +210,10 @@ const toStageRun = (
   const statuses = parts.map((part) =>
     part != null ? stageStatusOf(part, stageApproval) : "Pending"
   );
-  const status = aggregateStatus(statuses);
+  const live = statuses.filter(
+    (status, at) => status !== "Pending" || !runsEnded[at]
+  );
+  const status = aggregateStatus(live.length > 0 ? live : statuses);
   const startedAt = earliest(parts.map((part) => part?.startTime));
   const completedAt = isTerminalPhase(status)
     ? latest(parts.map((part) => part?.completionTime))
@@ -352,9 +363,8 @@ export const toPlanRun = (
         index
   );
   const plan = toEntityRef(first?.spec.workflowRef ?? "", planNames);
-  const status = aggregateStatus(
-    batch.map((run) => runStatusOf(run, stageApproval))
-  );
+  const runStatuses = batch.map((run) => runStatusOf(run, stageApproval));
+  const status = aggregateStatus(runStatuses);
   const skills = toRunSkills(batch);
   const excludedSkills = toRunExcludedSkills(batch, skills);
   const targetProfiles = toTargetProfiles(batch, runApplications);
@@ -378,7 +388,13 @@ export const toPlanRun = (
       ) ?? "",
     ...(completedAt != null ? { completedAt } : {}),
     stageRuns: batchStages(batch, workflows).map((stage, index) =>
-      toStageRun(stage, index, runApplications, context)
+      toStageRun(
+        stage,
+        index,
+        runApplications,
+        runStatuses.map(isTerminalPhase),
+        context
+      )
     ),
     ...(skills != null ? { skills } : {}),
     ...(excludedSkills != null ? { excludedSkills } : {}),

@@ -203,36 +203,39 @@ export const StageDetailsTab: React.FC<StageDetailsTabProps> = ({
       )}
 
       {/* What this stage's agent gets: its own group and the selected
-          application's Every stage group, from the run's snapshot. */}
-      <DetailSection
-        title={t("agentic.stageRun.skillsTitle")}
-        headingId="stage-run-skills-heading"
-        description={
-          // Not reported: "Unavailable" and its reason say it all.
-          planRun.skills == null
-            ? undefined
-            : isStarted
-              ? t("agentic.stageRun.skillsDescriptionStarted")
-              : isTerminalRunPhase(planRun.status)
-                ? // The run ended before this stage: it never will run.
-                  t("agentic.stageRun.skillsDescriptionNotRun")
-                : t("agentic.stageRun.skillsDescriptionPending")
-        }
-      >
-        <StageSkillsTable
-          skills={planRun.skills}
-          context="run"
-          filter={{
-            stageId: stageRun.stageId,
-            applicationId: selection.selectedId,
-          }}
-          linkTo={linkTo}
-          rowIndexOffset={expandRowRanges.stageRunSkills}
-          isLoading={isChoosing}
-          unavailableText={t("agentic.stageRun.skillsUnavailable")}
-          aria-label={t("agentic.stageRun.skillsTitle")}
-        />
-      </DetailSection>
+          application's Every stage group, from the run's snapshot. Left
+          out on a server that reports no run's skills. */}
+      {capabilities.runSkills && (
+        <DetailSection
+          title={t("agentic.stageRun.skillsTitle")}
+          headingId="stage-run-skills-heading"
+          description={
+            // Not reported: "Unavailable" and its reason say it all.
+            planRun.skills == null
+              ? undefined
+              : isStarted
+                ? t("agentic.stageRun.skillsDescriptionStarted")
+                : isTerminalRunPhase(planRun.status)
+                  ? // The run ended before this stage: it never will run.
+                    t("agentic.stageRun.skillsDescriptionNotRun")
+                  : t("agentic.stageRun.skillsDescriptionPending")
+          }
+        >
+          <StageSkillsTable
+            skills={planRun.skills}
+            context="run"
+            filter={{
+              stageId: stageRun.stageId,
+              applicationId: selection.selectedId,
+            }}
+            linkTo={linkTo}
+            rowIndexOffset={expandRowRanges.stageRunSkills}
+            isLoading={isChoosing}
+            unavailableText={t("agentic.stageRun.skillsUnavailable")}
+            aria-label={t("agentic.stageRun.skillsTitle")}
+          />
+        </DetailSection>
+      )}
 
       {/* A pending stage has done nothing yet; its alert says when it starts. */}
       {isStarted && (
