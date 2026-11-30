@@ -1,10 +1,14 @@
 import axios from "axios";
 
 import {
+  createAgent,
   createAgentRun,
   createGateway,
   createWorkflowRun,
   deleteGateway,
+  getAgents,
+  getSkillCards,
+  getWorkflows,
   updateGateway,
 } from "./agent-runs";
 
@@ -114,5 +118,46 @@ describe("Gateway writes", () => {
     expect(mockedAxios.delete).toHaveBeenCalledWith(
       "/hub/agentic/gateways/a%20b"
     );
+  });
+});
+
+describe("managed filter", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedAxios.get.mockResolvedValue({ data: [] });
+  });
+
+  it("lists only Konveyor-managed Agents and AgentWorkflows", async () => {
+    await getAgents();
+    expect(mockedAxios.get).toHaveBeenCalledWith("/hub/agentic/agents", {
+      params: { filter: "managed:true" },
+    });
+    await getWorkflows();
+    expect(mockedAxios.get).toHaveBeenCalledWith("/hub/agentic/workflows", {
+      params: { filter: "managed:true" },
+    });
+  });
+
+  it("sends no filter where the Hub takes none", async () => {
+    await getSkillCards();
+    expect(mockedAxios.get).toHaveBeenCalledWith("/hub/agentic/skills");
+  });
+});
+
+describe("create metadata", () => {
+  it("sends the annotations a create is given", async () => {
+    jest.clearAllMocks();
+    mockedAxios.post.mockResolvedValue({ data: { metadata: {}, spec: {} } });
+    const metadata = {
+      name: "code-migrator",
+      annotations: { "konveyor.io/display-name": "Code Migrator" },
+    };
+    await createAgent(metadata, {
+      image: "quay.io/konveyor/agent-java:latest",
+    });
+    expect(mockedAxios.post).toHaveBeenCalledWith("/hub/agentic/agents", {
+      metadata,
+      spec: { image: "quay.io/konveyor/agent-java:latest" },
+    });
   });
 });

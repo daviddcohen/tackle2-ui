@@ -5,6 +5,7 @@ import type {
   AgentTestRun,
   PlanRun,
   ResolvePlanSkillsRequest,
+  Skill,
   StageAgentRun,
 } from "@app/agentic";
 import {
@@ -16,6 +17,7 @@ import {
   getApplicationMigrations,
   getPlanRunAgentRuns,
   getPlanRuns,
+  getSkillById,
   getSkillPlans,
   resolvePlanSkills,
 } from "@app/api/rest/agentic";
@@ -29,7 +31,39 @@ import {
   stubAgenticPending,
 } from ".";
 
-const agent = (id: string, name: string) => ({ id, name }) as Agent;
+/** An Agent as the Hub reads back (every field the adapter sets). */
+const agent = (
+  id: string,
+  name: string,
+  extra: Partial<Agent> = {}
+): Agent => ({
+  id,
+  name,
+  description: "",
+  model: { id: "", name: "" },
+  skills: [],
+  skillCollections: [],
+  prompt: "",
+  capabilities: [],
+  parameters: [],
+  operatorManaged: false,
+  createTime: undefined,
+  updateTime: undefined,
+  ...extra,
+});
+
+const skill = (
+  id: string,
+  name: string,
+  extra: Partial<Skill> = {}
+): Skill => ({
+  id,
+  name,
+  description: "",
+  sourceType: "inline",
+  content: "",
+  ...extra,
+});
 
 const statusOf = async (request: Promise<unknown>) => {
   try {
@@ -55,11 +89,48 @@ describe("stubAgentic", () => {
       agents: [agent("1", "Code Migrator"), agent("2", "Proposer")],
     });
     expect(await getAgents()).toEqual([
-      { id: "1", name: "Code Migrator" },
-      { id: "2", name: "Proposer" },
+      agent("1", "Code Migrator"),
+      agent("2", "Proposer"),
     ]);
-    expect(await getAgentById("2")).toEqual({ id: "2", name: "Proposer" });
+    expect(await getAgentById("2")).toEqual(agent("2", "Proposer"));
     expect(await statusOf(getAgentById("9"))).toBe(404);
+  });
+
+  it("serves the configuration plane as Hub resources the adapters read back", async () => {
+    const quarkus = skill("javaee-to-quarkus", "Java EE to Quarkus", {
+      description: "Moves EJBs to CDI.",
+      associations: [
+        { scope: "agent", resource: { id: "2", name: "Proposer" } },
+      ],
+    });
+    stubAgentic(server, {
+      agents: [
+        agent("1", "Code Migrator", {
+          model: { id: "claude", name: "Claude" },
+          skills: [{ id: "javaee-to-quarkus", name: "Java EE to Quarkus" }],
+        }),
+        agent("2", "Proposer"),
+      ],
+      skills: [quarkus],
+    });
+    const [migrator, proposer] = await getAgents();
+    // The models list is not stubbed: it is made from the Agents' references.
+    expect(migrator.model).toEqual({ id: "claude", name: "Claude" });
+    expect(migrator.skills).toEqual([
+      { id: "javaee-to-quarkus", name: "Java EE to Quarkus" },
+    ]);
+    // A Skill's agent association is the Agent's SkillCard reference.
+    expect(proposer.skills).toEqual([
+      { id: "javaee-to-quarkus", name: "Java EE to Quarkus" },
+    ]);
+    expect(await getSkillById("javaee-to-quarkus")).toMatchObject({
+      name: "Java EE to Quarkus",
+      description: "Moves EJBs to CDI.",
+      associations: [
+        { scope: "agent", resource: { id: "1", name: "Code Migrator" } },
+        { scope: "agent", resource: { id: "2", name: "Proposer" } },
+      ],
+    });
   });
 
   it("filters lists by what the request asks for", async () => {
@@ -235,7 +306,7 @@ describe("stubAgenticPending", () => {
     }
     expect(settled).toBe(false);
     release();
-    expect(await list).toEqual([{ id: "1", name: "A" }]);
+    expect(await list).toEqual([agent("1", "A")]);
   });
 });
 

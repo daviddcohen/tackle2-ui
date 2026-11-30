@@ -1,16 +1,16 @@
 /**
- * Associations edited from the other side (PUT .../skills, PUT
- * /skills/:id/collections, PUT /skill-collections/:id/agents). Driven through
- * the real REST client over MSW: each write must show up in the reads the
- * existing pages use (skills, collections, agents, plans, application
- * migrations) and must leave unrelated rows alone.
+ * Associations edited from the other side (PUT .../skills on archetypes,
+ * target profiles and applications; a skill's collections; a collection's
+ * agents). Driven through the real REST client over MSW: each write must
+ * show up in the reads the existing pages use (skills, collections, agents,
+ * plans, application migrations) and must leave unrelated rows alone.
  */
 import axios, { AxiosError, isAxiosError } from "axios";
 
 import { MigrationPlan, Skill, SkillCollection } from "@app/agentic";
 import {
-  AGENTIC_ENDPOINTS,
   createSkill,
+  createSkillCollection,
   getAgents,
   getApplicationMigrations,
   getMigrationPlanById,
@@ -25,6 +25,10 @@ import {
   updateSkillCollectionMemberships,
   updateTargetProfileSkills,
 } from "@app/api/rest/agentic";
+import {
+  PROPOSED_AGENTIC_PATHS as P,
+  pathOf,
+} from "@app/api/rest/agentic/paths";
 import { server } from "@mocks/server";
 
 import { db, resetAgenticDb } from "./db";
@@ -42,13 +46,18 @@ const statusOf = async (promise: Promise<unknown>) => {
   }
 };
 
+const archetypeSkills = (id: string | number) =>
+  pathOf(P.archetypeSkills, { id });
+
+/** The error message: `{ error }` on Hub routes, `{ message }` on prototype ones. */
 const messageOf = async (promise: Promise<unknown>) => {
   try {
     await promise;
     return "";
   } catch (error) {
-    const data = (error as AxiosError<{ message?: string }>).response?.data;
-    return data?.message ?? "";
+    const data = (error as AxiosError<{ error?: string; message?: string }>)
+      .response?.data;
+    return data?.error ?? data?.message ?? "";
   }
 };
 
@@ -178,23 +187,14 @@ describe("PUT /archetypes/:id/skills", () => {
     expect(
       await statusOf(updateArchetypeSkills({ archetypeId: 999, skills: [] }))
     ).toBe(404);
+    expect(await statusOf(axios.put(archetypeSkills("abc")))).toBe(404);
+    expect(await statusOf(axios.put(archetypeSkills(1), {}))).toBe(400);
+    expect(await statusOf(axios.put(archetypeSkills(1), { skills: "1" }))).toBe(
+      400
+    );
+    // Skills are named, not given by id.
     expect(
-      await statusOf(axios.put(`${AGENTIC_ENDPOINTS.archetypes}/abc/skills`))
-    ).toBe(404);
-    expect(
-      await statusOf(axios.put(`${AGENTIC_ENDPOINTS.archetypes}/1/skills`, {}))
-    ).toBe(400);
-    expect(
-      await statusOf(
-        axios.put(`${AGENTIC_ENDPOINTS.archetypes}/1/skills`, { skills: "1" })
-      )
-    ).toBe(400);
-    expect(
-      await statusOf(
-        axios.put(`${AGENTIC_ENDPOINTS.archetypes}/1/skills`, {
-          skills: [{ id: 1 }],
-        })
-      )
+      await statusOf(axios.put(archetypeSkills(1), { skills: [{ id: "1" }] }))
     ).toBe(400);
     expect(
       await messageOf(
@@ -352,7 +352,8 @@ describe("PUT /applications/:id/skills", () => {
   });
 });
 
-describe("PUT /skills/:id/collections", () => {
+// One PUT per collection that changes, checked by the REST layer first.
+describe("a skill's collections", () => {
   it("adds and removes the skill in each collection", async () => {
     const collections = await getSkillCollections();
     const member = collections[0].skills[0].id;
@@ -384,8 +385,7 @@ describe("PUT /skills/:id/collections", () => {
 
   it("refuses to empty a collection and to change an operator-managed one", async () => {
     const skill = await getSkills().then((skills) => skills[0]);
-    // A one-member collection, built through the existing endpoint.
-    await axios.post(AGENTIC_ENDPOINTS.skillCollections, {
+    await createSkillCollection({
       name: "Single member",
       description: "",
       skills: [{ id: skill.id }],
@@ -399,21 +399,14 @@ describe("PUT /skills/:id/collections", () => {
     const target = before.find(
       (c) => !c.skills.some((s) => s.id === skill.id)
     )!;
-    // Joining `target` is valid, leaving "Single member" is not: 400, and
-    // the whole request is refused.
-    const emptying = updateSkillCollectionMemberships({
-      skillId: skill.id,
-      collections: [...keep, { id: target.id }],
-    });
-    expect(await statusOf(emptying)).toBe(400);
-    expect(
-      await messageOf(
-        updateSkillCollectionMemberships({
-          skillId: skill.id,
-          collections: [...keep, { id: target.id }],
-        })
-      )
-    ).toBe(
+    // Joining `target` is valid, leaving "Single member" is not: the whole
+    // request is refused before any write.
+    await expect(
+      updateSkillCollectionMemberships({
+        skillId: skill.id,
+        collections: [...keep, { id: target.id }],
+      })
+    ).rejects.toThrow(
       `${skill.name} is the only skill in Single member. A skill collection needs at least one skill.`
     );
     const members = (list: SkillCollection[]) =>
@@ -421,38 +414,32 @@ describe("PUT /skills/:id/collections", () => {
     expect(members(await getSkillCollections())).toEqual(members(before));
 
     db.skillCollections.find((c) => c.id === target.id)!.operatorManaged = true;
-    expect(
-      await statusOf(
-        updateSkillCollectionMemberships({
-          skillId: skill.id,
-          collections: [...keep, { id: single.id }, { id: target.id }],
-        })
-      )
-    ).toBe(409);
+    await expect(
+      updateSkillCollectionMemberships({
+        skillId: skill.id,
+        collections: [...keep, { id: single.id }, { id: target.id }],
+      })
+    ).rejects.toThrow(/is managed by Konveyor and cannot be changed here/);
     expect(members(await getSkillCollections())).toEqual(members(before));
   });
 
-  it("answers 404 for an unknown skill and 400 for unknown collections", async () => {
+  it("answers 404 for an unknown skill and refuses unknown collections", async () => {
     expect(
       await statusOf(
         updateSkillCollectionMemberships({ skillId: "9999", collections: [] })
       )
     ).toBe(404);
-    expect(
-      await statusOf(
-        updateSkillCollectionMemberships({
-          skillId: "1",
-          collections: [{ id: "9999" }],
-        })
-      )
-    ).toBe(400);
-    expect(
-      await statusOf(axios.put(`${AGENTIC_ENDPOINTS.skills}/1/collections`, {}))
-    ).toBe(400);
+    await expect(
+      updateSkillCollectionMemberships({
+        skillId: "1",
+        collections: [{ id: "9999" }],
+      })
+    ).rejects.toThrow("Skill collections not found: 9999.");
   });
 });
 
-describe("PUT /skill-collections/:id/agents", () => {
+// One PUT per Agent that changes, checked by the REST layer first.
+describe("a collection's agents", () => {
   it("adds and removes the collection on each agent", async () => {
     const agents = await getAgents();
     const users = agents
@@ -488,39 +475,30 @@ describe("PUT /skill-collections/:id/agents", () => {
       (a) => !(a.skillCollections ?? []).some((c) => c.id === "1")
     )!;
     db.agents.find((a) => a.id === target.id)!.operatorManaged = true;
-    expect(
-      await messageOf(
-        updateSkillCollectionAgents({
-          collectionId: "1",
-          agents: [{ id: target.id }],
-        })
-      )
-    ).toBe(`${target.name} is managed by Konveyor and cannot be changed here.`);
+    await expect(
+      updateSkillCollectionAgents({
+        collectionId: "1",
+        agents: [{ id: target.id }],
+      })
+    ).rejects.toThrow(
+      `${target.name} is managed by Konveyor and cannot be changed here.`
+    );
     expect(
       (await getAgents()).map((a) => [a.id, a.skillCollections ?? []])
     ).toEqual(before.map((a) => [a.id, a.skillCollections ?? []]));
   });
 
-  it("answers 404 for an unknown collection and 400 for unknown agents", async () => {
+  it("answers 404 for an unknown collection and refuses unknown agents", async () => {
     expect(
       await statusOf(
         updateSkillCollectionAgents({ collectionId: "9999", agents: [] })
       )
     ).toBe(404);
-    expect(
-      await statusOf(
-        updateSkillCollectionAgents({
-          collectionId: "1",
-          agents: [{ id: "9999" }],
-        })
-      )
-    ).toBe(400);
-    expect(
-      await statusOf(
-        axios.put(`${AGENTIC_ENDPOINTS.skillCollections}/1/agents`, {
-          agents: null,
-        })
-      )
-    ).toBe(400);
+    await expect(
+      updateSkillCollectionAgents({
+        collectionId: "1",
+        agents: [{ id: "9999" }],
+      })
+    ).rejects.toThrow("Agents not found: 9999.");
   });
 });

@@ -6,7 +6,91 @@ import {
   runHubCoordinates,
 } from "@app/api/agentic/contract";
 
+import { toNewResourceName, toResourceName } from "../resource-names";
 import { EntityId, EntityRef, HubRef } from "../types";
+
+// The adapters' plan stage names use them; pages import them from
+// `@app/agentic`.
+export { toNewResourceName, toResourceName };
+
+/**
+ * Annotation holding the display name of an Agent, Gateway (Model),
+ * SkillCollection or AgentWorkflow (Plan), set at create. The Hub keeps
+ * annotations on create and drops metadata changes on update, so it is
+ * written once; a resource without it is shown by its `metadata.name`.
+ * SkillCards have `spec.displayName` instead.
+ */
+export const DISPLAY_NAME_ANNOTATION = "konveyor.io/display-name";
+
+/**
+ * A resource's display name: the proposed `spec.displayName` when `spec`
+ * has one (`entityDescriptions`), else its annotation, else its
+ * `metadata.name`.
+ */
+export const toDisplayName = (metadata: ObjectMeta, spec?: object): string => {
+  const proposed =
+    spec != null &&
+    "displayName" in spec &&
+    typeof spec.displayName === "string"
+      ? spec.displayName.trim()
+      : "";
+  return (
+    proposed ||
+    metadata.annotations?.[DISPLAY_NAME_ANNOTATION]?.trim() ||
+    toEntityId(metadata)
+  );
+};
+
+/**
+ * Which proposed spec fields a write may carry: the Hub decodes strictly,
+ * so each is written only while its capability is on. The REST layer reads
+ * the capabilities and passes them; adapters never read them.
+ */
+export interface ProposedFields {
+  /** `spec.displayName` and `spec.description` (`entityDescriptions`). */
+  descriptions?: boolean;
+  /** Agent `spec.capabilities` (`agentCapabilities`). */
+  agentCapabilities?: boolean;
+  /** Gateway `spec.identity` (`modelCredentials`). */
+  credentials?: boolean;
+}
+
+/**
+ * The proposed `displayName` and `description` a write carries: both when
+ * `descriptions` is on (a cleared description is removed), neither when
+ * off, so the Hub never sees a field it does not know.
+ */
+export const toDescribedSpec = (
+  request: { name: string; description?: string },
+  proposed: ProposedFields = {}
+): { displayName?: string; description?: string } =>
+  proposed.descriptions
+    ? {
+        displayName: request.name.trim(),
+        description: request.description?.trim() || undefined,
+      }
+    : {};
+
+/**
+ * The metadata a create writes for a display name: the resource name
+ * derived from it (`toNewResourceName`) and the display-name annotation.
+ */
+export const toCreateMetadata = (displayName: string): ObjectMeta => ({
+  name: toNewResourceName(displayName),
+  annotations: { [DISPLAY_NAME_ANNOTATION]: displayName.trim() },
+});
+
+/**
+ * When the spec was last written: the latest `managedFields` entry that is
+ * not a status update (each writer records its time there). Undefined when
+ * the Hub serves no managed fields.
+ */
+export const toUpdateTime = (metadata: ObjectMeta): string | undefined =>
+  (metadata.managedFields ?? [])
+    .filter(({ subresource, time }) => subresource !== "status" && time != null)
+    .map(({ time }) => time as string)
+    .sort()
+    .pop();
 
 /**
  * Display names by entity id. Agentic CRDs reference each other by
@@ -47,71 +131,6 @@ export const toRunApplication = (
   const id = raw != null ? Number(raw) : NaN;
   if (!Number.isInteger(id)) return undefined;
   return { id, name: applicationNames?.get(id) ?? `#${id}` };
-};
-
-/**
- * Turns display text into a Kubernetes resource name (lowercase letters,
- * digits and hyphens, at most `maxLength` characters, starts and ends
- * alphanumeric). Returns `""` when nothing usable is left, so the caller must
- * validate. The CRDs have no display-name field except `SkillCard`, so this
- * name is what users see for every other entity.
- */
-export const toResourceName = (text: string, maxLength = 63): string =>
-  text
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+/, "")
-    .slice(0, maxLength)
-    .replace(/-+$/, "");
-
-/**
- * The resource name a create writes for a display name: `toResourceName`,
- * checked. Throws when the display name has no usable character (for example
- * only punctuation), so a form can show the error instead of the Hub
- * answering 400/500.
- */
-export const toNewResourceName = (displayName: string): EntityId => {
-  const name = toResourceName(displayName);
-  if (name === "") {
-    throw new Error(
-      `"${displayName}" has no letters or digits to build a resource name from.`
-    );
-  }
-  return name;
-};
-
-/**
- * Thrown by `assertNotRenamed`: `metadata.name` is immutable and the Hub
- * copies only `spec` on PUT, so a rename would be silently ignored.
- */
-export class RenameNotSupportedError extends Error {
-  readonly id: EntityId;
-  readonly requestedName: string;
-
-  constructor(id: EntityId, requestedName: string) {
-    super(
-      `"${id}" cannot be renamed to "${requestedName}": the resource name is immutable.`
-    );
-    this.name = "RenameNotSupportedError";
-    this.id = id;
-    this.requestedName = requestedName;
-  }
-}
-
-/**
- * Rename rule for every entity whose display name is its `metadata.name`
- * (Agent, Model/Gateway, Plan/AgentWorkflow, Skill collection; not Skill,
- * whose name is `spec.displayName`). The request name maps the same way as on
- * create (`toResourceName`), so an update is accepted when the request name
- * resolves to the current id ("Java EE to Quarkus" for `java-ee-to-quarkus`)
- * and throws `RenameNotSupportedError` otherwise. Call it before the PUT.
- */
-export const assertNotRenamed = (id: EntityId, requestedName: string) => {
-  if (requestedName !== id && toResourceName(requestedName) !== id) {
-    throw new RenameNotSupportedError(id, requestedName);
-  }
 };
 
 /**

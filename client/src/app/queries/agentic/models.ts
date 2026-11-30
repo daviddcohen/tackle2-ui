@@ -54,6 +54,6 @@ export const useDeleteModelMutation = (
 ) => useAgenticMutation(deleteModel, "model", onSuccess, onError);
 
 export const useSetDefaultModelMutation = (
-  onSuccess: (model: ModelProjection) => void,
+  onSuccess: () => void,
   onError: OnError
 ) => useAgenticMutation(setDefaultModel, "model", onSuccess, onError);

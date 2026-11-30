@@ -6,8 +6,11 @@
  * updates and deletes resolve to `void` (the Hub answers PUT and DELETE with
  * 204 No Content). The client never mints ids.
  *
- * All paths live in `AGENTIC_ENDPOINTS` (`./paths.ts`). Today they point at
- * the prototype contract (`/hub/prototype/agentic/*`, served by MSW in
+ * All paths live in `./paths.ts`. The configuration plane (skills, skill
+ * collections, models, providers, agents) calls the Hub's agentic resources
+ * (`HUB_AGENTIC_PATHS`) and, while a capability is on, the proposed routes
+ * (`PROPOSED_AGENTIC_PATHS`); the execution plane still calls the prototype
+ * contract (`AGENTIC_ENDPOINTS`, `/hub/prototype/agentic/*`, served by MSW in
  * development). Each function group (one file per group) notes its real
  * backend equivalent, using the legend from the backend integration map:
  *   - exists:  the Hub serves it; only the shape differs (needs an adapter)

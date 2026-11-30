@@ -490,6 +490,9 @@ describe("SkillCollectionForm agents", () => {
     ).toBeInTheDocument();
 
     await pickAgent(user, "Test Runner");
+    // On the Hub the write reads the Agents first (one PUT per changed
+    // Agent), so it needs them back.
+    stubAgentic(server, { agents });
     await submit(user);
     await waitFor(() =>
       expect(writes.setAgents).toEqual([

@@ -1,9 +1,15 @@
 import { AxiosError, AxiosHeaders } from "axios";
+import { rest } from "msw";
+
+import { withCapabilities } from "@app/test-config/capabilities";
+import { renderHook, waitFor } from "@app/test-config/test-utils";
+import { server } from "@mocks/server";
 
 import {
   MUTATION_EFFECTS,
   normalizeResolvePlanSkillsRequest,
   planSkillsState,
+  useFetchSkillPlans,
 } from ".";
 
 const axiosError = (status: number) =>
@@ -200,5 +206,37 @@ describe("plan skill resolution state", () => {
         isAnswered: true,
       })
     ).toBe("unavailable");
+  });
+});
+
+describe("useFetchSkillPlans", () => {
+  /** Every request to a skill's plans route, answered with no plans. */
+  const recordSkillPlanRequests = () => {
+    const paths: string[] = [];
+    server.use(
+      rest.get("*/hub/agentic/skills/:name/workflows", (req, res, ctx) => {
+        paths.push(req.url.pathname);
+        return res(ctx.json({ plans: [] }));
+      })
+    );
+    return paths;
+  };
+
+  it("reads a skill's plans while the capability is on", async () => {
+    const paths = recordSkillPlanRequests();
+    const { result } = renderHook(() => useFetchSkillPlans("plan"));
+    await waitFor(() => expect(result.current.skillPlans).toEqual([]));
+    expect(paths).toEqual(["/hub/agentic/skills/plan/workflows"]);
+  });
+
+  it("sends no request with skillPlans off, so the plans are unknown", async () => {
+    withCapabilities({ skillPlans: false });
+    const paths = recordSkillPlanRequests();
+    const { result } = renderHook(() => useFetchSkillPlans("plan"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(paths).toEqual([]);
+    expect(result.current.skillPlans).toBeUndefined();
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.fetchError).toBeNull();
   });
 });

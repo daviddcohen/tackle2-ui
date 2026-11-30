@@ -5,8 +5,8 @@
 import type { Page } from "@playwright/test";
 
 import {
+  type HubResource,
   type Role,
-  agenticGet,
   dataRows,
   dialog,
   expect,
@@ -14,6 +14,7 @@ import {
   field,
   filterByName,
   gotoWorld,
+  hubAgenticGet,
   main,
   openRowActions,
   pickMulti,
@@ -459,9 +460,14 @@ test.describe("Skill content headings", () => {
     page,
   }) => {
     await gotoWorld(page, "/skills", { role: ARCHITECT });
-    const skills = await agenticGet<
-      { id: string; name: string; content?: string }[]
-    >(page, "/skills");
+    const cards = await hubAgenticGet<HubResource<{ inline?: string }>[]>(
+      page,
+      "/skills"
+    );
+    const skills = cards.map(({ metadata, spec }) => ({
+      id: metadata.name,
+      content: spec.inline,
+    }));
     const withHeading = skills.find((skill) =>
       /^# /m.test(skill.content ?? "")
     );

@@ -3,9 +3,12 @@
  * Models, Providers, Agents, Plans and Agent test runs.
  *
  * Every write validates the whole request first (400 for invalid payloads,
- * 409 for duplicate names), then mutates. Deletes of an entity that is still
- * referenced fail with 409 and a message; allowed deletes cascade so no
- * dangling reference is left behind. Ref names are resolved on read.
+ * 409 for duplicate names), then mutates. Skills, Skill collections, Models,
+ * Providers and Agents are deleted as the Hub deletes them, also while other
+ * entities reference them: the Hub has no in-use protection, so the
+ * references stay (the pages' usage checks are what guard a delete). Plans
+ * keep their guards. Ref names are resolved on read; a dangling ref keeps
+ * the name it was stored with.
  */
 import {
   Agent,
@@ -29,12 +32,10 @@ import {
   Body,
   StoredPlan,
   StoredSkill,
-  agentsUsingSkill,
   asBody,
   assertExists,
   assertUniqueName,
   badRequest,
-  collectionsContainingSkill,
   conflict,
   db,
   entityIdOf,
@@ -65,7 +66,7 @@ import {
   startVerification,
 } from "./db";
 import { planApplications, planImpact, runsUsingPlan } from "./execution";
-import type { ExecutionPolicy, MockAgentTestRun } from "./fixtures";
+import type { MockAgentTestRun } from "./fixtures";
 import {
   ResolutionContext,
   excludedSkillIdsOf,
@@ -222,11 +223,11 @@ const linkSkillToAgents = (skill: StoredSkill, agentIds: EntityId[]) => {
   });
 };
 
-export const createSkill = (input: unknown) => {
+export const createSkill = (input: unknown, id = nextId("skills")) => {
   const { fields, agentIds } = parseSkill(input);
   const time = nowIso();
   const skill: StoredSkill = {
-    id: nextId("skills"),
+    id,
     // Absent means "skill" (the CRD default); reads always carry it.
     loadPolicy: "skill",
     ...fields,
@@ -247,20 +248,9 @@ export const updateSkill = (id: EntityId, input: unknown) => {
   linkSkillToAgents(skill, agentIds);
 };
 
+/** Agents and Skill collections that use the Skill keep their refs. */
 export const deleteSkill = (id: EntityId) => {
-  const skill = findOr404(db.skills, id, "Skill");
-  const agents = agentsUsingSkill(id);
-  if (agents.length > 0) {
-    throw conflict(
-      `Skill "${skill.name}" is used by ${agents.length} Agent(s): ${listNames(agents.map((a) => a.name))}. Remove it from those Agents first.`
-    );
-  }
-  const collections = collectionsContainingSkill(id);
-  if (collections.length > 0) {
-    throw conflict(
-      `Skill "${skill.name}" is a member of ${collections.length} Skill collection(s): ${listNames(collections.map((c) => c.name))}. Remove it from those collections first.`
-    );
-  }
+  findOr404(db.skills, id, "Skill");
   db.skills = db.skills.filter((candidate) => candidate.id !== id);
 };
 
@@ -305,9 +295,12 @@ const parseCollection = (input: unknown, selfId?: EntityId) => {
   };
 };
 
-export const createSkillCollection = (input: unknown) => {
+export const createSkillCollection = (
+  input: unknown,
+  id = nextId("skillCollections")
+) => {
   const collection: SkillCollection = {
-    id: nextId("skillCollections"),
+    id,
     ...parseCollection(input),
   };
   db.skillCollections.push(collection);
@@ -320,13 +313,9 @@ export const updateSkillCollection = (id: EntityId, input: unknown) => {
 };
 
 /** Agents keep working without the collection: remove it from them. */
+/** Agents that use the Skill collection keep their refs. */
 export const deleteSkillCollection = (id: EntityId) => {
   findOr404(db.skillCollections, id, "Skill collection");
-  db.agents.forEach((agent) => {
-    agent.skillCollections = (agent.skillCollections ?? []).filter(
-      (ref) => ref.id !== id
-    );
-  });
   db.skillCollections = db.skillCollections.filter((c) => c.id !== id);
 };
 
@@ -367,10 +356,10 @@ const parseModel = (input: unknown, selfId?: EntityId) => {
   };
 };
 
-export const createModel = (input: unknown) => {
+export const createModel = (input: unknown, id = nextId("models")) => {
   const fields = parseModel(input);
   const model: ModelProjection = {
-    id: nextId("models"),
+    id,
     ...fields,
     verificationStatus: "pending",
     isOrganizationDefault: db.models.length === 0,
@@ -394,17 +383,12 @@ export const setDefaultModel = (id: EntityId) => {
   return presentModel(model);
 };
 
+/**
+ * Agents that use the Model keep their refs. The organization default goes
+ * with it: the default Gateway setting then reads as unset.
+ */
 export const deleteModel = (id: EntityId) => {
-  const model = findOr404(db.models, id, "Model");
-  if (model.isOrganizationDefault) {
-    throw conflict("Choose another default Model first.");
-  }
-  const agents = db.agents.filter((agent) => agent.model.id === id);
-  if (agents.length > 0) {
-    throw conflict(
-      `Model "${model.name}" is used by ${agents.length} Agent(s): ${listNames(agents.map((a) => a.name))}. Assign those Agents another Model first.`
-    );
-  }
+  findOr404(db.models, id, "Model");
   db.models = db.models.filter((candidate) => candidate.id !== id);
 };
 
@@ -453,9 +437,9 @@ const parseProvider = (input: unknown, selfId?: EntityId) => {
   };
 };
 
-export const createProvider = (input: unknown) => {
+export const createProvider = (input: unknown, id = nextId("providers")) => {
   const provider: Provider = {
-    id: nextId("providers"),
+    id,
     ...parseProvider(input),
     verificationStatus: "pending",
   };
@@ -471,14 +455,9 @@ export const updateProvider = (id: EntityId, input: unknown) => {
   startVerification("providers", provider);
 };
 
+/** Models of the Provider keep their refs. */
 export const deleteProvider = (id: EntityId) => {
-  const provider = findOr404(db.providers, id, "Provider");
-  const models = db.models.filter((model) => model.provider.id === id);
-  if (models.length > 0) {
-    throw conflict(
-      `Provider "${provider.name}" is used by ${models.length} Model(s): ${listNames(models.map((m) => m.name))}. Delete or reassign those Models first.`
-    );
-  }
+  findOr404(db.providers, id, "Provider");
   db.providers = db.providers.filter((candidate) => candidate.id !== id);
 };
 
@@ -583,10 +562,10 @@ const parseAgent = (input: unknown, selfId?: EntityId) => {
   };
 };
 
-export const createAgent = (input: unknown) => {
+export const createAgent = (input: unknown, id = nextId("agents")) => {
   const time = nowIso();
   const agent: Agent = {
-    id: nextId("agents"),
+    id,
     ...parseAgent(input),
     createTime: time,
     updateTime: time,
@@ -601,19 +580,11 @@ export const updateAgent = (id: EntityId, input: unknown) => {
 };
 
 /**
- * 409 while a Plan stage uses the Agent. Otherwise the Agent's Skill links go
- * with it (they live on the Agent), so no Skill keeps a dangling association.
+ * Plan stages that use the Agent keep their refs. The Agent's Skill links go
+ * with it: they live on the Agent.
  */
 export const deleteAgent = (id: EntityId) => {
-  const agent = findOr404(db.agents, id, "Agent");
-  const plans = db.plans.filter((plan) =>
-    plan.stages.some((stage) => stage.agent.id === id)
-  );
-  if (plans.length > 0) {
-    throw conflict(
-      `Agent "${agent.name}" is used by ${plans.length} Plan(s): ${listNames(plans.map((p) => p.name))}. Remove it from those Plans first.`
-    );
-  }
+  findOr404(db.agents, id, "Agent");
   db.agents = db.agents.filter((candidate) => candidate.id !== id);
 };
 
@@ -1091,102 +1062,6 @@ export const updateApplicationSkills = (
     throw notFound(`Application "${applicationId}" not found.`);
   }
   replaceHubScopeSkills("application", applicationId, input, isVisible);
-};
-
-/**
- * PUT /skills/:id/collections. Adds the Skill to every listed collection and
- * removes it from every other one. The whole request is refused, with no
- * partial change: 409 when a collection that would change is operator-managed
- * (the operator reverts it), 400 when a collection would lose its last member
- * (the SkillCollection CRD needs at least one `spec.skills` entry).
- */
-export const updateSkillCollectionMemberships = (
-  skillId: EntityId,
-  input: unknown
-) => {
-  const skill = findOr404(db.skills, skillId, "Skill");
-  const collectionIds = entityIds(
-    requiredArray(asBody(input), "collections"),
-    "collections",
-    db.skillCollections,
-    "Skill collection"
-  );
-  const changes = db.skillCollections.flatMap((collection) => {
-    const has = collection.skills.some((s) => s.id === skillId);
-    const wants = collectionIds.includes(collection.id);
-    if (has === wants) return [];
-    if (collection.operatorManaged) {
-      throw conflict(
-        `${collection.name} is managed by Konveyor and cannot be changed here.`
-      );
-    }
-    if (has && collection.skills.length === 1) {
-      throw badRequest(
-        `${skill.name} is the only skill in ${collection.name}. A skill collection needs at least one skill.`
-      );
-    }
-    return [{ collection, wants }];
-  });
-  changes.forEach(({ collection, wants }) => {
-    collection.skills = wants
-      ? [...collection.skills, resolveSkillRef({ id: skillId, name: "" })]
-      : collection.skills.filter((s) => s.id !== skillId);
-  });
-};
-
-/**
- * PUT /skill-collections/:id/agents. Adds the collection to every listed
- * Agent and removes it from every other one. 409 when an Agent that would
- * change is operator-managed (the operator reverts it).
- */
-export const updateSkillCollectionAgents = (
-  collectionId: EntityId,
-  input: unknown
-) => {
-  findOr404(db.skillCollections, collectionId, "Skill collection");
-  const agentIds = entityIds(
-    requiredArray(asBody(input), "agents"),
-    "agents",
-    db.agents,
-    "Agent"
-  );
-  const changes = db.agents.flatMap((agent) => {
-    const has = (agent.skillCollections ?? []).some(
-      (c) => c.id === collectionId
-    );
-    const wants = agentIds.includes(agent.id);
-    if (has === wants) return [];
-    if (agent.operatorManaged) {
-      throw conflict(
-        `${agent.name} is managed by Konveyor and cannot be changed here.`
-      );
-    }
-    return [{ agent, wants }];
-  });
-  changes.forEach(({ agent, wants }) => {
-    const current = agent.skillCollections ?? [];
-    agent.skillCollections = wants
-      ? [...current, resolveCollectionRef({ id: collectionId, name: "" })]
-      : current.filter((c) => c.id !== collectionId);
-  });
-};
-
-// ---------------------------------------------------------------------------
-// Execution policy
-// ---------------------------------------------------------------------------
-
-export const getExecutionPolicy = (): ExecutionPolicy => ({
-  ...db.executionPolicy,
-});
-
-export const updateExecutionPolicy = (input: unknown): ExecutionPolicy => {
-  const body = asBody(input);
-  const mode = body.interactionMode;
-  if (mode !== "unattended" && mode !== "interactive") {
-    throw badRequest('interactionMode must be "unattended" or "interactive".');
-  }
-  db.executionPolicy = { interactionMode: mode };
-  return getExecutionPolicy();
 };
 
 export { notFound };

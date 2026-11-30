@@ -41,7 +41,10 @@ export const hubRequest = <T = unknown>(
     { method, url: `/hub${path}`, body }
   );
 
-/** Same as `hubRequest`, relative to the agentic API root. */
+/**
+ * Same as `hubRequest`, relative to the prototype API root (the execution
+ * plane, until it moves to the Hub).
+ */
 export const agenticRequest = <T = unknown>(
   page: Page,
   method: string,
@@ -56,6 +59,34 @@ export const agenticGet = async <T>(page: Page, path: string) => {
   return response.body;
 };
 
+/** The Hub's agentic resources (`/hub/agentic`), and the proposed ones. */
+export const HUB_AGENTIC_API = "/hub/agentic";
+
+/** A Hub agentic resource, as the configuration plane serves it. */
+export interface HubResource<Spec = Record<string, unknown>> {
+  metadata: {
+    name: string;
+    labels?: Record<string, string>;
+    annotations?: Record<string, string>;
+  };
+  spec: Spec;
+}
+
+/** Same as `hubRequest`, relative to `HUB_AGENTIC_API`. */
+export const hubAgenticRequest = <T = unknown>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown
+) => hubRequest<T>(page, method, `/agentic${path}`, body);
+
+/** GET of a Hub agentic route that must succeed; returns the body. */
+export const hubAgenticGet = async <T>(page: Page, path: string) => {
+  const response = await hubAgenticRequest<T>(page, "GET", path);
+  expect(response.status, `GET ${HUB_AGENTIC_API}${path}`).toBe(200);
+  return response.body;
+};
+
 /**
  * Opens a light page in `world` and waits until the mock service worker
  * answers agentic requests with the world's status.
@@ -64,7 +95,7 @@ export const bootMockApi = async (page: Page, world: World = {}) => {
   await gotoWorld(page, "/applications", world);
   await expect
     .poll(
-      async () => (await agenticRequest(page, "GET", "/providers")).status,
+      async () => (await hubAgenticRequest(page, "GET", "/skills")).status,
       { timeout: 20_000 }
     )
     .toBe(world.apiError ? 503 : 200);

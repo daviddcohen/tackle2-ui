@@ -1,6 +1,13 @@
 import { AxiosError } from "axios";
 
-import type { AgentRequest, MigrationPlanRequest } from "@app/agentic";
+import type {
+  Agent,
+  AgentRequest,
+  MigrationPlanRequest,
+  ModelProjection,
+  Skill,
+  SkillRequest,
+} from "@app/agentic";
 import {
   approveStageRun,
   assignPlanToTargetProfile,
@@ -24,6 +31,7 @@ import {
   assertNoUnexpectedAgenticWrites,
   defaultReply,
   recordAgenticWrites,
+  stubAgentic,
 } from ".";
 
 const statusOf = async (request: Promise<unknown>) => {
@@ -55,6 +63,44 @@ const codeMigrator: AgentRequest = {
   parameters: [],
 };
 
+const claude: ModelProjection = {
+  id: "3",
+  name: "Claude",
+  description: "",
+  provider: { id: "anthropic", name: "anthropic" },
+  model: "claude-sonnet-4-6",
+  endpoint: "https://api.anthropic.com",
+  verificationStatus: "verified",
+  isOrganizationDefault: false,
+};
+
+const quarkus: Skill = {
+  id: "java-ee-to-quarkus",
+  name: "Java EE to Quarkus",
+  description: "",
+  sourceType: "inline",
+  content: "Use CDI.",
+};
+
+const quarkusRequest: SkillRequest = {
+  name: "Java EE to Quarkus",
+  description: "",
+  sourceType: "inline",
+  content: "Use CDI.",
+};
+
+const migrator: Agent = {
+  id: "7",
+  name: "Code Migrator",
+  description: "",
+  model: { id: "3", name: "Claude" },
+  skills: [],
+  skillCollections: [],
+  prompt: "",
+  capabilities: [],
+  parameters: [],
+};
+
 describe("recordAgenticWrites", () => {
   it("records the domain payloads and answers the defaults", async () => {
     const writes = recordAgenticWrites(server, "agents", {
@@ -77,11 +123,13 @@ describe("recordAgenticWrites", () => {
     });
     expect(plans.create).toEqual([plan]);
 
-    recordAgenticWrites(server, "models", { setDefault: defaultReply });
-    expect(await setDefaultModel("3")).toEqual({
-      id: "3",
-      isOrganizationDefault: true,
+    // Setting the default answers 204, so the call resolves to nothing.
+    stubAgentic(server, { models: [claude] });
+    const models = recordAgenticWrites(server, "models", {
+      setDefault: defaultReply,
     });
+    await expect(setDefaultModel("3")).resolves.toBeUndefined();
+    expect(models.setDefault).toEqual(["3"]);
 
     recordAgenticWrites(server, "applicationMigrations", {
       start: defaultReply,
@@ -92,15 +140,36 @@ describe("recordAgenticWrites", () => {
   });
 
   it("decodes every sub-resource write into the payload the app passed", async () => {
+    // One PUT per changed collection, rebuilt into the one payload.
+    stubAgentic(server, {
+      skills: [{ ...quarkus, id: "13" }],
+      skillCollections: [
+        { id: "2", name: "Java", description: "", skills: [] },
+        { id: "3", name: "Web", description: "", skills: [] },
+        {
+          id: "4",
+          name: "Old",
+          description: "",
+          skills: [
+            { id: "13", name: "Quarkus" },
+            { id: "14", name: "Spring" },
+          ],
+        },
+      ],
+      agents: [
+        { ...migrator, id: "7" },
+        { ...migrator, id: "8", name: "Proposer" },
+      ],
+    });
     const skills = recordAgenticWrites(server, "skills", {
       setCollections: defaultReply,
     });
     await updateSkillCollectionMemberships({
       skillId: "13",
-      collections: [{ id: "2" }],
+      collections: [{ id: "3" }, { id: "2" }],
     });
     expect(skills.setCollections).toEqual([
-      { skillId: "13", collections: [{ id: "2" }] },
+      { skillId: "13", collections: [{ id: "2" }, { id: "3" }] },
     ]);
 
     const collections = recordAgenticWrites(server, "skillCollections", {
@@ -108,10 +177,10 @@ describe("recordAgenticWrites", () => {
     });
     await updateSkillCollectionAgents({
       collectionId: "2",
-      agents: [{ id: "7" }],
+      agents: [{ id: "7" }, { id: "8" }],
     });
     expect(collections.setAgents).toEqual([
-      { collectionId: "2", agents: [{ id: "7" }] },
+      { collectionId: "2", agents: [{ id: "7" }, { id: "8" }] },
     ]);
 
     const associations = recordAgenticWrites(server, "skillAssociations", {
@@ -178,15 +247,57 @@ describe("recordAgenticWrites", () => {
     expect(writes.delete).toEqual(["7", "7"]);
   });
 
+  it("answers a create with the created resource, named as the Hub names it", async () => {
+    const writes = recordAgenticWrites(server, "skills", {
+      create: defaultReply,
+    });
+    const request = { ...quarkusRequest, associations: [] };
+    expect(await createSkill(request)).toMatchObject({
+      id: "java-ee-to-quarkus",
+      name: "Java EE to Quarkus",
+    });
+    expect(writes.create).toEqual([request]);
+  });
+
+  it("fills the associations a Skill save sends after it into its payload", async () => {
+    stubAgentic(server, {
+      agents: [
+        { ...migrator, id: "7" },
+        { ...migrator, id: "8", name: "Proposer" },
+      ],
+    });
+    const writes = recordAgenticWrites(server, "skills", {
+      create: defaultReply,
+    });
+    await createSkill({
+      ...quarkusRequest,
+      associations: [
+        { scope: "agent", resource: { id: "8" } },
+        { scope: "agent", resource: { id: "7" } },
+        { scope: "archetype", resource: { id: 4 } },
+      ],
+    });
+    expect(writes.create).toEqual([
+      {
+        ...quarkusRequest,
+        associations: [
+          { scope: "agent", resource: { id: "7" } },
+          { scope: "agent", resource: { id: "8" } },
+          { scope: "archetype", resource: { id: 4 } },
+        ],
+      },
+    ]);
+  });
+
   it("fails a write the test did not expect and names it when the test ends", async () => {
     const writes = recordAgenticWrites(server, "skills", {
       update: defaultReply,
     });
-    const skill = { name: "Duplicate" } as never;
+    const skill = { ...quarkusRequest, name: "Duplicate" };
     expect(await statusOf(createSkill(skill))).toBe(500);
-    expect(writes.create).toEqual([{ name: "Duplicate" }]);
+    expect(writes.create).toEqual([skill]);
     expect(() => assertNoUnexpectedAgenticWrites()).toThrow(
-      /skills\.create \{"name":"Duplicate"\}/
+      /skills\.create \{"name":"Duplicate",/
     );
     // Reported once: the check after this test passes.
     expect(() => assertNoUnexpectedAgenticWrites()).not.toThrow();

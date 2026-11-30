@@ -3,38 +3,79 @@ import axios from "axios";
 import {
   AvailableModel,
   EntityId,
-  Provider,
   ProviderRequest,
   WithId,
 } from "../../../agentic";
+import { toProvider, toProviderSpec } from "../../../agentic/adapters";
+import { toNewResourceName } from "../../../agentic/resource-names";
+import type { ProviderModel, ProviderResource } from "../../agentic/proposed";
 
-import { AGENTIC_ENDPOINTS, id } from "./paths";
-
-const { providers: PROVIDERS } = AGENTIC_ENDPOINTS;
+import { FieldPaths, hubCall } from "./errors";
+import { readProviders } from "./lists";
+import { PROPOSED_AGENTIC_PATHS as P, pathOf } from "./paths";
 
 // ---------------------------------------------------------------------------
-// Providers and available models. Real backend: missing. There is no Provider
-// resource; `Gateway.spec.provider` is a free string.
+// Providers and their models (`providers`, proposed). A Provider is a
+// konveyor.io-style resource at `/hub/agentic/providers[/:name]` with the
+// semantics of every agentic resource; `spec.displayName` holds its name.
 // ---------------------------------------------------------------------------
 
-export const getProviders = () =>
-  axios.get<Provider[]>(PROVIDERS).then(({ data }) => data);
+const PROVIDER_FIELDS: FieldPaths = {
+  "spec.displayName": "name",
+  "spec.description": "description",
+  "spec.type": "providerType",
+  "spec.endpoint": "endpoint",
+  "spec.identity": "credential",
+};
 
-export const createProvider = (request: ProviderRequest) =>
-  axios.post<Provider>(PROVIDERS, request).then(({ data }) => data);
+const providerPath = (providerId: EntityId) =>
+  pathOf(P.provider, { name: providerId });
+
+export const getProviders = async () =>
+  (await hubCall(readProviders)).map(toProvider);
+
+export const createProvider = async (request: ProviderRequest) =>
+  toProvider(
+    await hubCall(
+      () =>
+        axios
+          .post<ProviderResource>(P.providers, {
+            metadata: { name: toNewResourceName(request.name) },
+            spec: toProviderSpec(request),
+          })
+          .then(({ data }) => data),
+      PROVIDER_FIELDS
+    )
+  );
 
 export const updateProvider = ({
   id: providerId,
   ...request
 }: WithId<ProviderRequest>) =>
-  axios
-    .put<void>(`${PROVIDERS}/${id(providerId)}`, request)
-    .then(() => undefined);
+  hubCall(
+    () =>
+      axios
+        .put<void>(providerPath(providerId), {
+          metadata: { name: providerId },
+          spec: toProviderSpec(request),
+        })
+        .then(() => undefined),
+    PROVIDER_FIELDS
+  );
 
 export const deleteProvider = (providerId: EntityId) =>
-  axios.delete<void>(`${PROVIDERS}/${id(providerId)}`).then(() => undefined);
+  hubCall(() =>
+    axios.delete<void>(providerPath(providerId)).then(() => undefined)
+  );
 
-export const getAvailableModels = (providerId: EntityId) =>
-  axios
-    .get<AvailableModel[]>(`${PROVIDERS}/${id(providerId)}/available-models`)
-    .then(({ data }) => data);
+/** The models the Provider's endpoint offers. */
+export const getAvailableModels = (
+  providerId: EntityId
+): Promise<AvailableModel[]> =>
+  hubCall(() =>
+    axios
+      .get<ProviderModel[]>(pathOf(P.providerModels, { name: providerId }))
+      .then(({ data }) =>
+        data.map(({ id, displayName }) => ({ id, displayName }))
+      )
+  );

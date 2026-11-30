@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 
 import { EntityId } from "@app/agentic";
+import { resetSharedLists } from "@app/api/rest/agentic/lists";
 
 const AGENTIC_QUERY_ROOT = "agentic";
 
@@ -96,12 +97,20 @@ export const MUTATION_EFFECTS = {
 
 export type AgenticMutationKind = keyof typeof MUTATION_EFFECTS;
 
+/**
+ * Refetches what a write of `kind` can change. A list read still in flight
+ * began before the write settled and can answer with what the write
+ * replaced, so the refetches must not join it (`sharedList`): the reads in
+ * flight are forgotten first.
+ */
 export const invalidateAgentic = (
   queryClient: QueryClient,
   kind: AgenticMutationKind
-) =>
-  Promise.all(
+) => {
+  resetSharedLists();
+  return Promise.all(
     MUTATION_EFFECTS[kind].map((group) =>
       queryClient.invalidateQueries({ queryKey: agenticKeys.group(group) })
     )
   );
+};
