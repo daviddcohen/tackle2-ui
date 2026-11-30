@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { StageAgentRun, StageRun } from "@app/agentic";
 import { render, screen, within } from "@app/test-config/test-utils";
 
-import { StageRunsTable } from "./stage-runs-table";
+import { PlanRunStagesTable } from "./plan-run-stages-table";
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
@@ -33,16 +33,20 @@ const rows = () =>
         .map((cell) => cell.textContent)
     );
 
-describe("StageRunsTable on a plan run", () => {
+/** The agent runs of a run that has none listed yet. */
+const noAgentRuns = { agentRuns: [], isLoading: false, isUnavailable: false };
+
+describe("PlanRunStagesTable on a plan run", () => {
   it("lists stages in order with links, status, start and duration", () => {
     const linkTo = (pathname: string, search = "") => ({
       to: `${pathname}${search}`,
     });
     render(
       <MemoryRouter>
-        <StageRunsTable
+        <PlanRunStagesTable
           runId="1"
           linkTo={linkTo}
+          agentRuns={noAgentRuns}
           stageRuns={[
             stageRun({ order: 2, name: "Migrate" }),
             stageRun({
@@ -64,6 +68,7 @@ describe("StageRunsTable on a plan run", () => {
       "Status",
       "Started",
       "Duration",
+      "Context",
     ]);
     expect(rows()).toEqual([
       [
@@ -73,8 +78,17 @@ describe("StageRunsTable on a plan run", () => {
         "Succeeded",
         "2026-11-10 10:06",
         "9m",
+        "Not reported",
       ],
-      ["2", "Migrate", "Agent 2", "Pending", "Not started", "Not started"],
+      [
+        "2",
+        "Migrate",
+        "Agent 2",
+        "Pending",
+        "Not started",
+        "Not started",
+        "Not started",
+      ],
     ]);
     // Stage and agent names link through the caller's linkTo.
     expect(
@@ -87,7 +101,7 @@ describe("StageRunsTable on a plan run", () => {
   });
 });
 
-describe("StageRunsTable Context column", () => {
+describe("PlanRunStagesTable Context column", () => {
   const agentRun = (stageId: string, contextUsed?: number): StageAgentRun => ({
     name: `run-1-${stageId}`,
     runId: "1",
@@ -116,7 +130,7 @@ describe("StageRunsTable Context column", () => {
   ) =>
     render(
       <MemoryRouter>
-        <StageRunsTable
+        <PlanRunStagesTable
           runId="1"
           linkTo={(pathname) => ({ to: pathname })}
           stageRuns={stageRuns}
@@ -185,7 +199,7 @@ describe("StageRunsTable Context column", () => {
     });
     render(
       <MemoryRouter>
-        <StageRunsTable
+        <PlanRunStagesTable
           runId="1"
           linkTo={(pathname) => ({ to: pathname })}
           stageRuns={stageRuns}
@@ -234,7 +248,7 @@ describe("StageRunsTable Context column", () => {
   it("leaves out the lowest when every application reads the same", () => {
     render(
       <MemoryRouter>
-        <StageRunsTable
+        <PlanRunStagesTable
           runId="1"
           linkTo={(pathname) => ({ to: pathname })}
           stageRuns={stageRuns}
@@ -256,30 +270,18 @@ describe("StageRunsTable Context column", () => {
       screen.getByRole("progressbar", { name: "Context window of Stage 1" })
     ).toHaveAttribute("aria-valuetext", "Up to 50% across 2 applications");
   });
-
-  it("leaves Context out without agent runs, as on the Migration tab", () => {
-    render(
-      <MemoryRouter>
-        <StageRunsTable
-          runId="1"
-          linkTo={(pathname) => ({ to: pathname })}
-          stageRuns={stageRuns}
-        />
-      </MemoryRouter>
-    );
-    expect(headers()).not.toContain("Context");
-  });
 });
 
-describe("StageRunsTable, values that cannot be derived", () => {
+describe("PlanRunStagesTable, values that cannot be derived", () => {
   it("reads Unavailable, never Not available, and Not finished for a stage still going", () => {
     const renderStage = (stage: StageRun) =>
       render(
         <MemoryRouter>
-          <StageRunsTable
+          <PlanRunStagesTable
             runId="1"
             linkTo={(pathname) => ({ to: pathname })}
             stageRuns={[stage]}
+            agentRuns={noAgentRuns}
           />
         </MemoryRouter>
       );
@@ -303,50 +305,5 @@ describe("StageRunsTable, values that cannot be derived", () => {
       })
     ));
     expect(rows()[0][5]).toBe("Unavailable");
-    unmount();
-
-    render(
-      <MemoryRouter>
-        <StageRunsTable
-          stages={[{ stageName: "Migrate", phase: "Succeeded" }]}
-        />
-      </MemoryRouter>
-    );
-    expect(rows()[0][3]).toBe("Unavailable");
-  });
-});
-
-describe("StageRunsTable on an application", () => {
-  it("shows plain stage names, the summary line and completion", () => {
-    render(
-      <MemoryRouter>
-        <StageRunsTable
-          stages={[
-            {
-              stageName: "Prepare proposal",
-              phase: "Failed",
-              summary: "Error: Unable to resolve dependency tree.",
-              completedAt: "2026-11-10T10:15:00Z",
-            },
-            { stageName: "Migrate", phase: "AwaitingApproval" },
-            { stageName: "Validate", phase: "Pending" },
-          ]}
-        />
-      </MemoryRouter>
-    );
-
-    expect(headers()).toEqual(["#", "Stage", "Status", "Completed"]);
-    expect(rows()).toEqual([
-      [
-        "1",
-        "Prepare proposalError: Unable to resolve dependency tree.",
-        "Failed",
-        "2026-11-10 10:15",
-      ],
-      ["2", "Migrate", "Action required", "Not finished"],
-      ["3", "Validate", "Pending", "Not started"],
-    ]);
-    // Execution rows carry no stage id: never a link by name.
-    expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 });

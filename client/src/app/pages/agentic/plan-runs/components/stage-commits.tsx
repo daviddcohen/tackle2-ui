@@ -5,17 +5,18 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { RunStatus, StageRun, isCommitOf } from "@app/agentic";
+import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ExternalLink } from "@app/components/ExternalLink";
 
 import { DetailSection, SectionEmpty } from "../../components/detail-section";
+
+/** Names the section, a region like Skills, by its heading. */
+const COMMITS_HEADING_ID = "stage-run-commits-heading";
 
 /**
  * The agent is done with a stage once it succeeded, failed or waits for
  * approval: an empty set then means "none", not "none yet".
  */
-/** Names the section, a region like Skills, by its heading. */
-const COMMITS_HEADING_ID = "stage-run-commits-heading";
-
 const isFinished = (phase: RunStatus) =>
   phase === "Succeeded" || phase === "Failed" || phase === "AwaitingApproval";
 
@@ -24,7 +25,9 @@ const isFinished = (phase: RunStatus) =>
  * hash, monospace and an external link when the commit has a URL, and its
  * message. In a run on several applications, only the selected
  * application's commits (`applicationId`), and "none" follows that
- * application's agent run (`phase`).
+ * application's agent run (`phase`). Once the agent has started, commits
+ * the server does not report (`commits` undefined) read "Unavailable",
+ * never "none"; before it starts there are none yet either way.
  */
 export const StageCommits: React.FC<{
   stageRun: StageRun;
@@ -36,9 +39,10 @@ export const StageCommits: React.FC<{
   isLoading?: boolean;
 }> = ({ stageRun, applicationId, phase = stageRun.status, isLoading }) => {
   const { t } = useTranslation();
-  const commits = (stageRun.commits ?? []).filter((commit) =>
+  const reported = stageRun.commits?.filter((commit) =>
     isCommitOf(commit, applicationId)
   );
+  const commits = phase === "Pending" ? (reported ?? []) : reported;
   if (isLoading) {
     return (
       <DetailSection
@@ -49,6 +53,16 @@ export const StageCommits: React.FC<{
           height="1.5rem"
           screenreaderText={t("agentic.stageRun.loadingValue")}
         />
+      </DetailSection>
+    );
+  }
+  if (commits == null) {
+    return (
+      <DetailSection
+        title={t("agentic.planRun.commits")}
+        headingId={COMMITS_HEADING_ID}
+      >
+        <EmptyTextMessage message={t("agentic.common.unavailable")} />
       </DetailSection>
     );
   }

@@ -5,6 +5,7 @@ import { Button, Content, PageSection } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
 import { PlanRun, RunStatus, runArchetypes } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { Archetype } from "@app/api/models";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
@@ -28,9 +29,12 @@ import {
   planRunsPersistenceKeyPrefix,
 } from "./plan-runs-paths";
 
-/** Status filter options: the runs that need a person first. */
-const runStatusFilterOrder: RunStatus[] = [
-  "AwaitingApproval",
+/**
+ * Status filter options: the runs that need a person first. "Awaiting
+ * approval" only where stages wait for a decision (`stageApproval`).
+ */
+const runStatusFilterOrder = (): RunStatus[] => [
+  ...(capabilities.stageApproval ? (["AwaitingApproval"] as const) : []),
   "Failed",
   "Running",
   "Pending",
@@ -139,7 +143,7 @@ const PlanRunsPage: React.FC = () => {
       title: t("terms.status"),
       type: FilterType.multiselect,
       placeholderText: t("agentic.planRun.filterByStatus"),
-      selectOptions: runStatusFilterOrder.map((status) => ({
+      selectOptions: runStatusFilterOrder().map((status) => ({
         value: status,
         label: t(statusPresentation.run[status].labelKey),
       })),
