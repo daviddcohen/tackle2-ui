@@ -58,6 +58,16 @@ describe("TargetProfilesPage: header and columns", () => {
 
     const quarkus = await row("Quarkus 3.x");
     expect(
+      screen.getAllByRole("columnheader").map((header) => header.textContent)
+    ).toEqual([
+      "Name",
+      "Generators",
+      "Analysis profile",
+      "Migration plan",
+      "Skills",
+      "Row actions",
+    ]);
+    expect(
       within(quarkus).getByRole("link", { name: "Java EE to Quarkus" })
     ).toHaveAttribute("href", "/migration-plans/1");
     // Every skill by name, like the generators: no count to open.

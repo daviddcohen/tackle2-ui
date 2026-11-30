@@ -31,8 +31,12 @@ jest.mock("@app/auth", () => ({
 
 beforeEach(resetMockState);
 
+/** The names of the table's column headers. */
+const columnHeaders = () =>
+  screen.getAllByRole("columnheader").map((header) => header.textContent);
+
 describe("TargetProfilesPage on a server without target profile plans", () => {
-  it("says Unavailable and offers no plan action where plans do not record their target profiles", async () => {
+  it("has no Migration plan column and no plan action where plans do not record their target profiles", async () => {
     withCapabilities({ targetProfilePlans: false });
     const planRequests: string[] = [];
     serve({
@@ -44,7 +48,20 @@ describe("TargetProfilesPage on a server without target profile plans", () => {
     renderPage();
 
     const profileRow = await row("Quarkus 3.x");
-    expect(within(profileRow).getByText("Unavailable")).toBeInTheDocument();
+    // A column that would read Unavailable in every row is left out.
+    expect(columnHeaders()).toEqual([
+      "Name",
+      "Generators",
+      "Analysis profile",
+      "Skills",
+      "Row actions",
+    ]);
+    expect(within(profileRow).queryByText("Unavailable")).toBeNull();
+    expect(
+      within(profileRow).getByRole("link", {
+        name: "Quarkus best practices (Always followed)",
+      })
+    ).toBeInTheDocument();
     await openKebab("Quarkus 3.x");
     await screen.findByRole("menuitem", { name: "Rename" });
     expect(
@@ -76,7 +93,7 @@ describe("TargetProfilesPage on a server without target profile plans", () => {
 });
 
 describe("TargetProfilesPage on a server without skills on target profiles", () => {
-  it("says Unavailable for skills, offers no Manage skills and requests none", async () => {
+  it("has no Skills column, offers no Manage skills and requests none", async () => {
     withCapabilities({ hubScopeSkills: false });
     const skillRequests: string[] = [];
     serve({
@@ -88,16 +105,23 @@ describe("TargetProfilesPage on a server without skills on target profiles", () 
     renderPage();
 
     const quarkus = await row("Quarkus 3.x");
-    // The plan still shows; only the Skills cell is unavailable.
+    // The plan still shows; the Skills column is left out.
+    expect(columnHeaders()).toEqual([
+      "Name",
+      "Generators",
+      "Analysis profile",
+      "Migration plan",
+      "Row actions",
+    ]);
     expect(
       within(quarkus).getByRole("link", { name: "Java EE to Quarkus" })
     ).toBeInTheDocument();
-    expect(within(quarkus).getAllByText("Unavailable")).toHaveLength(1);
+    expect(within(quarkus).queryByText("Unavailable")).toBeNull();
     expect(
       within(quarkus).queryByRole("link", { name: /Quarkus best practices/ })
     ).toBeNull();
     const liftAndShift = await row("OpenShift lift and shift");
-    expect(within(liftAndShift).getAllByText("Unavailable")).toHaveLength(1);
+    expect(within(liftAndShift).queryByText("Unavailable")).toBeNull();
     expect(
       within(liftAndShift).queryByRole("link", {
         name: "Containerization standards",
@@ -156,8 +180,33 @@ describe("TargetProfilesPage on a server without skills on target profiles", () 
   });
 });
 
+describe("TargetProfilesPage on a server with neither plans nor skills on target profiles", () => {
+  it("shows only the Hub's columns", async () => {
+    withCapabilities({ targetProfilePlans: false, hubScopeSkills: false });
+    serve();
+    renderPage();
+
+    const quarkus = await row("Quarkus 3.x");
+    expect(columnHeaders()).toEqual([
+      "Name",
+      "Generators",
+      "Analysis profile",
+      "Row actions",
+    ]);
+    expect(within(quarkus).getAllByRole("cell")).toHaveLength(4);
+    expect(within(quarkus).queryByText("Unavailable")).toBeNull();
+    const items = await openKebab("Quarkus 3.x");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Rename",
+      "Manage generators",
+      "Change analysis profile",
+      "Delete",
+    ]);
+  });
+});
+
 describe("TargetProfilesPage for a user who may not read migration plans", () => {
-  it("says Unavailable, requests no plans and keeps Delete on", async () => {
+  it("has no Migration plan column, requests no plans and keeps Delete on", async () => {
     mockGrantedScopes.denied = [agenticWorkflowsReadScopes];
     const planRequests: string[] = [];
     serve({
@@ -170,7 +219,18 @@ describe("TargetProfilesPage for a user who may not read migration plans", () =>
     renderPage();
 
     const profileRow = await row("Quarkus 3.x");
-    expect(within(profileRow).getByText("Unavailable")).toBeInTheDocument();
+    // A column the user cannot read in any row is left out.
+    expect(columnHeaders()).toEqual([
+      "Name",
+      "Generators",
+      "Analysis profile",
+      "Skills",
+      "Row actions",
+    ]);
+    expect(within(profileRow).queryByText("Unavailable")).toBeNull();
+    expect(
+      within(profileRow).queryByRole("link", { name: "Java EE to Quarkus" })
+    ).toBeNull();
     const items = await openKebab("Quarkus 3.x");
     expect(items.map((item) => item.textContent)).toEqual([
       "Rename",

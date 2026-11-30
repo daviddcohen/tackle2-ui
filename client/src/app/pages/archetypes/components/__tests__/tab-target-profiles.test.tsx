@@ -194,7 +194,7 @@ describe("TabTargetProfiles", () => {
     expect(screen.queryByText(/assign a migration plan/)).toBeNull();
   });
 
-  it("says Unavailable and requests no plans for a user who may not read them", () => {
+  it("keeps upstream's table and requests no plans for a user who may not read them", () => {
     mockGrantedScopes.denied = [agenticWorkflowsReadScopes];
     const requests: string[] = [];
     servePlans(() => {
@@ -203,8 +203,15 @@ describe("TabTargetProfiles", () => {
     });
     renderTab();
 
-    expect(screen.getAllByText("Unavailable")).toHaveLength(2);
-    expect(screen.queryByText("Not assigned")).toBeNull();
+    // A column the user cannot read in any row is left out.
+    const table = screen.getByRole("grid", { name: "Target profiles" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent)
+    ).toEqual(["Name", "Generators", "Analysis profile"]);
+    expect(screen.queryByText("Unavailable")).toBeNull();
+    expect(screen.queryByText(/can use one migration plan/)).toBeNull();
     expect(screen.queryAllByText("Loading")).toHaveLength(0);
     expect(requests).toEqual([]);
   });

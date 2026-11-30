@@ -15,16 +15,6 @@ import { useTargetProfilePlans } from "../hooks/useTargetProfilePlans";
 
 import { AssignedMigrationPlan } from "./assigned-migration-plan";
 
-/**
- * What the agentic API changes in the archetype drawer's Target profiles
- * tab: each profile with the migration plan it uses, in place of its
- * generators and analysis profile, which stay on the full page. Off without
- * the agentic API and on a server whose plans do not record their target
- * profiles (`targetProfilePlans`): the tab then keeps upstream's table.
- */
-export const hasTargetProfilePlansTab = () =>
-  isAgenticEnabled && capabilities.targetProfilePlans;
-
 /** The empty state for those who can create, with the plan step. */
 export const useTargetProfilePlansEmptyBody = () => {
   const { t } = useTranslation();
@@ -43,6 +33,16 @@ export const TargetProfilePlansDescription: React.FC = () => {
   );
 };
 
+/**
+ * What the agentic API changes in the archetype drawer's Target profiles
+ * tab: each profile with the migration plan it uses, in place of its
+ * generators and analysis profile, which stay on the full page. Shown only
+ * where `useCanShowTargetProfilePlans` allows: without the agentic API, on a
+ * server whose plans do not record their target profiles
+ * (`targetProfilePlans`), and for a user who may not read plans, the tab
+ * keeps upstream's table, never a Migration plan column that reads
+ * "Unavailable" in every row.
+ */
 export const TargetProfilePlansTable: React.FC<{
   archetype: Archetype;
   linkTo: (pathname: string) => LinkTarget;

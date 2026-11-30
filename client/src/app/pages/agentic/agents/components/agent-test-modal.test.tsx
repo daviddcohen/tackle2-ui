@@ -31,6 +31,21 @@ jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
 );
 
+const mockGrantedScopes: { all: boolean; scopes: string[] } = {
+  all: true,
+  scopes: [],
+};
+jest.mock("@app/auth", () => ({
+  ...jest.requireActual("@app/auth"),
+  useHasSomeScopes: (required: string[]) =>
+    mockGrantedScopes.all ||
+    required.some((scope) => mockGrantedScopes.scopes.includes(scope)),
+}));
+afterEach(() => {
+  mockGrantedScopes.all = true;
+  mockGrantedScopes.scopes = [];
+});
+
 const makeAgent = (
   id: string,
   name: string,
@@ -663,6 +678,54 @@ describe("AgentTestModal", () => {
       ).toBeInTheDocument();
       await fillRequired();
       expect(startButton()).toBeDisabled();
+    });
+
+    it("asks a Hub administrator for a model when Konveyor manages the agent", async () => {
+      withCapabilities({ defaultModel: false });
+      serve();
+      // The Agents the controller ships: Edit is off for everyone.
+      renderModal({ agent: { ...modelless, operatorManaged: true } });
+      expect(noModelAlert()).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "A test run needs a model. Ask a Hub administrator to set one for this agent."
+        )
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Edit the agent/)).toBeNull();
+      await fillRequired();
+      expect(startButton()).toBeDisabled();
+    });
+
+    it("asks a Hub administrator for a model when the user cannot edit agents", async () => {
+      withCapabilities({ defaultModel: false });
+      mockGrantedScopes.all = false;
+      mockGrantedScopes.scopes = [
+        "agentic.agents:get",
+        "agentic.agentruns:post",
+      ];
+      serve();
+      renderModal({ agent: modelless });
+      expect(noModelAlert()).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "A test run needs a model. Ask a Hub administrator to set one for this agent."
+        )
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Edit the agent/)).toBeNull();
+    });
+
+    it("asks a Hub administrator for a default model where one applies", async () => {
+      serve({
+        models: [{ ...organizationDefault, isOrganizationDefault: false }],
+      });
+      renderModal({ agent: { ...modelless, operatorManaged: true } });
+      await waitFor(() => expect(noModelAlert()).toBeInTheDocument());
+      expect(
+        screen.getByText(
+          "A test run needs a model. Ask a Hub administrator to set a default model."
+        )
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Edit the agent/)).toBeNull();
     });
 
     it("cannot start while no organization default is set", async () => {
