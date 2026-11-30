@@ -10,6 +10,7 @@ import {
   breadcrumb,
   currentCrumb,
   expect,
+  expectVisibleWithinClock,
   fixtureGraph,
   gotoWorld,
   main,
@@ -244,6 +245,9 @@ test("selected Archetype drawers survive pagination and filtering without losing
   // The drawer title is the leaf; the trail above it ends at the skill.
   await expect(drawerHeading).toBeVisible();
   await expect(currentCrumb(page)).toHaveCount(0);
+  // The drawer moves focus to its title once it has opened: move focus to
+  // the pagination after that, or the title takes it back.
+  await expect(drawerHeading).toBeFocused();
   const nextPage = page
     .getByRole("button", { name: "Go to next page", exact: true })
     .first();
@@ -531,9 +535,8 @@ test("a failed refresh of a loaded application is said first in the open tab", a
   const panelAlert = panel.getByRole("heading", {
     name: "Danger alert: Error loading application",
   });
-  await expect
-    .poll(afterClock(page, 2, () => panelAlert.isVisible()))
-    .toBe(true);
+  // The next poll (at most 5 s) fails, then its three retries (1 + 2 + 4 s).
+  await expectVisibleWithinClock(page, panelAlert, 20);
   // The page keeps its header and tabs; the alert is tab content.
   await expect(mainHeading(page)).toHaveText(application.name);
   await expect(main(page).getByRole("tablist")).toBeVisible();

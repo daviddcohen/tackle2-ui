@@ -39,3 +39,20 @@ export const expectVisibleAfterClock = (
   seconds = 2
 ) =>
   expect.poll(afterClock(page, seconds, () => locator.isVisible())).toBe(true);
+
+/**
+ * Waits until `locator` shows, moving the fake clock one second at a time
+ * for at most `seconds` of it. The limit is on the fake clock: a slow machine
+ * takes longer in real time but is allowed the same polling and retry time.
+ */
+export const expectVisibleWithinClock = async (
+  page: Page,
+  locator: Locator,
+  seconds: number
+) => {
+  for (let second = 0; second < seconds; second++) {
+    if (await locator.isVisible()) break;
+    await advanceClock(page, 1);
+  }
+  await expect(locator).toBeVisible();
+};
