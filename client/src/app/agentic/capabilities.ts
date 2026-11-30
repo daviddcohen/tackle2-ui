@@ -8,9 +8,10 @@ import { ENV } from "@app/env";
  * here: it is gated only by `isAgenticEnabled`. Each entry below names a
  * feature that waits on a backend piece. While it is off, the UI hides the
  * feature's actions and inputs, never sends its proposed fields (the Hub
- * decodes requests strictly, `internal/api/base.go` `BindJSON`), and renders
- * data that has no source as "Unavailable" (`EmptyTextMessage`), never as
- * "None" or "0".
+ * decodes requests strictly, `internal/api/base.go` `BindJSON`), and hides
+ * whatever would have no source on any object: a section, a column or a
+ * single fact. "Unavailable" (`EmptyTextMessage`), never "None" or "0", is
+ * for a fact some objects have and this one lacks, or a read that failed.
  *
  * The map is static and release-coupled: when the backend ships a piece,
  * its entry becomes `true` in the UI release that supports that backend.
@@ -106,8 +107,9 @@ export interface ProposedCapabilities {
    * skill form's scope pickers, Manage skills on archetypes, target profiles
    * and the application Skills tab, and the matching usage rows.
    *
-   * Off: the pickers and Manage skills are hidden; Hub-scope skill cells
-   * read "Unavailable". Skills attached to Agents are supported.
+   * Off: the pickers, Manage skills and the archetype drawer's Skills fact
+   * are hidden; Hub-scope skill cells read "Unavailable". Skills attached to
+   * Agents are supported.
    *
    * Waits on: a Hub relation from SkillCard to archetype, target profile and
    * application, used when stage AgentRuns are assembled. None of the three
@@ -131,7 +133,9 @@ export interface ProposedCapabilities {
    * Resolving which skills each stage of a plan gets: the plan wizard Skills
    * step, Skills by stage on a plan, and the run dialog's skills preview.
    *
-   * Off: those surfaces show their existing "unavailable" states.
+   * Off: the wizard Skills step and its Excluded skills review line, and
+   * Skills by stage on a plan, are hidden. The run dialog's Review skills by
+   * stage is hidden too unless `applicationMigrations` reports the skills.
    *
    * Waits on: a dry-run resolve over a draft workflow (proposed
    * `POST /hub/agentic/workflows/skills/resolve`) that answers the skills per
@@ -272,7 +276,9 @@ export interface ProposedCapabilities {
    * The skills a run actually assembled: the skills of a plan run and its
    * stages, and runs on the skill Usage tab.
    *
-   * Off: those read "Unavailable".
+   * Off: the Skills by stage section of a plan run and the Skills section
+   * of a stage run are hidden; runs on the skill Usage tab read
+   * "Unavailable".
    *
    * Waits on: the assembled skills on `AgentRun.status` (controller issue
    * #172).

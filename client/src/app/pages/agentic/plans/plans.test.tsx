@@ -811,6 +811,16 @@ describe("MigrationPlansPage", () => {
       runCount: 0,
     };
 
+    it("describes plans without target profiles", async () => {
+      useEndpoints({ plans: [hubPlan] });
+      renderList();
+      await row("Java EE to Quarkus");
+      expect(
+        screen.getByText("agentic.plan.plansDescriptionNoProfiles")
+      ).toBeInTheDocument();
+      expect(screen.queryByText("agentic.plan.plansDescription")).toBeNull();
+    });
+
     it("has no Target profiles column and offers no archetype filter", async () => {
       const user = userEvent.setup();
       useEndpoints({ plans: [{ ...hubPlan, migrationPaths: [] }] });

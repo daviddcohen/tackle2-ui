@@ -186,7 +186,11 @@ const MigrationPlansPage: React.FC = () => {
           title={t("agentic.plan.plansTitle")}
           description={
             <Content component="p">
-              {t("agentic.plan.plansDescription")}
+              {/* Without target profile plans no target profile can use a
+                  plan: a plan runs on applications chosen at launch. */}
+              {capabilities.targetProfilePlans
+                ? t("agentic.plan.plansDescription")
+                : t("agentic.plan.plansDescriptionNoProfiles")}
             </Content>
           }
           breadcrumbs={[]}

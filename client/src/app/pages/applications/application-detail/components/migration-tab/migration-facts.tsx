@@ -29,7 +29,8 @@ import { Fact, LinkTo } from "./types";
  * profiles and no default, Target profiles with the plan each uses). Each
  * name links where it is edited. The latest run's facts are its section's.
  * Without target profile plans the server cannot say which target profile
- * and plan the application runs: those two facts read Unavailable.
+ * and plan the application runs: the target profile reads Unavailable, and
+ * the plan is the latest run's (Unavailable before a run).
  */
 export const MigrationFacts: React.FC<{
   migration: ApplicationMigrationView;
@@ -119,7 +120,15 @@ export const MigrationFacts: React.FC<{
           [
             t("agentic.entity.migrationPlan"),
             !capabilities.targetProfilePlans ? (
-              unavailable
+              // No plan is the application's own: the latest run's, when
+              // there is one.
+              migration.planRunPlan != null ? (
+                <Link {...planTo(migration.planRunPlan.id, linkTo)}>
+                  {migration.planRunPlan.name}
+                </Link>
+              ) : (
+                unavailable
+              )
             ) : migration.plan ? (
               <Link {...planTo(migration.plan.id, linkTo)}>
                 {migration.plan.name}

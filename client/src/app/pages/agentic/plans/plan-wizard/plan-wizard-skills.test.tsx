@@ -915,21 +915,43 @@ describe("PlanWizard Skills step", () => {
     expect(writes.update[0]).not.toHaveProperty("excludedSkills");
   });
 
-  it("says the server cannot preview the skills without skill resolution, and asks for none", async () => {
+  it("has no Skills step or Excluded skills fact without skill resolution, and asks for none", async () => {
+    // A whole step that could only say Unavailable on every plan: hidden.
+    withCapabilities({ planSkillResolve: false });
+    expectWrites({ update: defaultReply });
+    const actor = user();
+    render(
+      <PlanWizard
+        isOpen
+        plan={withExclusions([{ id: "77", name: "Retired skill" }])}
+        onClose={jest.fn()}
+      />
+    );
+    expect(
+      screen
+        .getAllByRole("button", {
+          name: /^(Plan details|Stages|Skills|Review)$/,
+        })
+        .map((button) => button.textContent)
+    ).toEqual(["Plan details", "Stages", "Review"]);
+    await actor.click(stepButton("Review"));
+    expect(screen.queryByText("Excluded skills")).toBeNull();
+    expect(screen.queryByText("Unavailable")).toBeNull();
+    await actor.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes.update).toHaveLength(1));
+    // Nothing is known about what resolves: the stored exclusions stay.
+    expect(writes.update[0].excludedSkills).toEqual([{ id: "77" }]);
+    expect(resolveRequests).toHaveLength(0);
+  });
+
+  it("goes from Stages to Review when creating without skill resolution", async () => {
     withCapabilities({ planSkillResolve: false });
     const actor = user();
-    await editToSkills(actor);
+    await createToSkills(actor);
     expect(
-      screen.getByText(
-        "This server cannot preview the skills of a migration plan."
-      )
+      await screen.findByRole("button", { name: "Create" })
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("You can still save the plan.")
-    ).toBeInTheDocument();
-    await actor.click(stepButton("Review"));
-    expect(within(reviewFact()).getByText("Unavailable")).toBeInTheDocument();
-    expect(resolveRequests).toHaveLength(0);
+    expect(screen.queryByText("Excluded skills")).toBeNull();
   });
 
   it("leaves the Every stage note out without target profile plans", async () => {

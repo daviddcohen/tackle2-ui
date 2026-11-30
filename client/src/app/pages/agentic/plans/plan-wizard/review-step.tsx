@@ -78,9 +78,7 @@ const PlanSkillsSummary: React.FC<PlanSkillsSummaryProps> = ({
   savedExcluded,
 }) => {
   const { t } = useTranslation();
-  const state = capabilities.planSkillResolve
-    ? planSkillsState(query)
-    : "unavailable";
+  const state = planSkillsState(query);
   if (state === "loading") {
     return (
       <Skeleton
@@ -221,7 +219,8 @@ export const ReviewStep: React.FC<ReviewStepProps> = ({
             </DescriptionListDescription>
           </DescriptionListGroup>
         )}
-        {capabilities.skillExclusions && (
+        {/* Without resolved skills no exclusion can be named or set. */}
+        {capabilities.skillExclusions && capabilities.planSkillResolve && (
           <DescriptionListGroup>
             <DescriptionListTerm>
               {t("agentic.plan.reviewExcludedSkills")}

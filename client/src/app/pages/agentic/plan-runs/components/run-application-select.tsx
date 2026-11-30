@@ -11,7 +11,7 @@ import display from "@patternfly/react-styles/css/utilities/Display/display";
 
 import { HubRef, RunStatus } from "@app/agentic";
 
-import { statusPresentation } from "../../components/agentic-status";
+import { runStatusPresentation } from "../../components/agentic-status";
 
 export interface RunApplicationSelectProps {
   /** The run's applications, in the run's order (the options' order). */
@@ -28,6 +28,8 @@ export interface RunApplicationSelectProps {
    * option without a description.
    */
   statuses?: ReadonlyMap<number, RunStatus>;
+  /** The run has ended: a Pending agent run reads "Not run". */
+  runEnded?: boolean;
   /** The toggle, for the page to move focus to it. */
   toggleRef?: React.RefObject<HTMLButtonElement | null>;
 }
@@ -44,6 +46,7 @@ export const RunApplicationSelect: React.FC<RunApplicationSelectProps> = ({
   selectedId,
   onSelect,
   statuses,
+  runEnded,
   toggleRef: callerToggleRef,
 }) => {
   const { t } = useTranslation();
@@ -101,7 +104,7 @@ export const RunApplicationSelect: React.FC<RunApplicationSelectProps> = ({
               value={application.id}
               description={
                 status != null
-                  ? t(statusPresentation.run[status].labelKey)
+                  ? t(runStatusPresentation(status, runEnded).labelKey)
                   : undefined
               }
             >

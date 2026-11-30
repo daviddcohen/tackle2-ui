@@ -10,6 +10,8 @@ import {
   getMigrationDisplayStatus,
   getStageAttention,
   isPreflightReady,
+  isTerminalRunPhase,
+  withApplicationAgentRuns,
 } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
@@ -32,6 +34,7 @@ import { planRunPath } from "@app/pages/agentic/paths";
 import {
   useFetchApplicationMigrations,
   useFetchPlanRun,
+  useFetchPlanRunAgentRuns,
   useFetchPlanRuns,
   useResolveApplicationMigrationRequestMutation,
 } from "@app/queries/agentic";
@@ -89,6 +92,25 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
     isLoading: isLoadingRun,
     fetchError: runError,
   } = useFetchPlanRun(migration.planRun?.id);
+  // The run's agent runs (the same read as the run's own): this
+  // application's stage ends and failure reason where the view has none.
+  const { agentRuns } = useFetchPlanRunAgentRuns(
+    migration.planRun?.id,
+    planRun?.status
+  );
+  // Once this application's run has ended, its stages that never ran read
+  // "Not run", whether or not the other applications' runs go on.
+  const runEnded = isTerminalRunPhase(migration.runPhase ?? planRun?.status);
+  const migrationStages = React.useMemo(
+    () =>
+      withApplicationAgentRuns(
+        migration.stages,
+        planRun,
+        agentRuns,
+        applicationId
+      ),
+    [migration.stages, planRun, agentRuns, applicationId]
+  );
   // How many plan runs include the application: the Plan runs tab's query.
   // The tab does not wait for it: until it is read, or when it never was,
   // the count is not said. A failed refresh keeps the last read, like the
@@ -178,8 +200,11 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
         {/* A run that used a plan chosen at launch is still shown. */}
         {migration.planRun != null &&
           latestRun(
-            migration.stages.length > 0 && (
-              <ApplicationStagesTable stages={migration.stages} />
+            migrationStages.length > 0 && (
+              <ApplicationStagesTable
+                stages={migrationStages}
+                runEnded={runEnded}
+              />
             )
           )}
       </DetailSections>
@@ -187,18 +212,16 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
   }
 
   const status = getMigrationDisplayStatus(migration);
-  const failedStage = migration.stages.find(
-    (stage) => stage.phase === "Failed"
-  );
+  const failedStage = migrationStages.find((stage) => stage.phase === "Failed");
   const attention = planRun != null ? getStageAttention(planRun) : undefined;
   // The alert shows the failure's summary, so the Stages table leaves it out.
   const alertShowsFailure = attention?.kind === "failed";
   const stages =
     alertShowsFailure && failedStage != null
-      ? migration.stages.map((stage) =>
+      ? migrationStages.map((stage) =>
           stage === failedStage ? { ...stage, summary: undefined } : stage
         )
-      : migration.stages;
+      : migrationStages;
   const hasRun = migration.planRun != null;
   const cannotStart =
     !hasRun &&
@@ -259,7 +282,7 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
         />
         {latestRun(
           hasRun && stages.length > 0 ? (
-            <ApplicationStagesTable stages={stages} />
+            <ApplicationStagesTable stages={stages} runEnded={runEnded} />
           ) : status === "preflightReady" && openRunMigrationPlan != null ? (
             <SectionEmpty
               action={

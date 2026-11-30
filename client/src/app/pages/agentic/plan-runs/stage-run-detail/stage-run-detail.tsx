@@ -4,7 +4,11 @@ import { Link, generatePath, useParams } from "react-router-dom";
 import { PageSection, Tab, TabTitleText, Tabs } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
-import { getOrderedStageRuns, getStageDefinition } from "@app/agentic";
+import {
+  getOrderedStageRuns,
+  getStageDefinition,
+  isTerminalRunPhase,
+} from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { PageHeader } from "@app/components/PageHeader";
@@ -160,6 +164,9 @@ const StageRunDetail: React.FC = () => {
     stageRun,
     selection.isSeveral ? selection.agentRun : undefined
   );
+  // Once the run has ended, a stage (or an application's part) that never
+  // ran reads "Not run" rather than Pending.
+  const runEnded = isTerminalRunPhase(planRun.status);
   const ordered = getOrderedStageRuns(planRun);
   const position = {
     position: ordered.findIndex((s) => s.stageId === stageRun.stageId) + 1,
@@ -220,10 +227,15 @@ const StageRunDetail: React.FC = () => {
                   selectedId: selection.selectedId,
                   onSelect: selection.select,
                   statuses: selection.applicationStatuses,
+                  runEnded,
                   toggleRef: attention.toggleRef,
                 }}
               />
-              <RunStatusLine status={shown.status} focusRef={statusLineRef}>
+              <RunStatusLine
+                status={shown.status}
+                runEnded={runEnded}
+                focusRef={statusLineRef}
+              >
                 {shown.startedAt ? (
                   <Trans
                     i18nKey="agentic.stageRun.statusLineStarted"

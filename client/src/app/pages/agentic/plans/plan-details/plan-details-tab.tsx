@@ -235,52 +235,56 @@ export const PlanDetailsTab: React.FC<PlanDetailsTabProps> = ({
             }
           />
         </DetailSection>
-        <DetailSection
-          title={t("agentic.stageSkills.title")}
-          // The Every stage note sits here, after the first sentence:
-          // the table's Every stage title carries only the subtitle that
-          // every context shows. Without target profile plans there is no
-          // such note to give (as in the wizard's Skills step).
-          description={t("agentic.planDetail.skillsByStageDescription", {
-            everyStage: !capabilities.targetProfilePlans
-              ? ""
-              : (migrationPaths ?? []).length > 0
-                ? t("agentic.stageSkills.everyStagePlanNote")
-                : t("agentic.stageSkills.everyStageNoPath"),
-          }).trimEnd()}
-        >
-          <PlanSkillsSection
-            query={skillsQuery}
-            // In the same wrapper as the result, so the table stays in
-            // place (its skeleton rows fill in) when the skills arrive.
-            loading={
-              <div tabIndex={-1}>
+        {/* Without plan skill resolution no plan reports them: the section
+            is left out rather than read Unavailable on every plan. */}
+        {capabilities.planSkillResolve && (
+          <DetailSection
+            title={t("agentic.stageSkills.title")}
+            // The Every stage note sits here, after the first sentence:
+            // the table's Every stage title carries only the subtitle that
+            // every context shows. Without target profile plans there is no
+            // such note to give (as in the wizard's Skills step).
+            description={t("agentic.planDetail.skillsByStageDescription", {
+              everyStage: !capabilities.targetProfilePlans
+                ? ""
+                : (migrationPaths ?? []).length > 0
+                  ? t("agentic.stageSkills.everyStagePlanNote")
+                  : t("agentic.stageSkills.everyStageNoPath"),
+            }).trimEnd()}
+          >
+            <PlanSkillsSection
+              query={skillsQuery}
+              // In the same wrapper as the result, so the table stays in
+              // place (its skeleton rows fill in) when the skills arrive.
+              loading={
+                <div tabIndex={-1}>
+                  <StageSkillsTable
+                    {...skillsTableProps}
+                    skills={undefined}
+                    isLoading
+                  />
+                </div>
+              }
+              unavailable={
                 <StageSkillsTable
                   {...skillsTableProps}
                   skills={undefined}
-                  isLoading
+                  unavailableText={t("agentic.planDetail.skillsNotAvailable")}
                 />
-              </div>
-            }
-            unavailable={
-              <StageSkillsTable
-                {...skillsTableProps}
-                skills={undefined}
-                unavailableText={t("agentic.planDetail.skillsNotAvailable")}
-              />
-            }
-          >
-            {(skills, resultRef) => (
-              <div ref={resultRef} tabIndex={-1}>
-                <StageSkillsTable
-                  {...skillsTableProps}
-                  skills={skills}
-                  linkTo={childLink}
-                />
-              </div>
-            )}
-          </PlanSkillsSection>
-        </DetailSection>
+              }
+            >
+              {(skills, resultRef) => (
+                <div ref={resultRef} tabIndex={-1}>
+                  <StageSkillsTable
+                    {...skillsTableProps}
+                    skills={skills}
+                    linkTo={childLink}
+                  />
+                </div>
+              )}
+            </PlanSkillsSection>
+          </DetailSection>
+        )}
       </DetailSections>
     </PageSection>
   );
