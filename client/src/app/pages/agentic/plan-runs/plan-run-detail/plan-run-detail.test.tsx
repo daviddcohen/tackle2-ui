@@ -423,6 +423,21 @@ describe("PlanRunDetail", () => {
   const skillsTable = () =>
     screen.findByRole("grid", { name: "Skills by stage" });
 
+  it("leaves Skills by stage out on a server that reports no run's skills", async () => {
+    withCapabilities({ runSkills: false });
+    useRun(run({ skills: undefined }));
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Stages" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { level: 2, name: "Skills by stage" })
+    ).toBeNull();
+    expect(
+      screen.queryByText("This server does not report the skills of a run yet.")
+    ).toBeNull();
+  });
+
   it("says Unavailable, with why, when the run reports no skills", async () => {
     useRun(run({ skills: undefined }));
     renderPage();
@@ -612,6 +627,25 @@ describe("PlanRunDetail", () => {
     ).toBeNull();
   });
 
+  it("says Not run for the stages a failed run never started", async () => {
+    useRun(
+      run({
+        applications: [{ id: 1, name: "Customer Management" }],
+        status: "Failed",
+        stageRuns: [
+          stage(1, "Prepare proposal", "Failed", { output: "Error: boom" }),
+          stage(2, "Migrate", "Pending"),
+        ],
+      })
+    );
+    renderPage();
+    const migrate = (
+      await screen.findByRole("link", { name: "Migrate" })
+    ).closest("tr") as HTMLElement;
+    expect(migrate).toHaveTextContent("Not run");
+    expect(migrate).not.toHaveTextContent("Pending");
+  });
+
   it("offers Run migration plan on a failed run only with the scope", async () => {
     // On one application: the Hub reads a failure from the stage's agent
     // run, which on several would name the application that failed.
@@ -675,6 +709,45 @@ describe("PlanRunDetail", () => {
     expect(screen.getByRole("link", { name: "Review stage" })).toHaveAttribute(
       "href",
       "/plan-runs/1/stages/1?tab=logs&application=3"
+    );
+  });
+
+  it("names whose reason it shows when several applications failed", async () => {
+    // The stage output is the first failed agent run's reason.
+    useRun(
+      run({
+        status: "Failed",
+        stageRuns: [
+          stage(1, "Prepare proposal", "Failed", { output: "Error: boom" }),
+          stage(2, "Migrate", "Pending"),
+        ],
+      })
+    );
+    useAgentRuns(
+      [
+        { id: 1, name: "Customer Management" },
+        { id: 3, name: "Claims Processing" },
+      ].map(({ id, name }) => ({
+        name: `run-1-prepare-proposal-app-${id}`,
+        runId: "1",
+        stageId: "1",
+        application: { id, name },
+        phase: "Failed" as const,
+        containers: ["agent"],
+      }))
+    );
+    renderPage();
+    expect(
+      await screen.findByText("Customer Management: Error: boom")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        name: "Danger alert: Prepare proposal failed",
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review stage" })).toHaveAttribute(
+      "href",
+      "/plan-runs/1/stages/1?tab=logs&application=1"
     );
   });
 

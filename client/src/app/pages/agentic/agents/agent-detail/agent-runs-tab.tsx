@@ -10,6 +10,7 @@ import {
   EntityId,
   PlanRun,
   StageRun,
+  isTerminalRunPhase,
   stageRunDurationSeconds,
   startedSortValue,
 } from "@app/agentic";
@@ -72,6 +73,11 @@ const StageRunsSection: React.FC<{
       ),
     [planRuns, agentId]
   );
+  // The plan runs list carries a stage's times only where the server
+  // reports them on the workflow run (the Hub does not: only the run's own
+  // page reads them, from its agent runs). Rather than two columns that
+  // read Unavailable in every row, they are left out until a row has one.
+  const hasTimes = rows.some(({ stageRun }) => stageRun.startedAt != null);
 
   const tableControls = useLocalTableControls({
     tableName: "agent-stage-runs-table",
@@ -87,11 +93,18 @@ const StageRunsSection: React.FC<{
     isSortEnabled: true,
     sortableColumns: ["started"],
     initialSort: { columnKey: "started", direction: "desc" },
-    getSortValues: ({ stageRun }) => ({
-      started: startedSortValue(stageRun.status, stageRun.startedAt),
+    // Without stage times the list is newest run first, each run's stages
+    // in order; a stage its ended run never started sorts as the oldest.
+    getSortValues: ({ run, stageRun }) => ({
+      started: !hasTimes
+        ? Date.parse(run.startedAt) || 0
+        : isTerminalRunPhase(run.status) && stageRun.status === "Pending"
+          ? 0
+          : startedSortValue(stageRun.status, stageRun.startedAt),
     }),
     isPaginationEnabled: true,
     initialItemsPerPage: 10,
+    forceNumRenderedColumns: hasTimes ? undefined : 3,
     isLoading,
   });
   const {
@@ -136,14 +149,18 @@ const StageRunsSection: React.FC<{
                     {...getThProps({ columnKey: "status" })}
                     modifier="fitContent"
                   />
-                  <Th
-                    {...getThProps({ columnKey: "started" })}
-                    modifier="fitContent"
-                  />
-                  <Th
-                    {...getThProps({ columnKey: "duration" })}
-                    modifier="fitContent"
-                  />
+                  {hasTimes && (
+                    <>
+                      <Th
+                        {...getThProps({ columnKey: "started" })}
+                        modifier="fitContent"
+                      />
+                      <Th
+                        {...getThProps({ columnKey: "duration" })}
+                        modifier="fitContent"
+                      />
+                    </>
+                  )}
                 </TableHeaderContentWithControls>
               </Tr>
             </Thead>
@@ -196,28 +213,37 @@ const StageRunsSection: React.FC<{
                           modifier="nowrap"
                           {...getTdProps({ columnKey: "status" })}
                         >
-                          <RunStatus status={stageRun.status} />
+                          <RunStatus
+                            status={stageRun.status}
+                            runEnded={isTerminalRunPhase(run.status)}
+                          />
                         </Td>
-                        <Td
-                          modifier="nowrap"
-                          {...getTdProps({ columnKey: "started" })}
-                        >
-                          {isPending
-                            ? notStarted
-                            : stageRun.startedAt
-                              ? formatTableDate(new Date(stageRun.startedAt))
-                              : unavailable}
-                        </Td>
-                        <Td
-                          modifier="nowrap"
-                          {...getTdProps({ columnKey: "duration" })}
-                        >
-                          {duration != null
-                            ? formatDuration(duration)
-                            : isPending
-                              ? notStarted
-                              : unavailable}
-                        </Td>
+                        {hasTimes && (
+                          <>
+                            <Td
+                              modifier="nowrap"
+                              {...getTdProps({ columnKey: "started" })}
+                            >
+                              {isPending
+                                ? notStarted
+                                : stageRun.startedAt
+                                  ? formatTableDate(
+                                      new Date(stageRun.startedAt)
+                                    )
+                                  : unavailable}
+                            </Td>
+                            <Td
+                              modifier="nowrap"
+                              {...getTdProps({ columnKey: "duration" })}
+                            >
+                              {duration != null
+                                ? formatDuration(duration)
+                                : isPending
+                                  ? notStarted
+                                  : unavailable}
+                            </Td>
+                          </>
+                        )}
                       </TableRowContentWithControls>
                     </Tr>
                   );

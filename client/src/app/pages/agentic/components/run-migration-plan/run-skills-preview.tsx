@@ -53,6 +53,15 @@ export interface RunSkillsPreviewProps {
 }
 
 /**
+ * Whether the dialog can report any plan run's skills: resolved by the
+ * server (`planSkillResolve`) or from an application's migration view
+ * (`applicationMigrations`). Without either the review would read
+ * Unavailable as a whole, so the dialog leaves it out.
+ */
+export const canReviewRunSkills = () =>
+  capabilities.planSkillResolve || capabilities.applicationMigrations;
+
+/**
  * "Skills by stage" in the Run migration plan dialog:
  * what each stage's agent gets in each plan run Run starts, built
  * from the same groups as the start request, with an Include checkbox per
@@ -94,8 +103,9 @@ export const RunSkillsPreview: React.FC<RunSkillsPreviewProps> = ({
 
   // One paragraph, like the wizard's Skills step. The "Every stage:
   // {application}" titles say which skills go to one application only.
+  // Clearing a skill is offered only where a run can exclude one.
   const intro = [
-    t("agentic.runSkills.intro"),
+    capabilities.skillExclusions ? t("agentic.runSkills.intro") : null,
     isRerun ? t("agentic.execution.previewRerun") : null,
     isRerun && hasRerunExclusions ? t("agentic.runSkills.rerunExcluded") : null,
   ]
@@ -130,11 +140,16 @@ export const RunSkillsPreview: React.FC<RunSkillsPreviewProps> = ({
               </StackItem>
             ) : (
               <>
-                <StackItem>
-                  <Content component="p" className={textStyles.textColorSubtle}>
-                    {intro}
-                  </Content>
-                </StackItem>
+                {intro !== "" && (
+                  <StackItem>
+                    <Content
+                      component="p"
+                      className={textStyles.textColorSubtle}
+                    >
+                      {intro}
+                    </Content>
+                  </StackItem>
+                )}
                 {groups.map((group, index) => (
                   <StackItem key={group.plan.id}>
                     <RunGroupPreview

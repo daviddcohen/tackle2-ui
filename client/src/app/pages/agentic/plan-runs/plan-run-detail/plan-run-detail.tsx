@@ -7,9 +7,11 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { DevPaths } from "@app/Paths";
 import {
   getStageAttention,
+  isTerminalRunPhase,
   planRunDurationSeconds,
   stageAgentRunsOf,
   stageAttentionApplications,
+  stageFailureApplication,
 } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
@@ -127,6 +129,19 @@ const PlanRunDetail: React.FC = () => {
           planRun.applications
         )
       : [];
+  // Failed for several: the reason shown is the first failed agent run's,
+  // so the alert says whose, and "Review stage" opens that one.
+  const failedStageRun =
+    attentionStage?.kind === "failed" ? attentionStage.stageRun : undefined;
+  const failureApplication =
+    failedStageRun != null
+      ? stageFailureApplication(
+          stageAgentRunsOf(agentRuns, failedStageRun.stageId),
+          failedStageRun.output,
+          attentionApplications
+        )
+      : undefined;
+  const reviewApplication = failureApplication ?? attentionApplications[0];
   const facts: [string, React.ReactNode][] = [
     [
       t("agentic.entity.migrationPlan"),
@@ -170,7 +185,7 @@ const PlanRunDetail: React.FC = () => {
       </span>,
     ],
     // Only with a snapshot: without one the server does not say what the
-    // run left out (Skills by stage reads "Unavailable").
+    // run left out (Skills by stage reads "Unavailable" or is left out).
     ...(planRun.skills != null
       ? [
           [
@@ -236,6 +251,7 @@ const PlanRunDetail: React.FC = () => {
                 ? attentionApplications[0].name
                 : undefined
             }
+            failureApplicationName={failureApplication?.name}
             reviewStageTo={(stageRun) => {
               const search = new URLSearchParams();
               // A failure is read in the saved log, where the server
@@ -243,11 +259,8 @@ const PlanRunDetail: React.FC = () => {
               if (stageRun.status === "Failed" && capabilities.agentRunLogs) {
                 search.set("tab", "logs");
               }
-              if (attentionApplications.length > 0) {
-                search.set(
-                  APPLICATION_PARAM,
-                  String(attentionApplications[0].id)
-                );
+              if (reviewApplication != null) {
+                search.set(APPLICATION_PARAM, String(reviewApplication.id));
               }
               const query = search.toString();
               return runLink(
@@ -275,6 +288,7 @@ const PlanRunDetail: React.FC = () => {
           <PlanRunStagesTable
             stageRuns={planRun.stageRuns}
             runId={planRun.id}
+            runEnded={isTerminalRunPhase(planRun.status)}
             linkTo={runLink}
             agentRuns={{
               agentRuns,
@@ -286,41 +300,44 @@ const PlanRunDetail: React.FC = () => {
         </DetailSection>
 
         {/* The run's snapshot, rendered as given: undefined is not
-            reported, never "no skills". */}
-        <DetailSection
-          title={t("agentic.stageSkills.title")}
-          description={
-            // Not reported: "Unavailable" and its reason say it all.
-            planRun.skills == null
-              ? undefined
-              : planRun.applications.length > 1
-                ? `${t("agentic.planRun.skillsByStageDescription")} ${t(
-                    "agentic.stageSkills.everyStagePerApplication"
-                  )}`
-                : t("agentic.planRun.skillsByStageDescription")
-          }
-        >
-          <StageSkillsTable
-            skills={planRun.skills}
-            context="run"
-            linkTo={runLink}
-            // Many applications: their Every stage groups start collapsed,
-            // the stages stay open.
-            defaultExpanded={
-              planRun.applications.length > EVERY_STAGE_COLLAPSE_AFTER
-                ? "stages"
-                : "all"
+            reported, never "no skills". Left out on a server that reports
+            no run's skills. */}
+        {capabilities.runSkills && (
+          <DetailSection
+            title={t("agentic.stageSkills.title")}
+            description={
+              // Not reported: "Unavailable" and its reason say it all.
+              planRun.skills == null
+                ? undefined
+                : planRun.applications.length > 1
+                  ? `${t("agentic.planRun.skillsByStageDescription")} ${t(
+                      "agentic.stageSkills.everyStagePerApplication"
+                    )}`
+                  : t("agentic.planRun.skillsByStageDescription")
             }
-            // Who left each excluded row out: the run, or its plan.
-            excludedLabel={({ skill }) => ({
-              text: runExcludedIds.has(skill.id)
-                ? t("agentic.runSkills.excludedForRun")
-                : t("agentic.runSkills.excludedByPlan"),
-            })}
-            unavailableText={t("agentic.planRun.skillsUnavailable")}
-            aria-label={t("agentic.stageSkills.title")}
-          />
-        </DetailSection>
+          >
+            <StageSkillsTable
+              skills={planRun.skills}
+              context="run"
+              linkTo={runLink}
+              // Many applications: their Every stage groups start collapsed,
+              // the stages stay open.
+              defaultExpanded={
+                planRun.applications.length > EVERY_STAGE_COLLAPSE_AFTER
+                  ? "stages"
+                  : "all"
+              }
+              // Who left each excluded row out: the run, or its plan.
+              excludedLabel={({ skill }) => ({
+                text: runExcludedIds.has(skill.id)
+                  ? t("agentic.runSkills.excludedForRun")
+                  : t("agentic.runSkills.excludedByPlan"),
+              })}
+              unavailableText={t("agentic.planRun.skillsUnavailable")}
+              aria-label={t("agentic.stageSkills.title")}
+            />
+          </DetailSection>
+        )}
       </RunPageBody>
 
       {runMigrationPlan.modal}

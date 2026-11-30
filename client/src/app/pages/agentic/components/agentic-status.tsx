@@ -232,12 +232,31 @@ const PresentedStatus: React.FC<
   );
 };
 
-/** Run, stage and agent test run status. */
+/**
+ * A stage that never ran in a run that has ended: nothing will start it,
+ * so it reads "Not run" rather than Pending.
+ */
+const notRun: StatusPresentation = {
+  labelKey: "agentic.runStatus.notRun",
+  icon: MinusCircleIcon,
+};
+
+/** A run or stage status; `runEnded` for a stage of a run that has ended. */
+export const runStatusPresentation = (
+  status: RunStatusValue,
+  runEnded = false
+): StatusPresentation =>
+  runEnded && status === "Pending" ? notRun : statusPresentation.run[status];
+
+/**
+ * Run, stage and agent test run status. With `runEnded` (a stage of a run
+ * that has ended), a Pending stage reads "Not run".
+ */
 export const RunStatus: React.FC<
-  AgenticStatusProps & { status: RunStatusValue }
-> = ({ status, ...props }) => (
+  AgenticStatusProps & { status: RunStatusValue; runEnded?: boolean }
+> = ({ status, runEnded, ...props }) => (
   <PresentedStatus
-    presentation={statusPresentation.run[status]}
+    presentation={runStatusPresentation(status, runEnded)}
     value={status}
     {...props}
   />

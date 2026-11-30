@@ -114,6 +114,116 @@ describe("AgentRunsTab", () => {
     ).toHaveAttribute("href", "/plan-runs/1/stages/1");
   });
 
+  it("leaves out Started and Duration when no stage of the list has a time", async () => {
+    // The Hub's workflow runs carry no stage times: only the status.
+    renderTab({
+      runs: {
+        planRuns: [
+          run("1", [stage("1", "2", { status: "Failed" })]),
+          run("2", [stage("1", "2", { status: "Pending" })]),
+        ],
+        agentTestRuns: [],
+      },
+    });
+    await screen.findByRole("link", { name: "Run #1: Plan" });
+    const table = screen.getByRole("grid", { name: "Migration plan stages" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent)
+    ).toEqual(["Run", "Stage", "Status"]);
+    expect(within(table).queryByText("Unavailable")).toBeNull();
+    rowsOf("Migration plan stages").forEach((row) =>
+      expect(within(row).getAllByRole("cell")).toHaveLength(3)
+    );
+  });
+
+  it("lists the newest run first when no stage has a time, never-run stages last", async () => {
+    // Sorting by the hidden Started column put every Pending stage on top,
+    // a month-old run's never-run stage above the newest run.
+    renderTab({
+      runs: {
+        planRuns: [
+          {
+            ...run("1", [
+              stage("1", "2", { status: "Failed" }),
+              stage("2", "2", { status: "Pending" }),
+            ]),
+            status: "Failed",
+            startedAt: "2026-11-01T10:00:00Z",
+          },
+          {
+            ...run("9", [stage("1", "2", { status: "Succeeded" })]),
+            status: "Succeeded",
+            startedAt: "2026-11-30T10:00:00Z",
+          },
+        ],
+        agentTestRuns: [],
+      },
+    });
+    await screen.findByRole("link", { name: "Run #9: Plan" });
+    expect(
+      rowsOf("Migration plan stages").map((row) =>
+        within(row)
+          .getAllByRole("cell")
+          .map((cell) => cell.textContent)
+      )
+    ).toEqual([
+      ["Run #9: Plan", "Stage 1", "Succeeded"],
+      ["Run #1: Plan", "Stage 1", "Failed"],
+      ["Run #1: Plan", "Stage 2", "Not run"],
+    ]);
+  });
+
+  it("sorts a stage its ended run never started below the timed ones", async () => {
+    renderTab({
+      runs: {
+        planRuns: [
+          {
+            ...run("1", [
+              stage("1", "2", {
+                status: "Failed",
+                startedAt: "2026-11-01T10:00:00Z",
+                completedAt: "2026-11-01T10:05:00Z",
+              }),
+              stage("2", "2", { status: "Pending" }),
+            ]),
+            status: "Failed",
+          },
+        ],
+        agentTestRuns: [],
+      },
+    });
+    await screen.findAllByRole("link", { name: "Run #1: Plan" });
+    const rows = rowsOf("Migration plan stages");
+    expect(rows[0]).toHaveTextContent("Failed");
+    expect(rows[1]).toHaveTextContent("Not run");
+  });
+
+  it("says Not run for a stage its ended run never started, Pending while the run goes on", async () => {
+    renderTab({
+      runs: {
+        planRuns: [
+          {
+            ...run("1", [stage("1", "2", { status: "Pending" })]),
+            status: "Failed",
+          },
+          run("2", [stage("1", "2", { status: "Pending" })]),
+        ],
+        agentTestRuns: [],
+      },
+    });
+    const ended = (
+      await screen.findByRole("link", { name: "Run #1: Plan" })
+    ).closest("tr") as HTMLElement;
+    expect(ended).toHaveTextContent("Not run");
+    expect(ended).not.toHaveTextContent("Pending");
+    const running = screen
+      .getByRole("link", { name: "Run #2: Plan" })
+      .closest("tr") as HTMLElement;
+    expect(running).toHaveTextContent("Pending");
+  });
+
   it("lists the test runs without a type column", async () => {
     renderTab();
     expect(

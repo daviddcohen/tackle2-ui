@@ -1477,6 +1477,7 @@
       "notFoundBody": "This migration plan may have been deleted, or the link is out of date.",
       "notFoundTitle": "Migration plan not found",
       "plansDescription": "A migration plan is a reusable, ordered set of stages. Target profiles use it to migrate their archetype's applications.",
+      "plansDescriptionNoProfiles": "A migration plan is a reusable, ordered set of stages. Run it on applications from the Application inventory.",
       "plansTitle": "Migration plans",
       "reviewStep": "Review",
       "removeStage": "Remove {{stage}}",
@@ -2002,7 +2003,8 @@
       "running": "Running",
       "succeeded": "Succeeded",
       "failed": "Failed",
-      "awaitingApproval": "Action required"
+      "awaitingApproval": "Action required",
+      "notRun": "Not run"
     },
     "configurationStatus": {
       "passed": "Passed",
@@ -2158,6 +2160,7 @@
       "viewPlanRun": "View plan run",
       "failedTitle": "{{stage}} failed",
       "failedForApplication": "{{stage}} failed for {{application}}",
+      "failureReasonOf": "{{application}}: {{reason}}",
       "showApplication": "Show {{application}}",
       "runFailedTitle": "Plan run failed",
       "failedNextStep": "Fix the cause in the application repositories, then run the migration plan again.",
