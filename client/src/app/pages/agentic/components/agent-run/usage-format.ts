@@ -22,6 +22,31 @@ const percentFormat = new Intl.NumberFormat(LOCALE, {
 /** A token count in compact notation: 121400 is "121K", 1290000 is "1.29M". */
 export const formatTokens = (tokens: number) => compactFormat.format(tokens);
 
+/**
+ * The run's token counts as one value: "121K input, 48.2K output", or the
+ * one it reports; undefined when it reports neither.
+ */
+export const formatTokenCounts = (
+  usage: AgentRunUsage | undefined,
+  t: (key: string, values: Record<string, string>) => string
+): string | undefined => {
+  const input = usage?.inputTokens;
+  const output = usage?.outputTokens;
+  if (input != null && output != null) {
+    return t("agentic.stageRun.tokensInputOutput", {
+      input: formatTokens(input),
+      output: formatTokens(output),
+    });
+  }
+  if (input != null) {
+    return t("agentic.stageRun.tokensInput", { input: formatTokens(input) });
+  }
+  if (output != null) {
+    return t("agentic.stageRun.tokensOutput", { output: formatTokens(output) });
+  }
+  return undefined;
+};
+
 /** A whole percentage (0 to 100) as text: 61 is "61%". */
 export const formatPercent = (percent: number) =>
   percentFormat.format(percent / 100);
@@ -91,3 +116,51 @@ export const hasUsageReading = (usage: AgentRunUsage | undefined) =>
     usage.compactions,
     usage.cost,
   ].some((value) => value != null);
+
+/**
+ * A running stage whose agent run has not reported any usage reading yet.
+ * Decided from the data, not from a timestamp: a backend that reports usage
+ * only when the run ends (today's harness) says "Not reported yet" for the
+ * whole run, and promises no update.
+ */
+export const hasNoUsageYet = (
+  phase: RunStatus,
+  usage: AgentRunUsage | undefined
+) => phase === "Running" && !hasUsageReading(usage);
+
+/** What the context window of one stage reads, in the fact and the table cell. */
+export type ContextUsageState =
+  /** The stage has no agent run yet. */
+  | { kind: "pending" }
+  /** The agent runs are still loading. */
+  | { kind: "loading" }
+  /** A running stage whose run has reported no usage reading yet. */
+  | { kind: "notReportedYet" }
+  /** The agent runs could not be read. */
+  | { kind: "unavailable" }
+  /** The run does not report its context occupancy or window. */
+  | { kind: "notReported" }
+  | { kind: "reading"; usage: AgentRunUsage; percent: number };
+
+export const contextUsageState = ({
+  phase,
+  usage,
+  isLoading = false,
+  isUnavailable = false,
+}: {
+  phase: RunStatus;
+  usage?: AgentRunUsage;
+  isLoading?: boolean;
+  isUnavailable?: boolean;
+}): ContextUsageState => {
+  if (phase === "Pending") return { kind: "pending" };
+  if (isLoading) return { kind: "loading" };
+  if (hasNoUsageYet(phase, usage) && !isUnavailable) {
+    return { kind: "notReportedYet" };
+  }
+  const percent = contextPercent(usage);
+  if (percent == null || usage == null) {
+    return { kind: isUnavailable ? "unavailable" : "notReported" };
+  }
+  return { kind: "reading", usage, percent };
+};

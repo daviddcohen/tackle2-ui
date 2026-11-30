@@ -1,3 +1,5 @@
+import { stripAnsi } from "../strip-ansi";
+
 import {
   ALL_CONTAINERS,
   FOLLOW_SLACK_PX,
@@ -14,9 +16,7 @@ import {
   mapAppended,
   prefixLine,
   readerAnchor,
-  secondsSince,
 } from "./agent-run-logs-helpers";
-import { stripAnsi } from "./strip-ansi";
 
 const agentLog = (lines: string[], complete: boolean, extra = {}) => ({
   lines,
@@ -150,11 +150,6 @@ describe("following", () => {
     expect(followScrollRow(true, 10)).toBe(9);
     expect(followScrollRow(false, 10)).toBeUndefined();
     expect(followScrollRow(true, 0)).toBeUndefined();
-  });
-
-  it("counts whole seconds since an update", () => {
-    expect(secondsSince(1_000, 6_999)).toBe(5);
-    expect(secondsSince(5_000, 1_000)).toBe(0);
   });
 });
 

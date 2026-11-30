@@ -1,20 +1,17 @@
 import * as React from "react";
-import { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button, Popover, Skeleton } from "@patternfly/react-core";
 import { RhUiQuestionMarkCircleIcon } from "@patternfly/react-icons";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { AgentRunUsage, RunStatus, StageAgentRun } from "@app/agentic";
+import { RunStatus, StageAgentRun } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 
-import {
-  ContextUsageValue,
-  hasNoUsageYet,
-} from "../../components/agent-run/context-usage";
+import { ContextUsageValue } from "../../components/agent-run/context-usage";
 import {
   formatCost,
-  formatTokens,
+  formatTokenCounts,
+  hasNoUsageYet,
 } from "../../components/agent-run/usage-format";
 import { DetailFacts, DetailFactsProps } from "../../components/detail-section";
 
@@ -30,23 +27,6 @@ export interface AgentRunFactsProps {
   /** The agent runs could not be read. */
   isUnavailable: boolean;
 }
-
-/** "{input} in, {output} out", or the one count the run reports. */
-const tokensText = (t: TFunction, usage?: AgentRunUsage) =>
-  usage?.inputTokens != null && usage.outputTokens != null
-    ? t("agentic.stageRun.tokensInputOutput", {
-        input: formatTokens(usage.inputTokens),
-        output: formatTokens(usage.outputTokens),
-      })
-    : usage?.inputTokens != null
-      ? t("agentic.stageRun.tokensInput", {
-          input: formatTokens(usage.inputTokens),
-        })
-      : usage?.outputTokens != null
-        ? t("agentic.stageRun.tokensOutput", {
-            output: formatTokens(usage.outputTokens),
-          })
-        : undefined;
 
 /**
  * The agent run facts of a started stage: Model, Pod,
@@ -135,7 +115,7 @@ export const AgentRunFacts: React.FC<AgentRunFactsProps> = ({
         true
       ),
     ],
-    [t("agentic.stageRun.tokens"), value(tokensText(t, usage), true)],
+    [t("agentic.stageRun.tokens"), value(formatTokenCounts(usage, t), true)],
     [
       t("agentic.stageRun.cost"),
       value(

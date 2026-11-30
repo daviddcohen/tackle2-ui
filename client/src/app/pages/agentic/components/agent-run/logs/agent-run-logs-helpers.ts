@@ -1,9 +1,9 @@
 /**
- * Pure logic of the stage Logs view (`agent-run-logs.tsx`): which container
+ * Pure logic of the stage Logs view (`logs/agent-run-logs.tsx`): which container
  * to show, the merged "All containers" log, the download file and following
  * the end of a live log.
  */
-import { ANSI } from "./strip-ansi";
+import { ANSI } from "../strip-ansi";
 
 /**
  * The main container of an agent run's pod (harness and goose): the one the
@@ -175,9 +175,11 @@ export const firstVisibleRow = (
 };
 
 /**
- * Where the reader is, kept when wrapping lines rebuilds the list:
- * the current search match if there is one, else the first row in
- * view. Nothing while following: the end of the log is the place.
+ * Where the reader is, kept when wrapping lines rebuilds the list (the log
+ * viewer itself starts the new list at its top,
+ * patternfly/react-log-viewer#6): the current search match if there is
+ * one, else the first row in view. Nothing while following: the end of the
+ * log is the place.
  */
 export const readerAnchor = ({
   isFollowing,
@@ -195,10 +197,6 @@ export const readerAnchor = ({
   if (topRow != null && topRow >= 0) return { row: topRow, align: "start" };
   return undefined;
 };
-
-/** Whole seconds between `since` and `now`, never negative. */
-export const secondsSince = (since: number, now: number) =>
-  Math.max(0, Math.floor((now - since) / 1000));
 
 /** Width of a tab stop in the log view, as a terminal prints it. */
 const LOG_TAB_SIZE = 8;
@@ -246,10 +244,10 @@ const NBSP = " ";
  * A log line whose spaces survive the unwrapped view: the log viewer lays
  * unwrapped lines out with `white-space: nowrap`, which drops leading
  * spaces and collapses runs of spaces, so indentation (stack traces, YAML)
- * and aligned columns would be lost. Every leading space, and every space
- * after another space, becomes a no-break space; single spaces between
- * words stay, so a search for "mvn -q" still matches. Display only:
- * Download keeps the raw text.
+ * and aligned columns would be lost (patternfly/react-log-viewer#77 and
+ * #85). Every leading space, and every space after another space, becomes
+ * a no-break space; single spaces between words stay, so a search for
+ * "mvn -q" still matches. Display only: Download keeps the raw text.
  */
 export const keepSpaces = (line: string): string =>
   line.includes(" ")
