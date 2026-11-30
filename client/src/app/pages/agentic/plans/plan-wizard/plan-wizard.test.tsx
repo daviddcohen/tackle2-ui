@@ -540,6 +540,46 @@ describe("PlanWizard", () => {
     expect(notifications.pushNotification).not.toHaveBeenCalled();
   });
 
+  it("keeps a name the server refuses on the Name field when the plans refetch", async () => {
+    // The failed create refetches the plans; another user's new plan
+    // changes the list.
+    const planReads: string[] = [];
+    stubAgentic(server, {
+      plans: () => {
+        planReads.push("plans");
+        return planReads.length === 1
+          ? [otherPlan, plan]
+          : [otherPlan, plan, { ...plan, id: "9", name: "Another plan" }];
+      },
+    });
+    expectWrites({
+      create: agenticError(
+        500,
+        'AgentWorkflow.konveyor.io "new-plan" is invalid: metadata.name: Invalid value: "new-plan": must be no more than 63 characters'
+      ),
+    });
+    const user = userEvent.setup();
+    render(
+      <NotificationsContext.Provider value={createMockNotifications()}>
+        <PlanWizard isOpen plan={null} onClose={jest.fn()} />
+      </NotificationsContext.Provider>
+    );
+    await createToReview(user);
+    await user.click(
+      await screen.findByRole("button", { name: "actions.create" })
+    );
+
+    expect(
+      await screen.findByText("agentic.plan.validation.nameRejected")
+    ).toBeInTheDocument();
+    await waitFor(() => expect(planReads.length).toBeGreaterThan(1));
+    // Past the refetch's render: the server's reason is still shown.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      screen.getByText("agentic.plan.validation.nameRejected")
+    ).toBeInTheDocument();
+  });
+
   it("keeps the danger toast for other create errors", async () => {
     expectWrites({ create: agenticError(500, "internal error") });
     const user = userEvent.setup();

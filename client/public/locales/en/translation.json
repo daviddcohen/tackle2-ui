@@ -2044,6 +2044,7 @@
       "nameReadOnly": "Names cannot be changed after creation.",
       "nameNoLetters": "Name must include at least one Latin letter or digit (a-z or 0-9) to build its resource name.",
       "usageUnchecked": "Usage could not be checked. Try again later.",
+      "nameById": "#{{id}}",
       "managedByKonveyor": "Managed by Konveyor. Changes are reverted automatically.",
       "stagePosition": "Stage {{position}} of {{total}}: {{stage}}"
     },
@@ -2213,7 +2214,6 @@
       "applications": "Applications",
       "applicationOnProfile": "<applicationLink>{{application}}</applicationLink> (<profileLink>{{profile}}</profileLink>)",
       "applicationNoProfile": "<applicationLink>{{application}}</applicationLink> (no target profile)",
-      "targetBranch": "Target branch",
       "filterByStatus": "Filter by status",
       "filterByName": "Filter by run name",
       "filterByMigrationPlan": "Filter by migration plan",

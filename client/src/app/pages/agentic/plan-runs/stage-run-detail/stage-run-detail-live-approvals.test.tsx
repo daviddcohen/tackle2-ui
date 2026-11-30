@@ -217,6 +217,34 @@ describe("StageRunDetail, live approvals", () => {
     expect(socket.answers).toEqual([]);
   });
 
+  it("closes the confirm when its request closes and the next one shows, sending nothing", async () => {
+    const user = userEvent.setup();
+    mintNonces();
+    useRun(inApproveMode);
+    useAgentRuns([agentRunOf("1", { acpReady: true })]);
+    renderStageWithToasts();
+    const socket = await attached();
+    act(() => {
+      socket.receive(permissionRequest("kperm-1", "shell · mvn verify"));
+      socket.receive(permissionRequest("kperm-2", "shell · rm -rf"));
+    });
+    expect(
+      await screen.findByText(/continue with: shell · mvn verify\./)
+    ).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: "Approve and continue" })
+    );
+    expect(screen.getByRole("dialog")).toBeVisible();
+
+    // Answered elsewhere: the queued request shows, the confirm goes.
+    act(() => socket.receive(resolution("kperm-1", approved)));
+    expect(
+      await screen.findByText(/continue with: shell · rm -rf\./)
+    ).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(socket.answers).toEqual([]);
+  });
+
   it("moves focus to the status line when the request closes while Approve has focus", async () => {
     mintNonces();
     useRun(inApproveMode);

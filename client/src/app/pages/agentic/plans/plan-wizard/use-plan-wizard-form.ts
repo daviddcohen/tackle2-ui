@@ -98,9 +98,12 @@ export const usePlanWizardForm = ({
     keyName: "formKey",
   });
 
-  // A name typed while the plans loaded is checked once they arrive.
+  // A name typed while the plans loaded is checked once they arrive. A name
+  // the server refused keeps its error until it is edited: the refetch after
+  // a failed create must not clear it.
   React.useEffect(() => {
-    if (arePlansLoaded && getFieldState("name").isDirty) {
+    const { isDirty, error } = getFieldState("name");
+    if (arePlansLoaded && isDirty && error?.type !== "server") {
       void trigger("name");
     }
   }, [arePlansLoaded, migrationPlans, getFieldState, trigger]);

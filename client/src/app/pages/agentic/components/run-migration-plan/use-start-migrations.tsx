@@ -65,7 +65,7 @@ export const useStartMigrations = (
   const showPartialStart = ({ created, notStarted }: PartialStartError) => {
     const nameOf = (id: number) =>
       applications.find((application) => application.id === id)?.name ??
-      `#${id}`;
+      t("agentic.common.nameById", { id });
     pushNotification({
       title: t("agentic.execution.partialStartTitle", {
         count: notStarted.length,

@@ -56,14 +56,3 @@ export function targetBranchBlocker(
     return { kind: "branchMatchesSource", branch: source };
   return undefined;
 }
-
-/** Both checks; the branch check is skipped when no branch is chosen yet. */
-export function runBlocker(
-  app: RunnableApplication,
-  branch?: string
-): RunBlocker | undefined {
-  return (
-    applicationRunBlocker(app) ??
-    (branch === undefined ? undefined : targetBranchBlocker(app, branch))
-  );
-}
