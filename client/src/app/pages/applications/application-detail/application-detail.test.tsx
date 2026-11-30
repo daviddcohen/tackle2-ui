@@ -5,10 +5,13 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
+import { ApplicationMigrationMap, Skill } from "@app/agentic";
 import { Application } from "@app/api/models";
 import { agenticSkillsWriteScopes } from "@app/scopes";
+import { stubAgentic } from "@app/test-config/agentic-stubs";
 import { createLocationProbe } from "@app/test-config/location-probe";
 import { render, screen } from "@app/test-config/test-utils";
+import { server } from "@mocks/server";
 
 import { DecoratedApplication } from "../useDecoratedApplications";
 
@@ -104,35 +107,24 @@ jest.mock("../useDecoratedApplications", () => ({
   }),
 }));
 
-jest.mock("@app/queries/agentic", () => ({
-  ...jest.requireActual("@app/queries/agentic"),
-  useFetchApplicationMigrations: () => ({
-    migrations: {
-      1: {
-        configured: true,
-        intervention: "none",
-        stages: [],
-        plan: { id: "1", name: "Java EE to Quarkus" },
-      },
-    },
-    isLoading: false,
-    fetchError: null,
-  }),
-  useFetchSkills: () => ({
-    skills: [
-      {
-        id: "3",
-        name: "Jakarta EE namespace migration",
-        description: "",
-        sourceType: "inline",
-        associations: [],
-      },
-    ],
-    isLoading: false,
-    isSuccess: true,
-    fetchError: null,
-  }),
-}));
+const migrations: ApplicationMigrationMap = {
+  1: {
+    configured: true,
+    intervention: "none",
+    stages: [],
+    plan: { id: "1", name: "Java EE to Quarkus" },
+  },
+};
+
+const skills: Skill[] = [
+  {
+    id: "3",
+    name: "Jakarta EE namespace migration",
+    description: "",
+    sourceType: "inline",
+    associations: [],
+  },
+];
 
 const MANAGE = "agentic.skill.manageSkills.title";
 const MANAGE_TITLE = "agentic.skill.manageSkills.titleFor";
@@ -154,11 +146,14 @@ const renderPage = (entry = "/applications/1?tab=skills") => {
 };
 
 const openActions = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(
-    screen.getByRole("button", { name: "agentic.applicationDetail.actions" })
-  );
+  user.click(screen.getByRole("button", { name: "terms.actions" }));
 
 beforeEach(() => {
+  stubAgentic(server, {
+    applicationMigrations: migrations,
+    skills,
+    planRuns: [],
+  });
   mockState.canManageSkills = true;
   mockState.requestedIds = [];
   mockState.fetch = {
@@ -238,16 +233,14 @@ describe("ApplicationDetail states", () => {
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: "agentic.applicationDetail.notFound",
+        name: "message.applicationNotFound",
       })
     ).toBeVisible();
-    expect(
-      screen.getByText("agentic.applicationDetail.notFoundBody")
-    ).toBeVisible();
+    expect(screen.getByText("message.applicationNotFoundBody")).toBeVisible();
     expect(screen.queryByRole("tablist")).toBeNull();
     await user.click(
       screen.getByRole("button", {
-        name: "agentic.applicationDetail.backToApplications",
+        name: "actions.backToApplicationInventory",
       })
     );
     expect(probe.location().pathname).toBe(DevPaths.applications);
@@ -259,7 +252,7 @@ describe("ApplicationDetail states", () => {
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: "agentic.applicationDetail.notFound",
+        name: "message.applicationNotFound",
       })
     ).toBeVisible();
     expect(mockState.requestedIds.every((id) => id === undefined)).toBe(true);
@@ -280,14 +273,14 @@ describe("ApplicationDetail states", () => {
     ).toBeVisible();
     expect(
       screen.queryByRole("heading", {
-        name: "agentic.applicationDetail.notFound",
+        name: "message.applicationNotFound",
       })
     ).toBeNull();
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.getByText("sidebar.applicationInventory")).toBeVisible();
   });
 
-  it("says a failed refresh first in the open tab, not above the header", () => {
+  it("says a failed refresh first in the open tab, titled h2 under the h1", () => {
     mockState.fetch = {
       application: mockApplicationBase,
       isFetching: false,
@@ -298,7 +291,10 @@ describe("ApplicationDetail states", () => {
       level: 1,
       name: "Customer Management",
     });
-    const alertTitle = screen.getByText("agentic.applicationDetail.loadError");
+    const alertTitle = screen.getByRole("heading", {
+      level: 2,
+      name: /message\.applicationLoadError/,
+    });
     const panel = screen.getByRole("tabpanel");
     expect(panel).toContainElement(alertTitle);
     // Its own section, first in the panel.

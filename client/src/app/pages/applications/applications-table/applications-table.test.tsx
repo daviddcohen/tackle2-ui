@@ -3,14 +3,21 @@ jest.unmock("react-router-dom");
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
-import { ApplicationMigrationView } from "@app/agentic";
+import {
+  ApplicationMigrationMap,
+  ApplicationMigrationView,
+  getMigrationDisplayStatus,
+} from "@app/agentic";
 import { Application } from "@app/api/models";
 import { serializeFilterUrlParams } from "@app/hooks/table-controls";
+import { statusPresentation } from "@app/pages/agentic/components/agentic-status";
 import {
   agenticSkillsWriteScopes,
   agenticWorkflowRunsCreateScopes,
 } from "@app/scopes";
+import { stubAgentic } from "@app/test-config/agentic-stubs";
 import { render, screen, within } from "@app/test-config/test-utils";
+import { server } from "@mocks/server";
 
 import { DecoratedApplication } from "../useDecoratedApplications";
 
@@ -141,18 +148,6 @@ jest.mock("../useDecoratedApplications", () => ({
   }),
 }));
 
-jest.mock("@app/queries/agentic", () => ({
-  ...jest.requireActual("@app/queries/agentic"),
-  useFetchApplicationMigrations: () => ({
-    migrations: {
-      1: mockState.migration,
-      ...(mockState.other != null ? { 2: mockState.other.migration } : {}),
-    },
-    isLoading: false,
-    fetchError: null,
-  }),
-}));
-
 // The launcher gives no `open` without the run write scope, like the real one.
 jest.mock("@app/pages/agentic/components/run-migration-plan-launcher", () => ({
   useRunMigrationPlanLauncher: () => ({
@@ -161,12 +156,28 @@ jest.mock("@app/pages/agentic/components/run-migration-plan-launcher", () => ({
   }),
 }));
 
-const renderTable = (initialEntry = "/applications") =>
+// The migrations are read when asked for, so a test can set them first. The
+// Manage skills dialog reads the skills.
+beforeEach(() =>
+  stubAgentic(server, {
+    applicationMigrations: (): ApplicationMigrationMap =>
+      mockState.other != null
+        ? { 1: mockState.migration, 2: mockState.other.migration }
+        : { 1: mockState.migration },
+    skills: [],
+  })
+);
+
+/** Renders the inventory and waits until the first row's migration is shown. */
+const renderTable = async (initialEntry = "/applications") => {
   render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <ApplicationsTable />
     </MemoryRouter>
   );
+  const status = getMigrationDisplayStatus(mockState.migration);
+  await screen.findAllByText(statusPresentation.migration[status].labelKey);
+};
 
 const runItem = () =>
   screen.queryByRole("menuitem", { name: "agentic.execution.startMigration" });
@@ -195,7 +206,7 @@ describe("ApplicationsTable agentic actions", () => {
 
   it("offers Run migration plan in the toolbar kebab and the row actions", async () => {
     const user = userEvent.setup();
-    renderTable();
+    await renderTable();
     await openToolbarKebab(user);
     expect(runItem()).toBeInTheDocument();
     await user.keyboard("{Escape}");
@@ -207,7 +218,7 @@ describe("ApplicationsTable agentic actions", () => {
   it("offers Run migration plan nowhere without the run write scope", async () => {
     mockState.canRun = false;
     const user = userEvent.setup();
-    renderTable();
+    await renderTable();
     await openToolbarKebab(user);
     expect(screen.getAllByRole("menuitem").length).toBeGreaterThan(0);
     expect(runItem()).not.toBeInTheDocument();
@@ -224,7 +235,7 @@ describe("ApplicationsTable agentic actions", () => {
       preflightReason: "A source control credential reference is missing.",
     };
     const user = userEvent.setup();
-    renderTable();
+    await renderTable();
     await openRowActions(user);
     expect(runItem()).toHaveAttribute("aria-disabled", "true");
     await user.hover(runItem() as HTMLElement);
@@ -240,7 +251,7 @@ describe("ApplicationsTable agentic actions", () => {
       preflightReason: undefined,
     };
     const user = userEvent.setup();
-    renderTable();
+    await renderTable();
     await openRowActions(user);
     expect(runItem()).toHaveAttribute("aria-disabled", "true");
     await user.hover(runItem() as HTMLElement);
@@ -251,7 +262,7 @@ describe("ApplicationsTable agentic actions", () => {
 
   it("offers Manage skills after Manage credentials and opens it for the application", async () => {
     const user = userEvent.setup();
-    renderTable();
+    await renderTable();
     await openRowActions(user);
     const items = screen
       .getAllByRole("menuitem")
@@ -272,7 +283,7 @@ describe("ApplicationsTable agentic actions", () => {
   it("offers no Manage skills without the skill write scope", async () => {
     mockState.canManageSkills = false;
     const user = userEvent.setup();
-    renderTable();
+    await renderTable();
     await openRowActions(user);
     expect(screen.getAllByRole("menuitem").length).toBeGreaterThan(0);
     expect(
@@ -280,6 +291,24 @@ describe("ApplicationsTable agentic actions", () => {
         name: "agentic.skill.manageSkills.title",
       })
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("ApplicationsTable alerts", () => {
+  const saved = mockState.migration;
+  afterEach(() => {
+    mockState.migration = saved;
+  });
+
+  it("titles the action required alert as an h2, right under the page's h1", async () => {
+    mockState.migration = { ...saved, intervention: "actionRequired" };
+    await renderTable();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: /agentic\.execution\.needAction/,
+      })
+    ).toBeInTheDocument();
   });
 });
 
@@ -340,7 +369,7 @@ describe("ApplicationsTable migration plan filter", () => {
       };
       // The URL params hook reads the document's location when it writes.
       window.history.replaceState({}, "", filteredBy(planId));
-      renderTable(filteredBy(planId));
+      await renderTable(filteredBy(planId));
       expect(
         await screen.findByRole("row", { name: /Customer Management/ })
       ).toBeInTheDocument();
