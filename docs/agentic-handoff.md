@@ -645,7 +645,7 @@ UI: the plan run page's Applications fact lists each application with its profil
 Related, when wiring the backend:
 
 - "Which runs used a skill" on the skill page's Usage tab waits for agentic-controller#172 (AgentRun records the skills it assembled); until then the tab lists the plans whose stages get the skill, not runs.
-- The real Hub does not report archetype, target profile and application skill attachments, so the views that list them (the archetype Skills fact, the target profiles Skills column, the application Skills tab, the skill Usage tab's Archetypes, Target profiles and Applications facts) should read "Unavailable", not "None", on the real Hub: gate them on one capability (for example `useCanManageSkills`) rather than checking each view.
+- The real Hub does not report archetype, target profile and application skill attachments, so the views that list them (the archetype Skills fact, the application Skills tab, the skill Usage tab's Archetypes, Target profiles and Applications facts) should read "Unavailable", not "None", on the real Hub: gate them on one capability (for example `useCanManageSkills`) rather than checking each view. A list column that would read "Unavailable" in every row is left out instead: the target profiles page has no Skills column (and no Migration plan column without `targetProfilePlans`, or for a user who may not read migration plans).
 
 ### Shared migration plans (the reference on the target profile)
 

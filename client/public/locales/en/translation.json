@@ -1334,6 +1334,8 @@
       "testDescriptionSkill": "Runs an agent once on one application with {{skill}} added to its skills. Results are for review only; the repository is not changed.",
       "testNoModel": "{{agent}} has no model",
       "testNoModelHelp": "A test run needs a model. Edit the agent to choose one.",
+      "testNoModelHelpAdmin": "A test run needs a model. Ask a Hub administrator to set one for this agent.",
+      "testNoModelHelpDefault": "A test run needs a model. Ask a Hub administrator to set a default model.",
       "testRunQueued": "{{name}} queued",
       "testSkillIncludedCollection": "Already included: in skill collection {{collection}}",
       "testSkillIncludedDirect": "Already included: the agent has this skill",

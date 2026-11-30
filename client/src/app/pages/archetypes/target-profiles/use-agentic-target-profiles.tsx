@@ -40,10 +40,11 @@ export interface AgenticTargetProfilesOptions {
  * delete consequences they cause, and the copy that mentions plans. Without
  * the agentic API it adds nothing, and the page is the archetype's own.
  *
- * A profile's plan reads "Unavailable" and cannot be assigned on a server
- * that does not record it (`targetProfilePlans`); its skills read
- * "Unavailable" and cannot be managed on one that keeps no skills on target
- * profiles (`hubScopeSkills`).
+ * On a server that does not record a profile's plan (`targetProfilePlans`),
+ * and for a user who may not read plans, the Migration plan column and the
+ * plan actions are left out; on a server that keeps no skills on target
+ * profiles (`hubScopeSkills`) the Skills column and Manage skills are.
+ * Neither column reads "Unavailable" in every row.
  */
 export const useAgenticTargetProfiles = ({
   archetype,
@@ -68,6 +69,8 @@ export const useAgenticTargetProfiles = ({
     fetchError: skillsError,
   } = useFetchSkills({ enabled: hasSkills });
   const isPlansError = hasPlans && plans.isError;
+  // No plan column where no profile's plan can be shown.
+  const hasPlanColumn = !plans.isUnavailable;
   const isSkillsError = hasSkills && skillsError != null;
   const profileSkills = (profile: TargetProfile) =>
     attachedSkillsFor(skills, "targetProfile", profile.id);
@@ -162,39 +165,44 @@ export const useAgenticTargetProfiles = ({
       </Alert>
     ),
     isLoading: plans.isLoading || isSkillsLoading,
-    columnCount: 2,
+    columnCount: (hasPlanColumn ? 1 : 0) + (hasSkills ? 1 : 0),
     headerCells: (
       <>
-        <Th>{t("agentic.entity.migrationPlan")}</Th>
-        <Th
-          info={{
-            popover: t("agentic.skill.scopeSentence.targetProfile"),
-            ariaLabel: t("agentic.archetype.profileSkillsHelpLabel"),
-            popoverProps: { headerContent: t("agentic.archetype.skills") },
-          }}
-        >
-          {t("agentic.archetype.skills")}
-        </Th>
+        {hasPlanColumn && <Th>{t("agentic.entity.migrationPlan")}</Th>}
+        {hasSkills && (
+          <Th
+            info={{
+              popover: t("agentic.skill.scopeSentence.targetProfile"),
+              ariaLabel: t("agentic.archetype.profileSkillsHelpLabel"),
+              popoverProps: { headerContent: t("agentic.archetype.skills") },
+            }}
+          >
+            {t("agentic.archetype.skills")}
+          </Th>
+        )}
       </>
     ),
     rowCells: (profile: TargetProfile) => (
       <>
-        <Td dataLabel={t("agentic.entity.migrationPlan")}>
-          <AssignedMigrationPlan
-            plan={plans.getAssignedPlan(profile.id)}
-            isUnavailable={plans.isUnavailable}
-            isError={isPlansError}
-            linkTo={linkTo}
-          />
-        </Td>
-        <Td dataLabel={t("agentic.archetype.skills")}>
-          <AttachedSkillLabels
-            attached={profileSkills(profile)}
-            aria-label={t("agentic.skill.skillsOf", { name: profile.name })}
-            isError={isSkillsError}
-            linkTo={linkTo}
-          />
-        </Td>
+        {hasPlanColumn && (
+          <Td dataLabel={t("agentic.entity.migrationPlan")}>
+            <AssignedMigrationPlan
+              plan={plans.getAssignedPlan(profile.id)}
+              isError={isPlansError}
+              linkTo={linkTo}
+            />
+          </Td>
+        )}
+        {hasSkills && (
+          <Td dataLabel={t("agentic.archetype.skills")}>
+            <AttachedSkillLabels
+              attached={profileSkills(profile)}
+              aria-label={t("agentic.skill.skillsOf", { name: profile.name })}
+              isError={isSkillsError}
+              linkTo={linkTo}
+            />
+          </Td>
+        )}
       </>
     ),
     hasRowActions: canAssignPlans || canManageSkills,

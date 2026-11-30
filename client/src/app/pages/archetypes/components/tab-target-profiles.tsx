@@ -29,10 +29,11 @@ import {
 } from "@app/pages/archetypes/paths";
 import { archetypesWriteScopes } from "@app/scopes";
 
+import { useCanShowTargetProfilePlans } from "../hooks/useTargetProfilePlans";
+
 import {
   TargetProfilePlansDescription,
   TargetProfilePlansTable,
-  hasTargetProfilePlansTab,
   useTargetProfilePlansEmptyBody,
 } from "./target-profile-plans-tab";
 
@@ -54,7 +55,7 @@ export const TabTargetProfiles: React.FC<TabTargetProfilesProps> = ({
   const canManage = useHasSomeScopes(archetypesWriteScopes);
   const ManageLink = useLinkComponent(linkTo(targetProfilesPath(archetype.id)));
   const emptyCreateBody = useTargetProfilePlansEmptyBody();
-  const hasPlans = hasTargetProfilePlansTab();
+  const hasPlans = useCanShowTargetProfilePlans();
   const profiles = archetype.profiles ?? [];
 
   const manageButton = canManage ? (
