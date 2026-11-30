@@ -157,6 +157,18 @@ describe("SkillCollectionDetail", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("says None for an agent with no model", async () => {
+    useEndpoints({
+      agents: [{ ...agents[0], model: { id: "", name: "" } }],
+    });
+    renderPage();
+    const agentsGrid = await screen.findByRole("grid", {
+      name: "Used by agents",
+    });
+    const [, row] = within(agentsGrid).getAllByRole("row");
+    expect(await within(row).findByText("None")).toBeInTheDocument();
+  });
+
   it("says what agents get without plan exclusions where a plan cannot exclude a skill", async () => {
     withCapabilities({ skillExclusions: false });
     useEndpoints();

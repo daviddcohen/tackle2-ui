@@ -181,10 +181,13 @@ export const PreflightReadinessTable: React.FC<
             : isOne
               ? null
               : t("agentic.execution.readyCaption", {
-                  ready: readyCount,
+                  ready: state.startableCount,
                   count: total,
                 }),
-          !isSelectable && !isOne && readyCount > 0 && readyCount < total
+          !isSelectable &&
+          !isOne &&
+          state.startableCount > 0 &&
+          state.startableCount < total
             ? t("agentic.execution.readyOnly")
             : null,
           // Why Run is disabled, where the rows are: one place for every
@@ -233,6 +236,7 @@ export const PreflightReadinessTable: React.FC<
         {rows.map((row, rowIndex) => {
           const { application, migration } = row;
           const rowChoice = state.rowChoice(row);
+          const blocker = state.rowBlocker(row);
           return (
             <Tr key={application.id}>
               {isSelectable && (
@@ -267,9 +271,21 @@ export const PreflightReadinessTable: React.FC<
               <Td dataLabel={t("agentic.execution.readiness")}>
                 <div>
                   <MigrationStatus
-                    status={preflightDisplayStatus[preflightStatus(migration)]}
+                    status={
+                      preflightDisplayStatus[
+                        blocker != null ? "blocked" : preflightStatus(migration)
+                      ]
+                    }
                   />
-                  <PreflightReason reason={migration.preflightReason} />
+                  <PreflightReason
+                    reason={
+                      blocker != null
+                        ? t("agentic.execution.preflightReason.noModel", {
+                            agent: blocker.agent.name,
+                          })
+                        : migration.preflightReason
+                    }
+                  />
                 </div>
               </Td>
             </Tr>

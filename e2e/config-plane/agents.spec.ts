@@ -282,7 +282,7 @@ test.describe("Agent test modal", () => {
     await page.getByRole("menuitem", { name: "Test agent" }).click();
     await expect(dialog(page)).toContainText("Test agent");
     await expect(dialog(page)).toContainText(
-      "Runs Test Runner once on one application. Results are for review only; the repository is not changed."
+      "Runs Test Runner once on one application and pushes its commits to the target branch."
     );
     const start = dialog(page).getByRole("button", { name: "Start test run" });
     await expect(start).toBeDisabled();

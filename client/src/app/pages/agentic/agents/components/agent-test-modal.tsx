@@ -19,7 +19,12 @@ import {
 } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
-import { Agent, Skill } from "@app/agentic";
+import {
+  Agent,
+  Skill,
+  agentHasNoModel,
+  defaultTargetBranch,
+} from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { FilterSelectOptionProps } from "@app/components/FilterToolbar/FilterToolbar";
@@ -44,6 +49,8 @@ import {
   PICKER_MENU_HEIGHT,
   PICKER_MENU_POPPER,
 } from "../../components/picker-menu";
+import { useTargetBranchCheck } from "../../components/run-migration-plan/target-branch";
+import { TargetBranchField } from "../../components/run-migration-plan/target-branch-field";
 
 import {
   includedSkillReasons,
@@ -57,6 +64,7 @@ const AGENT_HELPER_ID = "agent-test-agent-helper";
 const APPLICATION_HELPER_ID = "agent-test-application-helper";
 const ADDED_SKILLS_ID = "agent-test-added-skills";
 const ADDED_SKILLS_HELPER_ID = `${ADDED_SKILLS_ID}-input-helper`;
+const TARGET_BRANCH_ID = "agent-test-target-branch";
 
 /**
  * What the test starts from: an agent (Agents list, agent page), or a skill
@@ -74,6 +82,7 @@ interface FormValues {
   agentId: string;
   applicationId: string;
   task: string;
+  targetBranch: string;
   addedSkillIds: string[];
 }
 
@@ -153,6 +162,9 @@ const AgentTestModalContent: React.FC<{
       t("agentic.agent.testApplicationRequired")
     ),
     task: string().trim().required(t("agentic.agent.testTaskRequired")),
+    targetBranch: string()
+      .trim()
+      .required(t("agentic.execution.targetBranchRequired")),
     addedSkillIds: array(string().required()).required(),
   });
   const {
@@ -165,6 +177,10 @@ const AgentTestModalContent: React.FC<{
       agentId: "",
       applicationId: "",
       task: "",
+      // A fresh branch, as the Run migration plan dialog proposes: the
+      // harness pushes the agent's commits to it, so a test run never
+      // reuses a pushed branch.
+      targetBranch: defaultTargetBranch(),
       addedSkillIds: targetSkill != null ? [targetSkill.id] : [],
     },
     mode: "onChange",
@@ -172,6 +188,8 @@ const AgentTestModalContent: React.FC<{
   });
   const agentId = useWatch({ control, name: "agentId" });
   const addedSkillIds = useWatch({ control, name: "addedSkillIds" });
+  const applicationId = useWatch({ control, name: "applicationId" });
+  const targetBranch = useWatch({ control, name: "targetBranch" });
 
   const agent =
     "agent" in target
@@ -180,13 +198,14 @@ const AgentTestModalContent: React.FC<{
   // A test run needs a model: the agent's own, else the organization default.
   // While the models load or fail, the default is not known to be missing.
   const { models, isSuccess: hasModels } = useFetchModels({
-    enabled: capabilities.defaultModel && agent?.model.id === "",
+    enabled:
+      capabilities.defaultModel && agent != null && agentHasNoModel(agent),
   });
   const mayUseDefaultModel =
     capabilities.defaultModel &&
     (!hasModels || models.some((model) => model.isOrganizationDefault));
   const hasNoModel =
-    agent != null && agent.model.id === "" && !mayUseDefaultModel;
+    agent != null && agentHasNoModel(agent) && !mayUseDefaultModel;
   // The fix the no-model alert offers: Edit only where the Agents list and
   // the agent page offer it (the agents write scope, and not an Agent the
   // operator manages); otherwise who can give the test run a model.
@@ -238,6 +257,15 @@ const AgentTestModalContent: React.FC<{
     [agents, knownCollections, targetSkill, t]
   );
 
+  // The branch must not be the chosen application's source branch.
+  const selectedApplication = applications.find(
+    (application) => String(application.id) === applicationId
+  );
+  const branchCheck = useTargetBranchCheck(
+    targetBranch,
+    selectedApplication != null ? [selectedApplication] : []
+  );
+
   const applicationOptions: FilterSelectOptionProps[] = applications.map(
     (application) => ({
       value: application.id.toString(),
@@ -273,7 +301,7 @@ const AgentTestModalContent: React.FC<{
   );
 
   const submit = (values: FormValues) => {
-    if (agent == null || hasNoModel) return;
+    if (agent == null || hasNoModel || branchCheck.error != null) return;
     const added = hasAddedSkills
       ? values.addedSkillIds.filter(isSelectable)
       : [];
@@ -281,6 +309,7 @@ const AgentTestModalContent: React.FC<{
       agentId: agent.id,
       applicationId: Number(values.applicationId),
       task: values.task.trim(),
+      targetBranch: values.targetBranch.trim(),
       ...(added.length > 0 && { addedSkills: added.map((id) => ({ id })) }),
     });
   };
@@ -347,12 +376,12 @@ const AgentTestModalContent: React.FC<{
               label={t("agentic.entity.agent")}
               fieldId="agent-test-agent-select-input"
               isRequired
-              renderInput={({ field: { value, name, onChange } }) => (
+              renderInput={({ field: { value, onChange } }) => (
                 <>
                   <TypeaheadSelect
                     toggleId="agent-test-agent-select"
                     toggleAriaLabel={t("agentic.agent.testAgentSelect")}
-                    ariaLabel={name}
+                    ariaLabel={t("agentic.entity.agent")}
                     inputAriaLabel={t("agentic.entity.agent")}
                     value={value}
                     options={agentOptions}
@@ -394,12 +423,12 @@ const AgentTestModalContent: React.FC<{
             label={t("terms.application")}
             fieldId="agent-test-application-select-input"
             isRequired
-            renderInput={({ field: { value, name, onChange } }) => (
+            renderInput={({ field: { value, onChange } }) => (
               <>
                 <TypeaheadSelect
                   toggleId="agent-test-application-select"
                   toggleAriaLabel={t("agentic.agent.testApplicationSelect")}
-                  ariaLabel={name}
+                  ariaLabel={t("terms.application")}
                   inputAriaLabel={t("terms.application")}
                   value={value}
                   options={applicationOptions}
@@ -445,6 +474,12 @@ const AgentTestModalContent: React.FC<{
             rows={4}
             resizeOrientation="vertical"
             isRequired
+          />
+          <TargetBranchField
+            control={control}
+            name="targetBranch"
+            fieldId={TARGET_BRANCH_ID}
+            check={branchCheck}
           />
           {hasAddedSkills && (
             <HookFormPFGroupController
@@ -512,6 +547,8 @@ const AgentTestModalContent: React.FC<{
             agent == null ||
             hasNoModel ||
             !isValid ||
+            branchCheck.error != null ||
+            branchCheck.isPending ||
             isSubmitting ||
             startRun.isPending
           }

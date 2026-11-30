@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Control, UseFormReturn } from "react-hook-form";
+import { UseFormReturn } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import {
   Form,
@@ -8,7 +8,6 @@ import {
   HelperText,
   HelperTextItem,
   Radio,
-  TextInput,
 } from "@patternfly/react-core";
 
 import { EntityId, MigrationPlan } from "@app/agentic";
@@ -18,6 +17,7 @@ import { HookFormPFGroupController } from "@app/components/HookFormPFFields";
 
 import { PlanChoice, sharedTargetProfilePick } from "./start-groups";
 import { TargetBranchCheck } from "./target-branch";
+import { TargetBranchField } from "./target-branch-field";
 import { TargetProfileSelect } from "./target-profile-select";
 import {
   MigrationPreflightValues,
@@ -161,74 +161,12 @@ export const PreflightRunOptions: React.FC<PreflightRunOptionsProps> = ({
           </FormGroup>
         );
       })}
-      <TargetBranchField control={control} check={targetBranchCheck} />
+      <TargetBranchField
+        control={control}
+        name="targetBranch"
+        fieldId="migration-target-branch"
+        check={targetBranchCheck}
+      />
     </Form>
-  );
-};
-
-const TARGET_BRANCH_ID = "migration-target-branch";
-
-/**
- * The target branch, with the form's required rule and the branch check
- * of the applications that run, as one field error. Built from its parts
- * rather than `HookFormPFTextInput`: that one shows only the form's own
- * error, and this one also shows the branch check's error, or says the
- * source branches could not be checked.
- */
-const TargetBranchField: React.FC<{
-  control: Control<MigrationPreflightValues>;
-  check?: TargetBranchCheck;
-}> = ({ control, check }) => {
-  const { t } = useTranslation();
-  return (
-    <HookFormPFGroupController
-      control={control}
-      name="targetBranch"
-      label={t("agentic.execution.targetBranch")}
-      fieldId={TARGET_BRANCH_ID}
-      isRequired
-      errorsSuppressed
-      renderInput={({
-        field: { onChange, onBlur, value, name, ref },
-        fieldState: { error, isDirty, isTouched },
-      }) => {
-        const message =
-          (isDirty || isTouched ? error?.message : undefined) ?? check?.error;
-        const helper =
-          message != null
-            ? { variant: "error" as const, text: message }
-            : check?.isUnchecked
-              ? {
-                  variant: "warning" as const,
-                  text: t("agentic.execution.targetBranchUnchecked"),
-                }
-              : {
-                  variant: "default" as const,
-                  text: t("agentic.execution.targetBranchDescription"),
-                };
-        return (
-          <>
-            <TextInput
-              ref={ref}
-              name={name}
-              id={TARGET_BRANCH_ID}
-              aria-describedby={`${TARGET_BRANCH_ID}-helper`}
-              isRequired
-              value={value}
-              onChange={(_event, text) => onChange(text)}
-              onBlur={onBlur}
-              validated={message != null ? "error" : "default"}
-            />
-            <FormHelperText id={`${TARGET_BRANCH_ID}-helper`}>
-              <HelperText>
-                <HelperTextItem variant={helper.variant}>
-                  {helper.text}
-                </HelperTextItem>
-              </HelperText>
-            </FormHelperText>
-          </>
-        );
-      }}
-    />
   );
 };

@@ -30,7 +30,7 @@ import {
 } from "@patternfly/react-icons";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { Agent, ModelProjection } from "@app/agentic";
+import { Agent, ModelProjection, agentHasNoModel } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { claimEscapeForOpenMenu } from "@app/components/FilterToolbar/components/selectUtils";
 import {
@@ -150,8 +150,10 @@ export const StageCard: React.FC<StageCardProps> = ({
       : t("agentic.plan.agentModelNoSkills", { model });
   };
   const modelName = (agent: Agent) =>
-    models?.find((model) => model.id === agent.model.id)?.name ??
-    agent.model.name;
+    agentHasNoModel(agent)
+      ? t("terms.none")
+      : (models?.find((model) => model.id === agent.model.id)?.name ??
+        agent.model.name);
 
   const agentHelper = isLoadingAgents ? (
     <HelperTextItem>{t("agentic.plan.loadingAgents")}</HelperTextItem>
@@ -161,6 +163,15 @@ export const StageCard: React.FC<StageCardProps> = ({
     </HelperTextItem>
   ) : selectedAgent == null ? (
     <HelperTextItem>{t("agentic.plan.agentSelectHelper")}</HelperTextItem>
+  ) : agentHasNoModel(selectedAgent) ? (
+    <>
+      <HelperTextItem variant="warning">
+        {t("agentic.execution.preflightReason.noModel", {
+          agent: selectedAgent.name,
+        })}
+      </HelperTextItem>
+      {agentSkillsHelper(selectedAgent)}
+    </>
   ) : models != null && selectedModel?.verificationStatus !== "verified" ? (
     <>
       {/* A model the models query does not list is not verified either (getStagesWithUnverifiedModel). */}

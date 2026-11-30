@@ -2,10 +2,12 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, generatePath, useParams } from "react-router-dom";
 import {
+  Alert,
   EmptyState,
   EmptyStateBody,
   PageSection,
 } from "@patternfly/react-core";
+import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { DevPaths } from "@app/Paths";
 import { testRunAgentRun } from "@app/agentic";
@@ -23,10 +25,14 @@ import { formatDate } from "@app/utils/utils";
 import { FullHeightView } from "../../components/agent-run/full-height-view";
 import { AgentRunTranscript } from "../../components/agent-run/transcript/agent-run-transcript";
 import { DetailFacts, LinkLabels } from "../../components/detail-section";
-import { RunStatusLine } from "../../plan-runs/components/run-page-layout";
+import {
+  RunPageBody,
+  RunStatusLine,
+} from "../../plan-runs/components/run-page-layout";
 
 /**
- * One agent test run, read only, in one view: its status, what it ran on,
+ * One agent test run, read only, in one view: its status, why it failed
+ * (when it did and says why), what it ran on and the branch it pushes to,
  * then what the agent did. A test run is an AgentRun named by its id, so the
  * transcript reads it as the stage run page reads a stage's, at the full
  * height of the page. Without a transcript source on the server
@@ -96,6 +102,16 @@ const TestRunDetail: React.FC = () => {
       ),
     ],
     [t("terms.task"), run.task],
+    ...(run.targetBranch != null
+      ? [
+          [
+            t("agentic.planRun.targetBranch"),
+            <span key="branch" className={textStyles.fontFamilyMonospace}>
+              {run.targetBranch}
+            </span>,
+          ] as [string, React.ReactNode],
+        ]
+      : []),
     ...(capabilities.agentTestRunAddedSkills
       ? [
           [
@@ -139,9 +155,21 @@ const TestRunDetail: React.FC = () => {
         />
       </PageSection>
 
-      <PageSection hasBodyWrapper={false}>
+      <RunPageBody>
+        {/* Why it failed, above the facts, as the stage page says it. */}
+        {run.phase === "Failed" && run.failureReason != null && (
+          <Alert
+            variant="danger"
+            isInline
+            isLiveRegion
+            component="h2"
+            title={t("agentic.testRun.failedTitle")}
+          >
+            {run.failureReason}
+          </Alert>
+        )}
         <DetailFacts facts={facts} />
-      </PageSection>
+      </RunPageBody>
 
       {capabilities.agentRunTranscript && (
         <PageSection hasBodyWrapper={false} isFilled>

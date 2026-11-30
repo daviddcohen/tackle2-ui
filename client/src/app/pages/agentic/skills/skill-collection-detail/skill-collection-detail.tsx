@@ -19,7 +19,7 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { DevPaths } from "@app/Paths";
-import { Agent, SkillCollection } from "@app/agentic";
+import { Agent, SkillCollection, agentHasNoModel } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
@@ -337,7 +337,13 @@ const SkillCollectionDetail: React.FC = () => {
                                 "agentic.skillCollectionDetail.model"
                               )}
                             >
-                              <div>{agent.model.name}</div>
+                              <div>
+                                {agentHasNoModel(agent) ? (
+                                  <EmptyTextMessage message={t("terms.none")} />
+                                ) : (
+                                  agent.model.name
+                                )}
+                              </div>
                               {provider && (
                                 <Content
                                   component="small"

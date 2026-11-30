@@ -407,7 +407,8 @@ export const fromStageAgentRun = (
 /**
  * Agent test run -> its AgentRun: the run number as the proposed
  * `status.displayName` when the name is not the id, the added skills as the
- * proposed `spec.skillCards`.
+ * proposed `spec.skillCards`, the target branch as env `TARGET_BRANCH` and
+ * the failure reason as the harness's `stopReason`.
  */
 export const fromAgentTestRun = (run: AgentTestRun): ProposedAgentRun => ({
   metadata: {
@@ -420,7 +421,9 @@ export const fromAgentTestRun = (run: AgentTestRun): ProposedAgentRun => ({
   spec: {
     agentRef: run.agent.id,
     ...(run.task ? { instructions: run.task } : {}),
-    ...(run.application != null ? { env: appEnv(run.application.id) } : {}),
+    ...(run.application != null
+      ? { env: appEnv(run.application.id, run.targetBranch) }
+      : {}),
     ...(run.addedSkills != null && run.addedSkills.length > 0
       ? { skillCards: run.addedSkills.map(({ id }) => ({ ref: id })) }
       : {}),
@@ -429,6 +432,9 @@ export const fromAgentTestRun = (run: AgentTestRun): ProposedAgentRun => ({
     ...(run.name !== run.id ? { displayName: run.name } : {}),
     phase: toPhase(run.phase),
     ...(run.startedAt != null ? { startTime: run.startedAt } : {}),
+    ...(run.failureReason != null
+      ? { terminationData: { stopReason: run.failureReason } }
+      : {}),
   },
 });
 
