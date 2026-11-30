@@ -5,18 +5,20 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { mixed, object, string } from "yup";
 import {
-  Alert,
   Button,
   ButtonVariant,
-  Content,
   Form,
   ModalBody,
   ModalFooter,
-  Skeleton,
   Stack,
 } from "@patternfly/react-core";
 
-import { Provider, ProviderRequest, ProviderType } from "@app/agentic";
+import {
+  Provider,
+  ProviderRequest,
+  ProviderType,
+  agenticErrorReason,
+} from "@app/agentic";
 import SimpleSelect from "@app/components/FilterToolbar/components/SimpleSelect";
 import {
   HookFormPFGroupController,
@@ -24,6 +26,8 @@ import {
   HookFormPFTextInput,
 } from "@app/components/HookFormPFFields";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { EntityStatusAlert } from "@app/pages/agentic/models/components/entity-status-alert";
+import { verificationStatusText } from "@app/pages/agentic/models/components/status-text";
 import {
   useCreateProviderMutation,
   useFetchModels,
@@ -65,37 +69,13 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
   const { t } = useTranslation();
   const { pushNotification } = React.useContext(NotificationsContext);
   const { providers } = useFetchProviders();
-  // The in-use sentence counts models only once they are known: a
-  // skeleton while they load, a usage-unchecked sentence if they fail.
   const {
     models,
     isSuccess: isModelsLoaded,
     fetchError: modelsError,
   } = useFetchModels();
-  const usedByCount =
-    provider != null && isModelsLoaded
-      ? models.filter((model) => model.provider.id === provider.id).length
-      : 0;
-  const isUsageLoading =
-    provider != null && !isModelsLoaded && modelsError == null;
-
-  const onSuccess = () => {
-    pushNotification({
-      title: provider
-        ? t("agentic.provider.updated")
-        : t("agentic.provider.created"),
-      variant: "success",
-    });
-    onClose();
-  };
-  // Keep the modal (and the input) open so the user can correct and retry.
-  const onError = (error: AxiosError) => {
-    pushNotification({ title: getAxiosErrorMessage(error), variant: "danger" });
-  };
-  const { mutate: createProvider, isLoading: isCreating } =
-    useCreateProviderMutation(onSuccess, onError);
-  const { mutate: updateProvider, isLoading: isUpdating } =
-    useUpdateProviderMutation(onSuccess, onError);
+  // Names the server answered as taken, which the loaded list may not show yet.
+  const [takenNames, setTakenNames] = React.useState<string[]>([]);
 
   const validationSchema = object({
     name: string()
@@ -105,7 +85,12 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
       .test(
         "duplicate-name",
         t("agentic.provider.validation.nameDuplicate"),
-        (value) => duplicateNameCheck(providers, provider, value ?? "")
+        (value) =>
+          duplicateNameCheck(
+            [...providers, ...takenNames.map((name) => ({ name }))],
+            provider,
+            value ?? ""
+          )
       ),
     description: string()
       .trim()
@@ -127,6 +112,8 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
   const {
     control,
     handleSubmit,
+    getValues,
+    setError,
     formState: { isDirty, isSubmitting, isValid, isValidating },
   } = useForm<ProviderFormValues>({
     defaultValues: {
@@ -138,6 +125,32 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
     resolver: yupResolver(validationSchema),
     mode: "all",
   });
+
+  const onSuccess = () => {
+    pushNotification({
+      title: provider
+        ? t("agentic.provider.updated")
+        : t("agentic.provider.created"),
+      variant: "success",
+    });
+    onClose();
+  };
+  // Keep the modal (and the input) open so the user can correct and retry.
+  const onError = (error: AxiosError) => {
+    if (agenticErrorReason(error) === "AlreadyExists") {
+      setTakenNames((names) => [...names, getValues("name")]);
+      setError("name", {
+        type: "server",
+        message: t("agentic.provider.validation.nameDuplicate"),
+      });
+      return;
+    }
+    pushNotification({ title: getAxiosErrorMessage(error), variant: "danger" });
+  };
+  const { mutate: createProvider, isPending: isCreating } =
+    useCreateProviderMutation(onSuccess, onError);
+  const { mutate: updateProvider, isPending: isUpdating } =
+    useUpdateProviderMutation(onSuccess, onError);
 
   const onSubmit = (values: ProviderFormValues) => {
     const request: ProviderRequest = {
@@ -155,66 +168,36 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
 
   const isSaving = isCreating || isUpdating;
 
-  // One alert carries the status and the in-use consequence.
-  const inUse =
-    provider == null || isUsageLoading
-      ? undefined
-      : !isModelsLoaded
-        ? t("agentic.provider.editUsageUnchecked")
-        : usedByCount > 0
-          ? t("agentic.provider.inUse", { count: usedByCount })
-          : undefined;
-  const usageSkeleton = (
-    <Skeleton width="50%" screenreaderText={t("terms.loading")} />
-  );
   const statusAlert =
-    provider != null && provider.verificationStatus !== "verified" ? (
-      <Alert
-        isInline
-        isPlain
-        variant={
-          provider.verificationStatus === "unreachable" ? "danger" : "info"
+    provider != null ? (
+      <EntityStatusAlert
+        status={provider.verificationStatus}
+        titles={{
+          unreachable: t("agentic.provider.unreachableTitle"),
+          pending: t("agentic.provider.pendingTitle"),
+        }}
+        // Asking to fix the endpoint fits only an unreachable provider.
+        statusText={verificationStatusText(provider, {
+          unreachable: t("agentic.provider.statusAlertAction"),
+        })}
+        details={
+          provider.lastVerified != null
+            ? t("agentic.provider.lastVerified", {
+                date: formatDate(new Date(provider.lastVerified)),
+              })
+            : undefined
         }
-        title={
-          provider.verificationStatus === "unreachable"
-            ? t("agentic.provider.unreachableTitle")
-            : t("agentic.provider.pendingTitle")
-        }
-      >
-        <Content>
-          <Content component="p">
-            {/* Same text as the Model providers table: asking to fix
-                the endpoint fits only an unreachable provider. */}
-            {[
-              provider.statusReason,
-              provider.verificationStatus === "unreachable"
-                ? t("agentic.provider.statusAlertAction")
-                : undefined,
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          </Content>
-          {(provider.lastVerified != null || inUse != null) && (
-            <Content component="p">
-              {[
-                provider.lastVerified != null
-                  ? t("agentic.provider.lastVerified", {
-                      date: formatDate(new Date(provider.lastVerified)),
-                    })
-                  : undefined,
-                inUse,
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            </Content>
-          )}
-          {isUsageLoading && usageSkeleton}
-        </Content>
-      </Alert>
-    ) : isUsageLoading ? (
-      usageSkeleton
-    ) : inUse != null ? (
-      <Alert isInline isPlain variant="warning" title={inUse} />
+        usage={{
+          isLoaded: isModelsLoaded,
+          isError: modelsError != null,
+          count: models.filter((model) => model.provider.id === provider.id)
+            .length,
+        }}
+        usageMessages={{
+          inUse: (count) => t("agentic.provider.inUse", { count }),
+          unchecked: t("agentic.provider.editUsageUnchecked"),
+        }}
+      />
     ) : null;
 
   const form = (
@@ -267,14 +250,10 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
   return (
     <>
       <ModalBody>
-        {statusAlert ? (
-          <Stack hasGutter>
-            {statusAlert}
-            {form}
-          </Stack>
-        ) : (
-          form
-        )}
+        <Stack hasGutter>
+          {statusAlert}
+          {form}
+        </Stack>
       </ModalBody>
       <ModalFooter>
         <Button

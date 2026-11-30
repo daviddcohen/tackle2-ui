@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { BrowserRouter } from "react-router-dom";
 
 import { ModelProjection, Provider } from "@app/agentic";
 import {
@@ -14,6 +14,9 @@ import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import ProvidersPage from "./providers";
+
+// setupTests stubs useLocation; the list's URL state needs the real one.
+jest.mock("react-router-dom", () => jest.requireActual("react-router-dom"));
 
 const mockGrantedScopes = { canWrite: true };
 jest.mock("@app/auth", () => ({
@@ -51,12 +54,19 @@ const useEndpoints = ({
   if (models === "loading") stubAgenticPending(server, "models");
 };
 
-const renderPage = () =>
-  render(
-    <MemoryRouter>
+/**
+ * The page at `/providers` plus `search`. Its table state lives in the URL
+ * and merges through document.location, so a browser router keeps the two
+ * the same.
+ */
+const renderPage = (search = "") => {
+  window.history.replaceState({}, "", `/providers${search}`);
+  return render(
+    <BrowserRouter>
       <ProvidersPage />
-    </MemoryRouter>
+    </BrowserRouter>
   );
+};
 
 const providerRow = async () =>
   (await screen.findByText("Anthropic Production")).closest("tr")!;
@@ -105,6 +115,39 @@ describe("ProvidersPage", () => {
       screen.queryByRole("columnheader", { name: "actions.rowActions" })
     ).toBeNull();
     expect(within(row).getAllByRole("cell")).toHaveLength(5);
+  });
+
+  it("reads its filters from the URL", async () => {
+    useEndpoints({
+      providers: [
+        provider,
+        {
+          ...provider,
+          id: "p2",
+          name: "Internal Ollama",
+          verificationStatus: "unreachable",
+        },
+      ],
+    });
+    renderPage(
+      `?providers:filters=${encodeURIComponent(
+        JSON.stringify({ status: ["unreachable"] })
+      )}`
+    );
+    expect(await screen.findByText("Internal Ollama")).toBeInTheDocument();
+    expect(screen.queryByText("Anthropic Production")).toBeNull();
+  });
+
+  it("names the only model that uses a provider, without a popover", async () => {
+    useEndpoints({ models: [modelOf("m1", "Alpha")] });
+    renderPage();
+    const row = await providerRow();
+    expect(await within(row).findByText("Alpha")).toBeInTheDocument();
+    expect(
+      within(row).queryByRole("button", {
+        name: "agentic.provider.usedByModels",
+      })
+    ).toBeNull();
   });
 
   it("lists several models in a popover", async () => {

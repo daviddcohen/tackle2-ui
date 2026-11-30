@@ -71,6 +71,11 @@ test.describe("Providers list", () => {
     await page.getByRole("menuitem", { name: "Unreachable" }).click();
     await expect(dataRows(page)).toHaveCount(1);
     await expect(dataRows(page).first()).toContainText("Azure OpenAI Corp");
+    // the filter is kept in the URL, so a reload keeps it
+    await expect(page).toHaveURL(/providers%3Afilters=|providers:filters=/);
+    await page.reload();
+    await expect(dataRows(page)).toHaveCount(1);
+    await expect(dataRows(page).first()).toContainText("Azure OpenAI Corp");
   });
 
   test("deleting an unused provider asks for confirmation and removes the row", async ({

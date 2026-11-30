@@ -1380,11 +1380,20 @@
       "modelId": "Model ID",
       "provider": "Provider",
       "providerHelp": "The model provider that hosts this model.",
+      "providerCatalog": {
+        "anthropic": "Anthropic",
+        "openai": "OpenAI",
+        "xai": "xAI",
+        "gcp_vertex_ai": "Google Vertex AI",
+        "aws_bedrock": "AWS Bedrock"
+      },
       "providerPlaceholder": "Select a provider",
       "providerSelect": "Provider select dropdown",
       "modelSelect": "Model select dropdown",
       "modelPlaceholder": "Select a model ID",
       "modelHelp": "Select a provider first.",
+      "modelIdHelp": "The ID the provider uses for the model, for example claude-sonnet-4-5.",
+      "nameReadOnly": "Names cannot be changed after creation.",
       "saveFailed": "Model could not be saved",
       "setDefault": "Set as default",
       "setDefaultUnverified": "Only verified models can be the default.",
@@ -1421,7 +1430,8 @@
       "inUse_other": "Used by {{count}} agents. Changes apply to them.",
       "unreachableTitle": "This model is unreachable",
       "pendingTitle": "This model is being verified",
-      "statusAlertAction": "Check the API endpoint and credential, then save to verify it again."
+      "statusAlertAction": "Check the API endpoint and credential, then save to verify it again.",
+      "statusAlertActionHub": "Its endpoint and credential are set on its Gateway resource on the Hub. Ask a Hub administrator to check them."
     },
     "plan": {
       "addStage": "Add stage",
