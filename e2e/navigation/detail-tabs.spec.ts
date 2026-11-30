@@ -10,26 +10,22 @@ import {
   bootMockApi,
   breadcrumb,
   expect,
+  gotoWorld,
   main,
   mainHeading,
-  protoUrl,
   spaNavigate,
   test,
-  withBase,
 } from "../support";
 
 test("an application name in the inventory opens its detail page, and the crumb returns", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/applications"));
+  await gotoWorld(page, "/applications");
   const link = main(page).getByRole("link", {
     name: "Customer Management",
     exact: true,
   });
-  await expect(link).toHaveAttribute(
-    "href",
-    new RegExp(`^${withBase("/applications/")}\\d+`)
-  );
+  await expect(link).toHaveAttribute("href", new RegExp(`^/applications/\\d+`));
   await link.click();
   await expect(page).toHaveURL(/\/applications\/\d+/);
   await expect(mainHeading(page)).toHaveText("Customer Management");
@@ -48,7 +44,7 @@ test("an application name in the inventory opens its detail page, and the crumb 
 });
 
 test("the selected tab controls an existing panel", async ({ page }) => {
-  await page.goto(protoUrl("/applications/1?tab=migration"));
+  await gotoWorld(page, "/applications/1?tab=migration");
   const tab = page.getByRole("tab", { name: "Migration", selected: true });
   const panelId = await tab.getAttribute("aria-controls");
   expect(panelId).toBeTruthy();
@@ -66,7 +62,7 @@ for (const [path, firstTab] of [
   test(`${path}?tab=bogus falls back to the ${firstTab} tab`, async ({
     page,
   }) => {
-    await page.goto(protoUrl(`${path}?tab=bogus`));
+    await gotoWorld(page, `${path}?tab=bogus`);
     await expect(
       page.getByRole("tab", { name: firstTab, exact: true })
     ).toHaveAttribute("aria-selected", "true");
@@ -86,7 +82,7 @@ for (const [path, name] of [
   ["/plan-runs/1/stages/1", "Stage views"],
 ] as const) {
   test(`${path} names its tablist "${name}"`, async ({ page }) => {
-    await page.goto(protoUrl(path));
+    await gotoWorld(page, path);
     await expect(main(page).getByRole("tablist", { name })).toBeVisible();
   });
 }
@@ -95,7 +91,7 @@ test("a stage link on the Migration tab opens the stage for this application", a
   page,
 }) => {
   // Partner Portal's latest run failed at its first stage.
-  await page.goto(protoUrl("/applications/7?tab=migration"));
+  await gotoWorld(page, "/applications/7?tab=migration");
   const review = main(page).getByRole("link", { name: "Review stage" });
   await expect(review).toHaveAttribute(
     "href",
@@ -179,7 +175,7 @@ test("the Migration tab names no other plan when the latest run ran one of its t
 }) => {
   // Partner Portal's latest run ran Java lift and shift, the plan of its
   // OpenJDK 21 on OpenShift target profile.
-  await page.goto(protoUrl("/applications/7?tab=migration"));
+  await gotoWorld(page, "/applications/7?tab=migration");
   const latest = main(page).getByRole("region", { name: "Latest plan run" });
   await expect(
     latest.getByRole("link", { name: "Run #4: Java lift and shift" })

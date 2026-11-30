@@ -11,9 +11,9 @@ import type { Page } from "@playwright/test";
 import {
   dataRows,
   expect,
+  gotoWorld,
   main,
   mainHeading,
-  protoUrl,
   rowByText,
   test,
 } from "../support";
@@ -33,7 +33,7 @@ const truncatedHeaders = (page: Page) =>
 // A width on a Th with an info button also applies to its text, which then
 // truncates: the plans list sets the Target profiles width on its cells.
 test("plans list: no header truncates", async ({ page }) => {
-  await page.goto(protoUrl("/migration-plans"));
+  await gotoWorld(page, "/migration-plans");
   await expect(mainHeading(page)).toHaveText("Migration plans");
   await expect(dataRows(page).first().getByRole("link").first()).toBeVisible();
   await expect.poll(() => truncatedHeaders(page)).toEqual([]);
@@ -46,7 +46,7 @@ for (const width of [1280, 1024]) {
     test("plan runs list: the run name keeps its room next to a long status", async ({
       page,
     }) => {
-      await page.goto(protoUrl("/plan-runs"));
+      await gotoWorld(page, "/plan-runs");
       await expect(mainHeading(page)).toHaveText("Plan runs");
       const row = rowByText(page, "Approval needed").first();
       await expect(row).toBeVisible();
@@ -69,7 +69,7 @@ for (const width of [1280, 1024]) {
     test("plan runs list: no header truncates when every status is short", async ({
       page,
     }) => {
-      await page.goto(protoUrl("/plan-runs", { scenario: "failed" }));
+      await gotoWorld(page, "/plan-runs", { scenario: "failed" });
       await expect(
         dataRows(page).first().getByRole("link").first()
       ).toBeVisible();
@@ -81,9 +81,9 @@ for (const width of [1280, 1024]) {
 test("stage Transcript: View logs is the size of the note it ends", async ({
   page,
 }) => {
-  await page.goto(
-    protoUrl("/plan-runs/1/stages/1", { params: { tab: "transcript" } })
-  );
+  await gotoWorld(page, "/plan-runs/1/stages/1", {
+    params: { tab: "transcript" },
+  });
   const viewLogs = main(page)
     .getByRole("tabpanel")
     .getByRole("button", { name: "View logs" });
@@ -102,7 +102,7 @@ test("application tabs offer Run migration plan before any run with the same lin
   page,
 }) => {
   for (const tab of ["migration", "plan-runs"]) {
-    await page.goto(protoUrl("/applications/1", { params: { tab } }));
+    await gotoWorld(page, "/applications/1", { params: { tab } });
     const run = main(page)
       .getByRole("tabpanel")
       .getByRole("button", { name: "Run migration plan" });
@@ -115,7 +115,7 @@ test("plan page: the empty Runs tab is the section heading and one sentence", as
   page,
 }) => {
   // Plan 7 has never run.
-  await page.goto(protoUrl("/migration-plans/7", { params: { tab: "runs" } }));
+  await gotoWorld(page, "/migration-plans/7", { params: { tab: "runs" } });
   const panel = main(page).getByRole("tabpanel");
   await expect(panel.getByRole("heading", { name: "Runs" })).toBeVisible();
   await expect(panel).toContainText(
@@ -127,7 +127,7 @@ test("plan page: the empty Runs tab is the section heading and one sentence", as
 test("skills list: the Usage summary wraps between counts and leaves the description its room", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/skills"));
+  await gotoWorld(page, "/skills");
   await expect(mainHeading(page)).toHaveText("Skills");
   const summary = rowByText(page, "API compatibility checklist").getByRole(
     "link",
@@ -164,9 +164,7 @@ test("skills list: the Usage summary wraps between counts and leaves the descrip
 test("run dialog from one application speaks of that application", async ({
   page,
 }) => {
-  await page.goto(
-    protoUrl("/applications/1", { params: { tab: "migration" } })
-  );
+  await gotoWorld(page, "/applications/1", { params: { tab: "migration" } });
   await main(page)
     .getByRole("tabpanel")
     .getByRole("button", { name: "Run migration plan" })

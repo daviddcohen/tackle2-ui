@@ -8,15 +8,16 @@
 const QUARKUS = "Quarkus 3.x";
 import {
   AGENTIC_STATUS,
+  afterClock,
   approveButton,
   approveStage,
   countWithMigrationStatus,
   expect,
+  gotoWorld,
   migrationCell,
   openBulkRunMigration,
   pickMenuOption,
   pickRunTargetProfile,
-  protoUrl,
   test,
   waitForInventory,
 } from "../support";
@@ -25,12 +26,12 @@ test.describe("Start migration journey", () => {
   test("starting one ready application lands on its plan run with the app listed", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     await pickRunTargetProfile(page, dialog, "Customer Management", QUARKUS);
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       /^Run #\d+: /
     );
@@ -50,7 +51,7 @@ test.describe("Start migration journey", () => {
   test("Skills by stage previews one table per run Run starts, ready applications only", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     // Claims Processing is blocked (Run #1 already migrated it).
     const dialog = await openBulkRunMigration(page, [
@@ -103,7 +104,7 @@ test.describe("Start migration journey", () => {
   test("target branch typed in preflight is carried to the run", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     await pickRunTargetProfile(page, dialog, "Customer Management", QUARKUS);
@@ -111,14 +112,14 @@ test.describe("Start migration journey", () => {
       .getByRole("textbox", { name: /Target branch/ })
       .fill("feature/e2e-branch");
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
     await expect(page.getByRole("main").locator("dl").first()).toContainText(
       "feature/e2e-branch"
     );
   });
 
   test("Plan override is used for the new run", async ({ page }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     await dialog
@@ -130,7 +131,7 @@ test.describe("Start migration journey", () => {
       dialog.getByRole("row", { name: /Customer Management/ })
     ).toContainText("Node.js runtime modernization");
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       "Node.js runtime modernization"
     );
@@ -141,7 +142,7 @@ test.describe("Start migration journey", () => {
   test("recommended Plan run matches the Plan resolved in preflight", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     await pickRunTargetProfile(page, dialog, "Customer Management", QUARKUS);
@@ -149,23 +150,23 @@ test.describe("Start migration journey", () => {
       dialog.getByRole("row", { name: /Customer Management/ })
     ).toContainText("Java EE to Quarkus");
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       "Java EE to Quarkus"
     );
   });
 
-  // Regression guard: onSuccess calls prototype.setScenario("running"), which (a) flips EVERY application to
-  // Running and (b) fires the fixture-reset event that clears the per-app "started" overrides.
+  // Regression guard: starting a run must not switch the whole mock world to "running", which would flip
+  // EVERY application to Running and clear the per-application "started" overrides.
   test("starting one application does not change other applications' status", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     await pickRunTargetProfile(page, dialog, "Customer Management", QUARKUS);
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
     await page
       .getByRole("navigation", { name: "Breadcrumb" })
       .getByRole("link", { name: "Application inventory" })
@@ -183,12 +184,12 @@ test.describe("Start migration journey", () => {
   test("new run shows the same status in the Plan Runs list and the run detail", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     await pickRunTargetProfile(page, dialog, "Customer Management", QUARKUS);
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Run #/);
     const title = await page.getByRole("heading", { level: 1 }).innerText();
     const detailStatus = await page
@@ -208,8 +209,8 @@ test.describe("Start migration journey", () => {
   test("a started run pauses for approval and succeeds after each approval", async ({
     page,
   }) => {
-    test.setTimeout(120000);
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await page.clock.install();
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     // Java lift and shift has two approval gates.
@@ -219,18 +220,17 @@ test.describe("Start migration journey", () => {
     await dialog.getByRole("button", { name: "Migration plan to run" }).click();
     await pickMenuOption(page, "Java lift and shift");
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
     const status = page.getByRole("main").locator(AGENTIC_STATUS).first();
     const approve = approveButton(page);
     let approvals = 0;
     for (let i = 0; i < 4; i++) {
+      // Each stage runs for a few seconds of the fake clock.
       await expect
         .poll(
-          async () =>
-            (await approve.count()) > 0
-              ? "approve"
-              : await status.textContent(),
-          { timeout: 30000 }
+          afterClock(page, 5, async () =>
+            (await approve.count()) > 0 ? "approve" : await status.textContent()
+          )
         )
         .toMatch(/approve|Succeeded/);
       if ((await approve.count()) === 0) break;
@@ -239,6 +239,8 @@ test.describe("Start migration journey", () => {
       await expect(approve).toHaveCount(0);
     }
     expect(approvals).toBe(2);
-    await expect(status).toHaveText("Succeeded", { timeout: 30000 });
+    await expect
+      .poll(afterClock(page, 5, async () => status.textContent()))
+      .toBe("Succeeded");
   });
 });

@@ -1,9 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, pickMenuOption, protoUrl, test } from "../support";
+import { expect, gotoWorld, pickMenuOption, test } from "../support";
 
 const openCreateWizard = async (page: Page) => {
-  await page.goto(protoUrl("/migration-plans", { scenario: "configured" }));
+  await gotoWorld(page, "/migration-plans", { scenario: "configured" });
   await page.getByRole("button", { name: "Create migration plan" }).click();
   const dialog = page.getByRole("dialog");
   await expect(
@@ -224,7 +224,7 @@ test.describe("Plan wizard", () => {
   });
 
   test("edit plan pre-fills every step and saves", async ({ page }) => {
-    await page.goto(protoUrl("/migration-plans/2", { scenario: "configured" }));
+    await gotoWorld(page, "/migration-plans/2", { scenario: "configured" });
     await page.getByRole("button", { name: "Actions" }).click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
     const dialog = page.getByRole("dialog");

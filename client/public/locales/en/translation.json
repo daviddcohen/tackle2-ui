@@ -1180,47 +1180,6 @@
     "false": "false"
   },
   "agentic": {
-    "prototype": {
-      "guide": "How to use this preview",
-      "opensInNewTab": "(opens in a new tab)",
-      "persona": "Persona",
-      "personas": {
-        "hubMigrator": "Hub Migrator (Migrator)",
-        "enterpriseArchitect": "Enterprise Architect (Architect)",
-        "platformEngineer": "Platform Engineer (Admin)"
-      },
-      "prototypeOnly": "Prototype only",
-      "reset": "Reset Prototype",
-      "scenario": "Scenario",
-      "stage": "Stage",
-      "scopeAriaLabel": "Prototype scope",
-      "scenarios": {
-        "actionRequired": "Action required",
-        "apiError": "API error",
-        "completed": "Completed",
-        "configured": "Configured",
-        "failed": "Failed",
-        "initial": "Initial or empty",
-        "loading": "Loading",
-        "partialConfiguration": "Partial configuration",
-        "preflightBlocked": "Preflight blocked",
-        "queued": "Queued",
-        "running": "Running"
-      },
-      "scenarioDescriptions": {
-        "initial": "Nothing configured yet. Empty states throughout.",
-        "partialConfiguration": "Models awaiting verification. Agents and skills are ready.",
-        "configured": "Fully configured. Ready to trigger migrations.",
-        "preflightBlocked": "A preflight blocker is active in Application Inventory.",
-        "queued": "Run submitted. All stages are pending.",
-        "running": "Selected stage is running with live agent messages.",
-        "actionRequired": "Selected stage is awaiting architect approval.",
-        "failed": "Selected stage failed. Error output is shown.",
-        "completed": "All stages succeeded. Commit links are visible.",
-        "loading": "API calls delayed 10 seconds. Loading skeletons shown.",
-        "apiError": "All API calls return 503. Error states shown."
-      }
-    },
     "agent": {
       "addParameter": "Add parameter",
       "capabilities": "Capabilities",

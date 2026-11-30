@@ -11,8 +11,8 @@ import {
   bootMockApi,
   expect,
   fixtureGraph,
+  gotoWorld,
   main,
-  protoUrl,
   test,
 } from "../support";
 
@@ -29,7 +29,7 @@ const findApplication = async (
   scenario: Scenario,
   matches: (view: MigrationView) => boolean
 ) => {
-  await bootMockApi(page, scenario);
+  await bootMockApi(page, { scenario });
   const graph = await fixtureGraph(page);
   const inRuns = new Set(
     graph.runs.flatMap((run) => run.applications.map((app) => Number(app.id)))
@@ -61,9 +61,9 @@ test("a ready application without runs offers Run migration plan", async ({
     "configured",
     (view) => view.configured && view.preflight === "ready"
   );
-  await page.goto(
-    protoUrl(`/applications/${id}`, { params: { tab: "plan-runs" } })
-  );
+  await gotoWorld(page, `/applications/${id}`, {
+    params: { tab: "plan-runs" },
+  });
   await expect(main(page).getByText(emptySentence)).toBeVisible();
   await expect(
     main(page).getByRole("button", { name: "Run migration plan" })
@@ -79,9 +79,10 @@ test("a blocked application offers no run in the empty section", async ({
     scenario,
     (view) => view.configured && view.preflight === "blocked"
   );
-  await page.goto(
-    protoUrl(`/applications/${id}`, { scenario, params: { tab: "plan-runs" } })
-  );
+  await gotoWorld(page, `/applications/${id}`, {
+    scenario,
+    params: { tab: "plan-runs" },
+  });
   await expect(main(page).getByText(emptySentence)).toBeVisible();
   await expect(
     main(page).getByRole("button", { name: "Run migration plan" })
@@ -94,25 +95,21 @@ test("an application without a migration plan offers no run in the empty section
   // The initial scenario has no migration plans, so no target profile has
   // one; it also lists no applications, so pick one from the configured
   // fixtures and open it there.
-  await bootMockApi(page, "configured");
+  await bootMockApi(page);
   const id = (await fixtureGraph(page)).applications[0].id;
-  await page.goto(
-    protoUrl(`/applications/${id}`, {
-      scenario: "initial",
-      params: { tab: "plan-runs" },
-    })
-  );
+  await gotoWorld(page, `/applications/${id}`, {
+    scenario: "initial",
+    params: { tab: "plan-runs" },
+  });
   await expect(main(page).getByText(emptySentence)).toBeVisible();
   await expect(
     main(page).getByRole("button", { name: "Run migration plan" })
   ).toHaveCount(0);
   // The Migration tab next to it says why.
-  await page.goto(
-    protoUrl(`/applications/${id}`, {
-      scenario: "initial",
-      params: { tab: "migration" },
-    })
-  );
+  await gotoWorld(page, `/applications/${id}`, {
+    scenario: "initial",
+    params: { tab: "migration" },
+  });
   await expect(
     main(page).getByRole("heading", { name: "No migration plan" })
   ).toBeVisible();

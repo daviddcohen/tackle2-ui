@@ -28,7 +28,7 @@ export const MASQUERADE_PRESETS = {
   admin: {
     label: "Admin",
     scopes: adminScopes,
-    allScopesGranted: true,
+    allScopesGranted: false,
   },
   architect: {
     label: "Architect",

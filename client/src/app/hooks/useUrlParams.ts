@@ -84,15 +84,14 @@ export const useUrlParams = <
     // In case setParams is called multiple times synchronously from the same rendered instance,
     // we use document.location here as the current params so these calls never overwrite each other.
     // This also retains any unrelated params that might be present and allows newParams to be a partial update.
-    // The target has no pathname, so the router keeps the current one (relative to the router basename, which
-    // document.location.pathname would repeat when the app is served under a base path). The hash and the
-    // navigation state are carried over.
-    const { search } = document.location;
+    // The hash and the navigation state are carried over.
+    const { pathname, search } = document.location;
     const existingSearchParams = new URLSearchParams(search);
     // We prefix the params object here so the serialize function doesn't have to care about the keyPrefix.
     const newPrefixedSerializedParams = withPrefixes(serialize(newParams));
     navigate(
       {
+        pathname,
         hash: location.hash,
         search: trimAndStringifyUrlParams({
           existingSearchParams,

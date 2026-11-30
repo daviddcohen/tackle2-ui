@@ -1,14 +1,14 @@
 import {
-  type Persona,
+  type Role,
+  type World,
+  errorBoundary,
   expect,
-  expectCanonicalProto,
   expectNavCurrent,
+  gotoWorld,
   mainHeading,
   perspectiveToggle,
-  protoUrl,
   sidebar,
   test,
-  withBase,
 } from "../support";
 
 // In sidebar order: primary objects first, building blocks after.
@@ -85,15 +85,11 @@ const adminItems = [
   { name: "Scopes", href: "/scopes", heading: "Scopes" },
 ];
 
-for (const persona of [
-  "platformEngineer",
-  "enterpriseArchitect",
-  "hubMigrator",
-] as Persona[]) {
-  test(`${persona}: Migration sidebar exposes every item and the Agentic migration group`, async ({
+for (const role of ["admin", "architect", "migrator"] as Role[]) {
+  test(`${role}: Migration sidebar exposes every item and the Agentic migration group`, async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { persona }));
+    await gotoWorld(page, "/applications", { role });
     await expect(mainHeading(page)).toHaveText("Application inventory");
     const nav = sidebar(page);
     const groupName = { name: "Agentic migration" };
@@ -108,7 +104,7 @@ for (const persona of [
     for (const item of [...migrationItems, ...agenticItems]) {
       await expect(
         nav.getByRole("link", { name: item.name, exact: true })
-      ).toHaveAttribute("href", withBase(item.href));
+      ).toHaveAttribute("href", item.href);
     }
     // Administration-only items never leak into the Migration perspective.
     for (const name of ["Models", "Model providers", "General"]) {
@@ -116,10 +112,10 @@ for (const persona of [
     }
   });
 
-  test(`${persona}: each agentic sidebar item opens its page, highlights itself and keeps prototype state`, async ({
+  test(`${role}: each agentic sidebar item opens its page and highlights itself`, async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { persona, scenario: "failed" }));
+    await gotoWorld(page, "/applications", { role, scenario: "failed" });
     await expect(mainHeading(page)).toHaveText("Application inventory");
     for (const item of agenticItems) {
       await sidebar(page)
@@ -127,7 +123,6 @@ for (const persona of [
         .click();
       await expect(mainHeading(page)).toHaveText(item.heading);
       await expectNavCurrent(page, item.name);
-      await expectCanonicalProto(page, persona, "failed");
     }
   });
 }
@@ -135,12 +130,12 @@ for (const persona of [
 test("Administration sidebar lists every upstream item plus Model providers and Models", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/general", { persona: "platformEngineer" }));
+  await gotoWorld(page, "/general", { role: "admin" });
   await expect(mainHeading(page)).toHaveText("General configuration");
   for (const item of adminItems) {
     await expect(
       sidebar(page).getByRole("link", { name: item.name, exact: true })
-    ).toHaveAttribute("href", withBase(item.href));
+    ).toHaveAttribute("href", item.href);
   }
   await expect(
     sidebar(page).getByRole("link", {
@@ -153,7 +148,7 @@ test("Administration sidebar items open their pages and highlight", async ({
   page,
 }) => {
   test.setTimeout(90_000);
-  await page.goto(protoUrl("/general", { persona: "platformEngineer" }));
+  await gotoWorld(page, "/general", { role: "admin" });
   for (const item of adminItems.filter((entry) => entry.heading)) {
     await sidebar(page)
       .getByRole("link", { name: item.name, exact: true })
@@ -167,7 +162,7 @@ test("Administration sidebar items open their pages and highlight", async ({
 test("Task Manager opened from Administration keeps the Administration sidebar", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/models", { persona: "platformEngineer" }));
+  await gotoWorld(page, "/models", { role: "admin" });
   await sidebar(page)
     .getByRole("link", { name: "Task Manager", exact: true })
     .click();
@@ -187,8 +182,112 @@ test("detail pages highlight their owning sidebar item", async ({ page }) => {
     ["/applications/1", "Application inventory"],
     ["/archetypes/1/target-profiles", "Archetypes"],
   ] as const) {
-    await page.goto(protoUrl(path));
+    await gotoWorld(page, path);
     await expect(mainHeading(page)).toBeVisible();
     await expectNavCurrent(page, item);
+  }
+});
+
+test.describe("perspective toggle", () => {
+  test("admin switches between Administration and Migration", async ({
+    page,
+  }) => {
+    await gotoWorld(page, "/models", { role: "admin" });
+    await expect(perspectiveToggle(page)).toHaveText("Administration");
+    await perspectiveToggle(page).click();
+    await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
+      "Migration",
+      "Administration",
+    ]);
+    await page
+      .getByRole("listbox")
+      .getByRole("option", { name: "Migration" })
+      .click();
+    await expect(page).toHaveURL(/\/applications(\?|$)/);
+    await expect(mainHeading(page)).toHaveText("Application inventory");
+    await expect(perspectiveToggle(page)).toHaveText("Migration");
+
+    await perspectiveToggle(page).click();
+    await page
+      .getByRole("listbox")
+      .getByRole("option", { name: "Administration" })
+      .click();
+    await expect(page).toHaveURL(/\/general(\?|$)/);
+    await expect(mainHeading(page)).toHaveText("General configuration");
+    await expect(perspectiveToggle(page)).toHaveText("Administration");
+  });
+
+  test("architect only gets the Migration perspective", async ({ page }) => {
+    await gotoWorld(page, "/applications", { role: "architect" });
+    await expect(perspectiveToggle(page)).toHaveText("Migration");
+    await perspectiveToggle(page).click();
+    await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
+      "Migration",
+    ]);
+  });
+});
+
+// Each role's sidebar pages in the worlds that role works in, including slow
+// (`loading`) and failing (`apiError`) reads: every page renders its heading,
+// no error boundary shows and nothing throws.
+const worldsByRole: Record<Role, World[]> = {
+  admin: [
+    { scenario: "initial" },
+    { scenario: "partialConfiguration" },
+    { scenario: "configured" },
+    { scenario: "failed" },
+    { loading: true },
+    { apiError: true },
+  ],
+  architect: [
+    { scenario: "initial" },
+    { scenario: "partialConfiguration" },
+    { scenario: "configured" },
+    { scenario: "preflightBlocked" },
+    { scenario: "queued" },
+    { scenario: "running" },
+    { scenario: "actionRequired" },
+    { scenario: "failed" },
+    { scenario: "completed" },
+    { loading: true },
+    { apiError: true },
+  ],
+  migrator: [
+    { scenario: "configured" },
+    { scenario: "running" },
+    { scenario: "actionRequired" },
+    { scenario: "failed" },
+    { scenario: "completed" },
+  ],
+};
+
+const worldName = (world: World) =>
+  world.loading ? "loading" : world.apiError ? "apiError" : world.scenario;
+
+test.describe("sidebar pages in every role's worlds", () => {
+  for (const [role, worlds] of Object.entries(worldsByRole) as [
+    Role,
+    World[],
+  ][]) {
+    for (const world of worlds) {
+      test(`${role} / ${worldName(world)}: the sidebar pages render`, async ({
+        page,
+        pageErrors,
+      }) => {
+        await gotoWorld(page, "/applications", { role, ...world });
+        await expect(mainHeading(page)).toHaveText("Application inventory");
+        for (const name of [
+          "Agents",
+          "Plan runs",
+          "Skills",
+          "Application inventory",
+        ]) {
+          await sidebar(page).getByRole("link", { name, exact: true }).click();
+          await expect(mainHeading(page)).toHaveText(name);
+          await expect(errorBoundary(page)).toHaveCount(0);
+        }
+        expect(pageErrors).toEqual([]);
+      });
+    }
   }
 });

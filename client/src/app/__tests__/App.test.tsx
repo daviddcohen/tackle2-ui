@@ -14,7 +14,7 @@ describe("App shell", () => {
   // test-utils renders inside AuthProvider, which picks NoAuthStrategy here
   // (AUTH_REQUIRED unset, NODE_ENV=test): there is no MasqueradeAuthStrategy,
   // as in a production build or an OIDC session.
-  it("renders without the masquerade auth strategy or prototype controls", async () => {
+  it("renders without the masquerade auth strategy", async () => {
     const consoleError = jest.spyOn(console, "error");
 
     render(<App />);
@@ -30,9 +30,6 @@ describe("App shell", () => {
         })
       ).toBeInTheDocument()
     );
-    expect(
-      document.querySelector("[data-prototype-slot]")
-    ).not.toBeInTheDocument();
     expect(consoleError).not.toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringContaining("MasqueradeAuthStrategy"),
@@ -57,12 +54,7 @@ describe("App shell", () => {
 });
 
 const loadWithEnv = (env: Record<string, string>) => {
-  let modules:
-    | {
-        constants: typeof import("../Constants");
-        routes: typeof import("../Routes");
-      }
-    | undefined;
+  let routes: typeof import("../Routes") | undefined;
   jest.isolateModules(() => {
     jest.doMock("../env", () => ({
       ENV: {
@@ -73,14 +65,11 @@ const loadWithEnv = (env: Record<string, string>) => {
         ...env,
       },
     }));
-    modules = {
-      constants: jest.requireActual("../Constants"),
-      routes: jest.requireActual("../Routes"),
-    };
+    routes = jest.requireActual<typeof import("../Routes")>("../Routes");
   });
   jest.dontMock("../env");
-  if (modules == null) throw new Error("modules not loaded");
-  return modules;
+  if (routes == null) throw new Error("routes not loaded");
+  return { routes };
 };
 
 describe("feature flags", () => {
@@ -100,17 +89,6 @@ describe("feature flags", () => {
     expect(
       routes.agenticAdministrationRoutes.map((route) => route.path)
     ).toEqual([Paths.models]);
-  });
-
-  it("never enables the prototype outside a development bundle", () => {
-    // jest runs with NODE_ENV=test, like a production bundle it is not
-    // "development", so the prototype stays off even with the mock on.
-    const { constants } = loadWithEnv({
-      AGENTIC_ENABLED: "true",
-      MOCK: "stub",
-    });
-    expect(constants.isAgenticEnabled).toBe(true);
-    expect(constants.isPrototypeEnabled).toBe(false);
   });
 });
 

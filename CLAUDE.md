@@ -36,14 +36,14 @@ npm run format:check   # Prettier check
 
 ## Agentic migration prototype (this branch)
 
-This branch adds the agentic migration UX prototype on top of tackle2-ui. The agentic API is mocked with MSW; run it with `MOCK=stub AUTH_REQUIRED=false npm run start:dev`. The agentic UI is gated by `AGENTIC_ENABLED` (defaults on when `MOCK` stubs the agentic endpoints) and the persona/scenario switcher runs only in development bundles with that mock.
+This branch adds the agentic migration UX prototype on top of tackle2-ui. The agentic API is mocked with MSW; run it with `MOCK=stub AUTH_REQUIRED=false npm run start:dev`. The agentic UI is gated by `AGENTIC_ENABLED` (defaults on when `MOCK` stubs the agentic endpoints). Choose the mock data set with `?mockWorld=<scenario|loading|apiError>&mockStage=<n>` on any page and the role in the masthead's masquerade panel (development bundles only).
 
 - `docs/agentic-handoff.md` -- backend hand-off: mocks, data layer, endpoint inventory, CRD field mapping, wiring checklist (adapters in `client/src/app/agentic/adapters/`)
 - `docs/prototype-architecture.md` -- prototype boundaries: switcher state, mock transport, what production code may import
 - `docs/navigation-context-handoff.md` -- breadcrumb / navigation context contract
 - `client/src/app/agentic/capabilities.ts` -- the gate for features ahead of the backend; each key names the backend piece it waits on
 
-Prototype end-to-end specs: `npm run test:e2e:prototype` (Playwright, `e2e/`).
+End-to-end specs: `npm run test:e2e:mock` (Playwright, `e2e/`).
 
 Context:
 

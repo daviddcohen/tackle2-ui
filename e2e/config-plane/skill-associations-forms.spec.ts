@@ -11,7 +11,7 @@ import {
   expect,
   expectHealthy,
   field,
-  gotoProto,
+  gotoWorld,
   main,
   openRowActions,
   pickMulti,
@@ -44,7 +44,7 @@ test.describe("Skill form: Skill collections", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, "/skills/1?tab=usage");
+    await gotoWorld(page, "/skills/1?tab=usage");
     await expect(collectionsSection(page)).toContainText(
       "Java modernization foundation"
     );
@@ -78,7 +78,7 @@ test.describe("Skill form: Skill collections", () => {
   test("a new skill joins the collections chosen while creating it", async ({
     page,
   }) => {
-    await gotoProto(page, "/skills");
+    await gotoWorld(page, "/skills");
     await page.getByRole("button", { name: "Create skill" }).click();
     await field(dialog(page), "Name").fill("QA collection skill");
     await field(dialog(page), "Content").fill("# QA\nGuidance.");
@@ -97,7 +97,7 @@ test.describe("Skill collection form: Agents", () => {
   test("removing a skill from the collection drops it from the skill's collections", async ({
     page,
   }) => {
-    await gotoProto(page, "/skills/collections/1");
+    await gotoWorld(page, "/skills/collections/1");
     await editFromDetail(page);
     await chips(page, COLLECTION_SKILLS)
       .getByRole("button", { name: "Remove Spring Boot to Quarkus migration" })
@@ -125,7 +125,8 @@ test.describe("Skill collection form: Agents", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, "/skills/collections/2");
+    // Changing a collection's agents takes the agents write scopes (admin).
+    await gotoWorld(page, "/skills/collections/2", { role: "admin" });
     await editFromDetail(page);
     // One field named like the detail section, announced by its label.
     await expect(
@@ -151,7 +152,7 @@ test.describe("Skill collection form: Agents", () => {
   test("a collection chosen in the agent form is preselected in the collection form", async ({
     page,
   }) => {
-    await gotoProto(page, "/agents");
+    await gotoWorld(page, "/agents", { role: "admin" });
     await openRowActions(page, "Test Runner");
     await page.getByRole("menuitem", { name: "Edit" }).click();
     await pickMulti(page, "skill-collections-select-toggle", [
@@ -172,10 +173,10 @@ test.describe("Skill collection form: Agents", () => {
   });
 });
 
-test.describe("Skill association forms: personas", () => {
-  test("platform engineer can edit both pickers", async ({ page }) => {
-    await gotoProto(page, "/skills/collections/1", {
-      persona: "platformEngineer",
+test.describe("Skill association forms: roles", () => {
+  test("admin can edit both pickers", async ({ page }) => {
+    await gotoWorld(page, "/skills/collections/1", {
+      role: "admin",
     });
     await editFromDetail(page);
     await expect(
@@ -184,14 +185,29 @@ test.describe("Skill association forms: personas", () => {
     await expect(chips(page, COLLECTION_AGENTS)).toContainText("Code Migrator");
   });
 
-  test("hub migrator has no way into either form", async ({ page }) => {
-    for (const path of ["/skills/1", "/skills/collections/1"]) {
-      await gotoProto(page, path, { persona: "hubMigrator" });
-      await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
-      await expect(
-        main(page).getByRole("button", { name: "Actions", exact: true })
-      ).toHaveCount(0);
-    }
+  test("architect edits a collection but not its agents", async ({ page }) => {
+    await gotoWorld(page, "/skills/collections/1", { role: "architect" });
+    await editFromDetail(page);
+    await expect(
+      dialog(page).locator(`#${COLLECTION_AGENTS}-input`)
+    ).toBeDisabled();
+    await expect(chips(page, COLLECTION_AGENTS)).toContainText("Code Migrator");
+  });
+
+  test("migrator has no way into either form", async ({ page }) => {
+    // The skill page keeps "Test with an agent" (migrators start agent test
+    // runs); the collection page has no actions.
+    await gotoWorld(page, "/skills/1", { role: "migrator" });
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await main(page)
+      .getByRole("button", { name: "Actions", exact: true })
+      .click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Test with an agent"]);
+    await gotoWorld(page, "/skills/collections/1", { role: "migrator" });
+    await expect(main(page).getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      main(page).getByRole("button", { name: "Actions", exact: true })
+    ).toHaveCount(0);
   });
 });
 
@@ -200,7 +216,7 @@ test.describe("Skill association forms: locked chips", () => {
     page,
   }) => {
     // Collection 3 starts with two skills; leave skill 1 as its only one.
-    await gotoProto(page, "/skills/collections/3");
+    await gotoWorld(page, "/skills/collections/3");
     await editFromDetail(page);
     await pickMulti(page, COLLECTION_SKILLS, [
       "Spring Boot to Quarkus migration",

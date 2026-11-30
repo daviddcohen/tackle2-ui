@@ -17,18 +17,15 @@
 import type { Page } from "@playwright/test";
 
 import {
-  BASE_PATH,
   type FixtureGraph,
   type Named,
-  appPath,
-  appUrl,
   breadcrumb,
   breadcrumbTitles,
   currentCrumb,
   expect,
   fixtureGraph,
+  gotoWorld,
   mainHeading,
-  protoUrl,
   test,
 } from "../support";
 
@@ -42,8 +39,7 @@ const ready = async (page: Page) => {
 const drawerTitle = (page: Page) => page.locator("#page-drawer-content h2");
 
 const isArchetypeDrawer = (url: URL) =>
-  appPath(url.pathname) === "/archetypes" &&
-  url.searchParams.has("ar:activeItem");
+  url.pathname === "/archetypes" && url.searchParams.has("ar:activeItem");
 
 /**
  * The view's trail, leaf included. The archetype drawer's title is its leaf
@@ -177,13 +173,13 @@ for (const group of GROUPS) {
     pageErrors,
   }, testInfo) => {
     test.setTimeout(300_000);
-    await page.goto(protoUrl("/plan-runs", state));
+    await gotoWorld(page, "/plan-runs", state);
     await ready(page);
     const graph = await fixtureGraph(page);
     const sources = surfaces(graph, group);
     let checked = 0;
     for (const source of sources) {
-      await page.goto(protoUrl(source, state));
+      await gotoWorld(page, source, state);
       await ready(page);
       // Entity tables come from in-page mocks; let every query settle.
       await page.waitForLoadState("networkidle");
@@ -193,15 +189,13 @@ for (const group of GROUPS) {
         sourceTitles.at(-1) ?? (await mainHeading(page).innerText()).trim();
       // Ancestor crumbs of the source page, by path: a link to one of them
       // (the stage page's run link) returns to it, like the crumb.
-      const ancestorPaths = (
-        await breadcrumb(page)
-          .getByRole("link")
-          .evaluateAll((elements) =>
-            elements.map(
-              (element) => new URL((element as HTMLAnchorElement).href).pathname
-            )
+      const ancestorPaths = await breadcrumb(page)
+        .getByRole("link")
+        .evaluateAll((elements) =>
+          elements.map(
+            (element) => new URL((element as HTMLAnchorElement).href).pathname
           )
-      ).map(appPath);
+        );
       const links = await page
         .locator("main a[href], #page-drawer-content a[href]")
         .evaluateAll((elements) => [
@@ -221,15 +215,8 @@ for (const group of GROUPS) {
               ])
           ).values(),
         ]);
-      // An absolute href outside the base would be filtered out below, so
-      // fail on it here instead of skipping it.
-      expect(
-        links
-          .map((link) => link.href)
-          .filter((href) => href.startsWith("/") && !href.startsWith(BASE_PATH))
-      ).toEqual([]);
       for (const { href, label } of links.filter((link) =>
-        internalEntity.test(appPath(link.href))
+        internalEntity.test(link.href)
       )) {
         await test.step(`${source} -> ${href}`, async () => {
           // Match the exact href: entity names can repeat in several tables.
@@ -240,16 +227,15 @@ for (const group of GROUPS) {
             .filter({ visible: true })
             .first()
             .click();
-          // Router paths: the base path (if any) stripped.
-          const destination = appUrl(new URL(href, sourceURL));
+          const destination = new URL(href, sourceURL);
           await expect(page).toHaveURL(
             (url) =>
-              appPath(url.pathname) === destination.pathname &&
+              url.pathname === destination.pathname &&
               url.hash === destination.hash
           );
           await ready(page);
           await expect(breadcrumb(page)).toBeVisible();
-          const expected = expectedName(graph, appPath(href));
+          const expected = expectedName(graph, href);
           const profilesOwner = /^\/archetypes\/(\d+)\/target-profiles$/.exec(
             destination.pathname
           )?.[1];
@@ -291,7 +277,7 @@ for (const group of GROUPS) {
             // archetypes.
             const isQualifiedTargetProfile =
               /^\/(skills|migration-plans)\/\d+$/.test(
-                appUrl(sourceURL).pathname
+                new URL(sourceURL).pathname
               ) &&
               /#target-profile-\d+$/.test(href) &&
               label.startsWith(`${expected} (`) &&
@@ -320,7 +306,7 @@ for (const group of GROUPS) {
                 expected
               );
           }
-          if (destination.pathname === appUrl(sourceURL).pathname) {
+          if (destination.pathname === new URL(sourceURL).pathname) {
             // A link to another tab of the same page (the skill's Usage fact
             // opens its Usage tab) switches tabs:
             // the trail stays the source's, and Back returns to the source.

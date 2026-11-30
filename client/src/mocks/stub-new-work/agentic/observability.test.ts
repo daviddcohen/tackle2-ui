@@ -37,6 +37,7 @@ import {
   startApplicationMigrations,
 } from "./execution";
 import handlers from "./handlers";
+import { MockScenario, setMockWorld } from "./mock-world";
 import {
   LONG_LOG_LINES,
   OBSERVABILITY_SCRIPT_MS,
@@ -49,14 +50,10 @@ import {
 
 const START = Date.parse("2026-11-17T09:00:00Z");
 
-const setScenario = (scenario: string, stage = 1) =>
-  window.history.replaceState(
-    {},
-    "",
-    `/?protoScenario=${scenario}&protoStage=${stage}`
-  );
+const setScenario = (scenario: MockScenario, stage = 1) =>
+  setMockWorld({ scenario, stage });
 
-const seed = (scenario: string, stage = 1) => {
+const seed = (scenario: MockScenario, stage = 1) => {
   setScenario(scenario, stage);
   resetAgenticDb();
   resetExecutionWorld();
@@ -1020,7 +1017,7 @@ describe("observability mock: runs on several applications", () => {
     }
   );
 
-  it.each([
+  it.each<[MockScenario, number]>([
     ["running", 2],
     ["failed", 2],
     ["actionRequired", 2],
@@ -1149,7 +1146,7 @@ describe("observability handlers", () => {
   });
 
   it("applies the apiError scenario", async () => {
-    setScenario("apiError");
+    setMockWorld({ apiError: true });
     expect(await statusOf(getPlanRunAgentRuns("1"))).toBe(503);
     expect(await statusOf(fetchAgentRunResource("run-1-validate"))).toBe(503);
   });

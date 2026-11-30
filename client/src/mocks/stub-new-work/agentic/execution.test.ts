@@ -24,6 +24,7 @@ import {
   startApplicationMigrations,
 } from "./execution";
 import { mockMigrationPlans } from "./fixtures";
+import { MockScenario, setMockWorld } from "./mock-world";
 import { defaultPathOf, pathsUsingPlan } from "./skill-resolution";
 
 const portfolioApplication = (id: number) =>
@@ -36,12 +37,8 @@ const entriesOf = (skills: SkillsByStage | undefined, skillId: string) =>
     ...(skills?.everyStage ?? []).flatMap((group) => group.skills),
   ].filter(({ skill }) => skill.id === skillId);
 
-const setScenario = (scenario: string, stage = 1) =>
-  window.history.replaceState(
-    {},
-    "",
-    `/?protoScenario=${scenario}&protoStage=${stage}`
-  );
+const setScenario = (scenario: MockScenario, stage = 1) =>
+  setMockWorld({ scenario, stage });
 
 let now = 1_800_000_000_000;
 const advanceTime = (ms: number) => {
@@ -64,7 +61,7 @@ describe("seeded worlds", () => {
     expect(runPhases()["1"]).toBe("Succeeded");
   });
 
-  it.each([
+  it.each<[MockScenario, string]>([
     ["queued", "Pending"],
     ["running", "Running"],
     ["failed", "Failed"],
@@ -83,7 +80,13 @@ describe("seeded worlds", () => {
     expect(new Set(ids).size).toBe(13);
   });
 
-  it.each(["configured", "queued", "running", "actionRequired", "completed"])(
+  it.each<MockScenario>([
+    "configured",
+    "queued",
+    "running",
+    "actionRequired",
+    "completed",
+  ])(
     "gives every application of a seeded run (%s) exactly one target profile that uses that run's plan",
     (scenario) => {
       setScenario(scenario);
@@ -98,7 +101,7 @@ describe("seeded worlds", () => {
     }
   );
 
-  it.each(["configured", "running", "failed"])(
+  it.each<MockScenario>(["configured", "running", "failed"])(
     "computes every seeded run's skills snapshot with the resolver (%s)",
     (scenario) => {
       setScenario(scenario);
@@ -137,7 +140,7 @@ describe("seeded worlds", () => {
     ).toBe(false);
   });
 
-  it.each(["configured", "running"])(
+  it.each<MockScenario>(["configured", "running"])(
     "snapshots Run #4 (Java lift and shift on Partner Portal) with OpenJDK 21 on OpenShift, not Quarkus 3.x (%s)",
     (scenario) => {
       setScenario(scenario);
@@ -157,7 +160,7 @@ describe("seeded worlds", () => {
     }
   );
 
-  it.each(["configured", "running", "failed"])(
+  it.each<MockScenario>(["configured", "running", "failed"])(
     "records the target profile each application of a seeded run ran on, the one its snapshot resolves with (%s)",
     (scenario) => {
       setScenario(scenario);
@@ -652,7 +655,11 @@ describe("Plan resolution", () => {
   });
 
   it("lists each plan's applications: the ones it counts, in name order", () => {
-    for (const scenario of ["configured", "running", "actionRequired"]) {
+    for (const scenario of [
+      "configured",
+      "running",
+      "actionRequired",
+    ] as const) {
       setScenario(scenario);
       resetExecutionWorld();
       const views = getApplicationMigrations(

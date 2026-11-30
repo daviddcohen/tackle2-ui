@@ -6,8 +6,8 @@ import agentic from "./agentic/handlers";
 import applications from "./applications";
 import archetypes from "./archetypes";
 import assessments from "./assessments";
+import devSupport from "./dev-support";
 import platforms from "./platforms";
-import prototypeSupport from "./prototype-support";
 import questionnaires from "./questionnaires";
 import stakeholders from "./stakeholders";
 
@@ -25,10 +25,10 @@ const enabledStubs: RestHandler[] = [
   ...(enableMe("questionnaires") ? questionnaires : []),
   ...(enableMe("stakeholders") ? stakeholders : []),
   ...(enableMe("platforms") ? platforms : []),
-  // Non-agentic hub endpoints the prototype demo needs (identities, tags,
+  // Non-agentic hub endpoints the agentic mock data needs (identities, tags,
   // tasks, settings, ...). A separate group so `MOCK=stub=agentic.pass`
   // against a real hub fakes only the agentic API.
-  ...(enableMe("prototype-support") ? prototypeSupport : []),
+  ...(enableMe("dev-support") ? devSupport : []),
   ...(enableMe("agentic") ? agentic : []),
 ].filter(Boolean);
 

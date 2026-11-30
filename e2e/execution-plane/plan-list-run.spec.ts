@@ -10,15 +10,14 @@
 import type { Page } from "@playwright/test";
 
 import {
-  type Persona,
+  type Role,
   agenticGet,
-  appPath,
   dataRows,
   dialog,
   expect,
   expectTooltipOnHover,
   filterBy,
-  protoUrl,
+  gotoWorld,
   rowActions,
   test,
 } from "../support";
@@ -59,7 +58,7 @@ const profileHref = (archetype: Ref, profile: Ref) =>
     `/archetypes/${archetype.id}/target-profiles#target-profile-${profile.id}$`
   );
 
-/** Why Run is off for the Enterprise Architect (who can edit plans), as the UI says it. */
+/** Why Run is off for the architect (who can edit plans), as the UI says it. */
 const runBlocker = (plan: Plan) => {
   if (pathsOf(plan).length === 0)
     return "No target profile uses this migration plan, so it has no applications. Assign it to a target profile on an archetype's Target profiles page.";
@@ -104,8 +103,8 @@ const runnablePlan = async (page: Page, plans: Plan[]) => {
   return best!;
 };
 
-const openList = async (page: Page, persona?: Persona) => {
-  await page.goto(protoUrl("/migration-plans", { persona }));
+const openList = async (page: Page, role?: Role) => {
+  await gotoWorld(page, "/migration-plans", { role });
   await expect(
     page.getByRole("heading", { level: 1, name: "Migration plans" })
   ).toBeVisible();
@@ -149,9 +148,9 @@ const runOnOne = async (page: Page, application: Ref, ready: number) => {
   await preflight.getByRole("button", { name: "Run on 1 application" }).click();
   await expect(preflight).toBeHidden();
   await expect(page).toHaveURL((url) =>
-    /^\/plan-runs\/\d+$/.test(appPath(url.pathname))
+    /^\/plan-runs\/\d+$/.test(url.pathname)
   );
-  return appPath(new URL(page.url()).pathname).split("/").pop()!;
+  return new URL(page.url()).pathname.split("/").pop()!;
 };
 
 test.describe("Migration plans list and running a plan", () => {
@@ -361,9 +360,9 @@ test.describe("Migration plans list and running a plan", () => {
     await runButton.click();
     await expect(preflight).toBeHidden();
     await expect(page).toHaveURL((url) =>
-      /^\/plan-runs\/\d+$/.test(appPath(url.pathname))
+      /^\/plan-runs\/\d+$/.test(url.pathname)
     );
-    const runId = appPath(new URL(page.url()).pathname).split("/").pop()!;
+    const runId = new URL(page.url()).pathname.split("/").pop()!;
     const created = await agenticGet<Run>(page, `/plan-runs/${runId}`);
     expect(created.planId).toBe(plan.id);
     expect(
@@ -430,7 +429,7 @@ test.describe("Migration plans list and running a plan", () => {
   });
 
   test("the migrator can only run plans", async ({ page }) => {
-    await openList(page, "hubMigrator");
+    await openList(page, "migrator");
     const { plans } = await loadData(page);
     await expect(
       page.getByRole("button", { name: "Create migration plan" })
@@ -445,7 +444,7 @@ test.describe("Migration plans list and running a plan", () => {
     await expect(page.getByRole("menuitem")).toHaveText(["Run migration plan"]);
   });
 
-  // No prototype persona lacks the run scope (all three hold
+  // No e2e role lacks the run scope (all three hold
   // agentic.workflowruns:post), so "no run without the scope" is covered by
   // the unit tests of the list and the plan page.
 });

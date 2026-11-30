@@ -3,8 +3,8 @@ import { rest } from "msw";
 import { Application } from "@app/api/models";
 import { hub } from "@app/api/rest";
 
+import { getMockWorld } from "./agentic/mock-world";
 import { selectPortfolio } from "./agentic/portfolio";
-import { getPrototypeScenario } from "./agentic/prototype-state";
 
 function generateRandomId(min: number, max: number) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -304,18 +304,18 @@ export const mockApplicationArray: Application[] = [
 const handlers = [
   // Commented out to avoid conflict with the real API
   rest.get(hub`/applications`, (req, res, ctx) => {
-    const scenario = getPrototypeScenario();
-    if (scenario === "apiError") {
+    const world = getMockWorld();
+    if (world.apiError) {
       return res(
         ctx.status(503),
         ctx.json({ message: "The prototype API dependency is unavailable." })
       );
     }
     const applications = selectPortfolio(mockApplicationArray);
-    if (scenario === "loading") {
+    if (world.loading) {
       return res(ctx.delay(10000), ctx.json(applications));
     }
-    if (scenario === "initial") {
+    if (world.scenario === "initial") {
       return res(ctx.json([]));
     }
     return res(ctx.json(applications));
@@ -325,15 +325,15 @@ const handlers = [
     const mockApplication = mockApplicationArray.find(
       (app) => app.id === parseInt(id as string, 10)
     );
-    const scenario = getPrototypeScenario();
-    if (scenario === "apiError") {
+    const world = getMockWorld();
+    if (world.apiError) {
       return res(
         ctx.status(503),
         ctx.json({ message: "The prototype API dependency is unavailable." })
       );
     }
     if (mockApplication) {
-      return scenario === "loading"
+      return world.loading
         ? res(ctx.delay(10000), ctx.json(mockApplication))
         : res(ctx.json(mockApplication));
     } else {

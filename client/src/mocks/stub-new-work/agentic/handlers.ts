@@ -7,11 +7,11 @@
  * - 201 + entity on create, 204 on update and delete (as the Hub does);
  * - 400 invalid payload, 404 unknown id, 409 conflict, with `{ message }`.
  *
- * Every GET goes through `read()`, which applies the prototype scenario the
- * same way everywhere: `apiError` answers 503, `loading` delays 10 s, and
- * `initial` hides fixture entities (lists are empty, fixture ids are 404).
- * A POST that only computes a preview goes through `query()`, which applies
- * `apiError` and `loading` the same way.
+ * Every GET goes through `read()`, which applies the mock world
+ * (`mock-world.ts`) the same way everywhere: `apiError` answers 503, `loading`
+ * delays 10 s, and the `initial` scenario hides fixture entities (lists are
+ * empty, fixture ids are 404). A POST that only computes a preview goes
+ * through `query()`, which applies `apiError` and `loading` the same way.
  */
 import {
   DefaultBodyType,
@@ -29,8 +29,8 @@ import * as catalog from "./catalog";
 import { EntityKind, MockHttpError, isSeeded } from "./db";
 import * as execution from "./execution";
 import { availableModelsByProviderType } from "./fixtures";
+import { getMockWorld } from "./mock-world";
 import * as observability from "./observability";
-import { getPrototypeScenario } from "./prototype-state";
 
 const {
   skills: SKILLS,
@@ -69,9 +69,9 @@ const hubParam = (req: Req, name: string, label: string): number => {
   return value;
 };
 
-/** The Skills GET /skills returns in the current scenario (see `read()`). */
+/** The Skills GET /skills returns in the current world (see `read()`). */
 const isSkillVisible = (skillId: EntityId) =>
-  getPrototypeScenario() !== "initial" || !isSeeded("skills", skillId);
+  getMockWorld().scenario !== "initial" || !isSeeded("skills", skillId);
 
 const readJson = async (req: Req): Promise<unknown> => {
   try {
@@ -113,12 +113,12 @@ interface ReadOptions {
   kind?: EntityKind;
 }
 
-/** A read with the prototype scenario applied. */
+/** A read with the mock world applied. */
 const read =
   (handler: (req: Req) => unknown, options: ReadOptions = {}) =>
   async (req: Req, res: Res, ctx: RestContext) => {
-    const scenario = getPrototypeScenario();
-    if (scenario === "apiError") {
+    const world = getMockWorld();
+    if (world.apiError) {
       return res(
         ctx.status(503),
         ctx.json({ message: "The prototype API dependency is unavailable." })
@@ -126,7 +126,7 @@ const read =
     }
     try {
       let body = handler(req);
-      if (scenario === "initial" && options.kind != null) {
+      if (world.scenario === "initial" && options.kind != null) {
         const kind = options.kind;
         if (Array.isArray(body)) {
           body = body.filter(
@@ -145,7 +145,7 @@ const read =
         res,
         ctx,
         { status: 200, body },
-        scenario === "loading" ? LOADING_DELAY_MS : 0
+        world.loading ? LOADING_DELAY_MS : 0
       );
     } catch (error) {
       return fail(res, ctx, error);
@@ -154,7 +154,7 @@ const read =
 
 /**
  * A POST that only reads (it computes a preview and changes nothing): the
- * scenario applies as in `read()`, so `apiError` answers 503 and `loading`
+ * world applies as in `read()`, so `apiError` answers 503 and `loading`
  * delays 10 s. `initial` hides nothing here, on purpose: the preview is the
  * same resolution as a saved plan's, which `initial` does not filter
  * either. Hub archetypes and target profiles are not scenario-aware,
@@ -166,8 +166,8 @@ const read =
 const query =
   (handler: (req: Req) => Promise<unknown>) =>
   async (req: Req, res: Res, ctx: RestContext) => {
-    const scenario = getPrototypeScenario();
-    if (scenario === "apiError") {
+    const world = getMockWorld();
+    if (world.apiError) {
       return res(
         ctx.status(503),
         ctx.json({ message: "The prototype API dependency is unavailable." })
@@ -178,7 +178,7 @@ const query =
         res,
         ctx,
         { status: 200, body: await handler(req) },
-        scenario === "loading" ? LOADING_DELAY_MS : 0
+        world.loading ? LOADING_DELAY_MS : 0
       );
     } catch (error) {
       return fail(res, ctx, error);
@@ -187,7 +187,7 @@ const query =
 
 /** In `partialConfiguration`, every Model is still waiting for verification. */
 const withScenarioVerification = (model: ModelProjection): ModelProjection =>
-  getPrototypeScenario() === "partialConfiguration"
+  getMockWorld().scenario === "partialConfiguration"
     ? {
         ...model,
         verificationStatus: "pending",
@@ -209,7 +209,7 @@ const handlers = [
     `${SKILLS}/:id/plans`,
     read((req) =>
       catalog.listSkillPlans(param(req, "id"), {
-        hideSeeded: getPrototypeScenario() === "initial",
+        hideSeeded: getMockWorld().scenario === "initial",
       })
     )
   ),
@@ -527,9 +527,9 @@ const handlers = [
   ),
   rest.get(`${AGENT_RUNS}/:name/transcript`, async (req, res, ctx) => {
     // NDJSON and headers, as the hub serves a recorded transcript; the
-    // scenario applies as in `read()`.
-    const scenario = getPrototypeScenario();
-    if (scenario === "apiError") {
+    // world applies as in `read()`.
+    const world = getMockWorld();
+    if (world.apiError) {
       return res(
         ctx.status(503),
         ctx.json({ message: "The prototype API dependency is unavailable." })
@@ -541,7 +541,7 @@ const handlers = [
         req.url.searchParams.get("offset")
       );
       return res(
-        ...(scenario === "loading" ? [ctx.delay(LOADING_DELAY_MS)] : []),
+        ...(world.loading ? [ctx.delay(LOADING_DELAY_MS)] : []),
         ctx.status(reply.httpStatus),
         ctx.set({
           "Content-Type": "application/x-ndjson",
