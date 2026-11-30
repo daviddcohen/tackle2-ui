@@ -12,6 +12,7 @@ import {
 } from "@app/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { agenticError, stubAgentic } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   createMockNotifications,
   render,
@@ -250,12 +251,24 @@ describe("PlanDetailsPage Skills by stage", () => {
     const table = await within(await skillsSection()).findByRole("grid", {
       name: "Skills by stage",
     });
+    // Each toggle is named after its own row: with a shared range, the
+    // Skills table's toggles would take their names from the Stages rows.
     expect(
-      within(table).getByRole("heading", { name: "Stage 1: Migrate" })
-    ).toHaveAttribute("id", "simple-node100");
+      within(table).getByRole("button", { name: "Stage 1: Migrate Details" })
+    ).toBeVisible();
     expect(
       within(table).getByRole("button", { name: "Every stage Details" })
     ).toBeVisible();
+    const stages = screen.getByRole("grid", { name: "Stages" });
+    for (const toggle of within(stages).getAllByRole("button", {
+      name: /Details$/,
+    })) {
+      expect(
+        within(table).queryByRole("button", {
+          name: toggle.getAttribute("aria-label") ?? "",
+        })
+      ).toBeNull();
+    }
   });
 
   it("marks each row of a skill the plan excludes, in every group it reaches", async () => {
@@ -346,6 +359,44 @@ describe("PlanDetailsPage Skills by stage", () => {
     expect(
       await within(section).findByRole("grid", { name: "Skills by stage" })
     ).toBeInTheDocument();
+  });
+
+  it("keeps focus on Try again while retrying, then moves it to the skills", async () => {
+    const user = userEvent.setup();
+    let reply: Reply = "error";
+    useEndpoints(plan, () => reply);
+    renderPlan();
+    const section = await skillsSection();
+    const retry = await within(section).findByRole("button", {
+      name: "Try again",
+    });
+    reply = "pending";
+    await user.click(retry);
+    // While the retry runs, the alert and its focused button stay.
+    await waitFor(() => expect(resolveRequests).toHaveLength(2));
+    expect(retry).toBeInTheDocument();
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    heldResponses.splice(0).forEach((release) => release());
+    const table = await within(section).findByRole("grid", {
+      name: "Skills by stage",
+    });
+    await waitFor(() => expect(table.parentElement).toHaveFocus());
+  });
+
+  it("says Unavailable, and asks for nothing, without plan skill resolution on the server", async () => {
+    withCapabilities({ planSkillResolve: false });
+    useEndpoints(plan, () => preview());
+    renderPlan();
+    const section = await skillsSection();
+    expect(await within(section).findByText("Unavailable")).toBeInTheDocument();
+    expect(
+      within(section).getByText(
+        "This server cannot list the skills of a migration plan."
+      )
+    ).toBeInTheDocument();
+    expect(within(section).queryByRole("button")).toBeNull();
+    expect(resolveRequests).toHaveLength(0);
   });
 
   it("says Unavailable, with why, when the server has no resolve endpoint", async () => {

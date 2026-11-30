@@ -20,7 +20,9 @@ import {
   stubAgentic,
   stubAgenticError,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { createLocationProbe } from "@app/test-config/location-probe";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import {
   createMockNotifications,
   render,
@@ -385,7 +387,9 @@ describe("PlanDetailsPage", () => {
   it("says when no skills apply", async () => {
     useEndpoints(plan, { profileSkills: [] });
     renderAt();
-    const table = await screen.findByRole("grid", {
+    // The table shows skeleton rows until the skills resolve.
+    await screen.findAllByText("agentic.stageSkills.noSkills");
+    const table = screen.getByRole("grid", {
       name: "agentic.stageSkills.title",
     });
     // The stage group and the Every stage group each say so.
@@ -548,6 +552,43 @@ describe("PlanDetailsPage", () => {
     expect(await within(dialog).findByText("Billing")).toBeInTheDocument();
   });
 
+  it("returns focus to Actions when Edit or Run migration plan closes", async () => {
+    const user = userEvent.setup();
+    useEndpoints(runnable);
+    renderAt();
+    const toggle = await screen.findByRole("button", {
+      name: "agentic.common.actions",
+    });
+    for (const item of ["actions.edit", runItemName]) {
+      await chooseFromMenu(user, toggle, item);
+      await screen.findByRole("dialog");
+      await user.keyboard("{Escape}");
+      // A modal that fades out returns focus once it is gone.
+      await waitFor(() => expect(toggle).toHaveFocus());
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+  });
+
+  it("returns focus to Actions when Delete is cancelled", async () => {
+    const user = userEvent.setup();
+    // Not run and used by no target profile, so Delete is enabled.
+    useEndpoints({
+      ...plan,
+      migrationPaths: [],
+      applicationImpact: { matching: 0, applications: [] },
+    });
+    renderAt();
+    const toggle = await screen.findByRole("button", {
+      name: "agentic.common.actions",
+    });
+    await chooseFromMenu(user, toggle, "actions.delete");
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "actions.cancel" })
+    );
+    await waitFor(() => expect(toggle).toHaveFocus());
+  });
+
   it("disables Run migration plan with the reason", async () => {
     const user = userEvent.setup();
     useEndpoints({ ...runnable, migrationPaths: [] });
@@ -697,5 +738,123 @@ describe("PlanDetailsPage", () => {
         selected: true,
       })
     ).toBeInTheDocument();
+  });
+
+  it("reads the Not evaluated status with its reason from the keyboard", async () => {
+    const user = userEvent.setup();
+    useEndpoints(plan);
+    stubAgenticError(server, "models", 403);
+    renderAt();
+    const status = await within(
+      await waitFor(() => fact("agentic.plan.configuration"))
+    ).findByText("agentic.configurationStatus.notEvaluated");
+    const trigger = status.closest("[tabindex='0']") as HTMLElement;
+    trigger.focus();
+    await waitFor(() =>
+      expect(trigger).toHaveAccessibleDescription(
+        "agentic.plan.configurationCheck.models.notEvaluated"
+      )
+    );
+    await user.tab();
+    await waitFor(() =>
+      expect(trigger).not.toHaveAttribute("aria-describedby")
+    );
+  });
+
+  it("titles its alerts at the level of the page's sections", async () => {
+    useEndpoints(
+      { ...plan, migrationPaths: [] },
+      { models: [{ ...verifiedModel, verificationStatus: "pending" }] }
+    );
+    renderAt();
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: /agentic.plan.configurationCheck.models.unavailable/,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: /agentic.plan.notAssignedTitle/,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("shows no description without entity descriptions on the server", async () => {
+    withCapabilities({ entityDescriptions: false });
+    useEndpoints(plan);
+    renderAt();
+    await screen.findByRole("heading", { level: 1 });
+    expect(
+      screen.queryByText("Moves Java EE applications to Quarkus.")
+    ).toBeNull();
+  });
+
+  describe("without target profile plans on the server", () => {
+    beforeEach(() => withCapabilities({ targetProfilePlans: false }));
+
+    it("says Unavailable for target profiles and applications, with no assignment note", async () => {
+      useEndpoints({ ...runnable, migrationPaths: [] });
+      renderAt();
+      await screen.findByRole("heading", { level: 1 });
+      expect(
+        within(fact("terms.targetProfiles")).getByText(
+          "agentic.common.unavailable"
+        )
+      ).toBeInTheDocument();
+      expect(
+        within(fact("terms.applications")).getByText(
+          "agentic.common.unavailable"
+        )
+      ).toBeInTheDocument();
+      expect(screen.queryByText("agentic.plan.notAssignedTitle")).toBeNull();
+    });
+
+    it("offers Delete for a plan without runs, and Run only from the Application inventory", async () => {
+      const user = userEvent.setup();
+      // Without the capability the server cannot report the plan's
+      // applications, so it has none of its own to run.
+      useEndpoints(runnable);
+      renderAt();
+      await openActions(user);
+      expect(
+        screen.getByRole("menuitem", { name: "actions.delete" })
+      ).not.toHaveAttribute("aria-disabled", "true");
+      const runItem = screen.getByRole("menuitem", { name: runItemName });
+      expect(runItem).toHaveAttribute("aria-disabled", "true");
+      await user.hover(runItem);
+      expect(
+        await screen.findByText("agentic.plan.runBlocked.fromApplications")
+      ).toBeInTheDocument();
+      await user.click(runItem);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("disables the Runs tab's Run migration plan with the way to run it", async () => {
+      const user = userEvent.setup();
+      useEndpoints(runnable);
+      renderAt("/migration-plans/1?tab=runs");
+      const runButton = await screen.findByRole("button", {
+        name: runItemName,
+      });
+      expect(runButton).toHaveAttribute("aria-disabled", "true");
+      await user.hover(runButton);
+      expect(
+        await screen.findByText("agentic.plan.runBlocked.fromApplications")
+      ).toBeInTheDocument();
+      await user.click(runButton);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("blocks the delete of a plan with runs", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ ...plan, runCount: 2 });
+      renderAt();
+      await openActions(user);
+      expect(
+        screen.getByRole("menuitem", { name: "actions.delete" })
+      ).toHaveAttribute("aria-disabled", "true");
+    });
   });
 });

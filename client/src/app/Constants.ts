@@ -272,4 +272,5 @@ export enum TablePersistenceKeyPrefix {
   generators = "g",
   agentRuns = "agr",
   agentWorkflowRuns = "awr",
+  plans = "plans",
 }

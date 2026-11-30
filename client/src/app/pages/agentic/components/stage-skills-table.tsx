@@ -2,8 +2,6 @@ import * as React from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, generatePath } from "react-router-dom";
 import {
-  Alert,
-  AlertActionLink,
   Checkbox,
   Content,
   Flex,
@@ -18,26 +16,25 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { DevPaths } from "@app/Paths";
-import {
-  EntityId,
-  EntityRef,
-  EveryStageSkillsGroup,
-  SkillsByStage,
-  StageSkill,
-  StageSkillsGroup,
-  inStageOrder,
-} from "@app/agentic";
+import { EntityId, EntityRef, SkillsByStage, StageSkill } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { applicationSkillsPath } from "@app/pages/applications/paths";
 import { universalComparator } from "@app/utils/utils";
 
 import { SectionEmpty } from "./detail-section";
+import { SkillsLoadErrorAlert } from "./plan-skills-section";
 import {
   SkillLinkTo,
   SkillOriginList,
   SkillOriginOptions,
   linkToPath,
 } from "./skill-origin";
+import {
+  Group,
+  isAttachedToApplication,
+  skillsEmptyState,
+  toSkillGroups,
+} from "./stage-skills-groups";
 
 /**
  * A plan run with more applications than this starts with its "Every
@@ -102,8 +99,11 @@ export interface StageSkillsTableProps {
   /** "h3" under an h2 section (default); "h2" in the wizard and the dialog. */
   groupHeadingLevel?: "h2" | "h3";
   /**
-   * Added to the row indexes PF names the toggles by (`simple-node{n}`):
-   * each `Td expand` table on one page needs its own range.
+   * Added to the group row indexes. PF names each expand toggle after
+   * `simple-node{rowIndex}`, an id it does not let the caller change, so
+   * the group titles carry those ids and every table that can share a page
+   * with another needs its own range of them. Take it from
+   * `expandRowRanges` in `expand-row-ranges.ts`, the one map of ranges.
    */
   rowIndexOffset?: number;
   /** The sentence after "Unavailable" when `skills` is undefined. */
@@ -121,14 +121,6 @@ export interface StageSkillsTableProps {
   isError?: boolean;
   onRetry?: () => void;
 }
-
-type Group =
-  | { kind: "stage"; key: string; group: StageSkillsGroup }
-  | { kind: "everyStage"; key: string; group: EveryStageSkillsGroup };
-
-/** A plan cannot exclude a skill attached to the application itself. */
-export const isAttachedToApplication = ({ from }: StageSkill) =>
-  from.some((origin) => origin.kind === "application");
 
 const sortedSkills = (skills: StageSkill[]) =>
   [...skills].sort((a, b) => universalComparator(a.skill.name, b.skill.name));
@@ -184,21 +176,7 @@ export const StageSkillsTable: React.FC<StageSkillsTableProps> = ({
 
   if (isError) {
     return (
-      <Alert
-        variant="danger"
-        isInline
-        isPlain
-        title={t("agentic.plan.skillsLoadFailed")}
-        actionLinks={
-          onRetry != null ? (
-            <AlertActionLink onClick={onRetry}>
-              {t("agentic.plan.retrySkills")}
-            </AlertActionLink>
-          ) : undefined
-        }
-      >
-        {errorBody}
-      </Alert>
+      <SkillsLoadErrorAlert onRetry={onRetry}>{errorBody}</SkillsLoadErrorAlert>
     );
   }
   if (!isLoading && skills == null) {
@@ -219,54 +197,16 @@ export const StageSkillsTable: React.FC<StageSkillsTableProps> = ({
     );
   }
 
-  const groups: Group[] =
-    skills == null
-      ? []
-      : [
-          ...inStageOrder(skills.stages)
-            .filter(
-              (stage) =>
-                filter?.stageId == null || stage.stageId === filter.stageId
-            )
-            .map(
-              (group): Group => ({
-                kind: "stage",
-                key: `stage-${group.order}`,
-                group,
-              })
-            ),
-          ...skills.everyStage
-            .filter(
-              (group) =>
-                filter?.applicationId == null ||
-                group.application?.id === filter.applicationId
-            )
-            .map(
-              (group, index): Group => ({
-                kind: "everyStage",
-                key: `every-stage-${group.application?.id ?? `plan-${index}`}`,
-                group,
-              })
-            ),
-        ];
-
-  // A plan draft without stages: the resolver still answers its (empty)
-  // Every stage group, so this looks at the stages, not at every group.
-  if (
-    !isLoading &&
-    skills != null &&
-    filter?.stageId == null &&
-    skills.stages.length === 0
-  ) {
+  const groups = skills == null ? [] : toSkillGroups(skills, filter);
+  const emptyState =
+    !isLoading && skills != null
+      ? skillsEmptyState(skills, groups, filter)
+      : undefined;
+  if (emptyState === "noStages") {
     return <SectionEmpty>{t("agentic.stageSkills.noStages")}</SectionEmpty>;
   }
-  if (!isLoading && groups.length === 0) {
-    // A stage or application the data does not cover.
-    return filter == null ? (
-      <SectionEmpty>{t("agentic.stageSkills.noStages")}</SectionEmpty>
-    ) : (
-      <EmptyTextMessage message={t("agentic.stageSkills.noSkills")} />
-    );
+  if (emptyState === "noSkills") {
+    return <EmptyTextMessage message={t("agentic.stageSkills.noSkills")} />;
   }
 
   const isDefaultOpen = (group: Group) =>
@@ -347,7 +287,7 @@ export const StageSkillsTable: React.FC<StageSkillsTableProps> = ({
     const excludedLabelId = `${id}-excluded-${group.key}-${skill.id}`;
     const tooltipId = `${excludedLabelId}-tooltip`;
     const label = excluded ? excludedLabel?.(entry) : undefined;
-    const labelText = label?.text ?? t("agentic.skillsTable.excluded");
+    const labelText = label?.text ?? t("agentic.stageSkills.excluded");
     return (
       // Plain rows, not PF expandable rows (`isExpanded`), which grid mode
       // lays out as one block of content; `isContentExpanded` keeps them
@@ -390,18 +330,27 @@ export const StageSkillsTable: React.FC<StageSkillsTableProps> = ({
           {excluded && label?.tooltip != null ? (
             // One grid item, so the label keeps its width when the row stacks.
             <div>
-              {/* Focusable so keyboard users reach the tooltip; the hidden
-                  copy describes a locked checkbox. */}
-              <Tooltip content={label.tooltip}>
-                <Label
-                  variant="outline"
-                  isCompact
-                  id={excludedLabelId}
-                  tabIndex={0}
-                >
-                  {labelText}
-                </Label>
-              </Tooltip>
+              {/* Focusable so keyboard users reach the tooltip, which then
+                  describes the label; the hidden copy describes a locked
+                  checkbox, since the tooltip is only in the page while it
+                  shows. */}
+              <Label
+                variant="outline"
+                isCompact
+                id={excludedLabelId}
+                tabIndex={0}
+              >
+                {labelText}
+              </Label>
+              <Tooltip
+                content={label.tooltip}
+                aria="describedby"
+                // PF's Label takes no ref; the label is in the page before
+                // the tooltip looks it up.
+                triggerRef={() =>
+                  document.getElementById(excludedLabelId) as HTMLElement
+                }
+              />
               <span id={tooltipId} className={a11yStyles.screenReader}>
                 {label.tooltip}
               </span>

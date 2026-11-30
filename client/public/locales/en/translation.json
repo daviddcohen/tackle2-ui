@@ -1487,7 +1487,10 @@
         "invalidStep": "Some fields in {{step}} are not valid. Fix them before saving.",
         "nameDuplicate": "A migration plan with this name already exists.",
         "nameMaximum": "Name must be at most 120 characters.",
-        "nameRequired": "Name is required."
+        "nameRequired": "Name is required.",
+        "stageNameRequired": "Stage name is required.",
+        "nameNoLetters": "Name must include a letter or a digit.",
+        "nameRejected": "The server did not accept this name: {{detail}}"
       },
       "wizardDescription": "Define the stages that run in order and review the skills each stage gets.",
       "deleteUsedByRuns_one": "Used by {{count}} plan run. A migration plan with runs cannot be deleted.",
@@ -1534,7 +1537,6 @@
       "reviewEdit": "Review the changes, then save.",
       "stagesToReview": "Stages to review",
       "skillsStep": "Skills",
-      "skillsIntro": "Each stage gets its agent's skills and the skills in Every stage. {{everyStage}} Clear a skill to exclude it from this plan; it is then left out of every stage. Skills attached to an application stay included: a plan cannot exclude them, only a run can.",
       "loadingSkills": "Loading skills. You can continue without waiting.",
       "loadingSkillsShort": "Loading skills",
       "skillsLoadFailed": "Skills could not be loaded.",
@@ -1581,8 +1583,13 @@
         "noStagesEdit": "This migration plan has no stages. Edit it to add one.",
         "noStages": "This migration plan has no stages yet.",
         "noApplications": "The archetypes of the target profiles that use this migration plan have no applications yet.",
-        "unavailable": "The applications of this migration plan could not be loaded. Reload the page to try again."
-      }
+        "unavailable": "The applications of this migration plan could not be loaded. Reload the page to try again.",
+        "fromApplications": "The applications of this migration plan are not reported. To run it, select applications in the Application inventory and choose Run migration plan."
+      },
+      "nameReadOnly": "Names cannot be changed after creation.",
+      "skillsIntroStages": "Each stage gets its agent's skills and the skills in Every stage.",
+      "skillsIntroExclusions": "Clear a skill to exclude it from this plan; it is then left out of every stage. Skills attached to an application stay included: a plan cannot exclude them, only a run can.",
+      "requireApprovalDescriptionLive": "The run asks for approval in the stage's live session, on its stage page. A request no one answers in time is denied."
     },
     "skill": {
       "branch": "Branch",
@@ -2031,7 +2038,8 @@
         "targetProfileWithArchetype": "Target profile: <nameLink>{{name}}</nameLink> ({{archetype}})",
         "application": "Application: <nameLink>{{name}}</nameLink>",
         "thisApplication": "This application"
-      }
+      },
+      "excluded": "Excluded"
     },
     "runSkills": {
       "intro": "Clear a skill to leave it out of every stage and every application in the plan run.",

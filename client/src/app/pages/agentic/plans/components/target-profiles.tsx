@@ -5,9 +5,16 @@ import { Button, List, ListItem, Popover } from "@patternfly/react-core";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { MigrationPath } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
-import { LinkTarget } from "@app/hooks/useBreadcrumbs";
+import {
+  BreadcrumbEntry,
+  LinkTarget,
+  breadcrumbTo,
+} from "@app/hooks/useBreadcrumbs";
 import { targetProfilePath } from "@app/pages/archetypes/paths";
+
+import { LinkLabels } from "../../components/detail-section";
 
 type LinkTo = (pathname: string) => LinkTarget;
 
@@ -33,8 +40,9 @@ const TargetProfilePath: React.FC<{
 
 /**
  * The target profiles that use a plan: "Unavailable" when the server does
- * not report them, "Not assigned" for none, the one path inline, or a "{n}
- * target profiles" count that opens a popover listing every path.
+ * not report them (or `targetProfilePlans` is off), "Not assigned" for none,
+ * the one path inline, or a "{n} target profiles" count that opens a
+ * popover listing every path.
  */
 export const TargetProfilesCell: React.FC<{
   planName: string;
@@ -43,14 +51,15 @@ export const TargetProfilesCell: React.FC<{
   linkTo: LinkTo;
 }> = ({ planName, migrationPaths, linkTo }) => {
   const { t } = useTranslation();
-  if (migrationPaths == null) {
+  const paths = capabilities.targetProfilePlans ? migrationPaths : undefined;
+  if (paths == null) {
     return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
   }
-  if (migrationPaths.length === 0) {
+  if (paths.length === 0) {
     return <EmptyTextMessage message={t("agentic.execution.notAssigned")} />;
   }
-  if (migrationPaths.length === 1) {
-    return <TargetProfilePath path={migrationPaths[0]} linkTo={linkTo} />;
+  if (paths.length === 1) {
+    return <TargetProfilePath path={paths[0]} linkTo={linkTo} />;
   }
   return (
     <Popover
@@ -60,7 +69,7 @@ export const TargetProfilesCell: React.FC<{
       closeBtnAriaLabel={t("actions.close")}
       bodyContent={
         <List isPlain>
-          {migrationPaths.map((path) => (
+          {paths.map((path) => (
             <ListItem key={`${path.archetype.id}-${path.targetProfile.id}`}>
               <TargetProfilePath path={path} linkTo={linkTo} />
             </ListItem>
@@ -70,9 +79,47 @@ export const TargetProfilesCell: React.FC<{
     >
       <Button variant="link" isInline className={textStyles.textNowrap}>
         {t("agentic.plan.targetProfileCount", {
-          count: migrationPaths.length,
+          count: paths.length,
         })}
       </Button>
     </Popover>
+  );
+};
+
+/**
+ * The plan page's Target profiles fact: every migration path that uses the
+ * plan as link labels ("Quarkus 3.x (Java EE Application)"), "Not assigned"
+ * when no target profile uses it, or "Unavailable" when the server does not
+ * report them (or `targetProfilePlans` is off).
+ */
+export const TargetProfilesFact: React.FC<{
+  migrationPaths: MigrationPath[] | undefined;
+  linkCrumbs: BreadcrumbEntry[];
+}> = ({ migrationPaths, linkCrumbs }) => {
+  const { t } = useTranslation();
+  const paths = capabilities.targetProfilePlans ? migrationPaths : undefined;
+  if (paths == null) {
+    return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
+  }
+  if (paths.length === 0) {
+    // A plan no target profile uses runs when someone picks it: "Not
+    // assigned", not a failed read.
+    return <EmptyTextMessage message={t("agentic.execution.notAssigned")} />;
+  }
+  return (
+    <LinkLabels
+      items={paths.map(({ archetype, targetProfile }) => ({
+        id: `${archetype.id}-${targetProfile.id}`,
+        name: t("agentic.skill.targetProfileOption", {
+          profile: targetProfile.name,
+          archetype: archetype.name,
+        }),
+        to: breadcrumbTo(
+          targetProfilePath(archetype.id, targetProfile.id),
+          "",
+          linkCrumbs
+        ),
+      }))}
+    />
   );
 };

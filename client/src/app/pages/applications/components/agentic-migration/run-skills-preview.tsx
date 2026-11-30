@@ -18,8 +18,9 @@ import {
   SkillsByStage,
   planStagesInOrder,
 } from "@app/agentic";
+import { runDialogSkillsOffset } from "@app/pages/agentic/components/expand-row-ranges";
+import { skillStagesText } from "@app/pages/agentic/components/stage-skills-groups";
 import { StageSkillsTable } from "@app/pages/agentic/components/stage-skills-table";
-import { skillStagesText } from "@app/pages/agentic/plans/plan-wizard/plan-skills-step";
 import {
   isResolveEndpointMissing,
   useResolvePlanSkillsList,
@@ -32,14 +33,6 @@ import {
   withRunExclusions,
 } from "./run-exclusions";
 import { StartGroup } from "./start-groups";
-
-/**
- * The dialog's tables name their toggles by `simple-node{n}` (PF): each
- * table gets its own range, after the plan page (0, 100), Review (200) and
- * the wizard (300).
- */
-const ROW_INDEX_OFFSET = 400;
-const ROW_INDEX_STEP = 100;
 
 /** One plan run's skills, as the dialog previews them. */
 export interface RunGroupSkills {
@@ -296,7 +289,7 @@ export const RunSkillsPreview: React.FC<RunSkillsPreviewProps> = ({
                         onIncludeChange(group.plan.id, skill, included)
                       }
                       isSeveral={isSeveral}
-                      rowIndexOffset={ROW_INDEX_OFFSET + index * ROW_INDEX_STEP}
+                      rowIndexOffset={runDialogSkillsOffset(index)}
                     />
                   </StackItem>
                 ))}
