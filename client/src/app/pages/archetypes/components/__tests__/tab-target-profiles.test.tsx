@@ -216,6 +216,16 @@ describe("TabTargetProfiles", () => {
     expect(requests).toEqual([]);
   });
 
+  it("leaves the plan step out of the empty state for a user who may not read plans", () => {
+    mockGrantedScopes.denied = [agenticWorkflowsReadScopes];
+    renderTab({ ...archetype, profiles: [] });
+
+    expect(
+      screen.getByRole("heading", { name: "No target profiles yet", level: 3 })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/assign a migration plan/)).toBeNull();
+  });
+
   it("shows a skeleton, not 'Not assigned', while plans load", () => {
     stubAgenticPending(server, "plans");
     renderTab();

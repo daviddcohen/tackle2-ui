@@ -13,8 +13,6 @@ export interface AssignedMigrationPlanProps {
   /** The plans query has not answered yet: never read that as "Not assigned". */
   isLoading?: boolean;
   isError: boolean;
-  /** The server does not record which plan a target profile uses. */
-  isUnavailable?: boolean;
   linkTo: (pathname: string) => LinkTarget;
 }
 
@@ -23,12 +21,11 @@ export const AssignedMigrationPlan: React.FC<AssignedMigrationPlanProps> = ({
   plan,
   isLoading,
   isError,
-  isUnavailable,
   linkTo,
 }) => {
   const { t } = useTranslation();
   if (isLoading) return <Skeleton screenreaderText={t("terms.loading")} />;
-  if (isError || isUnavailable)
+  if (isError)
     return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
   if (!plan) return <EmptyTextMessage message={t("terms.notAssigned")} />;
   return (

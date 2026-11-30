@@ -182,7 +182,7 @@ const PlanRunDetail: React.FC = () => {
       ),
     ],
     [
-      t("agentic.planRun.targetBranch"),
+      t("terms.targetBranch"),
       <span key="branch" className={textStyles.fontFamilyMonospace}>
         {planRun.targetBranch}
       </span>,

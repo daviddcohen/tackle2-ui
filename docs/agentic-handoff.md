@@ -61,7 +61,7 @@ The agentic migration UI for tackle2-ui, on the Hub's agentic API (section 2) wi
 - **Users** need the agentic scopes of section 7. A user without the agentic read scopes who opens an agentic URL
   lands on the application inventory.
 - **How a production image decides:** `AGENTIC_ENABLED` alone turns the agentic UI on (`server/src/serverConfig.js`,
-  default `false`), and every capability is off. `MOCK` changes neither: the mock and the capability map's `MOCK` read
+  default `false`), and every capability is off but `liveApprovals`. `MOCK` changes neither: the mock and the capability map's `MOCK` read
   (`servedByMock` in `client/src/app/agentic/capabilities.ts`) work only in a development bundle
   (`process.env.NODE_ENV === "development"`, as `client/src/index.tsx` starts the mock).
 - **Dev server:** `AGENTIC_ENABLED` defaults to `true` when `MOCK` stubs the `agentic` group
@@ -72,8 +72,9 @@ The agentic migration UI for tackle2-ui, on the Hub's agentic API (section 2) wi
 
 1. One static map, `capabilities` in `client/src/app/agentic/capabilities.ts`, has 18 keys, one per backend piece the
    UI waits on. `liveApprovals` is derived from it: on exactly when `stageApproval` is off.
-2. Every key is off against a real Hub and in every production bundle. Every key is on with `MOCK=stub` on the dev
-   server, whose `agentic-proposed` group serves the proposed routes of section 5.
+2. Every key but `liveApprovals` is off against a real Hub and in every production bundle, and on with `MOCK=stub`
+   on the dev server, whose `agentic-proposed` group serves the proposed routes of section 5. `liveApprovals` is the
+   opposite of `stageApproval`: on against a real Hub, off with `MOCK=stub`.
 3. While a key is off, the UI calls none of its routes and sends none of its fields. Its surfaces are hidden, read
    "Unavailable", or fall back to what the Hub serves (section 3).
 4. The map is coupled to the release, not set at runtime: a UI release is built for the Hub it ships with.
@@ -211,9 +212,9 @@ Paths are under `client/src/app/`.
 
 ## 3. What waits on which backend piece
 
-One row per key of `capabilities` (`client/src/app/agentic/capabilities.ts`; its JSDoc is the source). Every key is
-off against a real Hub and on with `MOCK=stub` (the mock's `agentic-proposed` group serves them all). The routes named
-are the keys of section 5.
+One row per key of `capabilities` (`client/src/app/agentic/capabilities.ts`; its JSDoc is the source). Every key but
+the derived `liveApprovals` (last row) is off against a real Hub and on with `MOCK=stub` (the mock's `agentic-proposed`
+group serves them all). The routes named are the keys of section 5.
 
 One rule for what is off: whatever no object can have while a capability is off, or a list never carries, is hidden,
 whether a column, tab, section, wizard step or single fact. "Unavailable" is only for a fact some objects have and
@@ -854,7 +855,8 @@ Upstream decides on:
 
 ## 12. Real-Hub behaviour differences
 
-With `MOCK=stub`, every capability is on and the mock shows every surface. On today's Hub, every capability is off.
+With `MOCK=stub`, every capability is on and the mock shows every surface. On today's Hub, every capability is off
+but the derived `liveApprovals`.
 The mock answers in the Hub's wire format and with the Hub's semantics (section 9), so the error and naming behaviour
 below is the same in both. "Checked" means checked on a local Hub at the commits named at the top of this document.
 Section 3 lists every key. The table shows what a user notices first.

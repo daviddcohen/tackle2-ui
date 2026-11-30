@@ -738,7 +738,7 @@ describe("StageAttentionAlert, live permission request", () => {
       surface: "stage",
       planRun: runningOne,
       stageRun: runningOne.stageRuns[0],
-      permissionRequest: { title: "shell · mvn verify" },
+      permissionRequest: { id: "kperm-1", title: "shell · mvn verify" },
       viewLogsTo: { to: "?tab=logs" },
       onApprove,
     });
@@ -767,7 +767,7 @@ describe("StageAttentionAlert, live permission request", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Approve and continue" })
     );
-    expect(onApprove).toHaveBeenCalledWith(runningOne.stageRuns[0]);
+    expect(onApprove).toHaveBeenCalledWith(runningOne.stageRuns[0], "kperm-1");
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     );
@@ -778,7 +778,7 @@ describe("StageAttentionAlert, live permission request", () => {
       surface: "stage",
       planRun: runningOne,
       stageRun: runningOne.stageRuns[0],
-      permissionRequest: {},
+      permissionRequest: { id: "kperm-1" },
       onApprove: jest.fn(),
     });
     expect(alertBox()).toHaveTextContent(
@@ -793,7 +793,7 @@ describe("StageAttentionAlert, live permission request", () => {
       planRun: running,
       stageRun: running.stageRuns[0],
       applicationName: "App 2",
-      permissionRequest: { title: "shell · mvn verify" },
+      permissionRequest: { id: "kperm-1", title: "shell · mvn verify" },
       onApprove: jest.fn(),
     });
     expect(
@@ -807,6 +807,97 @@ describe("StageAttentionAlert, live permission request", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent(
       "Prepare proposal Agent continues with this action. It may ask again for its next one. This answers the request for App 2 only."
     );
+  });
+
+  describe("while its confirm is open", () => {
+    const props = (
+      permissionRequest?: StageAttentionAlertProps["permissionRequest"]
+    ): StageAttentionAlertProps => ({
+      surface: "stage",
+      planRun: runningOne,
+      stageRun: runningOne.stageRuns[0],
+      permissionRequest,
+      onApprove: jest.fn(),
+    });
+    const openConfirm = async (
+      permissionRequest: StageAttentionAlertProps["permissionRequest"]
+    ) => {
+      const user = userEvent.setup();
+      const alertProps = props(permissionRequest);
+      const view = render(
+        <MemoryRouter>
+          <StageAttentionAlert {...alertProps} />
+        </MemoryRouter>
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Approve and continue" })
+      );
+      expect(screen.getByRole("dialog")).toBeVisible();
+      return { user, view, onApprove: alertProps.onApprove as jest.Mock };
+    };
+
+    it("closes when another request shows, and approves that one only from its own confirm", async () => {
+      const { user, view } = await openConfirm({
+        id: "kperm-1",
+        title: "shell · mvn verify",
+      });
+
+      // kperm-1 closed elsewhere; the agent's next request shows.
+      const next = props({ id: "kperm-2", title: "shell · rm -rf" });
+      view.rerender(
+        <MemoryRouter>
+          <StageAttentionAlert {...next} />
+        </MemoryRouter>
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      );
+      expect(next.onApprove).not.toHaveBeenCalled();
+      expect(alertBox()).toHaveTextContent("shell · rm -rf");
+
+      await user.click(
+        screen.getByRole("button", { name: "Approve and continue" })
+      );
+      await user.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Approve and continue",
+        })
+      );
+      expect(next.onApprove).toHaveBeenCalledWith(
+        runningOne.stageRuns[0],
+        "kperm-2"
+      );
+    });
+
+    it("closes when its request closes and the stage still waits", async () => {
+      const { view } = await openConfirm({ id: "kperm-1" });
+
+      // The alert stays for the stage itself, which waits for approval.
+      const waiting = planRun(
+        "AwaitingApproval",
+        [
+          stage(1, "Prepare proposal", "AwaitingApproval", {
+            requiresApproval: true,
+          }),
+        ],
+        1
+      );
+      const onApprove = jest.fn();
+      view.rerender(
+        <MemoryRouter>
+          <StageAttentionAlert
+            surface="stage"
+            planRun={waiting}
+            stageRun={waiting.stageRuns[0]}
+            onApprove={onApprove}
+          />
+        </MemoryRouter>
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      );
+      expect(onApprove).not.toHaveBeenCalled();
+    });
   });
 
   it("shows nothing for the running stage without a request", () => {
