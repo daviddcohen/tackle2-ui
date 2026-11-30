@@ -642,6 +642,9 @@ describe("PlanWizard", () => {
     expect(
       screen.queryByText("agentic.plan.requireApprovalDescriptionLive")
     ).toBeNull();
+    expect(
+      screen.getAllByRole("checkbox", { name: "agentic.plan.requireApproval" })
+    ).not.toHaveLength(0);
   });
 
   it("says approval is asked in the live session without durable approvals", async () => {
@@ -661,6 +664,15 @@ describe("PlanWizard", () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByText("agentic.plan.requireApprovalDescription")
+    ).toBeNull();
+    // The agent asks before each action, not after the stage.
+    expect(
+      screen.getAllByRole("checkbox", {
+        name: "agentic.plan.requireApprovalLive",
+      })
+    ).not.toHaveLength(0);
+    expect(
+      screen.queryByRole("checkbox", { name: "agentic.plan.requireApproval" })
     ).toBeNull();
   });
 
