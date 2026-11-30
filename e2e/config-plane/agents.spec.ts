@@ -408,21 +408,30 @@ test.describe("Agent detail", () => {
     await expect(page.getByText(/Followed the added skills/)).toBeVisible();
   });
 
-  test("edit from detail updates the title and breadcrumb", async ({
+  test("edit from detail keeps the name and updates the description", async ({
     page,
   }) => {
     await gotoWorld(page, "/agents/4", { role: AGENT_MANAGER });
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
-    await field(dialog(page), "Name").fill("Test Runner Renamed");
+    // The Hub cannot rename an agent, so the name is read-only on edit.
+    await expect(field(dialog(page), "Name")).toBeDisabled();
+    await expect(dialog(page)).toContainText(
+      "Names cannot be changed after creation."
+    );
+    await field(dialog(page), "Description").fill("Runs the test suites.");
     await dialog(page).getByRole("button", { name: "Save" }).click();
     await expect(toast(page, "Agent updated")).toBeVisible();
+    await expect(dialog(page)).toBeHidden();
     await expect(
-      page.getByRole("heading", { level: 1, name: "Test Runner Renamed" })
+      page.getByRole("heading", { level: 1, name: "Test Runner" })
+    ).toBeVisible();
+    await expect(
+      page.getByText("Runs the test suites.", { exact: true })
     ).toBeVisible();
     await expect(
       page.getByRole("navigation", { name: "Breadcrumb" })
-    ).toContainText("Test Runner Renamed");
+    ).toContainText("Test Runner");
   });
 
   // Regression guard: agent-detail.tsx Delete has no in-use guard (list blocks it); mock DELETE succeeds and 8 plans keep a dangling agent ref
@@ -484,14 +493,13 @@ test.describe("Agent cross-entity consistency", () => {
     ).not.toContainText("Test Runner");
   });
 
-  // Regression guard: agent-form.tsx keys model by name and filters to verified; renamed (and now pending) model is not an option, field looks empty, Save is enabled but onSubmit returns silently (`if (!matchedModel) return`)
-  test("editing an agent after its model was renamed still saves", async ({
+  // Regression guard: agent-form.tsx filters models to verified; a re-pointed (and now pending) model is not an option, field looks empty, Save is enabled but onSubmit returns silently (`if (!matchedModel) return`)
+  test("editing an agent after its model was re-pointed still saves", async ({
     page,
   }) => {
     await gotoWorld(page, "/models", { role: "admin" });
     await openRowActions(page, "Llama 3.3 70B");
     await page.getByRole("menuitem", { name: "Edit" }).click();
-    await field(dialog(page), "Name").fill("Llama Renamed");
     await pickTypeahead(page, "model-provider-select", /Anthropic Production/);
     await pickTypeahead(page, "model-id-select", "Claude Opus 5.5");
     await dialog(page).getByRole("button", { name: "Save" }).click();

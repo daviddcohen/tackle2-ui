@@ -25,6 +25,7 @@ import {
 
 import { DevPaths } from "@app/Paths";
 import { Agent, MigrationPlan } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
@@ -230,6 +231,8 @@ export const AgentsPage: React.FC = () => {
     ];
   };
 
+  // No Description column where the server stores no descriptions.
+  const hasDescriptions = capabilities.entityDescriptions;
   const tableControls = useLocalTableControls({
     persistTo: "urlParams",
     persistenceKeyPrefix: "agents",
@@ -335,12 +338,19 @@ export const AgentsPage: React.FC = () => {
             <Table {...tableProps} aria-label={t("agentic.agent.tableLabel")}>
               <Thead>
                 <Tr>
-                  <TableHeaderContentWithControls {...tableControls}>
+                  {/* The row actions header is the named one below, so the
+                      helper adds no unnamed header of its own after it. */}
+                  <TableHeaderContentWithControls
+                    {...tableControls}
+                    numColumnsAfterData={0}
+                  >
                     <Th {...getThProps({ columnKey: "name" })} width={20} />
-                    <Th
-                      {...getThProps({ columnKey: "description" })}
-                      width={30}
-                    />
+                    {hasDescriptions && (
+                      <Th
+                        {...getThProps({ columnKey: "description" })}
+                        width={30}
+                      />
+                    )}
                     <Th {...getThProps({ columnKey: "model" })} />
                     <Th {...getThProps({ columnKey: "skills" })} />
                     {/* Wraps rather than truncates when the table is narrow. */}
@@ -385,7 +395,9 @@ export const AgentsPage: React.FC = () => {
                     />
                   )
                 }
-                numRenderedColumns={numRenderedColumns}
+                numRenderedColumns={
+                  hasDescriptions ? numRenderedColumns : numRenderedColumns - 1
+                }
               >
                 {currentPageItems?.map((agent, rowIndex) => (
                   <Tbody key={agent.id} isExpanded={isCellExpanded(agent)}>
@@ -406,15 +418,17 @@ export const AgentsPage: React.FC = () => {
                             {agent.name}
                           </Link>
                         </Td>
-                        <Td
-                          modifier="truncate"
-                          tooltip={agent.description}
-                          {...getTdProps({ columnKey: "description" })}
-                        >
-                          {agent.description || (
-                            <EmptyTextMessage message={t("terms.none")} />
-                          )}
-                        </Td>
+                        {hasDescriptions && (
+                          <Td
+                            modifier="truncate"
+                            tooltip={agent.description}
+                            {...getTdProps({ columnKey: "description" })}
+                          >
+                            {agent.description || (
+                              <EmptyTextMessage message={t("terms.none")} />
+                            )}
+                          </Td>
+                        )}
                         <Td
                           modifier="nowrap"
                           {...getTdProps({ columnKey: "model" })}

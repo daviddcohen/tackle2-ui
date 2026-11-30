@@ -13,6 +13,7 @@ import {
   stageRunDurationSeconds,
   startedSortValue,
 } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { SimplePagination } from "@app/components/SimplePagination";
 import {
@@ -23,6 +24,7 @@ import {
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { RunStatus } from "@app/pages/agentic/components/agentic-status";
+import { useFetchAgentTestRuns, useFetchPlanRuns } from "@app/queries/agentic";
 import { formatDuration } from "@app/utils/agentic";
 import { formatTableDate } from "@app/utils/utils";
 
@@ -309,13 +311,15 @@ const TestRunsSection: React.FC<{
 }) => {
   const { t } = useTranslation();
   const { notStarted, unavailable } = useEmptyValues();
+  // Added skills only where a test run can take them.
+  const hasAddedSkills = capabilities.agentTestRunAddedSkills;
 
   const tableControls = useLocalTableControls({
     tableName: "agent-test-runs-table",
     idProperty: "id",
     items: testRuns,
     columnNames: {
-      run: t("agentic.agentDetail.planRun"),
+      run: t("agentic.agentDetail.testRun"),
       application: t("terms.application"),
       task: t("terms.task"),
       addedSkills: t("agentic.agentDetail.addedSkills"),
@@ -354,7 +358,11 @@ const TestRunsSection: React.FC<{
             })
           : t("agentic.agentDetail.testRunsTitle")
       }
-      description={t("agentic.agentDetail.testRunsDescription")}
+      description={
+        hasAddedSkills
+          ? t("agentic.agentDetail.testRunsDescription")
+          : t("agentic.agentDetail.testRunsDescriptionOwnSkills")
+      }
     >
       {isKnown && testRuns.length === 0 ? (
         <SectionEmpty
@@ -387,10 +395,12 @@ const TestRunsSection: React.FC<{
                     width={20}
                   />
                   <Th {...getThProps({ columnKey: "task" })} />
-                  <Th
-                    {...getThProps({ columnKey: "addedSkills" })}
-                    width={25}
-                  />
+                  {hasAddedSkills && (
+                    <Th
+                      {...getThProps({ columnKey: "addedSkills" })}
+                      width={25}
+                    />
+                  )}
                   <Th
                     {...getThProps({ columnKey: "status" })}
                     modifier="fitContent"
@@ -405,7 +415,9 @@ const TestRunsSection: React.FC<{
             <ConditionalTableBody
               isLoading={isLoading}
               isError={fetchError != null}
-              numRenderedColumns={numRenderedColumns}
+              numRenderedColumns={
+                hasAddedSkills ? numRenderedColumns : numRenderedColumns - 1
+              }
             >
               <Tbody>
                 {currentPageItems.map((run, rowIndex) => (
@@ -456,9 +468,11 @@ const TestRunsSection: React.FC<{
                       >
                         {run.task}
                       </Td>
-                      <Td {...getTdProps({ columnKey: "addedSkills" })}>
-                        <AddedSkillsCell run={run} linkCrumbs={linkCrumbs} />
-                      </Td>
+                      {hasAddedSkills && (
+                        <Td {...getTdProps({ columnKey: "addedSkills" })}>
+                          <AddedSkillsCell run={run} linkCrumbs={linkCrumbs} />
+                        </Td>
+                      )}
                       <Td
                         modifier="nowrap"
                         {...getTdProps({ columnKey: "status" })}
@@ -496,12 +510,6 @@ const TestRunsSection: React.FC<{
 
 export interface AgentRunsTabProps {
   agentId: EntityId;
-  planRuns: PlanRun[];
-  isLoadingPlanRuns: boolean;
-  planRunsError: unknown;
-  testRuns: AgentTestRun[];
-  isLoadingTestRuns: boolean;
-  testRunsError: unknown;
   /** With the agent run scope: the empty test runs say how to start one. */
   canTestAgent: boolean;
   /** Opens Test agent for a new test run. */
@@ -510,37 +518,45 @@ export interface AgentRunsTabProps {
 }
 
 /**
- * The Runs tab: the stages this agent
- * runs in plan runs, and its test runs, as two sections. No toolbar; each
- * table paginates only above 10 rows.
+ * The Runs tab: the stages this agent runs in plan runs, and its test runs,
+ * as two sections. No toolbar; each table paginates only above 10 rows. The
+ * tab reads the runs itself, so the agent page reads them only once the tab
+ * is opened.
  */
 export const AgentRunsTab: React.FC<AgentRunsTabProps> = ({
   agentId,
-  planRuns,
-  isLoadingPlanRuns,
-  planRunsError,
-  testRuns,
-  isLoadingTestRuns,
-  testRunsError,
   canTestAgent,
   onStartTest,
   linkCrumbs,
-}) => (
-  <DetailSections>
-    <StageRunsSection
-      agentId={agentId}
-      planRuns={planRuns}
-      isLoading={isLoadingPlanRuns}
-      fetchError={planRunsError}
-      linkCrumbs={linkCrumbs}
-    />
-    <TestRunsSection
-      testRuns={testRuns}
-      isLoading={isLoadingTestRuns}
-      fetchError={testRunsError}
-      canTestAgent={canTestAgent}
-      onStartTest={onStartTest}
-      linkCrumbs={linkCrumbs}
-    />
-  </DetailSections>
-);
+}) => {
+  const {
+    planRuns,
+    isLoading: isLoadingPlanRuns,
+    fetchError: planRunsError,
+  } = useFetchPlanRuns();
+  const {
+    agentTestRuns,
+    isLoading: isLoadingTestRuns,
+    fetchError: testRunsError,
+  } = useFetchAgentTestRuns(agentId);
+  // A failed refresh keeps the runs already listed: no error then.
+  return (
+    <DetailSections>
+      <StageRunsSection
+        agentId={agentId}
+        planRuns={planRuns}
+        isLoading={isLoadingPlanRuns}
+        fetchError={planRuns.length > 0 ? null : planRunsError}
+        linkCrumbs={linkCrumbs}
+      />
+      <TestRunsSection
+        testRuns={agentTestRuns}
+        isLoading={isLoadingTestRuns}
+        fetchError={agentTestRuns.length > 0 ? null : testRunsError}
+        canTestAgent={canTestAgent}
+        onStartTest={onStartTest}
+        linkCrumbs={linkCrumbs}
+      />
+    </DetailSections>
+  );
+};

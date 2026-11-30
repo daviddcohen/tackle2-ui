@@ -1,12 +1,12 @@
 import * as React from "react";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { AxiosError } from "axios";
-import { TFunction } from "i18next";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { Link, generatePath } from "react-router-dom";
+import { generatePath } from "react-router-dom";
 import { array, object, string } from "yup";
 import {
+  Alert,
   Button,
   Form,
   FormHelperText,
@@ -19,7 +19,8 @@ import {
 } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
-import { Agent, EntityId, Skill, SkillCollection } from "@app/agentic";
+import { Agent, Skill } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { FilterSelectOptionProps } from "@app/components/FilterToolbar/FilterToolbar";
 import { MultiSelect } from "@app/components/FilterToolbar/components/MultiSelect";
 import TypeaheadSelect from "@app/components/FilterToolbar/components/TypeaheadSelect";
@@ -31,8 +32,7 @@ import { NotificationsContext } from "@app/components/NotificationsContext";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import {
   useFetchAgents,
-  useFetchSkillCollections,
-  useFetchSkills,
+  useFetchModels,
   useStartAgentTestRunMutation,
 } from "@app/queries/agentic";
 import { useFetchApplications } from "@app/queries/applications";
@@ -43,7 +43,16 @@ import {
   PICKER_MENU_POPPER,
 } from "../../components/picker-menu";
 
+import {
+  includedSkillReasons,
+  useAddedSkillsOptions,
+} from "./use-added-skills-options";
+
+const MODAL_ID = "agent-test-modal";
+const TITLE_ID = `${MODAL_ID}-title`;
+const DESCRIPTION_ID = `${MODAL_ID}-description`;
 const AGENT_HELPER_ID = "agent-test-agent-helper";
+const APPLICATION_HELPER_ID = "agent-test-application-helper";
 const ADDED_SKILLS_ID = "agent-test-added-skills";
 const ADDED_SKILLS_HELPER_ID = `${ADDED_SKILLS_ID}-input-helper`;
 
@@ -69,6 +78,19 @@ interface FormValues {
 const targetKey = (target: AgentTestTarget) =>
   "agent" in target ? `agent-${target.agent.id}` : `skill-${target.skill.id}`;
 
+/** A link to `to` in a toast, which keeps the element it is given. */
+const ToastLink: React.FC<{ to: string; children: React.ReactNode }> = ({
+  to,
+  children,
+}) => {
+  const link = useLinkComponent(to);
+  return (
+    <Button variant="link" isInline component={link}>
+      {children}
+    </Button>
+  );
+};
+
 /**
  * The form lives in a child keyed by the target, so each opening (and each
  * agent or skill) starts from a fresh form instead of the previous input.
@@ -77,7 +99,14 @@ export const AgentTestModal: React.FC<AgentTestModalProps> = ({
   target,
   onClose,
 }) => (
-  <Modal isOpen={target != null} onClose={onClose} variant="medium">
+  <Modal
+    id={MODAL_ID}
+    isOpen={target != null}
+    onClose={onClose}
+    variant="medium"
+    aria-labelledby={TITLE_ID}
+    aria-describedby={DESCRIPTION_ID}
+  >
     {target != null && (
       <AgentTestModalContent
         key={targetKey(target)}
@@ -88,36 +117,6 @@ export const AgentTestModal: React.FC<AgentTestModalProps> = ({
   </Modal>
 );
 
-/**
- * Why each skill the agent already has is not offered again: its own
- * skills, then the skills of its skill collections. Unknown collections
- * (not loaded) add nothing; the controller ignores a skill reached twice.
- */
-const includedSkillReasons = (
-  agent: Agent,
-  collections: SkillCollection[],
-  t: TFunction
-) => {
-  const reasons = new Map<EntityId, string>();
-  agent.skills.forEach((skill) =>
-    reasons.set(skill.id, t("agentic.agent.testSkillIncludedDirect"))
-  );
-  (agent.skillCollections ?? []).forEach((ref) => {
-    const collection = collections.find((c) => c.id === ref.id);
-    collection?.skills.forEach((skill) => {
-      if (!reasons.has(skill.id)) {
-        reasons.set(
-          skill.id,
-          t("agentic.agent.testSkillIncludedCollection", {
-            collection: collection.name,
-          })
-        );
-      }
-    });
-  });
-  return reasons;
-};
-
 const AgentTestModalContent: React.FC<{
   target: AgentTestTarget;
   onClose: () => void;
@@ -127,27 +126,22 @@ const AgentTestModalContent: React.FC<{
   const targetSkill = "skill" in target ? target.skill : undefined;
   const isSkillMode = targetSkill != null;
 
-  const { data: applications = [] } = useFetchApplications();
+  // Added skills only where a test run can take them.
+  const hasAddedSkills = capabilities.agentTestRunAddedSkills;
+
+  const {
+    data: applications,
+    isLoading: isLoadingApplications,
+    error: applicationsError,
+  } = useFetchApplications();
+  // A failed refresh keeps the applications already listed.
+  const isApplicationsUnavailable =
+    applicationsError != null && applications.length === 0;
   const {
     agents,
     isLoading: isLoadingAgents,
     fetchError: agentsError,
   } = useFetchAgents({ enabled: isSkillMode });
-  const {
-    skills,
-    isLoading: isLoadingSkills,
-    fetchError: skillsError,
-  } = useFetchSkills();
-  const {
-    skillCollections,
-    isLoading: isLoadingCollections,
-    fetchError: collectionsError,
-  } = useFetchSkillCollections();
-  // A failed collections read falls back to the agent's own skills.
-  const knownCollections = React.useMemo(
-    () => (collectionsError == null ? skillCollections : []),
-    [collectionsError, skillCollections]
-  );
 
   const schema = object({
     agentId: isSkillMode
@@ -181,82 +175,30 @@ const AgentTestModalContent: React.FC<{
     "agent" in target
       ? target.agent
       : agents.find((candidate) => candidate.id === agentId);
-  const includedReasons = React.useMemo(
-    () =>
-      agent != null
-        ? includedSkillReasons(agent, knownCollections, t)
-        : new Map<EntityId, string>(),
-    [agent, knownCollections, t]
-  );
-
-  // The skills that can be offered. The skill this test started from is
-  // known already, so it stays offered (and its chip keeps its name) while
-  // the others load or when they fail to load.
-  const isSkillsUnavailable = skillsError != null;
-  const isSkillsLoading = isLoadingSkills || isLoadingCollections;
-  const offeredSkills = React.useMemo(() => {
-    if (isSkillsUnavailable) return targetSkill != null ? [targetSkill] : [];
-    if (targetSkill != null && !skills.some((s) => s.id === targetSkill.id)) {
-      return [...skills, targetSkill];
-    }
-    return skills;
-  }, [isSkillsUnavailable, skills, targetSkill]);
-  const hasNoSkills =
-    !isSkillsLoading && !isSkillsUnavailable && offeredSkills.length === 0;
+  // A test run needs a model: the agent's own, else the organization default.
+  // While the models load or fail, the default is not known to be missing.
+  const { models, isSuccess: hasModels } = useFetchModels();
+  const mayUseDefaultModel =
+    capabilities.defaultModel &&
+    (!hasModels || models.some((model) => model.isOrganizationDefault));
+  const hasNoModel =
+    agent != null && agent.model.id === "" && !mayUseDefaultModel;
+  const {
+    options: skillOptions,
+    isSelectable,
+    includedReasons,
+    knownCollections,
+    isLoading: isSkillsLoading,
+    isUnavailable: isSkillsUnavailable,
+    hasNoSkills,
+    isCollectionsUnavailable,
+  } = useAddedSkillsOptions(agent, targetSkill, { enabled: hasAddedSkills });
   const isAddedSkillsDisabled =
     isSkillsLoading || isSkillsUnavailable || hasNoSkills;
-
-  // What is sent: offered skills the agent does not have yet.
-  const isSelectable = React.useCallback(
-    (skillId: EntityId) =>
-      offeredSkills.some((skill) => skill.id === skillId) &&
-      !includedReasons.has(skillId),
-    [offeredSkills, includedReasons]
-  );
   // A skill the chosen agent already has is hidden from the selection (its
   // option says why) but kept in the form, so choosing another agent that
   // lacks it brings it back.
   const selectedSkillIds = addedSkillIds.filter(isSelectable);
-
-  const skillOptions = React.useMemo<FilterSelectOptionProps[]>(
-    () =>
-      [...offeredSkills]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((skill) => {
-          const includedReason = includedReasons.get(skill.id);
-          if (includedReason != null) {
-            return {
-              value: skill.id,
-              label: skill.name,
-              optionProps: {
-                isAriaDisabled: true,
-                // With checkboxes the menuitem role is on the list item, and
-                // PF marks only the inner checkbox.
-                "aria-disabled": true,
-                description: includedReason,
-              },
-            };
-          }
-          // How agents use it comes first, as in Manage skills: an "Always
-          // followed" skill lands in every prompt of the test.
-          const policy = t(
-            `agentic.skill.loadPolicy.${skill.loadPolicy ?? "skill"}`
-          );
-          return {
-            value: skill.id,
-            label: skill.name,
-            optionProps: {
-              description: skill.description
-                ? t("agentic.skill.manageSkills.optionDescription", {
-                    policy,
-                    description: skill.description,
-                  })
-                : policy,
-            },
-          };
-        }),
-    [offeredSkills, includedReasons, t]
-  );
 
   const agentOptions = React.useMemo<FilterSelectOptionProps[]>(
     () =>
@@ -289,47 +231,20 @@ const AgentTestModalContent: React.FC<{
     })
   );
 
-  // The toast names the agent the run was started for, and links to its runs.
-  const runsLink = useLinkComponent(
-    agent != null
-      ? `${generatePath(DevPaths.agentDetails, { agentId: agent.id })}?tab=runs`
-      : undefined
-  );
   const startRun = useStartAgentTestRunMutation(
     (run) => {
-      // The new run's page needs its id; a run without a name or id falls
-      // back to the agent's Runs tab.
-      if (run.id == null || run.id === "" || !run.name) {
-        pushNotification({
-          title: t("agentic.agent.testQueued", { agent: agent?.name }),
-          // The run is listed on the agent's Runs tab.
-          message: (
-            <Button variant="link" isInline component={runsLink}>
-              {t("agentic.agent.viewRuns")}
-            </Button>
-          ),
-          variant: "success",
-        });
-        onClose();
-        return;
-      }
-      // The new run's own page. One link type per toast: the toast keeps
-      // this element as it is.
-      const runLocation = generatePath(DevPaths.agentTestRunDetails, {
-        agentId: run.agent.id,
-        runId: run.id,
-      });
-      const RunLink = React.forwardRef<HTMLAnchorElement, object>(
-        function RunLink(props, ref) {
-          return <Link {...props} ref={ref} to={runLocation} />;
-        }
-      );
+      // The toast names the new run and opens its page.
       pushNotification({
         title: t("agentic.agent.testRunQueued", { name: run.name }),
         message: (
-          <Button variant="link" isInline component={RunLink}>
+          <ToastLink
+            to={generatePath(DevPaths.agentTestRunDetails, {
+              agentId: run.agent.id,
+              runId: run.id,
+            })}
+          >
             {t("agentic.agent.viewTestRun")}
-          </Button>
+          </ToastLink>
         ),
         variant: "success",
       });
@@ -344,8 +259,10 @@ const AgentTestModalContent: React.FC<{
   );
 
   const submit = (values: FormValues) => {
-    if (agent == null) return;
-    const added = values.addedSkillIds.filter(isSelectable);
+    if (agent == null || hasNoModel) return;
+    const added = hasAddedSkills
+      ? values.addedSkillIds.filter(isSelectable)
+      : [];
     startRun.mutate({
       agentId: agent.id,
       applicationId: Number(values.applicationId),
@@ -384,7 +301,7 @@ const AgentTestModalContent: React.FC<{
     <>
       <HelperTextItem>{t("agentic.agent.testAddedSkillsHelp")}</HelperTextItem>
       {targetSkillIncludedHelper}
-      {collectionsError != null &&
+      {isCollectionsUnavailable &&
         (agent?.skillCollections ?? []).length > 0 && (
           <HelperTextItem variant="warning">
             {t("agentic.agent.testAddedSkillsCollectionsUnavailable")}
@@ -396,6 +313,8 @@ const AgentTestModalContent: React.FC<{
   return (
     <>
       <ModalHeader
+        labelId={TITLE_ID}
+        descriptorId={DESCRIPTION_ID}
         title={t("agentic.agent.test")}
         description={
           targetSkill != null && !isTargetSkillIncluded
@@ -445,6 +364,16 @@ const AgentTestModalContent: React.FC<{
               )}
             />
           )}
+          {hasNoModel && (
+            <Alert
+              isInline
+              variant="warning"
+              component="h2"
+              title={t("agentic.agent.testNoModel", { agent: agent.name })}
+            >
+              {t("agentic.agent.testNoModelHelp")}
+            </Alert>
+          )}
           <HookFormPFGroupController
             control={control}
             name="applicationId"
@@ -452,16 +381,45 @@ const AgentTestModalContent: React.FC<{
             fieldId="agent-test-application-select-input"
             isRequired
             renderInput={({ field: { value, name, onChange } }) => (
-              <TypeaheadSelect
-                toggleId="agent-test-application-select"
-                toggleAriaLabel={t("agentic.agent.testApplicationSelect")}
-                ariaLabel={name}
-                inputAriaLabel={t("terms.application")}
-                value={value}
-                options={applicationOptions}
-                onSelect={(selection) => onChange(selection ?? "")}
-                placeholderText={t("agentic.agent.testApplicationPlaceholder")}
-              />
+              <>
+                <TypeaheadSelect
+                  toggleId="agent-test-application-select"
+                  toggleAriaLabel={t("agentic.agent.testApplicationSelect")}
+                  ariaLabel={name}
+                  inputAriaLabel={t("terms.application")}
+                  value={value}
+                  options={applicationOptions}
+                  isDisabled={
+                    isLoadingApplications || isApplicationsUnavailable
+                  }
+                  inputAriaDescribedBy={
+                    isLoadingApplications || isApplicationsUnavailable
+                      ? APPLICATION_HELPER_ID
+                      : undefined
+                  }
+                  onSelect={(selection) => onChange(selection ?? "")}
+                  placeholderText={t(
+                    "agentic.agent.testApplicationPlaceholder"
+                  )}
+                />
+                {isLoadingApplications ? (
+                  <FormHelperText id={APPLICATION_HELPER_ID}>
+                    <HelperText>
+                      <HelperTextItem>
+                        {t("agentic.agent.testApplicationsLoading")}
+                      </HelperTextItem>
+                    </HelperText>
+                  </FormHelperText>
+                ) : isApplicationsUnavailable ? (
+                  <FormHelperText id={APPLICATION_HELPER_ID}>
+                    <HelperText>
+                      <HelperTextItem variant="error">
+                        {t("agentic.agent.testApplicationsUnavailable")}
+                      </HelperTextItem>
+                    </HelperText>
+                  </FormHelperText>
+                ) : null}
+              </>
             )}
           />
           <HookFormPFTextArea
@@ -474,59 +432,61 @@ const AgentTestModalContent: React.FC<{
             resizeOrientation="vertical"
             isRequired
           />
-          <HookFormPFGroupController
-            control={control}
-            name="addedSkillIds"
-            label={t("agentic.agent.testAddedSkills")}
-            fieldId={`${ADDED_SKILLS_ID}-input`}
-            renderInput={() => (
-              <>
-                <MultiSelect
-                  toggleId={ADDED_SKILLS_ID}
-                  toggleAriaLabel={t("agentic.agent.selectSkills")}
-                  ariaLabel={t("agentic.agent.testAddedSkills")}
-                  placeholderText={t("agentic.agent.selectSkills")}
-                  options={skillOptions}
-                  values={selectedSkillIds}
-                  isDisabled={isAddedSkillsDisabled}
-                  hasCheckbox
-                  hasBadge
-                  hasChips
-                  maxMenuHeight={PICKER_MENU_HEIGHT}
-                  popperProps={PICKER_MENU_POPPER}
-                  inputAriaLabel={t("agentic.agent.testAddedSkills")}
-                  inputAriaDescribedBy={ADDED_SKILLS_HELPER_ID}
-                  onSelect={(selection) => {
-                    if (
-                      selection == null ||
-                      isAddedSkillsDisabled ||
-                      !isSelectable(selection)
-                    ) {
-                      return;
-                    }
-                    setValue(
-                      "addedSkillIds",
-                      addedSkillIds.includes(selection)
-                        ? addedSkillIds.filter((id) => id !== selection)
-                        : [...addedSkillIds, selection],
-                      { shouldDirty: true, shouldValidate: true }
-                    );
-                  }}
-                  onClear={() => {
-                    if (isAddedSkillsDisabled) return;
-                    setValue("addedSkillIds", [], {
-                      shouldDirty: true,
-                      shouldValidate: true,
-                    });
-                  }}
-                />
-                {/* Own helper: it has a warning variant and a second line. */}
-                <FormHelperText id={ADDED_SKILLS_HELPER_ID}>
-                  <HelperText>{addedSkillsHelper}</HelperText>
-                </FormHelperText>
-              </>
-            )}
-          />
+          {hasAddedSkills && (
+            <HookFormPFGroupController
+              control={control}
+              name="addedSkillIds"
+              label={t("agentic.agent.testAddedSkills")}
+              fieldId={`${ADDED_SKILLS_ID}-input`}
+              renderInput={() => (
+                <>
+                  <MultiSelect
+                    toggleId={ADDED_SKILLS_ID}
+                    toggleAriaLabel={t("agentic.agent.selectSkills")}
+                    ariaLabel={t("agentic.agent.testAddedSkills")}
+                    placeholderText={t("agentic.agent.selectSkills")}
+                    options={skillOptions}
+                    values={selectedSkillIds}
+                    isDisabled={isAddedSkillsDisabled}
+                    hasCheckbox
+                    hasBadge
+                    hasChips
+                    maxMenuHeight={PICKER_MENU_HEIGHT}
+                    popperProps={PICKER_MENU_POPPER}
+                    inputAriaLabel={t("agentic.agent.testAddedSkills")}
+                    inputAriaDescribedBy={ADDED_SKILLS_HELPER_ID}
+                    onSelect={(selection) => {
+                      if (
+                        selection == null ||
+                        isAddedSkillsDisabled ||
+                        !isSelectable(selection)
+                      ) {
+                        return;
+                      }
+                      setValue(
+                        "addedSkillIds",
+                        addedSkillIds.includes(selection)
+                          ? addedSkillIds.filter((id) => id !== selection)
+                          : [...addedSkillIds, selection],
+                        { shouldDirty: true, shouldValidate: true }
+                      );
+                    }}
+                    onClear={() => {
+                      if (isAddedSkillsDisabled) return;
+                      setValue("addedSkillIds", [], {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                    }}
+                  />
+                  {/* Own helper: it has a warning variant and a second line. */}
+                  <FormHelperText id={ADDED_SKILLS_HELPER_ID}>
+                    <HelperText>{addedSkillsHelper}</HelperText>
+                  </FormHelperText>
+                </>
+              )}
+            />
+          )}
         </Form>
       </ModalBody>
       <ModalFooter>
@@ -535,7 +495,11 @@ const AgentTestModalContent: React.FC<{
           form="agent-test-form"
           variant="primary"
           isDisabled={
-            agent == null || !isValid || isSubmitting || startRun.isPending
+            agent == null ||
+            hasNoModel ||
+            !isValid ||
+            isSubmitting ||
+            startRun.isPending
           }
           isLoading={startRun.isPending}
         >

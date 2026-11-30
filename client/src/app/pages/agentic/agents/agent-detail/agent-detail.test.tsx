@@ -12,6 +12,7 @@ import {
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import {
   createMockNotifications,
@@ -22,6 +23,9 @@ import {
 import { server } from "@mocks/server";
 
 import AgentDetail from "./agent-detail";
+
+// setupTests stubs useLocation; the tabs live in the URL, so they need the real one.
+jest.mock("react-router-dom", () => jest.requireActual("react-router-dom"));
 
 const mockGrantedScopes: { all: boolean; scopes: string[] } = {
   all: true,
@@ -148,7 +152,7 @@ describe("AgentDetail", () => {
     );
   });
 
-  it("surfaces the server's 409 message when a delete is rejected", async () => {
+  it("surfaces the server's message when a delete is rejected", async () => {
     const user = userEvent.setup();
     useEndpoints({ detail: agent });
     recordAgenticWrites(server, "agents", {
@@ -283,6 +287,44 @@ describe("AgentDetail", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("reads the agent's runs only once the Runs tab opens", async () => {
+    const reads: string[] = [];
+    stubAgentic(server, {
+      agents: [agent],
+      plans: [],
+      models: [],
+      planRuns: () => {
+        reads.push("planRuns");
+        return [];
+      },
+      agentTestRuns: () => {
+        reads.push("agentTestRuns");
+        return [];
+      },
+    });
+    renderAt("7");
+    await screen.findByRole("heading", { name: "Code Migrator" });
+    expect(
+      await screen.findByText("agentic.agentDetail.notUsedInPlans")
+    ).toBeInTheDocument();
+    expect(reads).toEqual([]);
+
+    await userEvent.click(
+      screen.getByRole("tab", { name: "agentic.agentDetail.tabRuns" })
+    );
+    await waitFor(() =>
+      expect([...reads].sort()).toEqual(["agentTestRuns", "planRuns"])
+    );
+  });
+
+  it("shows no description without entity descriptions", async () => {
+    withCapabilities({ entityDescriptions: false });
+    useEndpoints({ detail: agent });
+    renderAt("7");
+    await screen.findByRole("heading", { name: "Code Migrator" });
+    expect(screen.queryByText("Migrates code.")).toBeNull();
+  });
+
   describe("Details tab", () => {
     const sparse: Agent = {
       ...agent,
@@ -313,6 +355,33 @@ describe("AgentDetail", () => {
       expect(
         screen.getByRole("heading", { name: "agentic.agentDetail.usedInPlans" })
       ).toBeInTheDocument();
+    });
+
+    it("says None for an agent with no model", async () => {
+      // An Agent with no gateway, as the controller ships its default Agents.
+      useEndpoints({ detail: { ...agent, model: { id: "", name: "" } } });
+      renderAt("7");
+      await screen.findByRole("heading", { name: "Code Migrator" });
+      const terms = screen.getAllByRole("term");
+      const modelFact = terms.findIndex(
+        (term) => term.textContent === "agentic.agent.model"
+      );
+      expect(screen.getAllByRole("definition")[modelFact]).toHaveTextContent(
+        /^terms\.none$/
+      );
+    });
+
+    it("says Unavailable, not None, for capabilities the server does not store", async () => {
+      withCapabilities({ agentCapabilities: false });
+      useEndpoints({
+        detail: { ...sparse, capabilities: ["Code transformation"] },
+      });
+      renderAt("7");
+      await screen.findByRole("heading", { name: "Code Migrator" });
+      expect(screen.queryByText("Code transformation")).toBeNull();
+      // Skills and Skill collections; Capabilities joins created and updated.
+      expect(screen.getAllByText("terms.none")).toHaveLength(2);
+      expect(screen.getAllByText("agentic.common.unavailable")).toHaveLength(3);
     });
 
     it("lists the skills, collections, parameters and plans using the agent", async () => {
