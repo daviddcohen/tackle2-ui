@@ -69,7 +69,7 @@ const TaskDetailsContent = ({
         isFromApplication
           ? {
               title: appName,
-              path: `${Paths.applications}/?activeItem=${applicationId}`,
+              path: formatPath(Paths.applicationDetails, { applicationId }),
             }
           : null,
         {
