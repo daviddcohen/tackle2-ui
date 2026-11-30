@@ -193,6 +193,55 @@ describe("AgentWorkflowRun batch -> Plan run", () => {
     ]);
   });
 
+  it.each([
+    // [application 2's run, its stage 2, stage 2 of the plan run]
+    ["Failed", "Failed", "Failed"],
+    ["Running", "Running", "Running"],
+    ["Running", "Pending", "Pending"],
+    ["Succeeded", "Succeeded", "Succeeded"],
+  ] as const)(
+    "leaves out a stage an ended run never started: application 2's run %s, its stage %s, the stage %s",
+    (secondRun, secondStage, expected) => {
+      // Application 1 failed at stage 1, so its stage 2 never runs.
+      const run = toPlanRun([
+        workflowRun("r-1", 1, {
+          batch: "r",
+          phase: "Failed",
+          stages: [stage("prepare", "Failed"), stage("migrate", "Pending")],
+        }),
+        workflowRun("r-2", 2, {
+          batch: "r",
+          phase: secondRun,
+          stages: [
+            stage("prepare", "Succeeded"),
+            stage("migrate", secondStage),
+          ],
+        }),
+      ]);
+      expect(run.stageRuns.map((stageRun) => stageRun.status)).toEqual([
+        "Failed",
+        expected,
+      ]);
+    }
+  );
+
+  it("keeps a stage Pending when no application's ended run started it", () => {
+    const run = toPlanRun([
+      workflowRun("r-1", 1, {
+        batch: "r",
+        phase: "Failed",
+        stages: [stage("prepare", "Failed"), stage("migrate", "Pending")],
+      }),
+      workflowRun("r-2", 2, {
+        batch: "r",
+        phase: "Failed",
+        stages: [stage("prepare", "Failed")],
+      }),
+    ]);
+    expect(run.status).toBe("Failed");
+    expect(run.stageRuns[1].status).toBe("Pending");
+  });
+
   it("names the plan run by the Hub's display name, else by its id", () => {
     expect(
       toPlanRun([

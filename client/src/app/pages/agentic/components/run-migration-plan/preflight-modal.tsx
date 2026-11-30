@@ -31,7 +31,7 @@ import { PreflightFooter } from "./preflight-footer";
 import { PREFLIGHT_TITLE_ID, PreflightHeader } from "./preflight-header";
 import { PreflightReadinessTable } from "./preflight-readiness-table";
 import { PreflightRunOptions } from "./preflight-run-options";
-import { RunSkillsPreview } from "./run-skills-preview";
+import { RunSkillsPreview, canReviewRunSkills } from "./run-skills-preview";
 import { PlanChoice } from "./start-groups";
 import { useTargetBranchCheck } from "./target-branch";
 import { usePreflightForm } from "./use-preflight-form";
@@ -162,7 +162,7 @@ export const MigrationPreflightModal: React.FC<
             )}
             {/* After the options, so hiding it moves nothing above the
                 pointer. Nothing to preview when nothing can start. */}
-            {!isNoneReady && state.runIds.size > 0 && (
+            {canReviewRunSkills() && !isNoneReady && state.runIds.size > 0 && (
               <StackItem>
                 <RunSkillsPreview
                   groups={state.startGroups}

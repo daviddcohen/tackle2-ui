@@ -1,5 +1,6 @@
 import userEvent from "@testing-library/user-event";
 
+import { withCapabilities } from "@app/test-config/capabilities";
 import { screen, waitFor, within } from "@app/test-config/test-utils";
 
 import {
@@ -310,6 +311,21 @@ describe("StageRunDetail", () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Approve and continue" })
+    ).toBeNull();
+  });
+
+  it("leaves Skills out on a server that reports no run's skills", async () => {
+    withCapabilities({ runSkills: false });
+    useRun(awaiting);
+    renderStage("1");
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Instructions" })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Skills" })).toBeNull();
+    expect(
+      screen.queryByText(
+        "This server does not report the skills of a stage yet."
+      )
     ).toBeNull();
   });
 

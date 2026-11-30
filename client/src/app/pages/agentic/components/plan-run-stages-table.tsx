@@ -80,6 +80,8 @@ export interface PlanRunStagesTableProps {
   linkTo: (pathname: string, search?: string) => LinkTarget;
   /** The stages' agent runs, for the Context column. */
   agentRuns: StageAgentRunsState;
+  /** The run has ended: a stage that never ran reads "Not run". */
+  runEnded?: boolean;
 }
 
 /**
@@ -91,6 +93,7 @@ export const PlanRunStagesTable: React.FC<PlanRunStagesTableProps> = ({
   runId,
   linkTo,
   agentRuns,
+  runEnded,
 }) => {
   const { t } = useTranslation();
   const columns = {
@@ -167,7 +170,7 @@ export const PlanRunStagesTable: React.FC<PlanRunStagesTableProps> = ({
                 </Link>
               </Td>
               <Td dataLabel={columns.status} modifier="nowrap">
-                <RunStatus status={stageRun.status} />
+                <RunStatus status={stageRun.status} runEnded={runEnded} />
               </Td>
               <Td dataLabel={columns.started} modifier="nowrap">
                 {stageRun.startedAt ? (

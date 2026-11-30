@@ -36,9 +36,11 @@ const HeaderLine: React.FC<{
  */
 export const RunStatusLine: React.FC<{
   status: RunStatusValue;
+  /** A stage of a run that has ended: a Pending stage reads "Not run". */
+  runEnded?: boolean;
   children?: React.ReactNode;
   focusRef?: React.Ref<HTMLDivElement>;
-}> = ({ status, children, focusRef }) => (
+}> = ({ status, runEnded, children, focusRef }) => (
   <div
     ref={focusRef}
     className={spacing.mtSm}
@@ -46,7 +48,7 @@ export const RunStatusLine: React.FC<{
   >
     <HeaderLine>
       <FlexItem aria-live="polite" aria-atomic="true">
-        <RunStatus status={status} />
+        <RunStatus status={status} runEnded={runEnded} />
       </FlexItem>
       {children != null && (
         <FlexItem>

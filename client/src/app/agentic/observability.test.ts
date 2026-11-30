@@ -8,10 +8,18 @@ import {
   stageAgentRunFor,
   stageAgentRunsOf,
   stageAttentionApplications,
+  stageFailureApplication,
   testRunAgentRun,
+  withApplicationAgentRuns,
   withStageAgentRuns,
 } from "./observability";
-import { HubRef, PlanRun, RunStatus, StageRun } from "./types";
+import {
+  ApplicationMigrationStageExecution,
+  HubRef,
+  PlanRun,
+  RunStatus,
+  StageRun,
+} from "./types";
 
 const claims: HubRef = { id: 3, name: "Claims Processing" };
 const inventory: HubRef = { id: 8, name: "Inventory Service" };
@@ -114,6 +122,30 @@ describe("defaultStageAgentRun", () => {
 
   it("is undefined for a stage without agent runs", () => {
     expect(defaultStageAgentRun([], order)).toBeUndefined();
+  });
+});
+
+describe("stageFailureApplication", () => {
+  const failed = (application: HubRef, failureReason: string) => ({
+    ...agentRun("2", application, "Failed"),
+    failureReason,
+  });
+  // Agent runs listed in another order than the run's applications.
+  const list = [failed(inventory, "tests failed"), failed(claims, "boom")];
+
+  it("names the application whose reason the stage shows, not the first", () => {
+    expect(
+      stageFailureApplication(list, "tests failed", [claims, inventory])
+    ).toEqual(inventory);
+  });
+
+  it("names none when the output is another text or only one failed", () => {
+    expect(
+      stageFailureApplication(list, "Error: other", [claims, inventory])
+    ).toBeUndefined();
+    expect(
+      stageFailureApplication(list, "tests failed", [inventory])
+    ).toBeUndefined();
   });
 });
 
@@ -299,5 +331,54 @@ describe("withStageAgentRuns", () => {
       ]
     ).stageRuns;
     expect(stage).not.toHaveProperty("output");
+  });
+});
+
+describe("withApplicationAgentRuns", () => {
+  const stageRun = (
+    stageId: string,
+    name: string,
+    order: number
+  ): StageRun => ({
+    stageId,
+    name,
+    agent: { id: "agent", name: "agent" },
+    instructions: "",
+    requiresApproval: false,
+    order,
+    status: "Succeeded",
+  });
+  const ended = (stageId: string, completedAt: string): StageAgentRun => ({
+    ...agentRun(stageId, claims, "Succeeded"),
+    completedAt,
+  });
+
+  it("keeps two stages of one name apart, each with its own end", () => {
+    const stages: ApplicationMigrationStageExecution[] = [
+      { stageName: "Review", phase: "Succeeded" },
+      { stageName: "Review", phase: "Succeeded" },
+    ];
+    const run: PlanRun = {
+      id: "1",
+      name: "1",
+      planId: "plan",
+      planName: "plan",
+      applications: [claims],
+      status: "Succeeded",
+      targetBranch: "main",
+      startedAt: "2026-11-02T09:00:00Z",
+      stageRuns: [stageRun("s1", "Review", 1), stageRun("s2", "Review", 2)],
+    };
+    expect(
+      withApplicationAgentRuns(
+        stages,
+        run,
+        [
+          ended("s1", "2026-11-02T09:10:00Z"),
+          ended("s2", "2026-11-02T09:40:00Z"),
+        ],
+        claims.id
+      ).map((stage) => stage.completedAt)
+    ).toEqual(["2026-11-02T09:10:00Z", "2026-11-02T09:40:00Z"]);
   });
 });

@@ -96,8 +96,8 @@ test.describe("Plan run stage progression (Run #1, three stages)", () => {
     ["running", 2, ["Succeeded", "Running", "Pending"]],
     ["actionRequired", 1, ["Action required", "Pending", "Pending"]],
     ["actionRequired", 2, ["Succeeded", "Action required", "Pending"]],
-    ["failed", 1, ["Failed", "Pending", "Pending"]],
-    ["failed", 2, ["Succeeded", "Failed", "Pending"]],
+    ["failed", 1, ["Failed", "Not run", "Not run"]],
+    ["failed", 2, ["Succeeded", "Failed", "Not run"]],
     ["completed", 1, ["Succeeded", "Succeeded", "Succeeded"]],
   ];
 

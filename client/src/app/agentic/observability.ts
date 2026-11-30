@@ -18,6 +18,7 @@
 import { isTerminalRunPhase } from "./projection";
 import {
   AgentTestRun,
+  ApplicationMigrationStageExecution,
   EntityId,
   HubRef,
   PlanRun,
@@ -212,6 +213,49 @@ export const withStageAgentRuns = (
         }),
       };
 
+/**
+ * One application's stages of its latest plan run (its migration view)
+ * with what that application's agent runs tell and the view does not: an
+ * ended stage's end and a failed stage's reason. A stage is matched to the
+ * run's at the same position (both lists are in workflow order) when the
+ * names agree, else by name, so two stages of one name stay apart. What
+ * the view has is kept.
+ */
+export const withApplicationAgentRuns = (
+  stages: readonly ApplicationMigrationStageExecution[],
+  planRun: PlanRun | undefined,
+  agentRuns: readonly StageAgentRun[],
+  applicationId: number
+): ApplicationMigrationStageExecution[] =>
+  stages.map((stage, index) => {
+    const atIndex = planRun?.stageRuns[index];
+    const stageRun =
+      atIndex?.name === stage.stageName
+        ? atIndex
+        : planRun?.stageRuns.find(
+            (candidate) => candidate.name === stage.stageName
+          );
+    const agentRun =
+      stageRun != null
+        ? stageAgentRunFor(
+            stageAgentRunsOf(agentRuns, stageRun.stageId),
+            applicationId
+          )
+        : undefined;
+    if (agentRun == null) return stage;
+    const completedAt =
+      stage.completedAt ??
+      (isTerminalRunPhase(stage.phase) ? agentRun.completedAt : undefined);
+    const summary =
+      stage.summary ??
+      (stage.phase === "Failed" ? agentRun.failureReason : undefined);
+    return {
+      ...stage,
+      ...(completedAt != null ? { completedAt } : {}),
+      ...(summary != null ? { summary } : {}),
+    };
+  });
+
 /** The agent run of one application among a stage's agent runs. */
 export const stageAgentRunFor = (
   stageAgentRuns: readonly StageAgentRun[],
@@ -272,6 +316,25 @@ export const stageAttentionApplications = (
         )
       )
     : [];
+
+/**
+ * In a stage that failed for several applications, the one whose failure
+ * reason the stage shows: the stage output is the first failed agent run's
+ * reason. None when fewer than two failed or the output is another text.
+ */
+export const stageFailureApplication = (
+  stageAgentRuns: readonly StageAgentRun[],
+  output: string | undefined,
+  attentionApplications: readonly HubRef[]
+): HubRef | undefined => {
+  if (attentionApplications.length < 2) return undefined;
+  const shown = stageAgentRuns.find((agentRun) => agentRun.phase === "Failed");
+  return shown?.failureReason != null && shown.failureReason === output
+    ? attentionApplications.find(
+        (application) => application.id === shown.application?.id
+      )
+    : undefined;
+};
 
 export type TranscriptToolCallStatus =
   | "pending"
