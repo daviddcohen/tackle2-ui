@@ -185,11 +185,19 @@ describe("SkillsPage", () => {
       await within(jakarta).findByRole("link", { name: "2 collections" })
     ).toBeInTheDocument();
 
-    const unknown = await rowOf("Unknown usage");
-    expect(within(unknown).getByText("Unavailable")).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Java modernization foundation" })
     ).not.toBeInTheDocument();
+  });
+
+  it("says Unavailable for the usage the server leaves out", async () => {
+    // On the Hub associations are unknown for every skill at once (the
+    // attachments could not be read), not for one of a list.
+    useEndpoints({ skillList: [skills[3]] });
+    renderAt();
+
+    const unknown = await rowOf("Unknown usage");
+    expect(within(unknown).getByText("Unavailable")).toBeInTheDocument();
   });
 
   it("says None only for a skill with no usage once the collections are known", async () => {
@@ -374,8 +382,15 @@ describe("SkillsPage", () => {
 
     it("returns focus to the collection's kebab once the list is back after a save", async () => {
       useEndpoints();
+      // The refetch after the save waits, so the list shows its loading
+      // state in place of the rows. The hold starts when the PUT arrives:
+      // the save first reads the collection, as the Hub's PUT replaces the
+      // whole spec.
+      let release = () => {};
       const writes = recordAgenticWrites(server, "skillCollections", {
-        update: defaultReply,
+        update: () => {
+          release = stubAgenticPending(server, "skillCollections");
+        },
       });
       renderAt("?tab=collections");
       const user = userEvent.setup();
@@ -386,9 +401,6 @@ describe("SkillsPage", () => {
         within(dialog).getByRole("textbox", { name: "Description" }),
         "One skill."
       );
-      // The refetch after the save waits, so the list shows its loading
-      // state in place of the rows.
-      const release = stubAgenticPending(server, "skillCollections");
       await user.click(within(dialog).getByRole("button", { name: "Save" }));
       await waitFor(() => expect(writes.update).toHaveLength(1));
       await waitFor(() => expect(toggle).not.toBeInTheDocument());

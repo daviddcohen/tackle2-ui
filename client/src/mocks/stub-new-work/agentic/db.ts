@@ -403,11 +403,6 @@ export const resolveCredential = (id: number): HubRef => {
 export const agentsUsingSkill = (skillId: EntityId) =>
   db.agents.filter((agent) => agent.skills.some((s) => s.id === skillId));
 
-export const collectionsContainingSkill = (skillId: EntityId) =>
-  db.skillCollections.filter((collection) =>
-    collection.skills.some((s) => s.id === skillId)
-  );
-
 export const skillAssociations = (skill: StoredSkill): SkillAssociation[] => [
   ...skill.associations.map((association) => ({
     ...association,

@@ -3,10 +3,16 @@
  * and Skill collection <-> SkillCollection (`/hub/agentic/skillcollections`).
  */
 import type * as Crd from "@app/api/agentic/contract";
+import type {
+  ProposedSkillCollection,
+  ProposedSkillCollectionSpec,
+  SkillAttachment,
+} from "@app/api/agentic/proposed";
 import { skillSourceKind } from "@app/utils/skills";
 
 import {
   Skill,
+  SkillAssociation,
   SkillCollection,
   SkillCollectionRequest,
   SkillLoadPolicy,
@@ -16,9 +22,13 @@ import {
 
 import {
   NameIndex,
+  ProposedFields,
   isOperatorManaged,
+  toDescribedSpec,
+  toDisplayName,
   toEntityId,
   toEntityRef,
+  toUpdateTime,
 } from "./common";
 
 const SOURCE_TYPES = {
@@ -38,21 +48,69 @@ const toSubPath = (path: string | undefined) => {
 };
 
 /**
+ * The associations of a SkillCard: the Agents whose `spec.skillCards` name
+ * it (`agents`, the reverse reference) and its Hub-scope attachments
+ * (`attachments`, the proposed `skillattachments` list). A source that was
+ * not read adds nothing; with neither, `undefined` (unknown, not "none").
+ */
+const toSkillAssociations = (
+  id: string,
+  agents?: readonly Crd.AgentResource[],
+  attachments?: readonly SkillAttachment[]
+): SkillAssociation[] | undefined => {
+  if (agents == null && attachments == null) return undefined;
+  const agentLinks = (agents ?? [])
+    .filter((agent) =>
+      (agent.spec.skillCards ?? []).some(({ ref }) => ref === id)
+    )
+    .map(
+      (agent): SkillAssociation => ({
+        scope: "agent",
+        resource: {
+          id: toEntityId(agent.metadata),
+          name: toDisplayName(agent.metadata, agent.spec),
+        },
+      })
+    );
+  const hubLinks = (attachments ?? [])
+    .filter(({ skill }) => skill === id)
+    .map(
+      ({ scope, resource }): SkillAssociation => ({
+        scope,
+        resource: { id: resource.id, name: resource.name ?? `#${resource.id}` },
+      })
+    );
+  return [...agentLinks, ...hubLinks];
+};
+
+/** The source field a spec sets, though empty: it still names the kind. */
+const presentSourceKind = (spec: Crd.SkillCardSpec) =>
+  spec.image != null
+    ? "image"
+    : spec.source != null
+      ? "source"
+      : spec.inline != null
+        ? "inline"
+        : undefined;
+
+/**
  * SkillCard -> Skill. `name` is `spec.displayName`, else `metadata.name`.
- * Pass `agents` to fill the `agent`-scope associations (the reverse of
- * `Agent.spec.skillCards`); without it `associations` is undefined. Archetype,
- * target-profile and application associations have no backend source. A card
- * with no source maps to `inline` with no content. An image card's `subPath`
- * has no domain field. `operatorManaged` marks the operator's built-in cards.
- * `loadPolicy` is `spec.type` (`rule` or `skill`; absent is `skill`).
+ * `associations` come from `agents` (the reverse of `Agent.spec.skillCards`)
+ * and `attachments` (Hub scopes, `hubScopeSkills`); without either they are
+ * undefined. A card with no source maps to `inline` with no content. An
+ * image card's `subPath` has no domain field. `operatorManaged` marks the
+ * operator's built-in cards. `loadPolicy` is `spec.type` (`rule` or `skill`;
+ * absent is `skill`). `updateTime` is the last spec write
+ * (`metadata.managedFields`).
  */
 export const toSkill = (
   card: Crd.SkillCard,
-  agents?: readonly Crd.AgentResource[]
+  agents?: readonly Crd.AgentResource[],
+  attachments?: readonly SkillAttachment[]
 ): Skill => {
   const id = toEntityId(card.metadata);
   const { spec } = card;
-  const kind = skillSourceKind(spec);
+  const kind = skillSourceKind(spec) ?? presentSourceKind(spec);
   return {
     id,
     name: spec.displayName || id,
@@ -64,17 +122,10 @@ export const toSkill = (
     repoPath: kind === "source" ? spec.subPath : undefined,
     imageRef: kind === "image" ? spec.image : undefined,
     loadPolicy: toLoadPolicy(spec.type),
-    associations: agents
-      ?.filter((agent) =>
-        (agent.spec.skillCards ?? []).some(({ ref }) => ref === id)
-      )
-      .map((agent) => ({
-        scope: "agent" as const,
-        resource: toEntityRef(toEntityId(agent.metadata)),
-      })),
+    associations: toSkillAssociations(id, agents, attachments),
     operatorManaged: isOperatorManaged(card),
     createTime: card.metadata.creationTimestamp,
-    updateTime: undefined,
+    updateTime: toUpdateTime(card.metadata),
   };
 };
 
@@ -137,14 +188,16 @@ export const toSkillCardSpec = (
  * SkillCollection -> Skill collection. Members are the `skillCardRef` entries
  * plus `status.resolvedSkills` (the cards the collection owns: enumerated from
  * `spec.image` or created from `image`/`source` entries), without duplicates.
- * `skillNames` resolves display names. `description` has no backend source
- * and is "".
+ * `skillNames` resolves display names. `name` is the proposed
+ * `spec.displayName`, else the display-name annotation, else the resource
+ * name; `description` is the proposed `spec.description`, else "".
  */
 export const toSkillCollection = (
-  collection: Crd.SkillCollection,
+  collection: Crd.SkillCollection | ProposedSkillCollection,
   skillNames?: NameIndex
 ): SkillCollection => {
-  const refs = (collection.spec.skills ?? []).flatMap(({ skillCardRef }) =>
+  const spec: ProposedSkillCollectionSpec = collection.spec;
+  const refs = (spec.skills ?? []).flatMap(({ skillCardRef }) =>
     skillCardRef != null ? [skillCardRef] : []
   );
   const members = [
@@ -152,8 +205,8 @@ export const toSkillCollection = (
   ];
   return {
     id: toEntityId(collection.metadata),
-    name: toEntityId(collection.metadata),
-    description: "",
+    name: toDisplayName(collection.metadata, spec),
+    description: spec.description ?? "",
     skills: members.map((ref) => toEntityRef(ref, skillNames)),
     operatorManaged: isOperatorManaged(collection),
   };
@@ -190,7 +243,9 @@ const unusedEntryName = (name: string, taken: Set<string>) => {
 };
 
 /**
- * SkillCollectionRequest -> SkillCollection spec, spread over `base`.
+ * SkillCollectionRequest -> SkillCollection spec, spread over `base`, with
+ * the proposed `displayName` and `description` when `proposed.descriptions`
+ * is on.
  * - Entries of `base` keep their position and every field, including their
  *   `name` (the list-map key, which may differ from the card name): an
  *   `image`/`source` entry (not visible in the domain) is always kept, a
@@ -202,15 +257,16 @@ const unusedEntryName = (name: string, taken: Set<string>) => {
  *   provides.
  *
  * Throws for a collection that enumerates `spec.image`: its members are
- * controller-owned. The CRD requires at least one entry; `name` (the resource
- * name, immutable: see `assertNotRenamed`) and `description` have no spec
- * field (the form treats the description as optional).
+ * controller-owned. The CRD requires at least one entry. Without
+ * `proposed.descriptions`, `name` (the create-time annotation: see
+ * `assertNotRenamed`) and `description` are not written.
  */
 export const toSkillCollectionSpec = (
   request: SkillCollectionRequest,
-  base: Crd.SkillCollectionSpec = {},
-  controllerOwned: readonly string[] = []
-): Crd.SkillCollectionSpec => {
+  base: ProposedSkillCollectionSpec = {},
+  controllerOwned: readonly string[] = [],
+  proposed: ProposedFields = {}
+): ProposedSkillCollectionSpec => {
   if (base.image != null) {
     throw new Error(
       "The members of a collection that enumerates an image cannot be edited."
@@ -229,5 +285,9 @@ export const toSkillCollectionSpec = (
   const added = [...requested]
     .filter((id) => !present.has(id))
     .map((id) => ({ name: unusedEntryName(id, taken), skillCardRef: id }));
-  return { ...base, skills: [...kept, ...added] };
+  return {
+    ...base,
+    ...toDescribedSpec(request, proposed),
+    skills: [...kept, ...added],
+  };
 };

@@ -1,36 +1,29 @@
 /**
- * The MSW agentic mock behaves like a REST backend: 400 on invalid bodies,
- * 404 on unknown ids, 409 on conflicts and referential integrity, 204 on PUT,
- * the URL id wins over the body id, and server-computed fields are filled in.
- * These are the semantics the UI relies on from the real Hub API (mock server:
- * client/src/mocks/stub-new-work/agentic/).
+ * The MSW agentic mock behaves like the backend the UI talks to. The
+ * configuration plane answers as the Hub's agentic resources do (strict
+ * decoding with 400, 404 on unknown names, 204 on PUT and DELETE, only the
+ * spec copied on PUT, Kubernetes errors as 500 `{ error }`); the prototype
+ * routes of the execution plane answer as a REST backend (400, 404, 409,
+ * 202). Mock server: client/src/mocks/stub-new-work/agentic/.
  */
 import type { Page } from "@playwright/test";
 
 import {
+  type HubResource,
   type Named,
   agenticGet,
   agenticRequest,
   bootMockApi,
   expect,
   fixtureGraph,
+  hubAgenticGet,
+  hubAgenticRequest,
+  hubRequest,
   test,
 } from "../support";
 
 interface Ref {
   id: string;
-}
-interface Agent extends Named {
-  description: string;
-  model: Ref;
-  skills: Ref[];
-  skillCollections?: Ref[];
-  prompt: string;
-  capabilities: string[];
-  parameters: unknown[];
-}
-interface Model extends Named {
-  isOrganizationDefault: boolean;
 }
 interface Stage extends Named {
   agent: Ref;
@@ -54,122 +47,192 @@ interface PlanRun extends Named {
 }
 
 const list = <T>(page: Page, path: string) => agenticGet<T[]>(page, path);
+const resources = <Spec = Record<string, unknown>>(page: Page, path: string) =>
+  hubAgenticGet<HubResource<Spec>[]>(page, path);
 
-test("400: empty POST bodies are rejected and nothing is stored", async ({
+/** The configuration resource collections, with the proposed providers. */
+const CONFIG_PATHS = [
+  "/skills",
+  "/skillcollections",
+  "/gateways",
+  "/providers",
+  "/agents",
+];
+
+test("400: bodies the strict decoder refuses, and empty plans, store nothing", async ({
   page,
 }) => {
   await bootMockApi(page);
-  for (const path of [
-    "/skills",
-    "/plans",
-    "/models",
-    "/agents",
-    "/skill-collections",
-    "/providers",
-  ]) {
-    const before = (await list(page, path)).length;
-    const response = await agenticRequest<{ message: unknown }>(
+  for (const path of CONFIG_PATHS) {
+    const before = (await resources(page, path)).length;
+    const response = await hubAgenticRequest<{ error: unknown }>(
       page,
       "POST",
       path,
-      {}
+      { metadata: { name: "refused" }, spec: { colour: "red" } }
     );
     expect(response.status, path).toBe(400);
-    expect(typeof response.body.message, path).toBe("string");
-    expect((await list(page, path)).length, path).toBe(before);
+    expect(response.body.error, path).toBe('json: unknown field "colour"');
+    expect((await resources(page, path)).length, path).toBe(before);
   }
+  const plans = (await list(page, "/plans")).length;
+  const empty = await agenticRequest<{ message: unknown }>(
+    page,
+    "POST",
+    "/plans",
+    {}
+  );
+  expect(empty.status).toBe(400);
+  expect(typeof empty.body.message).toBe("string");
+  expect((await list(page, "/plans")).length).toBe(plans);
 });
 
-test("409: duplicate names are rejected", async ({ page }) => {
+test("500: a taken resource name is AlreadyExists", async ({ page }) => {
   await bootMockApi(page);
-  const [source] = await list<Agent>(page, "/agents");
-  const duplicate = await agenticRequest(page, "POST", "/agents", {
-    name: source.name,
-    description: "",
-    model: { id: source.model.id },
-    skills: [],
-    skillCollections: [],
-    prompt: "",
-    capabilities: [],
-    parameters: [],
-  });
-  expect(duplicate.status).toBe(409);
-  const after = await list<Agent>(page, "/agents");
-  expect(after.filter((agent) => agent.name === source.name)).toHaveLength(1);
+  const [source] = await resources(page, "/agents");
+  const duplicate = await hubAgenticRequest<{ error: string }>(
+    page,
+    "POST",
+    "/agents",
+    { metadata: { name: source.metadata.name }, spec: source.spec }
+  );
+  expect(duplicate.status).toBe(500);
+  expect(duplicate.body.error).toBe(
+    `agents.konveyor.io "${source.metadata.name}" already exists`
+  );
+  const after = await resources(page, "/agents");
+  expect(
+    after.filter(({ metadata }) => metadata.name === source.metadata.name)
+  ).toHaveLength(1);
 });
 
-test("PUT uses the URL id, not the body id, and returns 204", async ({
+test("PUT uses the URL name, copies only the spec and returns 204", async ({
   page,
 }) => {
   await bootMockApi(page);
-  const [a, b] = await list<Named>(page, "/skills");
-  const response = await agenticRequest(page, "PUT", `/skills/${a.id}`, {
-    ...b,
-    name: "X renamed",
-    associations: [],
-  });
+  const [a, b] = await resources<{ displayName?: string }>(page, "/skills");
+  const response = await hubAgenticRequest(
+    page,
+    "PUT",
+    `/skills/${a.metadata.name}`,
+    {
+      metadata: { name: b.metadata.name },
+      spec: { ...a.spec, displayName: "X renamed" },
+    }
+  );
   expect(response.status).toBe(204);
   expect(response.body).toBeNull();
-  const after = await list<Named>(page, "/skills");
-  expect(after.filter((skill) => skill.id === b.id)).toHaveLength(1);
-  expect(after.find((skill) => skill.id === a.id)?.name).toBe("X renamed");
-  expect(after.find((skill) => skill.id === b.id)?.name).toBe(b.name);
+  const after = await resources<{ displayName?: string }>(page, "/skills");
+  expect(
+    after.find(({ metadata }) => metadata.name === a.metadata.name)?.spec
+      .displayName
+  ).toBe("X renamed");
+  expect(
+    after.find(({ metadata }) => metadata.name === b.metadata.name)?.spec
+      .displayName
+  ).toBe(b.spec.displayName);
 });
 
-test("PUT /agents/:id with an id-only body returns 204 No Content", async ({
+test("PUT /agents/:name with the Agent's own spec returns 204 No Content", async ({
   page,
 }) => {
   await bootMockApi(page);
-  const [agent] = await list<Agent>(page, "/agents");
-  const response = await agenticRequest(page, "PUT", `/agents/${agent.id}`, {
-    name: agent.name,
-    description: agent.description,
-    model: { id: agent.model.id },
-    skills: agent.skills.map((skill) => ({ id: skill.id })),
-    skillCollections: (agent.skillCollections ?? []).map((collection) => ({
-      id: collection.id,
-    })),
-    prompt: agent.prompt,
-    capabilities: agent.capabilities,
-    parameters: agent.parameters,
-  });
+  const [agent] = await resources(page, "/agents");
+  const response = await hubAgenticRequest(
+    page,
+    "PUT",
+    `/agents/${agent.metadata.name}`,
+    {
+      metadata: agent.metadata,
+      spec: agent.spec,
+    }
+  );
   expect(response.status).toBe(204);
   expect(response.body).toBeNull();
 });
 
-test("409: a referenced Agent or Model cannot be deleted", async ({ page }) => {
+// The Hub has no in-use protection: Kubernetes deletes a referenced object
+// and the references stay. The pages' usage checks are what guard a delete.
+test("204: a referenced Agent or Model is deleted, and its references stay", async ({
+  page,
+}) => {
   await bootMockApi(page);
   const [plan] = await list<Plan>(page, "/plans");
-  const usedAgentId = plan.stages[0].agent.id;
-  const deleteAgent = await agenticRequest<{ message: string }>(
-    page,
-    "DELETE",
-    `/agents/${usedAgentId}`
-  );
-  expect(deleteAgent.status).toBe(409);
-  expect(deleteAgent.body.message).toMatch(/Plan/);
+  const usedAgent = plan.stages[0].agent.id;
   expect(
-    (await agenticRequest(page, "GET", `/agents/${usedAgentId}`)).status
-  ).toBe(200);
+    (await hubAgenticRequest(page, "DELETE", `/agents/${usedAgent}`)).status
+  ).toBe(204);
+  expect(
+    (await hubAgenticRequest(page, "GET", `/agents/${usedAgent}`)).status
+  ).toBe(404);
+  const [after] = await list<Plan>(page, "/plans");
+  expect(after.stages[0].agent.id).toBe(usedAgent);
 
-  const agents = await list<Agent>(page, "/agents");
-  const models = await list<Model>(page, "/models");
-  const usedModel = models.find(
-    (model) =>
-      !model.isOrganizationDefault &&
-      agents.some((agent) => agent.model.id === model.id)
+  const agents = await resources<{ gateways?: { ref: string }[] }>(
+    page,
+    "/agents"
   );
-  expect(usedModel).toBeDefined();
+  const gateways = await resources(page, "/gateways");
+  const defaultGateway = await hubRequest<string>(
+    page,
+    "GET",
+    "/settings/agentic.gateway.default"
+  );
+  const usesGateway = (name: string) =>
+    agents.some(({ spec }) => spec.gateways?.[0]?.ref === name);
+  const usedGateway = gateways.find(
+    ({ metadata }) =>
+      metadata.name !== defaultGateway.body && usesGateway(metadata.name)
+  );
+  expect(usedGateway).toBeDefined();
   expect(
-    (await agenticRequest(page, "DELETE", `/models/${usedModel!.id}`)).status
-  ).toBe(409);
+    (
+      await hubAgenticRequest(
+        page,
+        "DELETE",
+        `/gateways/${usedGateway!.metadata.name}`
+      )
+    ).status
+  ).toBe(204);
+  const agentsAfter = await resources<{ gateways?: { ref: string }[] }>(
+    page,
+    "/agents"
+  );
+  expect(
+    agentsAfter.some(
+      ({ spec }) => spec.gateways?.[0]?.ref === usedGateway!.metadata.name
+    )
+  ).toBe(true);
+
+  // The default Gateway too; the setting then reads as unset.
+  expect(
+    (
+      await hubAgenticRequest(
+        page,
+        "DELETE",
+        `/gateways/${defaultGateway.body}`
+      )
+    ).status
+  ).toBe(204);
+  expect(
+    (await hubRequest<string>(page, "GET", "/settings/agentic.gateway.default"))
+      .body
+  ).toBe("");
 });
 
-test("ids are opaque strings; unknown ids are 404", async ({ page }) => {
+test("names are opaque strings; unknown names are 404, and deleting one is 204", async ({
+  page,
+}) => {
   await bootMockApi(page);
-  const [skill] = await list<Named>(page, "/skills");
-  expect(typeof skill.id).toBe("string");
-  for (const path of ["/skills/abc", "/plans/NaN", "/plans/0"])
+  const [skill] = await resources(page, "/skills");
+  expect(typeof skill.metadata.name).toBe("string");
+  expect((await hubAgenticRequest(page, "GET", "/skills/abc")).status).toBe(
+    404
+  );
+  expect((await hubAgenticRequest(page, "DELETE", "/skills/abc")).status).toBe(
+    204
+  );
+  for (const path of ["/plans/NaN", "/plans/0"])
     expect((await agenticRequest(page, "GET", path)).status, path).toBe(404);
 });
 
@@ -370,15 +433,15 @@ test("503: the apiError scenario fails every agentic endpoint alike", async ({
 }) => {
   await bootMockApi(page, { apiError: true });
   for (const path of [
-    "/skills",
-    "/agents",
+    ...CONFIG_PATHS,
+    "/skillcollections/1",
+    "/skillattachments",
+    "/skills/1/workflows",
+  ])
+    expect((await hubAgenticRequest(page, "GET", path)).status, path).toBe(503);
+  for (const path of [
     "/plans",
-    "/models",
     "/plan-runs",
-    "/skill-collections",
-    "/skill-collections/1",
-    "/providers",
-    "/execution-policy",
     "/agent-runs",
     "/plan-runs/1/agent-runs",
     "/agent-runs/run-1-migrate/logs?container=agent",

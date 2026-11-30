@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { EntityId, Provider } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import {
   createProvider,
   deleteProvider,
@@ -21,10 +22,15 @@ import {
   isUsableId,
 } from "./policy";
 
+/**
+ * The model providers. Off while `providers` is (no Hub serves them yet):
+ * nothing is requested and the list is empty.
+ */
 export const useFetchProviders = () => {
   const { data, isFetching, isInitialLoading, error, refetch } = useQuery({
     queryKey: agenticKeys.list("providers"),
     queryFn: getProviders,
+    enabled: capabilities.providers,
     retry: agenticRetry,
     refetchInterval: (providers, query) =>
       pollUnlessErrored(
@@ -56,11 +62,12 @@ export const useDeleteProviderMutation = (
   onError: OnError
 ) => useAgenticMutation(deleteProvider, "provider", onSuccess, onError);
 
+/** The models a provider offers; off while `providers` is, as above. */
 export const useFetchAvailableModels = (providerId: EntityId | undefined) => {
   const { data, isFetching, error } = useQuery({
     queryKey: agenticKeys.detail("availableModels", providerId ?? ""),
     queryFn: () => getAvailableModels(providerId ?? ""),
-    enabled: isUsableId(providerId),
+    enabled: capabilities.providers && isUsableId(providerId),
     retry: agenticRetry,
   });
   return {

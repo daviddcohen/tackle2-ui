@@ -7,6 +7,7 @@ import {
   ResolvePlanSkillsResponse,
   SkillsByStage,
 } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { getSkillPlans, resolvePlanSkills } from "@app/api/rest/agentic";
 
 import { agenticRetry } from "../retry";
@@ -18,13 +19,15 @@ import { AgenticListQueryOptions, isUsableId } from "./policy";
  * The migration plans that resolve one Skill (server-derived), for the
  * skill page: the same resolution as `useResolvePlanSkills`, so a plan that
  * gets the Skill only through an agent's skill collection is listed too.
- * Invalidated by the writes that invalidate `planSkills`.
+ * Invalidated by the writes that invalidate `planSkills`. Off while
+ * `skillPlans` is (no Hub serves the route yet): nothing is requested and
+ * the plans are unknown.
  */
 export const useFetchSkillPlans = (skillId: EntityId | undefined) => {
   const { data, isFetching, isInitialLoading, error } = useQuery({
     queryKey: agenticKeys.detail("skillPlans", skillId ?? ""),
     queryFn: () => getSkillPlans(skillId ?? ""),
-    enabled: isUsableId(skillId),
+    enabled: capabilities.skillPlans && isUsableId(skillId),
     retry: agenticRetry,
   });
   return {

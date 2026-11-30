@@ -1,10 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
 
+import type { Skill } from "@app/agentic";
 import {
   AgenticError,
   agenticError,
   defaultReply,
   recordAgenticWrites,
+  stubAgentic,
 } from "@app/test-config/agentic-stubs";
 import { act, renderHook, waitFor } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
@@ -18,6 +20,14 @@ import {
   useUpdateSkillCollectionMembershipsMutation,
   useUpdateTargetProfileSkillsMutation,
 } from ".";
+
+const skill = (id: string): Skill => ({
+  id,
+  name: `Skill ${id}`,
+  description: "",
+  sourceType: "inline",
+  content: "",
+});
 
 describe("association writes", () => {
   // A fan-out that fails part way may have written some objects already, so
@@ -69,6 +79,40 @@ describe("association writes", () => {
     useSkillCollectionAgentsWrite: { collectionId: "1", agents: [] },
   };
 
+  /**
+   * On the Hub the collection and agent writes are one PUT per changed
+   * object, read first: skill 1 is in collection 1 and agent 1 uses it, so
+   * the empty sets above change one object each.
+   */
+  const stubFanOutFixtures = () =>
+    stubAgentic(server, {
+      skills: [skill("1"), skill("2")],
+      skillCollections: [
+        {
+          id: "1",
+          name: "Collection 1",
+          description: "",
+          skills: [
+            { id: "1", name: "Skill 1" },
+            { id: "2", name: "Skill 2" },
+          ],
+        },
+      ],
+      agents: [
+        {
+          id: "1",
+          name: "Agent 1",
+          description: "",
+          model: { id: "", name: "" },
+          skills: [],
+          skillCollections: [{ id: "1", name: "Collection 1" }],
+          prompt: "",
+          capabilities: [],
+          parameters: [],
+        },
+      ],
+    });
+
   /** Records the write a hook sends, answered with `reply`. */
   const recordHookWrite = (
     name: keyof typeof hooks,
@@ -88,9 +132,11 @@ describe("association writes", () => {
           application: reply,
         }).application;
       case "useSkillCollectionMembershipsWrite":
+        stubFanOutFixtures();
         return recordAgenticWrites(server, "skills", { setCollections: reply })
           .setCollections;
       case "useSkillCollectionAgentsWrite":
+        stubFanOutFixtures();
         return recordAgenticWrites(server, "skillCollections", {
           setAgents: reply,
         }).setAgents;

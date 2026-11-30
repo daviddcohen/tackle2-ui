@@ -1,7 +1,11 @@
 /**
- * MSW handlers for the agentic prototype API (`/hub/prototype/agentic/*`).
+ * MSW handlers for the agentic mock. The configuration plane is served as
+ * Hub resources (`crd/config-codec.ts`) and proposed routes
+ * (`proposed-handlers.ts`); `agenticHandlers` puts them together by stub
+ * group. This file keeps the prototype API (`/hub/prototype/agentic/*`),
+ * the execution plane, until it moves to the Hub.
  *
- * The handlers only translate HTTP to the mock server modules (`catalog.ts`,
+ * The prototype handlers only translate HTTP to the mock server modules (`catalog.ts`,
  * `execution.ts`) and back, with REST semantics:
  * - the URL id identifies the resource (a body id is ignored);
  * - 201 + entity on create, 204 on update and delete (as the Hub does);
@@ -18,38 +22,30 @@ import {
   PathParams,
   ResponseComposition,
   RestContext,
+  RestHandler,
   RestRequest,
   rest,
 } from "msw";
 
-import { EntityId, ModelProjection } from "@app/agentic";
-import { hub } from "@app/api/rest";
+import { EntityId } from "@app/agentic";
 import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 
 import * as catalog from "./catalog";
+import { configResourceHandlers } from "./crd/config-codec";
 import { EntityKind, MockHttpError, isSeeded } from "./db";
 import * as execution from "./execution";
-import { availableModelsByProviderType } from "./fixtures";
 import { getMockWorld } from "./mock-world";
 import * as observability from "./observability";
+import proposedHandlers from "./proposed-handlers";
 
 const {
-  skills: SKILLS,
-  skillCollections: SKILL_COLLECTIONS,
-  models: MODELS,
-  providers: PROVIDERS,
-  agents: AGENTS,
   agentRuns: AGENT_RUNS,
   plans: PLANS,
   planSkillsResolve: PLAN_SKILLS_RESOLVE,
   archetypes: ARCHETYPES,
-  applications: APPLICATIONS,
   planRuns: PLAN_RUNS,
   applicationMigrations: APPLICATION_MIGRATIONS,
 } = AGENTIC_ENDPOINTS;
-
-/** The mock's run interaction setting; only the mock and its specs use it. */
-const EXECUTION_POLICY = hub`/prototype/agentic/execution-policy`;
 
 type Req = RestRequest<DefaultBodyType, PathParams>;
 type Res = ResponseComposition<DefaultBodyType>;
@@ -62,19 +58,6 @@ interface Reply {
 const LOADING_DELAY_MS = 10000;
 
 const param = (req: Req, name: string): EntityId => String(req.params[name]);
-
-/** A Hub entity id from the URL: 404 when it is not a number. */
-const hubParam = (req: Req, name: string, label: string): number => {
-  const value = Number(req.params[name]);
-  if (!Number.isInteger(value)) {
-    throw new MockHttpError(404, `${label} "${req.params[name]}" not found.`);
-  }
-  return value;
-};
-
-/** The Skills GET /skills returns in the current world (see `read()`). */
-const isSkillVisible = (skillId: EntityId) =>
-  getMockWorld().scenario !== "initial" || !isSeeded("skills", skillId);
 
 const readJson = async (req: Req): Promise<unknown> => {
   try {
@@ -188,202 +171,8 @@ const query =
     }
   };
 
-/** In `partialConfiguration`, every Model is still waiting for verification. */
-const withScenarioVerification = (model: ModelProjection): ModelProjection =>
-  getMockWorld().scenario === "partialConfiguration"
-    ? {
-        ...model,
-        verificationStatus: "pending",
-        statusReason: "Connection verification is required.",
-      }
-    : model;
-
-const handlers = [
-  // Skills
-  rest.get(
-    SKILLS,
-    read(() => catalog.listSkills(), { kind: "skills" })
-  ),
-  rest.get(
-    `${SKILLS}/:id`,
-    read((req) => catalog.getSkill(param(req, "id")), { kind: "skills" })
-  ),
-  rest.get(
-    `${SKILLS}/:id/plans`,
-    read((req) =>
-      catalog.listSkillPlans(param(req, "id"), {
-        hideSeeded: getMockWorld().scenario === "initial",
-      })
-    )
-  ),
-  rest.post(
-    SKILLS,
-    write(async (req) => ({
-      status: 201,
-      body: catalog.createSkill(await readJson(req)),
-    }))
-  ),
-  rest.put(
-    `${SKILLS}/:id`,
-    write(async (req) => {
-      catalog.updateSkill(param(req, "id"), await readJson(req));
-      return {};
-    })
-  ),
-  rest.delete(
-    `${SKILLS}/:id`,
-    write((req) => {
-      catalog.deleteSkill(param(req, "id"));
-      return {};
-    })
-  ),
-
-  // Skill collections
-  rest.get(
-    SKILL_COLLECTIONS,
-    read(() => catalog.listSkillCollections(), { kind: "skillCollections" })
-  ),
-  rest.get(
-    `${SKILL_COLLECTIONS}/:id`,
-    read((req) => catalog.getSkillCollection(param(req, "id")), {
-      kind: "skillCollections",
-    })
-  ),
-  rest.post(
-    SKILL_COLLECTIONS,
-    write(async (req) => ({
-      status: 201,
-      body: catalog.createSkillCollection(await readJson(req)),
-    }))
-  ),
-  rest.put(
-    `${SKILL_COLLECTIONS}/:id`,
-    write(async (req) => {
-      catalog.updateSkillCollection(param(req, "id"), await readJson(req));
-      return {};
-    })
-  ),
-  rest.delete(
-    `${SKILL_COLLECTIONS}/:id`,
-    write((req) => {
-      catalog.deleteSkillCollection(param(req, "id"));
-      return {};
-    })
-  ),
-
-  // Models (controller Gateway shape; the default is a proposed Hub policy)
-  rest.get(
-    MODELS,
-    read(() => catalog.listModels().map(withScenarioVerification), {
-      kind: "models",
-    })
-  ),
-  rest.put(
-    `${MODELS}/:id/default`,
-    write((req) => ({ body: catalog.setDefaultModel(param(req, "id")) }))
-  ),
-  rest.get(
-    `${MODELS}/:id`,
-    read(
-      (req) => withScenarioVerification(catalog.getModel(param(req, "id"))),
-      {
-        kind: "models",
-      }
-    )
-  ),
-  rest.post(
-    MODELS,
-    write(async (req) => ({
-      status: 201,
-      body: catalog.createModel(await readJson(req)),
-    }))
-  ),
-  rest.put(
-    `${MODELS}/:id`,
-    write(async (req) => {
-      catalog.updateModel(param(req, "id"), await readJson(req));
-      return {};
-    })
-  ),
-  rest.delete(
-    `${MODELS}/:id`,
-    write((req) => {
-      catalog.deleteModel(param(req, "id"));
-      return {};
-    })
-  ),
-
-  // Providers
-  rest.get(
-    PROVIDERS,
-    read(() => catalog.listProviders(), { kind: "providers" })
-  ),
-  rest.get(
-    `${PROVIDERS}/:id/available-models`,
-    read((req) =>
-      catalog.getAvailableModels(
-        param(req, "id"),
-        availableModelsByProviderType
-      )
-    )
-  ),
-  rest.get(
-    `${PROVIDERS}/:id`,
-    read((req) => catalog.getProvider(param(req, "id")), { kind: "providers" })
-  ),
-  rest.post(
-    PROVIDERS,
-    write(async (req) => ({
-      status: 201,
-      body: catalog.createProvider(await readJson(req)),
-    }))
-  ),
-  rest.put(
-    `${PROVIDERS}/:id`,
-    write(async (req) => {
-      catalog.updateProvider(param(req, "id"), await readJson(req));
-      return {};
-    })
-  ),
-  rest.delete(
-    `${PROVIDERS}/:id`,
-    write((req) => {
-      catalog.deleteProvider(param(req, "id"));
-      return {};
-    })
-  ),
-
-  // Agents
-  rest.get(
-    AGENTS,
-    read(() => catalog.listAgents(), { kind: "agents" })
-  ),
-  rest.get(
-    `${AGENTS}/:id`,
-    read((req) => catalog.getAgent(param(req, "id")), { kind: "agents" })
-  ),
-  rest.post(
-    AGENTS,
-    write(async (req) => ({
-      status: 201,
-      body: catalog.createAgent(await readJson(req)),
-    }))
-  ),
-  rest.put(
-    `${AGENTS}/:id`,
-    write(async (req) => {
-      catalog.updateAgent(param(req, "id"), await readJson(req));
-      return {};
-    })
-  ),
-  rest.delete(
-    `${AGENTS}/:id`,
-    write((req) => {
-      catalog.deleteAgent(param(req, "id"));
-      return {};
-    })
-  ),
-
+/** The prototype routes (the execution plane), until each moves to the Hub. */
+const prototypeHandlers = [
   // Agent test runs
   rest.get(
     AGENT_RUNS,
@@ -441,62 +230,6 @@ const handlers = [
       catalog.assignPlanToTargetProfile(
         Number(req.params.archetypeId),
         Number(req.params.profileId),
-        await readJson(req)
-      );
-      return {};
-    })
-  ),
-
-  // Skill associations edited from the associated entity (replace the set)
-  rest.put(
-    `${ARCHETYPES}/:archetypeId/skills`,
-    write(async (req) => {
-      catalog.updateArchetypeSkills(
-        hubParam(req, "archetypeId", "Archetype"),
-        await readJson(req),
-        isSkillVisible
-      );
-      return {};
-    })
-  ),
-  rest.put(
-    `${ARCHETYPES}/:archetypeId/target-profiles/:profileId/skills`,
-    write(async (req) => {
-      catalog.updateTargetProfileSkills(
-        hubParam(req, "archetypeId", "Archetype"),
-        hubParam(req, "profileId", "Target profile"),
-        await readJson(req),
-        isSkillVisible
-      );
-      return {};
-    })
-  ),
-  rest.put(
-    `${APPLICATIONS}/:applicationId/skills`,
-    write(async (req) => {
-      catalog.updateApplicationSkills(
-        hubParam(req, "applicationId", "Application"),
-        await readJson(req),
-        isSkillVisible
-      );
-      return {};
-    })
-  ),
-  rest.put(
-    `${SKILLS}/:id/collections`,
-    write(async (req) => {
-      catalog.updateSkillCollectionMemberships(
-        param(req, "id"),
-        await readJson(req)
-      );
-      return {};
-    })
-  ),
-  rest.put(
-    `${SKILL_COLLECTIONS}/:id/agents`,
-    write(async (req) => {
-      catalog.updateSkillCollectionAgents(
-        param(req, "id"),
         await readJson(req)
       );
       return {};
@@ -605,18 +338,25 @@ const handlers = [
       };
     })
   ),
-
-  // Execution policy
-  rest.get(
-    EXECUTION_POLICY,
-    read(() => catalog.getExecutionPolicy())
-  ),
-  rest.put(
-    EXECUTION_POLICY,
-    write(async (req) => ({
-      body: catalog.updateExecutionPolicy(await readJson(req)),
-    }))
-  ),
 ];
 
-export default handlers;
+/**
+ * The agentic mock by stub group, in the order MSW tries them:
+ * - `proposed` (`agentic-proposed`): what no Hub serves, the proposed
+ *   configuration routes (`proposed-handlers.ts`) and the prototype routes.
+ * - `hub` (`agentic`): the configuration routes the Hub serves
+ *   (`crd/config-codec.ts`), accepting proposed fields while `proposed` is on.
+ */
+export const agenticHandlers = ({
+  hub,
+  proposed,
+}: {
+  hub: boolean;
+  proposed: boolean;
+}): RestHandler[] => [
+  ...(proposed ? [...proposedHandlers, ...prototypeHandlers] : []),
+  ...(hub ? configResourceHandlers({ proposed }) : []),
+];
+
+/** Every agentic route, as `MOCK=stub` serves them. */
+export default agenticHandlers({ hub: true, proposed: true });

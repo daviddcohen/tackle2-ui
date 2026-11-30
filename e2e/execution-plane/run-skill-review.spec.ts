@@ -17,6 +17,8 @@ import {
   bootMockApi,
   dialog,
   expect,
+  hubAgenticGet,
+  hubRequest,
   main,
   openBulkRunMigration,
   pickMenuOption,
@@ -310,9 +312,9 @@ test.describe("Skills in the run dialog and on the run pages", () => {
     );
     // The heading counts every plan the server lists, the excluding one
     // too, never "{used} of {count}".
-    const { plans: listed } = await agenticGet<{ plans: unknown[] }>(
+    const { plans: listed } = await hubAgenticGet<{ plans: unknown[] }>(
       page,
-      `/skills/${EXCLUDED_SKILL_ID}/plans`
+      `/skills/${EXCLUDED_SKILL_ID}/workflows`
     );
     await expect(
       main(page).getByRole("heading", {
@@ -539,11 +541,11 @@ test.describe("Excluding skills and picking the target profile for a run", () =>
   }) => {
     await bootMockApi(page);
     // Skill 8 is the plan's exclusion and also attached to application 13.
-    const attached = await agenticRequest(
+    const attached = await hubRequest(
       page,
       "PUT",
       `/applications/${APPLICATION_ID}/skills`,
-      { skills: [{ id: EXCLUDED_SKILL_ID }] }
+      { skills: [{ name: EXCLUDED_SKILL_ID }] }
     );
     expect(attached.status, "PUT application skills").toBeLessThan(300);
     const { skillName } = await excludeSkillOnPlan(page);

@@ -3,65 +3,246 @@ import axios from "axios";
 import {
   EntityId,
   IdRef,
-  Skill,
   SkillPlansResponse,
   SkillRequest,
   WithId,
 } from "../../../agentic";
+import {
+  isOperatorManaged,
+  toDisplayName,
+  toSkill,
+  toSkillCardSpec,
+} from "../../../agentic/adapters";
+import { capabilities } from "../../../agentic/capabilities";
+import { toNewResourceName } from "../../../agentic/resource-names";
+import { parseSkillFrontmatter } from "../../../utils/skills";
+import { RESOURCE_NAME_PATTERN } from "../../agentic/contract";
+import type * as Crd from "../../agentic/contract";
+import type {
+  AttachedSkillsRequest,
+  SkillAttachmentsRequest,
+  SkillWorkflows,
+} from "../../agentic/proposed";
+import * as hub from "../agent-runs";
 
-import { AGENTIC_ENDPOINTS, id } from "./paths";
-
-const {
-  skills: SKILLS,
-  archetypes: ARCHETYPES,
-  applications: APPLICATIONS,
-} = AGENTIC_ENDPOINTS;
+import { FieldPaths, assertAllExist, hubCall } from "./errors";
+import {
+  joinedList,
+  readAgents,
+  readSkillAttachments,
+  readSkillCards,
+} from "./lists";
+import { PROPOSED_AGENTIC_PATHS as P, pathOf } from "./paths";
 
 // ---------------------------------------------------------------------------
-// Skills. Real backend: exists. `/hub/agentic/skills[/:name]` (SkillCard CRD).
-// Source type is implicit in the CRD (`spec.inline` | `spec.source` |
-// `spec.image`). Associations: the `agent` scope is the reverse of
-// `Agent.spec.skillCards`; archetype, target profile and application scopes
-// are missing (Hub-owned relationship, needs a contract).
+// Skills: SkillCards at `/hub/agentic/skills[/:name]`. The `agent`-scope
+// associations are the reverse of `Agent.spec.skillCards`; the archetype,
+// target profile and application scopes are the proposed skill attachments
+// (`hubScopeSkills`).
 // ---------------------------------------------------------------------------
 
-export const getSkills = () =>
-  axios.get<Skill[]>(SKILLS).then(({ data }) => data);
+const SKILL_FIELDS: FieldPaths = {
+  "spec.displayName": "name",
+  "spec.description": "description",
+  "spec.inline": "content",
+  "spec.source": "repoUrl",
+  "spec.ref": "repoBranch",
+  "spec.subPath": "repoPath",
+  "spec.image": "imageRef",
+  "spec.type": "loadPolicy",
+};
 
-export const getSkillById = (skillId: EntityId) =>
-  axios.get<Skill>(`${SKILLS}/${id(skillId)}`).then(({ data }) => data);
+/**
+ * What a Skill read joins: Agents, and Hub-scope attachments when served.
+ * When either cannot be read, neither is used: partial associations would
+ * read as a Skill used by fewer entities than it is.
+ */
+const skillJoins = async () => {
+  const hubScopes = capabilities.hubScopeSkills;
+  const [agents, attachments] = await Promise.all([
+    joinedList(readAgents),
+    hubScopes ? joinedList(readSkillAttachments) : Promise.resolve(undefined),
+  ]);
+  return agents == null || (hubScopes && attachments == null)
+    ? ([undefined, undefined] as const)
+    : ([agents, attachments] as const);
+};
+
+export const getSkills = async () => {
+  const [cards, [agents, attachments]] = await Promise.all([
+    hubCall(readSkillCards),
+    skillJoins(),
+  ]);
+  return cards.map((card) => toSkill(card, agents, attachments));
+};
+
+export const getSkillById = async (skillId: EntityId) => {
+  const [card, [agents, attachments]] = await Promise.all([
+    hubCall(() => hub.getSkillCard(skillId)),
+    skillJoins(),
+  ]);
+  return toSkill(card, agents, attachments);
+};
 
 /**
  * The migration plans whose resolved skills include the Skill, with its
- * sources and whether each plan excludes it: the plan skill resolution
- * (`resolvePlanSkills`) of every saved Plan, keyed by the Skill. Real backend:
- * missing (the same family as the proposed resolve endpoint; for example
- * `GET /hub/agentic/skills/:name/workflows`).
+ * sources and whether each plan excludes it (`skillPlans`, proposed).
  */
-export const getSkillPlans = (skillId: EntityId) =>
-  axios
-    .get<SkillPlansResponse>(`${SKILLS}/${id(skillId)}/plans`)
-    .then(({ data }) => data);
+export const getSkillPlans = (skillId: EntityId): Promise<SkillPlansResponse> =>
+  hubCall(() =>
+    axios
+      .get<SkillWorkflows>(pathOf(P.skillWorkflows, { name: skillId }))
+      .then(({ data }) => data)
+  );
 
-export const createSkill = (request: SkillRequest) =>
-  axios.post<Skill>(SKILLS, request).then(({ data }) => data);
+/**
+ * The card's resource name: the SKILL.md frontmatter `name` of inline content
+ * when it is a valid resource name (so card and skill share a name), else the
+ * display name slugged. `fields` places an AlreadyExists on the request field
+ * the name came from.
+ */
+const newSkillCardName = (
+  request: SkillRequest
+): { name: string; fields: FieldPaths } => {
+  if (request.sourceType === "inline" && request.content != null) {
+    const parsed = parseSkillFrontmatter(request.content);
+    const name = parsed.ok ? parsed.frontmatter.name : undefined;
+    if (name != null && RESOURCE_NAME_PATTERN.test(name)) {
+      return {
+        name,
+        fields: { ...SKILL_FIELDS, "metadata.name": "content" },
+      };
+    }
+  }
+  return { name: toNewResourceName(request.name), fields: SKILL_FIELDS };
+};
 
-export const updateSkill = ({
+/**
+ * The associations of a request by where they are stored, checked before
+ * any write: Hub-scope ones need `hubScopeSkills`, so without it they are
+ * refused rather than silently dropped.
+ */
+const splitAssociations = (associations: SkillRequest["associations"]) => {
+  if (associations == null) return undefined;
+  const agents = associations.flatMap((association) =>
+    association.scope === "agent" ? [association.resource.id] : []
+  );
+  const attachments: SkillAttachmentsRequest["attachments"] =
+    associations.flatMap((association) =>
+      association.scope === "agent"
+        ? []
+        : [
+            {
+              scope: association.scope,
+              resource: { id: association.resource.id },
+            },
+          ]
+    );
+  if (attachments.length > 0 && !capabilities.hubScopeSkills) {
+    throw new Error(
+      "Archetype, target profile and application skills are not available on this Hub."
+    );
+  }
+  return { agents: new Set(agents), attachments };
+};
+
+type Associations = ReturnType<typeof splitAssociations>;
+
+/**
+ * The Agent writes that give the card the request's `agent`-scope
+ * associations: one spec per Agent whose `spec.skillCards` changes. Checked
+ * before any write, the card's included: an unknown Agent and
+ * operator-managed Agents (the operator reverts their spec) are refused.
+ */
+const agentWrites = async (cardName: string, split: Associations) => {
+  if (split == null) return [];
+  const agents = await hubCall(hub.getAgents);
+  assertAllExist(
+    split.agents,
+    agents.map(({ metadata }) => metadata.name ?? ""),
+    "Agents"
+  );
+  return agents.flatMap((agent) => {
+    const name = agent.metadata.name ?? "";
+    const cards = agent.spec.skillCards ?? [];
+    const has = cards.some(({ ref }) => ref === cardName);
+    if (has === split.agents.has(name)) return [];
+    if (isOperatorManaged(agent)) {
+      throw new Error(
+        `${toDisplayName(agent.metadata, agent.spec)} is managed by Konveyor and cannot be changed here.`
+      );
+    }
+    const skillCards: Crd.AgentResourceSpec["skillCards"] = has
+      ? cards.filter(({ ref }) => ref !== cardName)
+      : [...cards, { ref: cardName }];
+    return [{ name, spec: { ...agent.spec, skillCards } }];
+  });
+};
+
+/**
+ * Writes the associations of a Skill. `agent` scope: the `agentWrites`,
+ * one PUT per Agent (not atomic, last write wins). Hub scopes: one PUT of
+ * the skill's attachments, while `hubScopeSkills` is on.
+ */
+const writeAssociations = async (
+  cardName: string,
+  split: Associations,
+  writes: Awaited<ReturnType<typeof agentWrites>>
+) => {
+  if (split == null) return;
+  for (const { name, spec } of writes) {
+    await hubCall(() => hub.updateAgent(name, spec));
+  }
+  if (capabilities.hubScopeSkills) {
+    const body: SkillAttachmentsRequest = { attachments: split.attachments };
+    await hubCall(() =>
+      axios.put<void>(pathOf(P.skillCardAttachments, { name: cardName }), body)
+    );
+  }
+};
+
+export const createSkill = async (request: SkillRequest) => {
+  const split = splitAssociations(request.associations);
+  const { name, fields } = newSkillCardName(request);
+  const writes = await agentWrites(name, split);
+  const card = await hubCall(
+    () => hub.createSkillCard(name, toSkillCardSpec(request)),
+    fields
+  );
+  await writeAssociations(name, split, writes);
+  return toSkill(card);
+};
+
+/**
+ * Replaces the card's spec over its current one (fields the form does not
+ * edit are kept), then writes the associations the request carries.
+ */
+export const updateSkill = async ({
   id: skillId,
   ...request
-}: WithId<SkillRequest>) =>
-  axios.put<void>(`${SKILLS}/${id(skillId)}`, request).then(() => undefined);
+}: WithId<SkillRequest>) => {
+  const split = splitAssociations(request.associations);
+  const current = await hubCall(() => hub.getSkillCard(skillId));
+  const writes = await agentWrites(skillId, split);
+  await hubCall(
+    () => hub.updateSkillCard(skillId, toSkillCardSpec(request, current.spec)),
+    SKILL_FIELDS
+  );
+  await writeAssociations(skillId, split, writes);
+};
 
 export const deleteSkill = (skillId: EntityId) =>
-  axios.delete<void>(`${SKILLS}/${id(skillId)}`).then(() => undefined);
+  hubCall(() => hub.deleteSkillCard(skillId));
 
 // ---------------------------------------------------------------------------
-// Skill associations edited from the associated entity. Each PUT replaces the
-// set and answers 204; the next `getSkills` shows it in `associations`.
-// Real backend: missing. The Hub has no table for archetype, target profile
-// or application Skill associations (needs a join table and these
-// sub-resources, modeled on Hub `PUT /applications/:id/tags`).
+// Skill attachments edited from the Hub entity (`hubScopeSkills`, proposed).
+// Each PUT replaces the set and answers 204; the next `getSkills` shows it
+// in `associations`.
 // ---------------------------------------------------------------------------
+
+const attachedSkills = (skills: IdRef[]): AttachedSkillsRequest => ({
+  skills: skills.map(({ id }) => ({ name: id })),
+});
 
 export const updateArchetypeSkills = ({
   archetypeId,
@@ -70,9 +251,14 @@ export const updateArchetypeSkills = ({
   archetypeId: number;
   skills: IdRef[];
 }) =>
-  axios
-    .put<void>(`${ARCHETYPES}/${archetypeId}/skills`, { skills })
-    .then(() => undefined);
+  hubCall(() =>
+    axios
+      .put<void>(
+        pathOf(P.archetypeSkills, { id: archetypeId }),
+        attachedSkills(skills)
+      )
+      .then(() => undefined)
+  );
 
 export const updateTargetProfileSkills = ({
   archetypeId,
@@ -83,12 +269,17 @@ export const updateTargetProfileSkills = ({
   targetProfileId: number;
   skills: IdRef[];
 }) =>
-  axios
-    .put<void>(
-      `${ARCHETYPES}/${archetypeId}/target-profiles/${targetProfileId}/skills`,
-      { skills }
-    )
-    .then(() => undefined);
+  hubCall(() =>
+    axios
+      .put<void>(
+        pathOf(P.targetProfileSkills, {
+          id: archetypeId,
+          profile: targetProfileId,
+        }),
+        attachedSkills(skills)
+      )
+      .then(() => undefined)
+  );
 
 export const updateApplicationSkills = ({
   applicationId,
@@ -97,6 +288,11 @@ export const updateApplicationSkills = ({
   applicationId: number;
   skills: IdRef[];
 }) =>
-  axios
-    .put<void>(`${APPLICATIONS}/${applicationId}/skills`, { skills })
-    .then(() => undefined);
+  hubCall(() =>
+    axios
+      .put<void>(
+        pathOf(P.applicationSkills, { id: applicationId }),
+        attachedSkills(skills)
+      )
+      .then(() => undefined)
+  );

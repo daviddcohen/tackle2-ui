@@ -10,23 +10,39 @@ import type {
   CreateRunInput,
   CreateWorkflowRunInput,
   Gateway,
+  ObjectMeta,
   SkillCard,
   SkillCardSpec,
   SkillCollection,
   SkillCollectionSpec,
 } from "../agentic/contract";
 import { APPLICATION_LABEL } from "../agentic/contract";
-import { prefixedUrlTag } from "../rest";
 
-const hubAgent = prefixedUrlTag("/hub/agentic");
+import { HUB_AGENTIC_PATHS } from "./agentic/paths";
 
-const AGENT_RUNS = hubAgent`/agentruns`;
-const AGENTS = hubAgent`/agents`;
-const SKILL_CARDS = hubAgent`/skills`;
-const SKILL_COLLECTIONS = hubAgent`/skillcollections`;
-const GATEWAYS = hubAgent`/gateways`;
-const WORKFLOWS = hubAgent`/workflows`;
-const WORKFLOW_RUNS = hubAgent`/workflowruns`;
+const {
+  agentRuns: AGENT_RUNS,
+  agents: AGENTS,
+  skills: SKILL_CARDS,
+  skillCollections: SKILL_COLLECTIONS,
+  gateways: GATEWAYS,
+  workflows: WORKFLOWS,
+  workflowRuns: WORKFLOW_RUNS,
+} = HUB_AGENTIC_PATHS;
+
+/**
+ * Lists of Agents and AgentWorkflows show only the Konveyor-managed ones:
+ * the Hub labels what it creates `konveyor.io/managed=true` and filters on
+ * it (hub#1186; only these two lists take the filter).
+ */
+const MANAGED_ONLY = { filter: "managed:true" };
+
+/**
+ * The metadata a create sends: a name, or the full metadata (name plus the
+ * annotations and labels the Hub keeps on create).
+ */
+const createMetadata = (meta: string | ObjectMeta): ObjectMeta =>
+  typeof meta === "string" ? { name: meta } : meta;
 
 export const getAgentRuns = (): Promise<AgentRun[]> =>
   axios.get<AgentRun[]>(AGENT_RUNS).then(({ data }) => data);
@@ -90,7 +106,9 @@ export const createAgentRun = (input: CreateRunInput): Promise<AgentRun> =>
     .then(({ data }) => data);
 
 export const getAgents = (): Promise<AgentResource[]> =>
-  axios.get<AgentResource[]>(AGENTS).then(({ data }) => data);
+  axios
+    .get<AgentResource[]>(AGENTS, { params: MANAGED_ONLY })
+    .then(({ data }) => data);
 
 // The hub's ACP WebSocket requires a nonce in BOTH auth modes (single-use,
 // ~30s TTL) — mint one per dial attempt, never reuse across retries. A 404
@@ -128,11 +146,11 @@ export const getAgent = (name: string): Promise<AgentResource> =>
     .then(({ data }) => data);
 
 export const createAgent = (
-  name: string,
+  meta: string | ObjectMeta,
   spec: AgentResourceSpec
 ): Promise<AgentResource> =>
   axios
-    .post<AgentResource>(AGENTS, { metadata: { name }, spec })
+    .post<AgentResource>(AGENTS, { metadata: createMetadata(meta), spec })
     .then(({ data }) => data);
 
 export const updateAgent = (
@@ -157,11 +175,11 @@ export const getSkillCard = (name: string): Promise<SkillCard> =>
     .then(({ data }) => data);
 
 export const createSkillCard = (
-  name: string,
+  meta: string | ObjectMeta,
   spec: SkillCardSpec
 ): Promise<SkillCard> =>
   axios
-    .post<SkillCard>(SKILL_CARDS, { metadata: { name }, spec })
+    .post<SkillCard>(SKILL_CARDS, { metadata: createMetadata(meta), spec })
     .then(({ data }) => data);
 
 export const updateSkillCard = (
@@ -191,11 +209,14 @@ export const getSkillCollection = (name: string): Promise<SkillCollection> =>
     .then(({ data }) => data);
 
 export const createSkillCollection = (
-  name: string,
+  meta: string | ObjectMeta,
   spec: SkillCollectionSpec
 ): Promise<SkillCollection> =>
   axios
-    .post<SkillCollection>(SKILL_COLLECTIONS, { metadata: { name }, spec })
+    .post<SkillCollection>(SKILL_COLLECTIONS, {
+      metadata: createMetadata(meta),
+      spec,
+    })
     .then(({ data }) => data);
 
 export const updateSkillCollection = (
@@ -224,12 +245,17 @@ export const getGateway = (name: string): Promise<Gateway> =>
     .get<Gateway>(`${GATEWAYS}/${encodeURIComponent(name)}`)
     .then(({ data }) => data);
 
+/**
+ * Creates a Gateway. `credentialRef` may be left out only where the Hub
+ * makes the Secret from the proposed `spec.identity` (`modelCredentials`).
+ */
 export const createGateway = (
-  name: string,
-  spec: Gateway["spec"]
+  meta: string | ObjectMeta,
+  spec: Omit<Gateway["spec"], "credentialRef"> &
+    Partial<Pick<Gateway["spec"], "credentialRef">>
 ): Promise<Gateway> =>
   axios
-    .post<Gateway>(GATEWAYS, { metadata: { name }, spec })
+    .post<Gateway>(GATEWAYS, { metadata: createMetadata(meta), spec })
     .then(({ data }) => data);
 
 export const updateGateway = (
@@ -249,7 +275,9 @@ export const deleteGateway = (name: string): Promise<void> =>
 // --------------------------------------------------------- Workflows (CRUD)
 
 export const getWorkflows = (): Promise<AgentWorkflow[]> =>
-  axios.get<AgentWorkflow[]>(WORKFLOWS).then(({ data }) => data);
+  axios
+    .get<AgentWorkflow[]>(WORKFLOWS, { params: MANAGED_ONLY })
+    .then(({ data }) => data);
 
 export const getWorkflow = (name: string): Promise<AgentWorkflow> =>
   axios
@@ -257,11 +285,11 @@ export const getWorkflow = (name: string): Promise<AgentWorkflow> =>
     .then(({ data }) => data);
 
 export const createWorkflow = (
-  name: string,
+  meta: string | ObjectMeta,
   spec: AgentWorkflowSpec
 ): Promise<AgentWorkflow> =>
   axios
-    .post<AgentWorkflow>(WORKFLOWS, { metadata: { name }, spec })
+    .post<AgentWorkflow>(WORKFLOWS, { metadata: createMetadata(meta), spec })
     .then(({ data }) => data);
 
 export const updateWorkflow = (

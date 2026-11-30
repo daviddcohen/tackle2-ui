@@ -707,6 +707,9 @@ describe("SkillForm skill collections", () => {
     await user.click(collectionsInput());
     await user.click(await screen.findByText("Platform deployment pack"));
     await user.keyboard("{Escape}");
+    // On the Hub the write reads the collections first (one PUT per changed
+    // collection), so it needs them back.
+    stubAgentic(server, { skillCollections: memberships });
     await submit(user);
     await waitFor(() =>
       expect(writes.setCollections).toEqual([

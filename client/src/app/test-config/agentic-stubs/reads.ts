@@ -1,8 +1,17 @@
 import type { SetupServer } from "msw/node";
 
 import {
+  type ConfigReadGroup,
+  isConfigReadGroup,
+  pushPending,
+  pushReply,
+} from "./config-graph";
+import { configHandlers } from "./config-handlers";
+import { betweenTests, hold } from "./held";
+import {
   type AgenticReadGroup,
   type AgenticReads,
+  type ExecutionReadGroup,
   readRoutes,
 } from "./read-routes";
 import {
@@ -21,12 +30,14 @@ export type AgenticFixtures = {
   >;
 };
 
-const serveGroup = <Group extends AgenticReadGroup>(
+type GroupReply<Group extends AgenticReadGroup> = AgenticReply<
+  AgenticReads[Group]["data"],
+  AgenticReads[Group]["request"]
+>;
+
+const serveGroup = <Group extends ExecutionReadGroup>(
   group: Group,
-  reply: AgenticReply<
-    AgenticReads[Group]["data"],
-    AgenticReads[Group]["request"]
-  >
+  reply: GroupReply<Group>
 ) =>
   readRoutes[group].map((route) =>
     handler(route.method, route.path, async (req, res, ctx) => {
@@ -38,21 +49,39 @@ const serveGroup = <Group extends AgenticReadGroup>(
     })
   );
 
-const serveFixture = <Group extends AgenticReadGroup>(
-  fixtures: AgenticFixtures,
-  group: Group
+/**
+ * Serves `reply` for the group's reads: an execution-plane group through
+ * its routes, a configuration group through the fixture graph.
+ */
+const serve = <Group extends AgenticReadGroup>(
+  group: Group,
+  reply: GroupReply<Group>
 ) => {
-  const reply = fixtures[group];
-  return reply === undefined ? [] : serveGroup(group, reply);
+  if (isConfigReadGroup(group)) {
+    pushReply(
+      group as ConfigReadGroup,
+      reply as unknown as GroupReply<ConfigReadGroup>
+    );
+    return [];
+  }
+  return serveGroup(
+    group as ExecutionReadGroup,
+    reply as GroupReply<ExecutionReadGroup>
+  );
 };
 
 /** Serves the reads of each group in `fixtures`. */
-export const stubAgentic = (server: SetupServer, fixtures: AgenticFixtures) =>
+export const stubAgentic = (server: SetupServer, fixtures: AgenticFixtures) => {
+  const groups = Object.keys(fixtures) as AgenticReadGroup[];
+  const handlers = groups.flatMap((group) => {
+    const reply = fixtures[group] as GroupReply<typeof group> | undefined;
+    return reply === undefined ? [] : serve(group, reply);
+  });
   server.use(
-    ...(Object.keys(fixtures) as AgenticReadGroup[]).flatMap((group) =>
-      serveFixture(fixtures, group)
-    )
+    ...handlers,
+    ...(groups.some(isConfigReadGroup) ? configHandlers() : [])
   );
+};
 
 /** Fails every read of `group` with `status` (and `message` when given). */
 export const stubAgenticError = (
@@ -60,22 +89,11 @@ export const stubAgenticError = (
   group: AgenticReadGroup,
   status: number,
   message?: string
-) => server.use(...serveGroup(group, agenticError(status, message)));
-
-/** Reads held by `stubAgenticPending`, answered after each test. */
-const held = new Set<() => void>();
-let isBetweenTests = false;
-
-if (typeof afterEach === "function") {
-  afterEach(() => {
-    isBetweenTests = true;
-    held.forEach((release) => release());
-    held.clear();
-  });
-  beforeEach(() => {
-    isBetweenTests = false;
-  });
-}
+) =>
+  server.use(
+    ...serve(group, agenticError(status, message)),
+    ...(isConfigReadGroup(group) ? configHandlers() : [])
+  );
 
 /**
  * Holds every read of `group` until the returned function is called; the
@@ -86,22 +104,20 @@ export const stubAgenticPending = (
   server: SetupServer,
   group: AgenticReadGroup
 ) => {
-  let release = () => {};
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  held.add(release);
+  const { released, release } = hold();
+  if (isConfigReadGroup(group)) {
+    pushPending(group, released);
+    server.use(...configHandlers());
+    return release;
+  }
   server.use(
-    ...readRoutes[group].map((route) =>
+    ...readRoutes[group as ExecutionReadGroup].map((route) =>
       handler(route.method, route.path, async (_req, res, ctx) => {
         await released;
         // A response here ends the request; none passes it to the next stub.
-        return isBetweenTests ? res(ctx.status(503)) : undefined;
+        return betweenTests() ? res(ctx.status(503)) : undefined;
       })
     )
   );
-  return () => {
-    held.delete(release);
-    release();
-  };
+  return release;
 };

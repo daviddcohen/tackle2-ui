@@ -3,6 +3,10 @@
  * Agent test run <-> AgentRun (`/hub/agentic/agentruns`).
  */
 import type * as Crd from "@app/api/agentic/contract";
+import type {
+  ProposedAgentResource,
+  ProposedAgentSpec,
+} from "@app/api/agentic/proposed";
 
 import {
   Agent,
@@ -15,11 +19,28 @@ import {
 import {
   ApplicationNameIndex,
   NameIndex,
+  ProposedFields,
   isOperatorManaged,
+  toDescribedSpec,
+  toDisplayName,
   toEntityId,
   toEntityRef,
   toRunApplication,
+  toUpdateTime,
 } from "./common";
+
+/**
+ * The image a new Agent runs (the CRD requires one and the Agent form does
+ * not ask): the Konveyor Java migration agent.
+ */
+export const DEFAULT_AGENT_IMAGE = "quay.io/konveyor/agent-java:latest";
+
+/** Display names an Agent read joins, by resource name. */
+export interface AgentNames {
+  skills?: NameIndex;
+  models?: NameIndex;
+  skillCollections?: NameIndex;
+}
 
 /**
  * Label the agentic controller stamps on the AgentRuns it creates for
@@ -36,37 +57,42 @@ const toParameter = (param: Crd.AgentParam): AgentParameter => ({
 });
 
 /**
- * Agent CRD -> Agent. `skillNames` resolves Skill display names (SkillCard
- * `spec.displayName`). No backend source (documented defaults):
- * `description` "", `capabilities` [], `updateTime` undefined. `model` is the
- * first of `spec.gateways` (the domain holds one Model); with no gateways it
- * is `{ id: "", name: "" }`. A parameter's `required` flag is not modelled.
- * `operatorManaged` marks the operator's built-in Agents.
+ * Agent CRD -> Agent. `names` resolves the display names of its Skills,
+ * Model and Skill collections (each falls back to the resource name).
+ * `name` is the proposed `spec.displayName`, else the display-name
+ * annotation, else the resource name; `description` and `capabilities` are
+ * the proposed spec fields, else "" and []. `model` is the first of
+ * `spec.gateways` (the domain holds one Model); with no gateways it is
+ * `{ id: "", name: "" }`. A parameter's `required` flag is not modelled.
+ * `operatorManaged` marks the operator's built-in Agents; `updateTime` is
+ * the last spec write (`metadata.managedFields`).
  */
 export const toAgent = (
-  resource: Crd.AgentResource,
-  skillNames?: NameIndex
+  resource: Crd.AgentResource | ProposedAgentResource,
+  names: AgentNames = {}
 ): Agent => {
-  const { spec } = resource;
+  const spec: ProposedAgentSpec = resource.spec;
   const firstGateway = spec.gateways?.[0]?.ref;
   return {
     id: toEntityId(resource.metadata),
-    name: toEntityId(resource.metadata),
-    description: "",
+    name: toDisplayName(resource.metadata, spec),
+    description: spec.description ?? "",
     model:
-      firstGateway != null ? toEntityRef(firstGateway) : { id: "", name: "" },
+      firstGateway != null
+        ? toEntityRef(firstGateway, names.models)
+        : { id: "", name: "" },
     skills: (spec.skillCards ?? []).map(({ ref }) =>
-      toEntityRef(ref, skillNames)
+      toEntityRef(ref, names.skills)
     ),
     skillCollections: (spec.skillCollections ?? []).map(({ ref }) =>
-      toEntityRef(ref)
+      toEntityRef(ref, names.skillCollections)
     ),
     prompt: spec.prompt ?? "",
-    capabilities: [],
+    capabilities: spec.capabilities ?? [],
     parameters: (spec.params ?? []).map(toParameter),
     operatorManaged: isOperatorManaged(resource),
     createTime: resource.metadata.creationTimestamp,
-    updateTime: undefined,
+    updateTime: toUpdateTime(resource.metadata),
   };
 };
 
@@ -77,7 +103,7 @@ export const toAgent = (
  * gateways and parameter `required` flags are kept from it.
  */
 export type AgentSpecBase = Pick<Crd.AgentResourceSpec, "image"> &
-  Partial<Crd.AgentResourceSpec>;
+  Partial<ProposedAgentSpec>;
 
 /**
  * A parameter in the CRD: the request's fields over the current parameter of
@@ -103,14 +129,17 @@ const toCrdParam = (
 
 /**
  * AgentRequest -> Agent spec, spread over `base`. The request's Model replaces
- * the first gateway; any further gateways in `base` are kept. `name` (the
- * resource name, immutable: see `assertNotRenamed`), `description` and
- * `capabilities` have no spec field and are dropped.
+ * the first gateway; any further gateways in `base` are kept. The proposed
+ * `displayName` and `description` are written when `proposed.descriptions`
+ * is on and `capabilities` when `proposed.agentCapabilities` is on;
+ * otherwise they are not sent. Without `proposed.descriptions`, `name` (the
+ * create-time annotation, immutable: see `assertNotRenamed`) is not written.
  */
 export const toAgentSpec = (
   request: AgentRequest,
-  base: AgentSpecBase
-): Crd.AgentResourceSpec => {
+  base: AgentSpecBase,
+  proposed: ProposedFields = {}
+): ProposedAgentSpec => {
   const modelRef = request.model.id;
   const otherGateways = (base.gateways ?? [])
     .slice(1)
@@ -118,6 +147,10 @@ export const toAgentSpec = (
   const baseParams = new Map((base.params ?? []).map((p) => [p.name, p]));
   return {
     ...base,
+    ...toDescribedSpec(request, proposed),
+    ...(proposed.agentCapabilities
+      ? { capabilities: request.capabilities }
+      : {}),
     prompt: request.prompt,
     gateways: [
       ...(modelRef !== "" ? [{ ref: modelRef }] : []),

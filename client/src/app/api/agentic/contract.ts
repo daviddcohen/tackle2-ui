@@ -19,6 +19,16 @@ export interface ObjectMeta {
   /** Incremented by the API server on every spec change. */
   generation?: number;
   creationTimestamp?: string;
+  /** Who wrote which fields, and when (server-side apply bookkeeping). */
+  managedFields?: ManagedFieldsEntry[];
+}
+
+export interface ManagedFieldsEntry {
+  manager?: string;
+  operation?: "Apply" | "Update";
+  time?: string;
+  /** "status" for a status update; absent for the main resource. */
+  subresource?: string;
 }
 
 export interface Condition {
