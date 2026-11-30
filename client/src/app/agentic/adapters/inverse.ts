@@ -31,6 +31,7 @@ import type {
   SkillAttachment,
 } from "@app/api/agentic/proposed";
 
+import { agentHasNoModel } from "../projection";
 import {
   Agent,
   AgentRequest,
@@ -321,7 +322,7 @@ export const fromAgent = (
       capabilities: capabilities.length > 0 ? capabilities : undefined,
       prompt: agent.prompt || undefined,
       gateways:
-        agent.model != null && agent.model.id !== ""
+        agent.model != null && !agentHasNoModel({ model: agent.model })
           ? [{ ref: String(agent.model.id) }]
           : undefined,
       skillCards: [

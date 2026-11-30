@@ -90,7 +90,8 @@ export const TargetProfilesCell: React.FC<{
  * The plan page's Target profiles fact: every migration path that uses the
  * plan as link labels ("Quarkus 3.x (Java EE Application)"), "Not assigned"
  * when no target profile uses it, or "Unavailable" when the server does not
- * report them (or `targetProfilePlans` is off).
+ * report them. The plan page leaves the fact out while `targetProfilePlans`
+ * is off.
  */
 export const TargetProfilesFact: React.FC<{
   migrationPaths: MigrationPath[] | undefined;
