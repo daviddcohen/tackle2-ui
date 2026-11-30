@@ -15,9 +15,10 @@ import { capabilities } from "@app/agentic/capabilities";
 import TypeaheadSelect from "@app/components/FilterToolbar/components/TypeaheadSelect";
 import { HookFormPFGroupController } from "@app/components/HookFormPFFields";
 
+import { TargetBranchCheck } from "../target-branch";
+import { TargetBranchField } from "../target-branch-field";
+
 import { PlanChoice, sharedTargetProfilePick } from "./start-groups";
-import { TargetBranchCheck } from "./target-branch";
-import { TargetBranchField } from "./target-branch-field";
 import { TargetProfileSelect } from "./target-profile-select";
 import {
   MigrationPreflightValues,

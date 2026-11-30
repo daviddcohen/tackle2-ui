@@ -11,9 +11,10 @@ export type TargetBranchIssue =
   | { kind: "branchMatchesSource"; applications: string[] };
 
 /**
- * The target branch check of the Run migration plan dialog: not a valid
- * Git branch name, or the source branch of an application that runs (named
- * in the dialog's order). An empty branch is the form's required rule.
+ * The target branch check of a run (the Run migration plan dialog, the Test
+ * agent dialog): not a valid Git branch name, or the source branch of an
+ * application that runs (named in the dialog's order). An empty branch is
+ * the form's required rule.
  */
 export const targetBranchIssue = (
   branch: string,

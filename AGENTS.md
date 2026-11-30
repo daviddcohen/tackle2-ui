@@ -1,6 +1,6 @@
 # AI Agent Guide for tackle2-ui
 
-This repository is a tackle2-ui-based design workspace for the Konveyor Hub agentic migration UX. For setup instructions, see [README.md](README.md). For coding standards and PR process, see [CONTRIBUTING.md](CONTRIBUTING.md).
+This document provides structural context and conventions for AI agents working on the tackle2-ui codebase. For setup instructions, see [README.md](README.md). For coding standards and PR process, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Repository Structure
 
@@ -47,9 +47,7 @@ For data flow (API layer, query hooks, table controls), see [ARCHITECTURE.md](AR
 
 ## Product context
 
-The agentic migration design covers the configuration plane and the execution plane. Upstream's dev-preview agentic console is a reference, but this design work starts from the product requirements.
-
-Related artifacts include agentic-controller and tackle2-ui PR #3546.
+This branch adds the agentic migration UI: a configuration plane (agents, skills, models, plans) and an execution plane (plan runs). It replaces upstream's dev-preview agentic console from tackle2-ui PR #3546 and runs against a real Hub's agentic routes when `AGENTIC_ENABLED=true`. Features the Hub does not serve yet stay off (`client/src/app/agentic/capabilities.ts`). An optional mock mode for development without a Hub serves the agentic API with MSW (`MOCK=stub`, development builds only). The backend is [konveyor/agentic-controller](https://github.com/konveyor/agentic-controller); what works on today's Hub and what waits on the backend is in [docs/agentic-handoff.md](docs/agentic-handoff.md).
 
 ## Review Guidelines
 

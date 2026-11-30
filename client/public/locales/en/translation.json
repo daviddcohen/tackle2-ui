@@ -1535,6 +1535,7 @@
       "loadingAgents": "Loading agents",
       "agentsLoadFailed": "Agents could not be loaded.",
       "agentModelNotVerified": "{{agent}} uses {{model}}, which is not verified. Agents can use a model only after it is verified.",
+      "agentNoModel": "{{agent}} has no model. A plan run cannot start until it has one.",
       "modelWithProvider": "{{model}} ({{provider}})",
       "agentModelAndSkills": "Uses {{model}} and has {{skills}}. The Skills step shows what each stage gets.",
       "agentModelNoSkills": "Uses {{model}} and has no skills. The Skills step shows what each stage gets.",

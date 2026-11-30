@@ -272,6 +272,23 @@ describe("PlanRunDetail", () => {
     );
   });
 
+  it("hides the Commits fact when the server reports no run results", async () => {
+    withCapabilities({ runResults: false });
+    // A started stage with no commits: Unavailable with run results.
+    useRun(run({ stageRuns: [stage(1, "Prepare proposal", "Running")] }));
+    renderPage();
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(
+      [
+        "Migration plan",
+        "Applications",
+        "Target branch",
+        "Excluded for this run",
+        "Duration",
+      ]
+    );
+  });
+
   it("links the plan and each application from the facts", async () => {
     useRun(run({}));
     renderPage();

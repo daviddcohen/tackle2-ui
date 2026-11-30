@@ -16,13 +16,14 @@
  */
 import type { DefaultBodyType, RestContext, RestHandler } from "msw";
 
-import type {
-  Agent,
-  EntityId,
-  ModelProjection,
-  Provider,
-  Skill,
-  SkillCollection,
+import {
+  type Agent,
+  type EntityId,
+  type ModelProjection,
+  type Provider,
+  type Skill,
+  type SkillCollection,
+  agentHasNoModel,
 } from "@app/agentic";
 import {
   DEFAULT_AGENT_IMAGE,
@@ -234,7 +235,9 @@ const referenced = (kind: ConfigKind): HubObject[] => {
         kind,
         uniqueById(
           agents.flatMap((agent) =>
-            agent.model != null && agent.model.id !== "" ? [agent.model] : []
+            agent.model != null && !agentHasNoModel({ model: agent.model })
+              ? [agent.model]
+              : []
           )
         ).map(
           (ref): ModelProjection => ({

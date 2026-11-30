@@ -49,8 +49,8 @@ import {
   PICKER_MENU_HEIGHT,
   PICKER_MENU_POPPER,
 } from "../../components/picker-menu";
-import { useTargetBranchCheck } from "../../components/run-migration-plan/target-branch";
-import { TargetBranchField } from "../../components/run-migration-plan/target-branch-field";
+import { useTargetBranchCheck } from "../../components/target-branch";
+import { TargetBranchField } from "../../components/target-branch-field";
 
 import {
   includedSkillReasons,

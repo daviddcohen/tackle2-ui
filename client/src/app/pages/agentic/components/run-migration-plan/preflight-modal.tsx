@@ -22,6 +22,8 @@ import {
   useFetchMigrationPlans,
 } from "@app/queries/agentic";
 
+import { useTargetBranchCheck } from "../target-branch";
+
 import {
   NoneReadyAlert,
   PlanBlockersAlert,
@@ -33,7 +35,6 @@ import { PreflightReadinessTable } from "./preflight-readiness-table";
 import { PreflightRunOptions } from "./preflight-run-options";
 import { RunSkillsPreview, canReviewRunSkills } from "./run-skills-preview";
 import { PlanChoice } from "./start-groups";
-import { useTargetBranchCheck } from "./target-branch";
 import { usePreflightForm } from "./use-preflight-form";
 import { RunExclusions, usePreflightState } from "./use-preflight-state";
 

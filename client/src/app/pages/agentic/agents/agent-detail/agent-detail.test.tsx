@@ -371,7 +371,7 @@ describe("AgentDetail", () => {
       );
     });
 
-    it("says Unavailable, not None, for capabilities the server does not store", async () => {
+    it("hides the Capabilities fact when the server stores no capabilities", async () => {
       withCapabilities({ agentCapabilities: false });
       useEndpoints({
         detail: { ...sparse, capabilities: ["Code transformation"] },
@@ -379,9 +379,11 @@ describe("AgentDetail", () => {
       renderAt("7");
       await screen.findByRole("heading", { name: "Code Migrator" });
       expect(screen.queryByText("Code transformation")).toBeNull();
-      // Skills and Skill collections; Capabilities joins created and updated.
+      expect(screen.queryByText("agentic.agent.capabilities")).toBeNull();
+      // Skills and Skill collections read None; created and updated
+      // Unavailable.
       expect(screen.getAllByText("terms.none")).toHaveLength(2);
-      expect(screen.getAllByText("agentic.common.unavailable")).toHaveLength(3);
+      expect(screen.getAllByText("agentic.common.unavailable")).toHaveLength(2);
     });
 
     it("lists the skills, collections, parameters and plans using the agent", async () => {

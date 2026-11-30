@@ -29,8 +29,8 @@ import { Fact, LinkTo } from "./types";
  * profiles and no default, Target profiles with the plan each uses). Each
  * name links where it is edited. The latest run's facts are its section's.
  * Without target profile plans the server cannot say which target profile
- * and plan the application runs: the target profile reads Unavailable, and
- * the plan is the latest run's (Unavailable before a run).
+ * and plan the application runs: the Target profile fact is hidden, and the
+ * plan is the latest run's (Unavailable before a run).
  */
 export const MigrationFacts: React.FC<{
   migration: ApplicationMigrationView;
@@ -95,28 +95,30 @@ export const MigrationFacts: React.FC<{
           ],
         ]
       : [
-          [
-            t("terms.targetProfile"),
-            !capabilities.targetProfilePlans ? (
-              unavailable
-            ) : chainPath != null ? (
-              <Link
-                {...to(
-                  targetProfilePath(
-                    chainPath.archetype.id,
-                    chainPath.targetProfile.id
-                  )
-                )}
-              >
-                {chainPath.targetProfile.name}
-              </Link>
-            ) : migration.targetProfile != null ? (
-              // A profile without a known archetype stays text.
-              migration.targetProfile.name
-            ) : (
-              none
-            ),
-          ],
+          ...(capabilities.targetProfilePlans
+            ? [
+                [
+                  t("terms.targetProfile"),
+                  chainPath != null ? (
+                    <Link
+                      {...to(
+                        targetProfilePath(
+                          chainPath.archetype.id,
+                          chainPath.targetProfile.id
+                        )
+                      )}
+                    >
+                      {chainPath.targetProfile.name}
+                    </Link>
+                  ) : migration.targetProfile != null ? (
+                    // A profile without a known archetype stays text.
+                    migration.targetProfile.name
+                  ) : (
+                    none
+                  ),
+                ] as Fact,
+              ]
+            : []),
           [
             t("agentic.entity.migrationPlan"),
             !capabilities.targetProfilePlans ? (

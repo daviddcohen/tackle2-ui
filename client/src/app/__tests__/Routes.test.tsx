@@ -90,15 +90,26 @@ describe("agentic route scopes", () => {
   });
 });
 
-const loadRoutesWithMock = (mock: string) => {
+/**
+ * The route tables as a fresh module load sees them with `MOCK` set to
+ * `mock`, in a development bundle (where the mock runs) unless `nodeEnv`
+ * says otherwise.
+ */
+const loadRoutesWithMock = (mock: string, nodeEnv = "development") => {
   let routes: typeof import("../Routes") | undefined;
-  jest.isolateModules(() => {
-    jest.doMock("@app/env", () => ({
-      ENV: { MOCK: mock, AGENTIC_ENABLED: "true" },
-    }));
-    routes = jest.requireActual<typeof import("../Routes")>("../Routes");
-  });
-  jest.dontMock("@app/env");
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = nodeEnv;
+  try {
+    jest.isolateModules(() => {
+      jest.doMock("@app/env", () => ({
+        ENV: { MOCK: mock, AGENTIC_ENABLED: "true" },
+      }));
+      routes = jest.requireActual<typeof import("../Routes")>("../Routes");
+    });
+  } finally {
+    process.env.NODE_ENV = previousNodeEnv;
+    jest.dontMock("@app/env");
+  }
   if (routes == null) throw new Error("routes not loaded");
   return routes;
 };
@@ -114,6 +125,16 @@ describe("Providers route", () => {
 
   it("is not registered against a Hub without providers", () => {
     const { agenticAdministrationRoutes } = loadRoutesWithMock("off");
+    expect(agenticAdministrationRoutes.map(({ path }) => path)).toEqual([
+      Paths.models,
+    ]);
+  });
+
+  it("is not registered by MOCK in a production bundle", () => {
+    const { agenticAdministrationRoutes } = loadRoutesWithMock(
+      "stub",
+      "production"
+    );
     expect(agenticAdministrationRoutes.map(({ path }) => path)).toEqual([
       Paths.models,
     ]);

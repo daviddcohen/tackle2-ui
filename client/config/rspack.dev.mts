@@ -33,7 +33,8 @@ const devClientEnv = (env: ClientEnv = process.env as unknown as ClientEnv) =>
       AUTH_REQUIRED: env.AUTH_REQUIRED ?? "false",
       // Off by default so the agentic UI has zero impact on the rest of the
       // product unless explicitly opted in, except when MOCK stubs the agentic
-      // endpoints (development against the mock); matches serverConfig.js.
+      // endpoints (development against the mock). The production server
+      // (serverConfig.js) reads AGENTIC_ENABLED alone.
       AGENTIC_ENABLED:
         env.AGENTIC_ENABLED ??
         (isMockStubEnabled(env.MOCK, "agentic") ? "true" : "false"),
