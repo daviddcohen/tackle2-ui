@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
@@ -8,7 +9,11 @@ import {
   StageRun,
   StageSkill,
 } from "@app/agentic";
-import { stubAgentic } from "@app/test-config/agentic-stubs";
+import {
+  recordAgenticWrites,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -54,8 +59,10 @@ const run = (overrides: Partial<PlanRun>): PlanRun => ({
   targetBranch: "konveyor/agentic-migration",
   startedAt: "2026-11-10T10:06:00Z",
   stageRuns: [
+    // A server that reports commits: none so far.
     stage(1, "Prepare proposal", "Running", {
       startedAt: "2026-11-10T10:06:00Z",
+      commits: [],
     }),
     stage(2, "Migrate", "Pending"),
   ],
@@ -232,6 +239,37 @@ describe("PlanRunDetail", () => {
     ).toBeInTheDocument();
     expect(fact("Duration")).toHaveTextContent("2h 15m");
     expect(fact("Commits")).toHaveTextContent("3");
+  });
+
+  it("says None for no commits and Unavailable when a started stage reports none", async () => {
+    useRun(
+      run({
+        stageRuns: [
+          stage(1, "Prepare proposal", "Succeeded", { commits: [] }),
+          stage(2, "Migrate", "Running", { commits: [] }),
+        ],
+      })
+    );
+    const { unmount } = renderPage();
+    await waitFor(() => expect(fact("Commits")).toHaveTextContent("None"));
+    unmount();
+
+    // The server does not report the commits of a stage that ran: the total
+    // is unknown, never "None".
+    useRun(
+      run({
+        stageRuns: [
+          stage(1, "Prepare proposal", "Succeeded", {
+            commits: [{ hash: "a", message: "A", stageName: "x" }],
+          }),
+          stage(2, "Migrate", "Running"),
+        ],
+      })
+    );
+    renderPage();
+    await waitFor(() =>
+      expect(fact("Commits")).toHaveTextContent("Unavailable")
+    );
   });
 
   it("links the plan and each application from the facts", async () => {
@@ -638,5 +676,61 @@ describe("PlanRunDetail", () => {
       "href",
       "/plan-runs/1/stages/1?tab=logs&application=3"
     );
+  });
+
+  it("opens a failed stage on Details on a server without logs", async () => {
+    withCapabilities({ agentRunLogs: false });
+    useRun(
+      run({
+        applications: [{ id: 1, name: "Customer Management" }],
+        status: "Failed",
+        stageRuns: [
+          stage(1, "Prepare proposal", "Failed", { output: "Error: boom" }),
+          stage(2, "Migrate", "Pending"),
+        ],
+      })
+    );
+    renderPage();
+    expect(
+      await screen.findByRole("link", { name: "Review stage" })
+    ).toHaveAttribute("href", "/plan-runs/1/stages/1");
+  });
+
+  it("moves focus to the status line once an approval is done", async () => {
+    const user = userEvent.setup();
+    const awaitingRun = run({
+      status: "AwaitingApproval",
+      stageRuns: [
+        stage(1, "Prepare proposal", "AwaitingApproval", {
+          requiresApproval: true,
+          startedAt: "2026-11-10T10:06:00Z",
+          commits: [],
+        }),
+        stage(2, "Migrate", "Pending"),
+      ],
+    });
+    useRun(awaitingRun);
+    const writes = recordAgenticWrites(server, "planRuns", {
+      approve: () => awaitingRun as never,
+    });
+    renderPage();
+    await user.click(
+      await screen.findByRole("button", { name: "Approve and continue" })
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Approve and continue",
+      })
+    );
+    await waitFor(() =>
+      expect(writes.approve).toEqual([{ runId: "1", stageId: "1" }])
+    );
+    const statusLine = screen
+      .getByText(/^Stage 1 of 2: Prepare proposal/)
+      .closest("[tabindex='-1']");
+    await waitFor(() => expect(statusLine).toHaveFocus());
+    // It keeps focus once the dialog's close animation ends.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(statusLine).toHaveFocus();
   });
 });

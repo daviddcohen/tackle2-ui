@@ -9,6 +9,7 @@ import {
 
 import { DevPaths } from "@app/Paths";
 import { testRunAgentRun } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
 import {
@@ -21,25 +22,17 @@ import { useFetchAgentTestRuns } from "@app/queries/agentic";
 import { formatDate } from "@app/utils/utils";
 
 import { AgentRunTranscript } from "../../components/agent-run/agent-run-transcript";
-import { useFillHeight } from "../../components/agent-run/use-fill-height";
 import { DetailFacts, LinkLabels } from "../../components/detail-section";
 import { RunStatusLine } from "../../plan-runs/components/run-page-layout";
-
-/**
- * The transcript reaches the bottom of the page (480 px at least), as on the
- * stage run page; it mounts once the height is known.
- */
-const FullHeightView: React.FC<{
-  children: (height: number) => React.ReactNode;
-}> = ({ children }) => {
-  const [ref, height] = useFillHeight<HTMLDivElement>();
-  return <div ref={ref}>{height != null && children(height)}</div>;
-};
+import { FullHeightView } from "../../plan-runs/stage-run-detail/agent-run-view";
 
 /**
  * One agent test run, read only, in one view: its status, what it ran on,
  * then what the agent did. A test run is an AgentRun named by its id, so the
- * transcript reads it as the stage run page reads a stage's.
+ * transcript reads it as the stage run page reads a stage's, at the full
+ * height of the page. Without a transcript source on the server
+ * (`agentRunTranscript`) the page ends with the facts; without added skills
+ * (`agentTestRunAddedSkills`) that fact is left out.
  */
 const TestRunDetail: React.FC = () => {
   const { t } = useTranslation();
@@ -49,13 +42,11 @@ const TestRunDetail: React.FC = () => {
   const run = agentTestRuns.find((candidate) => candidate.id === runId);
   // The cached list can predate a new run (opened from the queued toast while
   // the list refetches): a missing run waits for the fetch made on opening the
-  // page. Later polls do not bring the spinner back.
+  // page. Later polls do not bring the spinner back. The run whose opening
+  // fetch settled is set while rendering, so no effect renders the page twice.
   const [settledRunId, setSettledRunId] = React.useState<string>();
-  React.useEffect(() => {
-    if (!isFetching) {
-      setSettledRunId(runId);
-    }
-  }, [isFetching, runId]);
+  if (!isFetching && settledRunId !== runId) setSettledRunId(runId);
+  const isOpeningFetch = isFetching && settledRunId !== runId;
 
   // The agent's Runs tab lists its test runs.
   const agentRunsPath = `${generatePath(DevPaths.agentDetails, { agentId })}?tab=runs`;
@@ -69,7 +60,7 @@ const TestRunDetail: React.FC = () => {
   );
 
   if (run == null) {
-    if (isLoading || (isFetching && settledRunId !== runId)) {
+    if (isLoading || isOpeningFetch) {
       return <EntityDetailLoading breadcrumbs={breadcrumbs} />;
     }
     return (
@@ -106,24 +97,29 @@ const TestRunDetail: React.FC = () => {
       ),
     ],
     [t("terms.task"), run.task],
-    [
-      t("agentic.agentDetail.addedSkills"),
-      addedSkills.length > 0 ? (
-        <LinkLabels
-          items={addedSkills.map((skill) => ({
-            id: skill.id,
-            name: skill.name,
-            to: breadcrumbTo(
-              generatePath(DevPaths.skillDetails, { skillId: skill.id }),
-              "",
-              linkCrumbs
+    ...(capabilities.agentTestRunAddedSkills
+      ? [
+          [
+            t("agentic.agentDetail.addedSkills"),
+            addedSkills.length > 0 ? (
+              <LinkLabels
+                key="added"
+                items={addedSkills.map((skill) => ({
+                  id: skill.id,
+                  name: skill.name,
+                  to: breadcrumbTo(
+                    generatePath(DevPaths.skillDetails, { skillId: skill.id }),
+                    "",
+                    linkCrumbs
+                  ),
+                }))}
+              />
+            ) : (
+              <EmptyTextMessage key="added" message={t("terms.none")} />
             ),
-          }))}
-        />
-      ) : (
-        <EmptyTextMessage message={t("terms.none")} />
-      ),
-    ],
+          ] as [string, React.ReactNode],
+        ]
+      : []),
   ];
 
   return (
@@ -148,26 +144,28 @@ const TestRunDetail: React.FC = () => {
         <DetailFacts facts={facts} />
       </PageSection>
 
-      <PageSection hasBodyWrapper={false} isFilled>
-        {isStarted ? (
-          <FullHeightView>
-            {(height) => (
-              <AgentRunTranscript
-                agentRun={testRunAgentRun(run)}
-                agentName={run.agent.name}
-                phase={run.phase}
-                height={height}
-              />
-            )}
-          </FullHeightView>
-        ) : (
-          <EmptyState variant="xs">
-            <EmptyStateBody>
-              {t("agentic.testRun.transcriptNotStarted")}
-            </EmptyStateBody>
-          </EmptyState>
-        )}
-      </PageSection>
+      {capabilities.agentRunTranscript && (
+        <PageSection hasBodyWrapper={false} isFilled>
+          {isStarted ? (
+            <FullHeightView>
+              {(height) => (
+                <AgentRunTranscript
+                  agentRun={testRunAgentRun(run)}
+                  agentName={run.agent.name}
+                  phase={run.phase}
+                  height={height}
+                />
+              )}
+            </FullHeightView>
+          ) : (
+            <EmptyState variant="xs">
+              <EmptyStateBody>
+                {t("agentic.testRun.transcriptNotStarted")}
+              </EmptyStateBody>
+            </EmptyState>
+          )}
+        </PageSection>
+      )}
     </>
   );
 };

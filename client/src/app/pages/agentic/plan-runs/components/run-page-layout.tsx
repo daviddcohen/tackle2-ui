@@ -17,30 +17,44 @@ import {
   RunApplicationSelectProps,
 } from "./run-application-select";
 
-/*
- * The text utilities are imported, not only named: the app loads PF's base
- * styles and per-component styles, so a utility class works only once its
- * module is imported (as `spacing` is across the app).
- */
+/** One line of the run page header, under the title. */
+const HeaderLine: React.FC<{
+  className?: string;
+  children: React.ReactNode;
+}> = ({ className, children }) => (
+  <Flex spaceItems={{ default: "spaceItemsMd" }} className={className}>
+    {children}
+  </Flex>
+);
 
 /**
  * The run page status line under the title: the status, then
- * where the run or stage is and when it started, in subtle text.
+ * where the run or stage is and when it started, in subtle text. The status
+ * alone is a polite live region, so a change that polling brings is
+ * announced (never the started time). With `focusRef` the line can take
+ * focus from a script, after a decision changed the run.
  */
 export const RunStatusLine: React.FC<{
   status: RunStatusValue;
   children?: React.ReactNode;
-}> = ({ status, children }) => (
-  <Flex spaceItems={{ default: "spaceItemsMd" }} className={spacing.mtSm}>
-    <FlexItem>
-      <RunStatus status={status} />
-    </FlexItem>
-    {children != null && (
-      <FlexItem>
-        <span className={textStyles.textColorSubtle}>{children}</span>
+  focusRef?: React.Ref<HTMLDivElement>;
+}> = ({ status, children, focusRef }) => (
+  <div
+    ref={focusRef}
+    className={spacing.mtSm}
+    tabIndex={focusRef != null ? -1 : undefined}
+  >
+    <HeaderLine>
+      <FlexItem aria-live="polite" aria-atomic="true">
+        <RunStatus status={status} />
       </FlexItem>
-    )}
-  </Flex>
+      {children != null && (
+        <FlexItem>
+          <span className={textStyles.textColorSubtle}>{children}</span>
+        </FlexItem>
+      )}
+    </HeaderLine>
+  </div>
 );
 
 /** Up to this many applications are named; more read as a count. */
@@ -72,16 +86,16 @@ export const StageApplicationRow: React.FC<{
   if (applications.length === 0) return null;
   if (applications.length > 1 && selection != null) {
     return (
-      <Flex spaceItems={{ default: "spaceItemsMd" }} className={spacing.mtSm}>
+      <HeaderLine className={spacing.mtSm}>
         <FlexItem>
           <RunApplicationSelect applications={applications} {...selection} />
         </FlexItem>
-      </Flex>
+      </HeaderLine>
     );
   }
   const linkTo = (pathname: string) => breadcrumbTo(pathname, "", linkCrumbs);
   return (
-    <Flex spaceItems={{ default: "spaceItemsMd" }} className={spacing.mtSm}>
+    <HeaderLine className={spacing.mtSm}>
       <FlexItem>
         <span className={textStyles.textColorSubtle}>
           {applications.length > MAX_NAMED_APPLICATIONS ? (
@@ -113,7 +127,7 @@ export const StageApplicationRow: React.FC<{
           )}
         </span>
       </FlexItem>
-    </Flex>
+    </HeaderLine>
   );
 };
 

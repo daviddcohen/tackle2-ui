@@ -1,0 +1,55 @@
+import * as React from "react";
+import { useTranslation } from "react-i18next";
+import { Alert, AlertActionLink } from "@patternfly/react-core";
+
+import { HubRef } from "@app/agentic";
+
+/**
+ * The Details alert of a stage with nothing to decide on this page, in a
+ * run on several applications: another application failed or waits (with
+ * "Show {application}" in `pointer`), or the agent runs could not be read,
+ * so it is unknown which application needs a person (no `pointer`).
+ */
+export const StageAttentionPointer: React.FC<{
+  kind: "approval" | "failed";
+  stageName: string;
+  /** The one application that needs a person, when only one does. */
+  applicationName?: string;
+  /** "Show {application}": selects the application that needs a person. */
+  pointer?: { application: HubRef; onShow: () => void };
+}> = ({ kind, stageName, applicationName, pointer }) => {
+  const { t } = useTranslation();
+  const title =
+    applicationName == null
+      ? kind === "failed"
+        ? t("agentic.stageAttention.failedTitle", { stage: stageName })
+        : t("agentic.stageAttention.approvalTitle", { stage: stageName })
+      : kind === "failed"
+        ? t("agentic.stageAttention.failedForApplication", {
+            stage: stageName,
+            application: applicationName,
+          })
+        : t("agentic.stageAttention.approvalTitleForApplication", {
+            stage: stageName,
+            application: applicationName,
+          });
+  return (
+    <Alert
+      isInline
+      isPlain
+      isLiveRegion
+      component="h2"
+      variant={kind === "failed" ? "danger" : "warning"}
+      title={title}
+      actionLinks={
+        pointer != null ? (
+          <AlertActionLink onClick={pointer.onShow}>
+            {t("agentic.stageAttention.showApplication", {
+              application: pointer.application.name,
+            })}
+          </AlertActionLink>
+        ) : undefined
+      }
+    />
+  );
+};

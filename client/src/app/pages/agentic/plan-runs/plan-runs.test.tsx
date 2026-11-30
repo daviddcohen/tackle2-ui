@@ -7,6 +7,7 @@ import { PlanRun } from "@app/agentic";
 import { Archetype } from "@app/api/models";
 import { ARCHETYPES_QUERY_KEY } from "@app/queries/archetypes";
 import { stubAgentic } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -405,6 +406,24 @@ describe("PlanRunsPage", () => {
         .getAllByRole("menuitem")
         .map((option) => option.textContent?.trim())
     ).toEqual(["Action required", "Failed", "Running", "Pending", "Succeeded"]);
+  });
+
+  it("offers no Action required status on a server without stage approvals", async () => {
+    withCapabilities({ stageApproval: false });
+    useRuns([run("1", "1", "Java EE to Quarkus")]);
+    renderPage();
+    await screen.findByRole("link", { name: "Run #1: Java EE to Quarkus" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Name" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Status" }));
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Type to filter" })
+    );
+    expect(
+      screen
+        .getAllByRole("menuitem")
+        .map((option) => option.textContent?.trim())
+    ).toEqual(["Failed", "Running", "Pending", "Succeeded"]);
   });
 
   it("keeps the toolbar and table while the list loads", async () => {

@@ -1,20 +1,17 @@
 import * as React from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { Link, generatePath, useParams } from "react-router-dom";
-import { Button, List, ListItem, PageSection } from "@patternfly/react-core";
+import { PageSection } from "@patternfly/react-core";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { DevPaths } from "@app/Paths";
 import {
-  PlanRun,
-  durationFallbackKey,
-  getCurrentStage,
-  getOrderedStageRuns,
   getStageAttention,
   planRunDurationSeconds,
   stageAgentRunsOf,
   stageAttentionApplications,
 } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
@@ -22,163 +19,33 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
-import { LinkTarget, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
+import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
-import { targetProfilePath } from "@app/pages/archetypes/paths";
 import {
   useFetchPlanRun,
   useFetchPlanRunAgentRuns,
 } from "@app/queries/agentic";
 import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
-import { formatDuration } from "@app/utils/agentic";
-import { formatDate } from "@app/utils/utils";
 
 import {
   DetailFacts,
   DetailSection,
   LinkLabels,
-  MAX_LABELS,
 } from "../../components/detail-section";
+import { DurationValue } from "../../components/duration-value";
+import { PlanRunStagesTable } from "../../components/plan-run-stages-table";
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
 import { StageAttentionAlert } from "../../components/stage-attention-alert";
-import { StageRunsTable } from "../../components/stage-runs-table";
 import {
   EVERY_STAGE_COLLAPSE_AFTER,
   StageSkillsTable,
 } from "../../components/stage-skills-table";
-import { RunPageBody, RunStatusLine } from "../components/run-page-layout";
+import { RunPageBody } from "../components/run-page-layout";
 import { useApproveStage } from "../components/use-approve-stage";
 import { APPLICATION_PARAM } from "../components/use-selected-application";
 
-/**
- * Where the run is: a pending run waits for its
- * first stage, a succeeded one says when it started and completed, any
- * other names its current stage and its start. A pending run's `startedAt`
- * is not a start (docs/agentic-handoff.md), so it is not shown.
- */
-const PlanRunStatusLine: React.FC<{ planRun: PlanRun }> = ({ planRun }) => {
-  const { t } = useTranslation();
-  const started = formatDate(new Date(planRun.startedAt));
-  if (planRun.status === "Pending") {
-    const first = getOrderedStageRuns(planRun)[0];
-    return (
-      <RunStatusLine status={planRun.status}>
-        {first != null
-          ? t("agentic.planRun.waitingToStart", { stage: first.name })
-          : undefined}
-      </RunStatusLine>
-    );
-  }
-  if (planRun.status === "Succeeded" && planRun.completedAt) {
-    return (
-      <RunStatusLine status={planRun.status}>
-        {t("agentic.planRun.startedAndCompleted", {
-          started,
-          completed: formatDate(new Date(planRun.completedAt)),
-        })}
-      </RunStatusLine>
-    );
-  }
-  const current = getCurrentStage(planRun);
-  return (
-    <RunStatusLine status={planRun.status}>
-      {current != null
-        ? t("agentic.planRun.stageAndStarted", {
-            stage: t("agentic.common.stagePosition", {
-              position: current.position,
-              total: current.total,
-              stage: current.stageRun.name,
-            }),
-            started,
-          })
-        : t("agentic.planRun.startedAt", { started })}
-    </RunStatusLine>
-  );
-};
-
-/**
- * The run's applications, each with the target profile it ran on
- * (`PlanRun.targetProfiles`): "Claims Processing (Quarkus 3.x)", the
- * profile linked to its archetype's target profiles page when the
- * archetype is known. An application the run does not report a profile
- * for is its link alone.
- */
-const ApplicationsOnProfiles: React.FC<{
-  planRun: PlanRun;
-  targetProfiles: NonNullable<PlanRun["targetProfiles"]>;
-  applicationTo: (applicationId: number) => LinkTarget;
-  linkTo: (pathname: string) => LinkTarget;
-}> = ({ planRun, targetProfiles, applicationTo, linkTo }) => {
-  const { t } = useTranslation();
-  const [isExpanded, setIsExpanded] = React.useState(false);
-  const byApplication = new Map(
-    targetProfiles.map((entry) => [entry.application.id, entry])
-  );
-  // The first few, then "{n} more", like the labels of other set facts.
-  const hidden = planRun.applications.length - MAX_LABELS;
-  const shown =
-    isExpanded || hidden <= 0
-      ? planRun.applications
-      : planRun.applications.slice(0, MAX_LABELS);
-  return (
-    <List isPlain>
-      {shown.map((application) => {
-        const applicationLink = (
-          <Link {...applicationTo(application.id)}>{application.name}</Link>
-        );
-        const entry = byApplication.get(application.id);
-        const { targetProfile, archetype } = entry ?? {};
-        return (
-          <ListItem key={application.id}>
-            {entry == null ? (
-              applicationLink
-            ) : targetProfile == null ? (
-              <Trans
-                i18nKey="agentic.planRun.applicationNoProfile"
-                values={{ application: application.name }}
-                components={{ applicationLink }}
-              />
-            ) : (
-              <Trans
-                i18nKey="agentic.planRun.applicationOnProfile"
-                values={{
-                  application: application.name,
-                  profile: targetProfile.name,
-                }}
-                components={{
-                  applicationLink,
-                  profileLink:
-                    archetype != null ? (
-                      <Link
-                        {...linkTo(
-                          targetProfilePath(archetype.id, targetProfile.id)
-                        )}
-                      />
-                    ) : (
-                      <span />
-                    ),
-                }}
-              />
-            )}
-          </ListItem>
-        );
-      })}
-      {hidden > 0 && (
-        <ListItem>
-          <Button
-            variant="link"
-            isInline
-            onClick={() => setIsExpanded(!isExpanded)}
-          >
-            {isExpanded
-              ? t("terms.showLess")
-              : t("terms.moreCount", { count: hidden })}
-          </Button>
-        </ListItem>
-      )}
-    </List>
-  );
-};
+import { ApplicationsOnProfiles } from "./applications-on-profiles";
+import { PlanRunStatusLine } from "./plan-run-status-line";
 
 const PlanRunDetail: React.FC = () => {
   const { t } = useTranslation();
@@ -194,6 +61,8 @@ const PlanRunDetail: React.FC = () => {
   } = useFetchPlanRunAgentRuns(runId, planRun?.status);
 
   const { approve, isApproving } = useApproveStage(runId);
+  // After a decision the alert goes: focus moves to the new status.
+  const statusLineRef = React.useRef<HTMLDivElement>(null);
 
   const { breadcrumbs, linkCrumbs: runChildCrumbs } = useEntityBreadcrumbs(
     planRun?.name ?? t("agentic.entity.planRun"),
@@ -227,10 +96,15 @@ const PlanRunDetail: React.FC = () => {
   }
 
   const duration = planRunDurationSeconds(planRun);
-  const commitCount = planRun.stageRuns.reduce(
-    (count, stageRun) => count + (stageRun.commits?.length ?? 0),
-    0
-  );
+  // A started stage whose commits are not reported leaves the count unknown.
+  const commitCount = planRun.stageRuns.some(
+    (stageRun) => stageRun.status !== "Pending" && stageRun.commits == null
+  )
+    ? undefined
+    : planRun.stageRuns.reduce(
+        (count, stageRun) => count + (stageRun.commits?.length ?? 0),
+        0
+      );
   const runLink = (pathname: string, search = "") =>
     breadcrumbTo(pathname, search, runChildCrumbs);
   const applicationLink = (applicationId: number) =>
@@ -323,15 +197,17 @@ const PlanRunDetail: React.FC = () => {
       : []),
     [
       t("agentic.planRun.duration"),
-      duration != null ? (
-        formatDuration(duration)
-      ) : (
-        <EmptyTextMessage message={t(durationFallbackKey(planRun.status))} />
-      ),
+      <DurationValue
+        key="duration"
+        seconds={duration}
+        phase={planRun.status}
+      />,
     ],
     [
       t("agentic.planRun.commits"),
-      commitCount > 0 ? (
+      commitCount == null ? (
+        <EmptyTextMessage message={t("agentic.common.unavailable")} />
+      ) : commitCount > 0 ? (
         commitCount
       ) : (
         <EmptyTextMessage message={t("terms.none")} />
@@ -345,7 +221,9 @@ const PlanRunDetail: React.FC = () => {
         <PageHeader
           title={planRun.name}
           breadcrumbs={breadcrumbs}
-          description={<PlanRunStatusLine planRun={planRun} />}
+          description={
+            <PlanRunStatusLine planRun={planRun} focusRef={statusLineRef} />
+          }
         />
       </PageSection>
 
@@ -361,8 +239,11 @@ const PlanRunDetail: React.FC = () => {
             }
             reviewStageTo={(stageRun) => {
               const search = new URLSearchParams();
-              // A failure is read in the saved log.
-              if (stageRun.status === "Failed") search.set("tab", "logs");
+              // A failure is read in the saved log, where the server
+              // reports logs; without them the stage opens on Details.
+              if (stageRun.status === "Failed" && capabilities.agentRunLogs) {
+                search.set("tab", "logs");
+              }
               if (attentionApplications.length > 0) {
                 search.set(
                   APPLICATION_PARAM,
@@ -380,6 +261,7 @@ const PlanRunDetail: React.FC = () => {
             }}
             onApprove={canManageRun ? approve : undefined}
             isDeciding={isApproving}
+            onDecided={() => statusLineRef.current?.focus()}
             onRunMigrationPlan={runMigrationPlan.open}
           />
         )}
@@ -387,7 +269,7 @@ const PlanRunDetail: React.FC = () => {
         <DetailFacts facts={facts} isTwoColumn />
 
         <DetailSection title={t("agentic.planRun.stages")}>
-          <StageRunsTable
+          <PlanRunStagesTable
             stageRuns={planRun.stageRuns}
             runId={planRun.id}
             linkTo={runLink}
