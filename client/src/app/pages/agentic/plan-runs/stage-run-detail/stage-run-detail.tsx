@@ -13,8 +13,7 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { breadcrumbTo, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import { useFetchPlanRun } from "@app/queries/agentic";
 import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
@@ -93,7 +92,7 @@ const StageRunDetail: React.FC = () => {
   const isRunMissing =
     planRun == null && !isLoading && (isNotFound || fetchError == null);
   const stage = stageRun ? getStageDefinition(stageRun) : undefined;
-  const { breadcrumbs, linkCrumbs: stageChildCrumbs } = useEntityBreadcrumbs(
+  const { breadcrumbs, linkCrumbs: stageChildCrumbs } = useBreadcrumbs(
     isRunMissing
       ? t("agentic.entity.planRun")
       : (stage?.name ?? t("agentic.entity.stage")),
@@ -289,7 +288,8 @@ const StageRunDetail: React.FC = () => {
       </DetailTabPanel>
 
       {/* The transcript, the log and the YAML fill the rest of the page,
-          like Task details, and never get shorter than 480 px. */}
+          like Task details. Their content never gets shorter than 480 px at
+          the default font size; loading and empty states keep their size. */}
       {tabs
         .filter((tab): tab is AgentRunTab => tab !== "details")
         .map((tab) => (
