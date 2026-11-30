@@ -1,4 +1,5 @@
 import userEvent from "@testing-library/user-event";
+import codeEditorStyles from "@patternfly/react-styles/css/components/CodeEditor/code-editor";
 
 import {
   agenticError,
@@ -8,6 +9,8 @@ import {
 import { fakeLogViewer } from "@app/test-config/fake-log-viewer";
 import { screen, waitFor } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
+
+import { FULL_HEIGHT_FLOOR_CLASS } from "../../components/agent-run/full-height-view";
 
 import {
   agentRunOf,
@@ -233,31 +236,50 @@ describe("StageRunDetail", () => {
       consoleError.mockRestore();
     });
 
-    it("never gives the logs or the YAML less than 480 px", async () => {
+    it("shows the YAML and the log in a full height view, which they fill", async () => {
       useRun(running);
       useAgentRuns([agentRunOf("1")]);
-      // A short window: jsdom has no layout, so the views start at its top.
-      const innerHeight = window.innerHeight;
-      Object.defineProperty(window, "innerHeight", {
-        configurable: true,
-        value: 300,
-      });
       const { unmount } = renderStage("1", "?tab=yaml");
-      // The height goes to the components' height props (no inline style);
-      // jsdom has no layout, so there is no toolbar height to take off.
+      // No pixel height: CSS sizes the view, and the editor fills it.
       const editor = await screen.findByTestId("code-editor");
-      expect(editor).toHaveAttribute("data-height", "480px");
+      expect(editor).not.toHaveAttribute("data-height");
+      expect(editor.closest(`.${codeEditorStyles.codeEditor}`)).toHaveClass(
+        codeEditorStyles.modifiers.fullHeight
+      );
+      expect(editor.closest(`.${FULL_HEIGHT_FLOOR_CLASS}`)).not.toBeNull();
       unmount();
       stubAgentic(server, {
         agentRunLogs: ({ container }) => ({ [container]: { text: "one\n" } }),
       });
       renderStage("1", "?tab=logs");
-      await screen.findByRole("region", { name: "Agent log" });
-      await waitFor(() => expect(fakeLogViewer.props?.height).toBe(480));
-      Object.defineProperty(window, "innerHeight", {
-        configurable: true,
-        value: innerHeight,
+      const region = await screen.findByRole("region", { name: "Agent log" });
+      await waitFor(() => expect(region).toHaveClass(FULL_HEIGHT_FLOOR_CLASS));
+      await waitFor(() => expect(fakeLogViewer.props?.height).toBe("100%"));
+    });
+
+    it("keeps the YAML's loading state at its own height", async () => {
+      useRun(running);
+      useAgentRuns([agentRunOf("1")]);
+      // The agent runs read the resource first; the view's own read waits.
+      let listed = false;
+      let answer = () => {};
+      stubAgentic(server, {
+        agentRunResources: ({ name }) => {
+          if (!listed) {
+            listed = true;
+            return resourceOf(name);
+          }
+          return new Promise((resolve) => {
+            answer = () => resolve(resourceOf(name));
+          });
+        },
       });
+      renderStage("1", "?tab=yaml");
+      const loading = await screen.findByText("Loading YAML");
+      expect(loading.closest(`.${FULL_HEIGHT_FLOOR_CLASS}`)).toBeNull();
+      answer();
+      const editor = await screen.findByTestId("code-editor");
+      expect(editor.closest(`.${FULL_HEIGHT_FLOOR_CLASS}`)).not.toBeNull();
     });
 
     it("keeps the YAML tab of a pending stage with an empty state", async () => {

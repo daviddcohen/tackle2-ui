@@ -30,6 +30,7 @@ import {
 import { useFetchAgentRunTranscript } from "@app/queries/agentic";
 
 import { SectionEmpty } from "../../detail-section";
+import { FILLS_FULL_HEIGHT_VIEW } from "../full-height-view";
 import { LiveSentence } from "../live-status";
 
 import { TranscriptChat } from "./transcript-chat";
@@ -83,12 +84,6 @@ export interface AgentRunTranscriptProps {
    * stage that is not Running shows unfinished steps as "Not finished".
    */
   phase: RunStatus;
-  /**
-   * Height of the whole view in pixels: the chat takes what the sentence
-   * and any alert above it leave, and scrolls inside. Without one the chat
-   * is as tall as its messages.
-   */
-  height?: number;
   /** Opens the stage's logs; offered when there is no transcript. */
   onViewLogs?: () => void;
 }
@@ -106,7 +101,6 @@ export const AgentRunTranscript: React.FC<AgentRunTranscriptProps> = ({
   agentName,
   messages = NO_MESSAGES,
   phase,
-  height,
   onViewLogs,
 }) => {
   const { t } = useTranslation();
@@ -162,14 +156,14 @@ export const AgentRunTranscript: React.FC<AgentRunTranscriptProps> = ({
     );
   /**
    * A sentence (and the error of a failed refresh) above the chat, which
-   * fills the rest of `height`.
+   * fills the rest of the full height view and scrolls inside.
    */
   const withChat = (sentence: React.ReactNode, entries: TranscriptEntry[]) => (
     <Flex
       direction={{ default: "column" }}
       flexWrap={{ default: "nowrap" }}
       spaceItems={{ default: "spaceItemsMd" }}
-      style={height != null ? { height } : undefined}
+      className={FILLS_FULL_HEIGHT_VIEW}
     >
       {errorAlert && <FlexItem>{errorAlert}</FlexItem>}
       {sentence != null && <FlexItem>{sentence}</FlexItem>}
