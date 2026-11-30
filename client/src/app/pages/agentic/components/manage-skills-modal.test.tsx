@@ -190,10 +190,14 @@ describe("ManageSkillsModal", () => {
   });
 
   it("refuses to edit when a skill's associations are unknown", async () => {
-    serveSkills([
-      ...skills,
-      { ...skill("9", "Unknown usage"), associations: undefined },
-    ]);
+    // On the Hub associations are unknown for every skill at once (the
+    // attachments could not be read), not for one.
+    serveSkills(
+      [...skills, skill("9", "Unknown usage")].map((entry) => ({
+        ...entry,
+        associations: undefined,
+      }))
+    );
     renderModal(archetype);
 
     expect(

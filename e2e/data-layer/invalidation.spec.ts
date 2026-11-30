@@ -9,6 +9,7 @@ import {
   dialog,
   expect,
   gotoWorld,
+  hubAgenticGet,
   main,
   mainHeading,
   spaNavigate,
@@ -55,7 +56,10 @@ test("skill detail: the plans-resolving-skill table refreshes after its associat
 
   // The server recomputed which plans resolve the skill: only those whose
   // agents get it through a skill collection are left ...
-  const { plans } = await agenticGet<SkillPlans>(page, "/skills/3/plans");
+  const { plans } = await hubAgenticGet<SkillPlans>(
+    page,
+    "/skills/3/workflows"
+  );
   expect(
     plans.every(({ placements }) =>
       placements.every(({ from }) =>

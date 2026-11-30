@@ -9,27 +9,27 @@ import type {
 } from "@app/api/agentic/contract";
 
 import {
-  RenameNotSupportedError,
+  DISPLAY_NAME_ANNOTATION,
   WORKFLOW_RUN_LABEL,
-  assertNotRenamed,
   controllerOwnedSkills,
   isAgentTestRun,
   toAgent,
   toAgentSpec,
   toAgentTestRun,
+  toCreateMetadata,
   toCreateRunInput,
+  toDisplayName,
   toGatewaySpec,
   toMigrationPlan,
   toModel,
   toNameIndex,
-  toNewResourceName,
   toPlanRun,
-  toResourceName,
   toSkill,
   toSkillCardSpec,
   toSkillCollection,
   toSkillCollectionSpec,
   toStartResponse,
+  toUpdateTime,
   toVerificationStatus,
   toWorkflowRunInputs,
   toWorkflowSpec,
@@ -234,14 +234,47 @@ const agentRuns: AgentRun[] = [
 // ---------------------------------------------------------------------------
 
 describe("common", () => {
-  it("derives Kubernetes resource names from display text", () => {
-    expect(toResourceName("Java EE to Quarkus")).toBe("java-ee-to-quarkus");
-    expect(toResourceName("  Ünïcode / Café  ")).toBe("unicode-cafe");
-    expect(toResourceName("!!!")).toBe("");
-    expect(toResourceName("a".repeat(40) + " " + "b".repeat(40))).toHaveLength(
-      63
-    );
-    expect(toResourceName("abc def", 4)).toBe("abc");
+  it("reads the display name from the create-time annotation", () => {
+    expect(
+      toDisplayName({
+        name: "code-migrator",
+        annotations: { [DISPLAY_NAME_ANNOTATION]: " Code Migrator " },
+      })
+    ).toBe("Code Migrator");
+    expect(toDisplayName({ name: "code-migrator" })).toBe("code-migrator");
+    expect(
+      toDisplayName({
+        name: "code-migrator",
+        annotations: { [DISPLAY_NAME_ANNOTATION]: "  " },
+      })
+    ).toBe("code-migrator");
+  });
+
+  it("writes the resource name and the annotation on create", () => {
+    expect(toCreateMetadata(" Code Migrator ")).toEqual({
+      name: "code-migrator",
+      annotations: { [DISPLAY_NAME_ANNOTATION]: "Code Migrator" },
+    });
+    expect(() => toCreateMetadata("!!!")).toThrow("resource name");
+  });
+
+  it("takes the update time from the latest spec write", () => {
+    expect(
+      toUpdateTime({
+        name: "a",
+        managedFields: [
+          { manager: "hub", operation: "Update", time: "2026-11-02T10:00:00Z" },
+          {
+            manager: "controller",
+            operation: "Update",
+            subresource: "status",
+            time: "2026-11-03T10:00:00Z",
+          },
+          { manager: "hub", operation: "Update", time: "2026-11-01T10:00:00Z" },
+        ],
+      })
+    ).toBe("2026-11-02T10:00:00Z");
+    expect(toUpdateTime({ name: "a" })).toBeUndefined();
   });
 });
 
@@ -321,7 +354,7 @@ describe("Agent", () => {
   const skillNames = toNameIndex([toSkill(inlineCard)]);
 
   it("maps an Agent CRD with documented defaults", () => {
-    expect(toAgent(agent, skillNames)).toEqual({
+    expect(toAgent(agent, { skills: skillNames })).toEqual({
       id: "migrate",
       name: "migrate",
       description: "",
@@ -1176,27 +1209,5 @@ describe("run inputs", () => {
       { gateway: "claude-sonnet", params: { application_name: "x" } },
       { gateway: "claude-sonnet", params: { application_name: "x" } },
     ]);
-  });
-});
-
-describe("resource names and renames", () => {
-  it("builds a create name or explains why it cannot", () => {
-    expect(toNewResourceName("Java EE to Quarkus")).toBe("java-ee-to-quarkus");
-    expect(() => toNewResourceName("!!!")).toThrow("resource name");
-  });
-
-  it("accepts an update whose name maps to the current resource name", () => {
-    expect(() =>
-      assertNotRenamed("java-ee-to-quarkus", "java-ee-to-quarkus")
-    ).not.toThrow();
-    expect(() =>
-      assertNotRenamed("java-ee-to-quarkus", "Java EE to Quarkus")
-    ).not.toThrow();
-  });
-
-  it("rejects a rename", () => {
-    expect(() => assertNotRenamed("java-ee-to-quarkus", "Quarkus 3")).toThrow(
-      RenameNotSupportedError
-    );
   });
 });

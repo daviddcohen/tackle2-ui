@@ -6,6 +6,7 @@
 import axios, { AxiosError, isAxiosError } from "axios";
 
 import {
+  Agent,
   MigrationPlan,
   MigrationPlanRequest,
   ResolvePlanSkillsRequest,
@@ -46,6 +47,7 @@ import {
   updateProvider,
   updateSkill,
 } from "@app/api/rest/agentic";
+import { HUB_AGENTIC_PATHS as H } from "@app/api/rest/agentic/paths";
 import { server } from "@mocks/server";
 
 import { db, resetAgenticDb } from "./db";
@@ -63,13 +65,15 @@ const statusOf = async (promise: Promise<unknown>) => {
   }
 };
 
+/** The error message: `{ error }` on Hub routes, `{ message }` on prototype ones. */
 const messageOf = async (promise: Promise<unknown>) => {
   try {
     await promise;
     return "";
   } catch (error) {
-    const data = (error as AxiosError<{ message?: string }>).response?.data;
-    return data?.message ?? "";
+    const data = (error as AxiosError<{ error?: string; message?: string }>)
+      .response?.data;
+    return data?.error ?? data?.message ?? "";
   }
 };
 
@@ -84,7 +88,7 @@ beforeEach(() => {
 });
 
 describe("REST semantics", () => {
-  it("returns 404 for unknown ids on every detail route", async () => {
+  it("returns 404 for unknown names on every detail route, and 204 for a delete", async () => {
     expect(await statusOf(getSkillById("9999"))).toBe(404);
     expect(await statusOf(getAgentById("9999"))).toBe(404);
     expect(await statusOf(getSkillCollectionById("9999"))).toBe(404);
@@ -100,17 +104,18 @@ describe("REST semantics", () => {
         })
       )
     ).toBe(404);
-    expect(await statusOf(deleteAgent("9999"))).toBe(404);
+    // As on the Hub, deleting what is not there succeeds.
+    expect(await statusOf(deleteAgent("9999"))).toBe(200);
   });
 
-  it("assigns ids on create (string ids) and answers 201 with the entity", async () => {
+  it("names a created resource after its display name and answers 201 with it", async () => {
     const skill = await createSkill({
       name: "Brand new skill",
       description: "",
       sourceType: "inline",
       content: "# Hi",
     });
-    expect(typeof skill.id).toBe("string");
+    expect(skill.id).toBe("brand-new-skill");
     expect(skill.createTime).toBeDefined();
     expect((await getSkillById(skill.id)).name).toBe("Brand new skill");
   });
@@ -143,33 +148,29 @@ describe("REST semantics", () => {
     const before = await getSkills();
     expect(
       await messageOf(
-        axios.post(AGENTIC_ENDPOINTS.skills, {
-          ...base,
-          name: "Bad policy",
-          loadPolicy: "always",
+        axios.post(H.skills, {
+          metadata: { name: "bad-policy" },
+          spec: { displayName: "Bad policy", inline: "# Hi", type: "always" },
         })
       )
     ).toBe('loadPolicy must be "rule" or "skill".');
     expect(
       await statusOf(
-        axios.put(`${AGENTIC_ENDPOINTS.skills}/${rule.id}`, {
-          ...base,
-          name: "House rule",
-          loadPolicy: 1,
+        axios.put(`${H.skills}/${rule.id}`, {
+          spec: { displayName: "House rule", inline: "# Hi", type: 1 },
         })
       )
     ).toBe(400);
     expect(await getSkills()).toEqual(before);
   });
 
-  it("uses the URL id, never a body id", async () => {
+  it("uses the URL name, never the body's metadata", async () => {
     const before = await getSkills();
-    // A client bug sending another entity's id in the body must not matter.
-    await axios.put(`${AGENTIC_ENDPOINTS.skills}/1`, {
-      id: "2",
-      name: "Renamed skill one",
-      description: "",
-      sourceType: "inline",
+    // A client bug sending another resource's name must not matter: a PUT
+    // copies only the spec.
+    await axios.put(`${H.skills}/1`, {
+      metadata: { name: "2" },
+      spec: { displayName: "Renamed skill one", inline: "" },
     });
     const after = await getSkills();
     expect(after).toHaveLength(before.length);
@@ -182,13 +183,17 @@ describe("REST semantics", () => {
   it("rejects invalid payloads with 400 and saves nothing", async () => {
     const skillsBefore = (await getSkills()).length;
     const agentsBefore = (await getAgents()).length;
+    // The decoder is strict, as the Hub's.
     expect(
-      await statusOf(createSkill({} as Parameters<typeof createSkill>[0]))
-    ).toBe(400);
-    expect(
-      await statusOf(createAgent({} as Parameters<typeof createAgent>[0]))
-    ).toBe(400);
-    // Valid except for one unknown Skill reference: nothing is stored.
+      await messageOf(
+        axios.post(H.skills, {
+          metadata: { name: "unknown-field" },
+          spec: { displayName: "Unknown field", colour: "red" },
+        })
+      )
+    ).toBe('json: unknown field "colour"');
+    // Valid except for one unknown Skill reference: nothing is stored. (The
+    // mock checks references; a Hub stores them as given.)
     expect(
       await statusOf(
         createAgent({
@@ -216,47 +221,80 @@ describe("REST semantics", () => {
     ).toBe(400);
   });
 
-  it("rejects duplicate names with 409", async () => {
-    const message = await messageOf(
-      createSkillCollection({
-        name: "security AND compliance",
-        description: "",
-        skills: [{ id: "1" }],
-      })
-    );
-    expect(message).toMatch(/already exists/);
+  it("refuses a taken name or display name with a 500, as Kubernetes does", async () => {
+    const request = { description: "", skills: [{ id: "1" }] };
+    await createSkillCollection({ ...request, name: "Fresh pack" });
+    // The resource name is taken: AlreadyExists.
+    expect(
+      await messageOf(createSkillCollection({ ...request, name: "Fresh pack" }))
+    ).toBe('skillcollections.konveyor.io "fresh-pack" already exists');
+    // A display name another collection shows: the mock refuses it too.
+    const taken = createSkillCollection({
+      ...request,
+      name: "security AND compliance",
+    });
+    expect(await statusOf(taken)).toBe(500);
+    expect(
+      await messageOf(
+        createSkillCollection({ ...request, name: "security AND compliance" })
+      )
+    ).toMatch(/already exists/);
   });
 });
 
 describe("referential integrity", () => {
-  it("409s deletes of entities that are still referenced", async () => {
-    // Agent 1 is used by Plan stages.
-    expect(await messageOf(deleteAgent("1"))).toMatch(/used by \d+ Plan/);
-    // Skill 15 is used by agent Build Validator.
-    expect(await statusOf(deleteSkill("15"))).toBe(409);
-    // Model 4 (Llama) is used by agents.
-    expect(await messageOf(deleteModel("4"))).toMatch(/used by \d+ Agent/);
-    // Provider 1 is used by models.
-    expect(await messageOf(deleteProvider("1"))).toMatch(/used by \d+ Model/);
+  // The Hub has no in-use protection: Kubernetes deletes a referenced object
+  // and the references stay. The pages' usage checks guard deletes; plans
+  // (prototype routes) keep their guards.
+  it("deletes referenced entities as the Hub does, and keeps the references", async () => {
+    const references = {
+      // Skill 15 is used by agent Build Validator.
+      skill: () =>
+        db.agents.some(({ skills }) => skills.some(({ id }) => id === "15")),
+      // Model 4 (Llama) is used by agents.
+      model: () => db.agents.some(({ model }) => model.id === "4"),
+      // Provider 1 is used by models.
+      provider: () => db.models.some(({ provider }) => provider.id === "1"),
+      // Agent 1 is used by Plan stages.
+      agent: () =>
+        db.plans.some(({ stages }) =>
+          stages.some(({ agent }) => agent.id === "1")
+        ),
+    };
+    Object.values(references).forEach((holds) => expect(holds()).toBe(true));
+    await deleteSkill("15");
+    await deleteModel("4");
+    await deleteProvider("1");
+    await deleteAgent("1");
+    expect(db.skills.some(({ id }) => id === "15")).toBe(false);
+    expect(db.models.some(({ id }) => id === "4")).toBe(false);
+    expect(db.providers.some(({ id }) => id === "1")).toBe(false);
+    expect(db.agents.some(({ id }) => id === "1")).toBe(false);
+    Object.values(references).forEach((holds) => expect(holds()).toBe(true));
     // Plan 1 is used by plan runs.
     expect(await messageOf(deleteMigrationPlan("1"))).toMatch(/plan run/);
   });
 
-  it("409s deleting a Skill that is a collection member", async () => {
+  it("deletes a Skill that is a collection member; the collection keeps its entry", async () => {
     const skill = await createSkill({
       name: "Collected skill",
       description: "",
       sourceType: "inline",
     });
-    await createSkillCollection({
+    const collection = await createSkillCollection({
       name: "Holds one",
       description: "",
       skills: [{ id: skill.id }],
     });
-    expect(await messageOf(deleteSkill(skill.id))).toMatch(/collection/);
+    await deleteSkill(skill.id);
+    expect(
+      db.skillCollections
+        .find(({ id }) => id === collection.id)
+        ?.skills.map(({ id }) => id)
+    ).toEqual([skill.id]);
   });
 
-  it("cascades allowed deletes without leaving dangling references", async () => {
+  it("deletes an Agent with its Skill links; Agents keep a deleted collection's ref", async () => {
     // Test Runner (agent 4) is not used by any Plan; its skill links go with it.
     await deleteAgent("4");
     const skill6 = await getSkillById("6");
@@ -265,14 +303,13 @@ describe("referential integrity", () => {
         (a) => a.scope === "agent" && a.resource.id === "4"
       )
     ).toBe(false);
-    // Deleting a collection removes it from the agents that used it.
-    await deleteSkillCollection("1");
-    const agents = await getAgents();
-    expect(
+    const usesCollection = (agents: Agent[]) =>
       agents.some((agent) =>
         (agent.skillCollections ?? []).some((c) => c.id === "1")
-      )
-    ).toBe(false);
+      );
+    expect(usesCollection(await getAgents())).toBe(true);
+    await deleteSkillCollection("1");
+    expect(usesCollection(await getAgents())).toBe(true);
   });
 });
 

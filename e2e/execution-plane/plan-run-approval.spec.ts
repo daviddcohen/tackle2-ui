@@ -89,8 +89,8 @@ test.describe("Plan run approval", () => {
   // Regression guard: a stage first rendered as Pending that later becomes AwaitingApproval on the
   // same, already-mounted page must bring back the Approve button.
   // Run #4 (Java lift and shift) has a second approval gate on its last stage ("Review
-  // security"); with the interactive policy the server stops there after ~12 s
-  // of the fake clock.
+  // security"); with the mock's interactive policy (its default) the server stops
+  // there after ~12 s of the fake clock.
   test("a stage that transitions to awaiting approval gets the approval alert", async ({
     page,
   }) => {
@@ -99,13 +99,6 @@ test.describe("Plan run approval", () => {
       scenario: "actionRequired",
       stage: 1,
     });
-    await page.evaluate(() =>
-      fetch("/hub/prototype/agentic/execution-policy", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ interactionMode: "interactive" }),
-      })
-    );
     await approveStage(page);
     await expect(stageStatus(page, "Containerize")).toHaveText("Running");
     // Next approval gate on the same, already-mounted page.

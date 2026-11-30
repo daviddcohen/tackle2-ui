@@ -203,7 +203,9 @@ describe("AgentsPage", () => {
 
   it("holds the provider's place while the models load", async () => {
     useEndpoints({ plans: [] });
-    stubAgenticPending(server, "models");
+    // On the Hub an Agent's model name comes from the Gateways list, which
+    // the Models read shares; hold the providers the Models read joins.
+    stubAgenticPending(server, "providers");
     renderPage();
     await screen.findByRole("link", { name: "Code Migrator" });
     const codeMigrator = row("Code Migrator");
