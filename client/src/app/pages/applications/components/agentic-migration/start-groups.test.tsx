@@ -1,7 +1,6 @@
 jest.unmock("react-router-dom");
 
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import {
@@ -10,7 +9,10 @@ import {
   MigrationPlan,
   StartApplicationMigrationsRequest,
 } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  stubAgentic,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -386,36 +388,27 @@ describe("archetypeTargetProfiles", () => {
 
 describe("Run migration plan: the preview covers exactly what Run sends", () => {
   beforeEach(() => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.json(plans))
-      ),
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, async (req, res, ctx) => {
-        const body = await req.json();
-        return res(
-          ctx.json({
-            stages: [
-              {
-                order: 1,
-                name: "Migrate",
-                agent: { id: "a1", name: "Code Migrator" },
-                skills: [],
-              },
-            ],
-            everyStage: (body.applications ?? []).map(
-              ({ id }: { id: number }) => ({
-                application: {
-                  id,
-                  name: rows.find((row) => row.application.id === id)
-                    ?.application.name,
-                },
-                skills: [],
-              })
-            ),
-          })
-        );
-      })
-    );
+    stubAgentic(server, {
+      plans,
+      planSkillsResolve: (request) => ({
+        stages: [
+          {
+            order: 1,
+            name: "Migrate",
+            agent: { id: "a1", name: "Code Migrator" },
+            skills: [],
+          },
+        ],
+        everyStage: (request.applications ?? []).map(({ id }) => ({
+          application: {
+            id,
+            name: rows.find((row) => row.application.id === id)?.application
+              .name as string,
+          },
+          skills: [],
+        })),
+      }),
+    });
   });
 
   const run = async (
@@ -582,11 +575,7 @@ describe("Run migration plan: the preview covers exactly what Run sends", () => 
     const user = userEvent.setup();
     // The plans list answers late: meanwhile the preview loads the fixed
     // plan's skills for the selected application.
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.delay(5000), ctx.json([]))
-      )
-    );
+    stubAgenticPending(server, "plans");
     render(
       <MemoryRouter>
         <MigrationPreflightModal

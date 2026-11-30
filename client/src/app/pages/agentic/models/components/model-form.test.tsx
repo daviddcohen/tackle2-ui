@@ -2,10 +2,22 @@ import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
-import { Agent, ModelProjection, ModelRequest, Provider } from "@app/agentic";
+import {
+  Agent,
+  ModelProjection,
+  ModelRequest,
+  Provider,
+  WithId,
+} from "@app/agentic";
 import { Identity } from "@app/api/models";
 import { hub } from "@app/api/rest";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  type AgenticWriteReplies,
+  defaultReply,
+  recordAgenticWrites,
+  stubAgentic,
+  stubAgenticError,
+} from "@app/test-config/agentic-stubs";
 import {
   fireEvent,
   render,
@@ -66,46 +78,39 @@ const renderForm = (props: React.ComponentProps<typeof ModelForm>) =>
   );
 
 describe("ModelForm", () => {
-  let updates: ModelRequest[];
+  let updates: WithId<ModelRequest>[];
   let creates: ModelRequest[];
   let existingModels: ModelProjection[];
   let agents: Agent[];
   let hubIdentities: Identity[];
 
   beforeEach(() => {
-    updates = [];
-    creates = [];
     existingModels = [model];
     agents = [];
     hubIdentities = identities;
+    stubAgentic(server, {
+      agents: () => agents,
+      models: () => existingModels,
+      providers: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return providers;
+      },
+      availableModels: ({ providerId }) => availableModels[providerId] ?? [],
+    });
     server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.json(agents))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-        res(ctx.json(existingModels))
-      ),
       rest.get(hub`/identities`, (_req, res, ctx) =>
         res(ctx.json(hubIdentities))
-      ),
-      rest.post(AGENTIC_ENDPOINTS.models, async (req, res, ctx) => {
-        creates.push(await req.json());
-        return res(ctx.status(201), ctx.json({}));
-      }),
-      rest.get(AGENTIC_ENDPOINTS.providers, (_req, res, ctx) =>
-        res(ctx.delay(50), ctx.json(providers))
-      ),
-      rest.get(
-        `${AGENTIC_ENDPOINTS.providers}/:id/available-models`,
-        (req, res, ctx) =>
-          res(ctx.json(availableModels[req.params.id as string] ?? []))
-      ),
-      rest.put(`${AGENTIC_ENDPOINTS.models}/:id`, async (req, res, ctx) => {
-        updates.push(await req.json());
-        return res(ctx.status(204));
-      })
+      )
     );
+    expectWrites({});
   });
+
+  /** Records the model writes; only those in `expected` succeed. */
+  const expectWrites = (expected: AgenticWriteReplies<"models">) => {
+    const writes = recordAgenticWrites(server, "models", expected);
+    updates = writes.update;
+    creates = writes.create;
+  };
 
   const providerInput = () =>
     document.querySelector<HTMLInputElement>("#model-provider-select-input");
@@ -113,6 +118,7 @@ describe("ModelForm", () => {
     document.querySelector<HTMLInputElement>("#model-id-select-input");
 
   it("edits without wiping the Model ID; the provider is pre-selected once providers load", async () => {
+    expectWrites({ update: defaultReply });
     const user = userEvent.setup();
     const onClose = jest.fn();
     renderForm({ model, onClose });
@@ -137,6 +143,7 @@ describe("ModelForm", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(updates).toEqual([
       {
+        id: "m1",
         name: "Claude renamed",
         description: "Reasoning model.",
         provider: { id: "p1" },
@@ -173,6 +180,7 @@ describe("ModelForm", () => {
   });
 
   it("creates the first Model with a credential from the Hub identities", async () => {
+    expectWrites({ create: {} as ModelProjection });
     existingModels = [];
     const user = userEvent.setup();
     const onClose = jest.fn();
@@ -248,11 +256,7 @@ describe("ModelForm", () => {
   });
 
   it("never looks unused while the agents load or after they fail", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.status(500))
-      )
-    );
+    stubAgenticError(server, "agents", 500);
     renderForm({ model, onClose: jest.fn() });
     expect(await screen.findByText("terms.loading")).toBeInTheDocument();
     expect(

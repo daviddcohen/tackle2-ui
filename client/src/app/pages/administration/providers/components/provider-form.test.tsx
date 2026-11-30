@@ -1,8 +1,12 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 
 import { ModelProjection, Provider, ProviderRequest } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  agenticError,
+  recordAgenticWrites,
+  stubAgentic,
+  stubAgenticError,
+} from "@app/test-config/agentic-stubs";
 import {
   fireEvent,
   render,
@@ -40,30 +44,30 @@ describe("ProviderForm", () => {
     rejected = 0;
     createStatus = 201;
     models = [];
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-        res(ctx.json(models))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.providers, (_req, res, ctx) =>
-        res(ctx.json([existing]))
-      ),
-      rest.post(AGENTIC_ENDPOINTS.providers, async (req, res, ctx) => {
-        const body = await req.json();
+    stubAgentic(server, {
+      models: () => models,
+      providers: [existing],
+    });
+    recordAgenticWrites(server, "providers", {});
+  });
+
+  /** Accepts provider creates, answering per `createStatus`. */
+  const expectCreates = () =>
+    recordAgenticWrites(server, "providers", {
+      create: (request) => {
         if (createStatus !== 201) {
           rejected += 1;
-          return res(
-            ctx.status(createStatus),
-            ctx.json({ message: "Provider name already exists." })
-          );
+          return agenticError(createStatus, "Provider name already exists.");
         }
-        created.push(body);
-        return res(
-          ctx.status(201),
-          ctx.json({ ...body, id: "9", verificationStatus: "pending" })
-        );
-      })
-    );
-  });
+        created.push(request);
+        // The created provider: the request with its id and status.
+        return {
+          ...request,
+          id: "9",
+          verificationStatus: "pending",
+        } as unknown as Provider;
+      },
+    });
 
   it("opens without fields in an error state", async () => {
     render(<ProviderForm provider={null} onClose={jest.fn()} />);
@@ -93,6 +97,7 @@ describe("ProviderForm", () => {
   // The footer button submits through form="provider-form"; jsdom has no
   // implicit (Enter) submission for it, which e2e providers.spec.ts covers.
   it("submits from the footer and closes once the server accepted it", async () => {
+    expectCreates();
     const user = userEvent.setup();
     const onClose = jest.fn();
     render(<ProviderForm provider={null} onClose={onClose} />);
@@ -116,6 +121,7 @@ describe("ProviderForm", () => {
   });
 
   it("stays open with the input when the server rejects the save", async () => {
+    expectCreates();
     createStatus = 409;
     const user = userEvent.setup();
     const onClose = jest.fn();
@@ -156,11 +162,7 @@ describe("ProviderForm", () => {
   });
 
   it("never looks unused while the models load or after they fail", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-        res(ctx.status(500))
-      )
-    );
+    stubAgenticError(server, "models", 500);
     render(<ProviderForm provider={existing} onClose={jest.fn()} />);
     expect(await screen.findByText("terms.loading")).toBeInTheDocument();
     expect(
