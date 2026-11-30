@@ -1,30 +1,19 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { generatePath, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
-  Alert,
-  AlertActionLink,
-  Button,
   Content,
   PageSection,
-  Skeleton,
   Tab,
   TabTitleText,
   Tabs,
-  Tooltip,
 } from "@patternfly/react-core";
-import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { DevPaths } from "@app/Paths";
-import {
-  MigrationPath,
-  ResolvePlanSkillsRequest,
-  getPlanConfigurationChecks,
-  planStagesInOrder,
-} from "@app/agentic";
+import { ResolvePlanSkillsRequest, planStagesInOrder } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { adminViewScopes } from "@app/auth/roles-to-scopes";
-import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
 import {
   DetailTabPanel,
@@ -32,17 +21,10 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
-import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
-import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
-import { planApplicationsLocation } from "@app/pages/agentic/paths";
-import { targetProfilePath } from "@app/pages/archetypes/paths";
 import {
-  planSkillsState,
-  useFetchAgents,
   useFetchMigrationPlanById,
-  useFetchModels,
   useFetchPlanRuns,
   useResolvePlanSkills,
 } from "@app/queries/agentic";
@@ -51,26 +33,21 @@ import {
   agenticWorkflowsWriteScopes,
 } from "@app/scopes";
 
-import { ConfigurationStatus } from "../../components/agentic-status";
-import { CountLink } from "../../components/count-link";
-import {
-  DetailFacts,
-  DetailSection,
-  DetailSections,
-  LinkLabels,
-  SectionEmpty,
-} from "../../components/detail-section";
-import { PlanRunsTable } from "../../components/plan-runs-table";
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
-import { StageSkillsTable } from "../../components/stage-skills-table";
-import { PlanConfigurationAlert } from "../components/plan-configuration-alert";
 import {
   getPlanDeleteBlocker,
   useDeletePlanDialog,
 } from "../components/plan-delete";
-import { getRunBlocker, preflightPlanOf } from "../components/plan-run-blocker";
-import { StagesTable } from "../components/stages-table";
+import {
+  getRunBlocker,
+  preflightPlanOf,
+  runApplicationsOf,
+} from "../components/plan-run-blocker";
+import { useLoadedAgentsAndModels } from "../components/use-loaded-agents-and-models";
 import { PlanWizard } from "../plan-wizard/plan-wizard";
+
+import { PlanDetailsTab } from "./plan-details-tab";
+import { PlanRunsTab } from "./plan-runs-tab";
 
 const PLAN_DETAIL_TABS = ["details", "runs"] as const;
 type PlanDetailTab = (typeof PLAN_DETAIL_TABS)[number];
@@ -82,42 +59,6 @@ const tabTitleKeys: Record<PlanDetailTab, string> = {
 
 const PANEL_PREFIX = "plan-detail";
 const panelId = (tab: PlanDetailTab) => tabPanelId(PANEL_PREFIX, tab);
-
-/**
- * Every migration path that uses the plan as link labels ("Quarkus 3.x
- * (Java EE Application)"), "Not assigned" when no target profile uses it,
- * or "Unavailable" when the server does not report them.
- */
-const TargetProfilesFact: React.FC<{
-  migrationPaths: MigrationPath[] | undefined;
-  linkCrumbs: BreadcrumbEntry[];
-}> = ({ migrationPaths, linkCrumbs }) => {
-  const { t } = useTranslation();
-  if (migrationPaths == null) {
-    return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
-  }
-  if (migrationPaths.length === 0) {
-    // A plan no target profile uses runs when someone picks it: "Not
-    // assigned", not a failed read.
-    return <EmptyTextMessage message={t("agentic.execution.notAssigned")} />;
-  }
-  return (
-    <LinkLabels
-      items={migrationPaths.map(({ archetype, targetProfile }) => ({
-        id: `${archetype.id}-${targetProfile.id}`,
-        name: t("agentic.skill.targetProfileOption", {
-          profile: targetProfile.name,
-          archetype: archetype.name,
-        }),
-        to: breadcrumbTo(
-          targetProfilePath(archetype.id, targetProfile.id),
-          "",
-          linkCrumbs
-        ),
-      }))}
-    />
-  );
-};
 
 const PlanDetailsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -134,21 +75,16 @@ const PlanDetailsPage: React.FC = () => {
     useFetchMigrationPlanById(planId);
   const {
     agents,
-    isLoading: isLoadingAgents,
-    fetchError: agentsFetchError,
-  } = useFetchAgents();
-  const {
     models,
-    isLoading: isLoadingModels,
-    fetchError: modelsFetchError,
-  } = useFetchModels();
+    isLoading: isLoadingConfiguration,
+  } = useLoadedAgentsAndModels();
   const {
     planRuns,
     isLoading: isLoadingRuns,
     fetchError: runsFetchError,
   } = useFetchPlanRuns(planId);
   // The same server resolution the wizard shows, for the saved plan and its
-  // exclusions.
+  // exclusions. Without target profile plans no target profile uses it.
   const skillsRequest = React.useMemo<ResolvePlanSkillsRequest | undefined>(
     () =>
       migrationPlan == null
@@ -158,16 +94,20 @@ const PlanDetailsPage: React.FC = () => {
               agent: { id: stage.agent.id },
               name: stage.name,
             })),
-            targetProfiles: (migrationPlan.migrationPaths ?? []).map(
-              ({ targetProfile }) => ({ id: targetProfile.id })
-            ),
+            targetProfiles: capabilities.targetProfilePlans
+              ? (migrationPlan.migrationPaths ?? []).map(
+                  ({ targetProfile }) => ({ id: targetProfile.id })
+                )
+              : [],
             excludedSkills: (migrationPlan.excludedSkills ?? []).map(
               (skill) => ({ id: skill.id })
             ),
           },
     [migrationPlan]
   );
-  const skillsQuery = useResolvePlanSkills(skillsRequest);
+  const skillsQuery = useResolvePlanSkills(skillsRequest, {
+    enabled: capabilities.planSkillResolve,
+  });
   const [isEditOpen, setIsEditOpen] = React.useState(false);
   const { requestDelete, dialog: deleteDialog } = useDeletePlanDialog(() =>
     navigate(DevPaths.migrationPlans)
@@ -185,12 +125,8 @@ const PlanDetailsPage: React.FC = () => {
     ]
   );
   const launcher = useRunMigrationPlanLauncher({ linkCrumbs: planChildCrumbs });
-  // Plans are assigned on an archetype's Target profiles page.
-  const ArchetypesLink = useLinkComponent(
-    breadcrumbTo(DevPaths.archetypes, "", planChildCrumbs)
-  );
 
-  if (!migrationPlan) {
+  if (migrationPlan == null) {
     if (isLoading) {
       return <EntityDetailLoading breadcrumbs={breadcrumbs} />;
     }
@@ -206,105 +142,17 @@ const PlanDetailsPage: React.FC = () => {
     );
   }
 
-  const migrationPaths = migrationPlan.migrationPaths;
-  const impact = migrationPlan.applicationImpact;
-  const runCount = migrationPlan.runCount;
-  const isLoadingConfiguration = isLoadingAgents || isLoadingModels;
-  const loadedAgents =
-    isLoadingAgents || agentsFetchError != null ? undefined : agents;
-  const loadedModels =
-    isLoadingModels || modelsFetchError != null ? undefined : models;
-  const configurationChecks = getPlanConfigurationChecks(
-    migrationPlan,
-    loadedAgents,
-    loadedModels
-  );
   const runBlockedReason = getRunBlocker(migrationPlan, canManagePlans, t);
   // Runs the plan's own applications, the plan fixed (undefined without the run scope).
   const runPlan =
     launcher.open != null
       ? () =>
           launcher.open?.(
-            impact?.applications ?? [],
+            runApplicationsOf(migrationPlan),
             preflightPlanOf(migrationPlan)
           )
       : undefined;
-  const notEvaluatedDetails = configurationChecks
-    .filter((check) => check.status === "notEvaluated")
-    .map((check) => t(check.detailKey, check.detailValues))
-    .join(" ");
-  const configurationStatus = (
-    <ConfigurationStatus checks={configurationChecks} />
-  );
-  const childLink = (pathname: string, search = "") =>
-    breadcrumbTo(pathname, search, planChildCrumbs);
-
-  // After an edit the previous plan's rows are not shown while the saved
-  // plan resolves: their exclusions can be out of date.
-  const skillsState = planSkillsState(skillsQuery);
-
-  // The configuration alert says what is wrong; the Configuration fact
-  // would repeat it with another count, so it shows only without the alert
-  // (Ready, Not evaluated).
-  const hasConfigurationIssue = configurationChecks.some(
-    (check) => check.status === "issue"
-  );
-  const facts: [string, React.ReactNode][] = [
-    [
-      t("terms.targetProfiles"),
-      <TargetProfilesFact
-        key="profiles"
-        migrationPaths={migrationPaths}
-        linkCrumbs={planChildCrumbs}
-      />,
-    ],
-    [
-      t("terms.applications"),
-      impact == null ? (
-        <EmptyTextMessage message={t("agentic.common.unavailable")} />
-      ) : impact.matching === 0 ? (
-        <EmptyTextMessage message={t("terms.none")} />
-      ) : (
-        <CountLink
-          to={planApplicationsLocation(migrationPlan.id, planChildCrumbs)}
-        >
-          {t("agentic.plan.applicationCount", { count: impact.matching })}
-        </CountLink>
-      ),
-    ],
-    [
-      t("agentic.plan.runs"),
-      runCount == null ? (
-        <EmptyTextMessage message={t("agentic.common.unavailable")} />
-      ) : runCount === 0 ? (
-        <EmptyTextMessage message={t("terms.none")} />
-      ) : (
-        // The Runs tab of this page: switch tabs, do not navigate.
-        <Button
-          variant="link"
-          isInline
-          className={textStyles.textNowrap}
-          onClick={() => setActiveTab("runs")}
-        >
-          {t("agentic.plan.runCount", { count: runCount })}
-        </Button>
-      ),
-    ],
-  ];
-  if (!hasConfigurationIssue) {
-    facts.push([
-      t("agentic.plan.configuration"),
-      isLoadingConfiguration ? (
-        <Skeleton width="8rem" screenreaderText={t("terms.loading")} />
-      ) : notEvaluatedDetails ? (
-        <Tooltip content={notEvaluatedDetails}>
-          <span tabIndex={0}>{configurationStatus}</span>
-        </Tooltip>
-      ) : (
-        configurationStatus
-      ),
-    ]);
-  }
+  const onEdit = canManagePlans ? () => setIsEditOpen(true) : undefined;
 
   return (
     <>
@@ -313,7 +161,7 @@ const PlanDetailsPage: React.FC = () => {
           title={migrationPlan.name}
           breadcrumbs={breadcrumbs}
           description={
-            migrationPlan.description ? (
+            capabilities.entityDescriptions && migrationPlan.description ? (
               <Content component="p">{migrationPlan.description}</Content>
             ) : undefined
           }
@@ -332,7 +180,7 @@ const PlanDetailsPage: React.FC = () => {
                       ]
                     : []
                 }
-                onEdit={canManagePlans ? () => setIsEditOpen(true) : undefined}
+                onEdit={onEdit}
                 onDelete={
                   canManagePlans
                     ? () => requestDelete(migrationPlan)
@@ -373,86 +221,17 @@ const PlanDetailsPage: React.FC = () => {
         eventKey="details"
         activeKey={activeTab}
       >
-        <PageSection hasBodyWrapper={false}>
-          <DetailSections>
-            {hasConfigurationIssue && (
-              <PlanConfigurationAlert
-                plan={migrationPlan}
-                checks={configurationChecks}
-                agents={loadedAgents ?? []}
-                models={loadedModels ?? []}
-                canViewModels={canViewModels}
-                onEdit={canManagePlans ? () => setIsEditOpen(true) : undefined}
-              />
-            )}
-            {migrationPaths?.length === 0 && (
-              <Alert
-                variant="info"
-                isInline
-                title={t("agentic.plan.notAssignedTitle")}
-                actionLinks={
-                  <AlertActionLink component={ArchetypesLink}>
-                    {t("agentic.execution.goToArchetypes")}
-                  </AlertActionLink>
-                }
-              >
-                {t("agentic.plan.notAssignedBody")}
-              </Alert>
-            )}
-            <DetailFacts facts={facts} />
-            <DetailSection
-              title={t("agentic.plan.stages")}
-              description={t("agentic.plan.stagesDescription")}
-            >
-              <StagesTable
-                aria-label={t("agentic.plan.stages")}
-                rows={planStagesInOrder(migrationPlan).map((stage) => ({
-                  key: stage.id,
-                  name: stage.name,
-                  agentId: stage.agent.id,
-                  agentName: stage.agent.name,
-                  instructions: stage.instructions,
-                  requiresApproval: stage.requiresApproval,
-                }))}
-                agents={loadedAgents}
-                models={loadedModels}
-                isLoading={isLoadingConfiguration}
-                agentLinkTo={(agentId) =>
-                  childLink(generatePath(DevPaths.agentDetails, { agentId }))
-                }
-              />
-            </DetailSection>
-            <DetailSection
-              title={t("agentic.stageSkills.title")}
-              // The Every stage note sits here, after the first sentence:
-              // the table's Every stage title carries only the subtitle that
-              // every context shows.
-              description={t("agentic.planDetail.skillsByStageDescription", {
-                everyStage:
-                  (migrationPaths ?? []).length > 0
-                    ? t("agentic.stageSkills.everyStagePlanNote")
-                    : t("agentic.stageSkills.everyStageNoPath"),
-              })}
-            >
-              <StageSkillsTable
-                skills={
-                  skillsState === "ready"
-                    ? skillsQuery.skillsByStage
-                    : undefined
-                }
-                context="plan"
-                linkTo={childLink}
-                // The Stages table above uses 0 and up.
-                rowIndexOffset={100}
-                unavailableText={t("agentic.planDetail.skillsNotAvailable")}
-                aria-label={t("agentic.stageSkills.title")}
-                isLoading={skillsState === "loading"}
-                isError={skillsState === "error"}
-                onRetry={() => void skillsQuery.refetch()}
-              />
-            </DetailSection>
-          </DetailSections>
-        </PageSection>
+        <PlanDetailsTab
+          migrationPlan={migrationPlan}
+          agents={agents}
+          models={models}
+          isLoadingConfiguration={isLoadingConfiguration}
+          canViewModels={canViewModels}
+          onEdit={onEdit}
+          skillsQuery={skillsQuery}
+          planChildCrumbs={planChildCrumbs}
+          onShowRuns={() => setActiveTab("runs")}
+        />
       </DetailTabPanel>
 
       <DetailTabPanel
@@ -460,55 +239,14 @@ const PlanDetailsPage: React.FC = () => {
         eventKey="runs"
         activeKey={activeTab}
       >
-        <PageSection hasBodyWrapper={false}>
-          {isLoadingRuns || runsFetchError != null ? (
-            // The spinner and error rows of the table.
-            <DetailSection title={t("agentic.planDetail.runsTitleEmpty")}>
-              <PlanRunsTable
-                runs={[]}
-                isLoading={isLoadingRuns}
-                fetchError={runsFetchError}
-                showPlan={false}
-                linkTo={(pathname, search = "") =>
-                  breadcrumbTo(pathname, search, planChildCrumbs)
-                }
-              />
-            </DetailSection>
-          ) : planRuns.length === 0 ? (
-            <DetailSection title={t("agentic.planDetail.runsTitleEmpty")}>
-              <SectionEmpty
-                action={
-                  runPlan == null ? undefined : runBlockedReason != null ? (
-                    <Tooltip content={runBlockedReason}>
-                      <Button variant="link" isInline isAriaDisabled>
-                        {t("agentic.execution.startMigration")}
-                      </Button>
-                    </Tooltip>
-                  ) : (
-                    <Button variant="link" isInline onClick={runPlan}>
-                      {t("agentic.execution.startMigration")}
-                    </Button>
-                  )
-                }
-              >
-                {t("agentic.planDetail.runsEmptyDescription")}
-              </SectionEmpty>
-            </DetailSection>
-          ) : (
-            <DetailSection
-              title={t("agentic.planDetail.runsTitle", {
-                count: planRuns.length,
-              })}
-              description={t("agentic.planDetail.runsDescription")}
-            >
-              <PlanRunsTable
-                runs={planRuns}
-                showPlan={false}
-                linkTo={childLink}
-              />
-            </DetailSection>
-          )}
-        </PageSection>
+        <PlanRunsTab
+          planRuns={planRuns}
+          isLoading={isLoadingRuns}
+          fetchError={runsFetchError}
+          planChildCrumbs={planChildCrumbs}
+          runPlan={runPlan}
+          runBlockedReason={runBlockedReason}
+        />
       </DetailTabPanel>
 
       <PlanWizard

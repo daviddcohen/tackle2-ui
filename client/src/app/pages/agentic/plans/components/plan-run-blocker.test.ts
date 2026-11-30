@@ -1,8 +1,13 @@
 import { TFunction } from "i18next";
 
 import { MigrationPlan } from "@app/agentic";
+import { withCapabilities } from "@app/test-config/capabilities";
 
-import { getRunBlocker, preflightPlanOf } from "./plan-run-blocker";
+import {
+  getRunBlocker,
+  preflightPlanOf,
+  runApplicationsOf,
+} from "./plan-run-blocker";
 
 const t = ((key: string, values?: Record<string, unknown>) =>
   values == null ? key : `${key} ${JSON.stringify(values)}`) as TFunction;
@@ -110,6 +115,53 @@ describe("getRunBlocker", () => {
     expect(
       getRunBlocker({ ...plan, applicationImpact: { matching: 2 } }, true, t)
     ).toBe("agentic.plan.runBlocked.unavailable");
+  });
+});
+
+describe("getRunBlocker without target profile plans on the server", () => {
+  beforeEach(() => withCapabilities({ targetProfilePlans: false }));
+
+  it("sends a plan with stages to the Application inventory, whatever its target profiles and applications", () => {
+    // The Hub reports neither, so the plan has no applications to run.
+    expect(
+      getRunBlocker(
+        { ...plan, migrationPaths: undefined, applicationImpact: undefined },
+        true,
+        t
+      )
+    ).toBe("agentic.plan.runBlocked.fromApplications");
+    expect(
+      getRunBlocker(
+        {
+          ...plan,
+          migrationPaths: [],
+          applicationImpact: { matching: 0, applications: [] },
+        },
+        true,
+        t
+      )
+    ).toBe("agentic.plan.runBlocked.fromApplications");
+  });
+
+  it("still names a plan without stages, with the edit fix only for editors", () => {
+    const noStages = { ...plan, stages: [], migrationPaths: [] };
+    expect(getRunBlocker(noStages, true, t)).toBe(
+      "agentic.plan.runBlocked.noStagesEdit"
+    );
+    expect(getRunBlocker(noStages, false, t)).toBe(
+      "agentic.plan.runBlocked.noStages"
+    );
+  });
+});
+
+describe("runApplicationsOf", () => {
+  it("preselects the plan's own applications", () => {
+    expect(runApplicationsOf(plan)).toEqual([
+      { id: 1, name: "Customer Management" },
+    ]);
+    expect(
+      runApplicationsOf({ ...plan, applicationImpact: undefined })
+    ).toEqual([]);
   });
 });
 
