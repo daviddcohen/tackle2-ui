@@ -573,7 +573,7 @@ describe("MigrationTab", () => {
       expect(status).toHaveTextContent("agentic.runStatus.succeeded");
     });
 
-    it("names the latest run's plan, and Unavailable for the target profile, without target profile plans", () => {
+    it("names the latest run's plan, and hides the target profile, without target profile plans", () => {
       withCapabilities({ targetProfilePlans: false });
       // The composed view: configured, no target profile, no plan of its own.
       mockState.migration = view({
@@ -588,9 +588,7 @@ describe("MigrationTab", () => {
         stageRun(1, "Prepare proposal", "Running"),
       ]);
       renderTab(application([{ id: 4, name: "Java EE Application" }]));
-      expect(fact("terms.targetProfile")).toHaveTextContent(
-        "agentic.common.unavailable"
-      );
+      expect(screen.queryByText("terms.targetProfile")).toBeNull();
       expect(
         within(fact("agentic.entity.migrationPlan")).getByRole("link", {
           name: "Spring Boot upgrade",
@@ -598,7 +596,7 @@ describe("MigrationTab", () => {
       ).toHaveAttribute("href", "/migration-plans/2");
     });
 
-    it("says Unavailable for the target profile and plan without target profile plans or a run plan", () => {
+    it("hides the target profile and says Unavailable for the plan without target profile plans or a run plan", () => {
       withCapabilities({ targetProfilePlans: false });
       // The composed view: configured, no target profile, no plan.
       mockState.migration = view({
@@ -612,9 +610,7 @@ describe("MigrationTab", () => {
         stageRun(1, "Prepare proposal", "Running"),
       ]);
       renderTab(application([{ id: 4, name: "Java EE Application" }]));
-      expect(fact("terms.targetProfile")).toHaveTextContent(
-        "agentic.common.unavailable"
-      );
+      expect(screen.queryByText("terms.targetProfile")).toBeNull();
       expect(fact("agentic.entity.migrationPlan")).toHaveTextContent(
         "agentic.common.unavailable"
       );

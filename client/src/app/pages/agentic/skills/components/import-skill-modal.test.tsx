@@ -128,6 +128,38 @@ describe("ImportSkillModal", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("keeps a taken frontmatter name refused after the content is edited", async () => {
+    recordAgenticWrites(server, "skills", {
+      create: agenticError(
+        500,
+        'skillcards.agentic.konveyor.io "taken-skill" already exists'
+      ),
+    });
+    render(<ImportSkillModal isOpen onClose={jest.fn()} />);
+    const user = await upload(
+      "taken.md",
+      "---\nname: taken-skill\ndescription: Taken.\n---\nBody"
+    );
+    const importButton = screen.getByRole("button", {
+      name: "agentic.skill.importConfirm",
+    });
+    await waitFor(() => expect(importButton).toBeEnabled());
+    await user.click(importButton);
+    await screen.findByText(
+      "agentic.skill.validation.frontmatterNameDuplicate"
+    );
+
+    // A whitespace edit keeps the same frontmatter name: still taken.
+    const content = document.querySelector<HTMLTextAreaElement>(
+      "#import-skill-modal textarea"
+    );
+    await user.type(content!, " ");
+    expect(
+      screen.getByText("agentic.skill.validation.frontmatterNameDuplicate")
+    ).toBeInTheDocument();
+    expect(importButton).toBeDisabled();
+  });
+
   it("creates the Skill without using the help text as its description", async () => {
     const onClose = jest.fn();
     render(<ImportSkillModal isOpen onClose={onClose} />);

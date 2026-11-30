@@ -67,7 +67,7 @@ describe("PlanWizard: the model of a stage agent", () => {
     await user.click(option);
     expect(
       screen.getByText(
-        "Agent migration-plan-agent has no model, and the run does not set one."
+        "migration-plan-agent has no model. A plan run cannot start until it has one."
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/which is not verified/)).toBeNull();

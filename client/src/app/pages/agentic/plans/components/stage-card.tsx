@@ -166,9 +166,7 @@ export const StageCard: React.FC<StageCardProps> = ({
   ) : agentHasNoModel(selectedAgent) ? (
     <>
       <HelperTextItem variant="warning">
-        {t("agentic.execution.preflightReason.noModel", {
-          agent: selectedAgent.name,
-        })}
+        {t("agentic.plan.agentNoModel", { agent: selectedAgent.name })}
       </HelperTextItem>
       {agentSkillsHelper(selectedAgent)}
     </>

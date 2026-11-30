@@ -49,8 +49,9 @@ export interface ProposedCapabilities {
    * paths and application impact, a plan run's target profiles, and starting
    * a run with the recommended plan.
    *
-   * Off: assignment actions are hidden, the target profile plan reads
-   * "Unavailable", and a run needs an explicit plan.
+   * Off: assignment actions and the plans list column are hidden, and so
+   * are the Migration tab's Target profile fact and the plan page's Target
+   * profiles and Applications facts; a run needs an explicit plan.
    *
    * Waits on: a workflow reference on the Hub TargetProfile and the API to
    * set it. Today it has only `name`, `generators` and `analysisProfile`
@@ -107,8 +108,8 @@ export interface ProposedCapabilities {
    * skill form's scope pickers, Manage skills on archetypes, target profiles
    * and the application Skills tab, and the matching usage rows.
    *
-   * Off: the pickers, Manage skills and the archetype drawer's Skills fact
-   * are hidden; Hub-scope skill cells read "Unavailable". Skills attached to
+   * Off: the pickers, Manage skills, the archetype drawer's Skills fact and
+   * the pages that show Hub-scope skills are hidden. Skills attached to
    * Agents are supported.
    *
    * Waits on: a Hub relation from SkillCard to archetype, target profile and
@@ -221,8 +222,8 @@ export interface ProposedCapabilities {
    * Descriptions of Agents, Models, Skill collections and Plans: the form
    * fields, the writes, and where they are shown.
    *
-   * Off: description inputs are hidden and never sent; shown descriptions
-   * read "Unavailable". Skill descriptions are supported
+   * Off: description inputs are hidden and never sent, and descriptions
+   * are not shown. Skill descriptions are supported
    * (`SkillCard.spec.description`), and display names live in the
    * create-time `konveyor.io/display-name` annotation, so neither is gated.
    * The same proposed fields carry renames (`spec.displayName`): off, an
@@ -239,8 +240,8 @@ export interface ProposedCapabilities {
    * Agent capabilities: the Capabilities field of the agent form and the
    * capabilities shown on an Agent's details.
    *
-   * Off: the field is hidden and nothing is sent; shown capabilities read
-   * "Unavailable".
+   * Off: the field and the Capabilities fact are hidden, and nothing is
+   * sent.
    *
    * Waits on: a `capabilities` field on `AgentSpec`, which has `image`,
    * `prompt`, `gateways`, `skillCards`, `skillCollections`, `params`,
@@ -254,8 +255,8 @@ export interface ProposedCapabilities {
    * What a run produced: its commits and pushed branch on the Migration tab,
    * plan runs and stage runs.
    *
-   * Off: the stage page has no Commits section and a plan run's Commits
-   * fact reads "Unavailable". The Migration tab shows commits only when a
+   * Off: the stage page has no Commits section and a plan run has no
+   * Commits fact. The Migration tab shows commits only when a
    * run reports them, so it needs no switch.
    *
    * Waits on: the push record in the harness termination data (controller
@@ -265,11 +266,10 @@ export interface ProposedCapabilities {
 
   /**
    * The skills a run actually assembled: the skills of a plan run and its
-   * stages, and runs on the skill Usage tab.
+   * stages.
    *
    * Off: the Skills by stage section of a plan run and the Skills section
-   * of a stage run are hidden; runs on the skill Usage tab read
-   * "Unavailable".
+   * of a stage run are hidden.
    *
    * Waits on: the assembled skills on `AgentRun.status` (controller issue
    * #172).
@@ -291,9 +291,12 @@ export interface Capabilities extends Readonly<ProposedCapabilities> {
 /**
  * The development mock's `agentic-proposed` group serves every proposed
  * route and field (`MOCK=stub` turns it on), so the demo and the e2e suite
- * run with every capability on.
+ * run with every capability on. The mock starts only in a development
+ * bundle (`index.tsx`), so a production bundle ignores `MOCK` here too.
  */
-const servedByMock = isMockStubEnabled(ENV.MOCK, "agentic-proposed");
+const servedByMock =
+  process.env.NODE_ENV === "development" &&
+  isMockStubEnabled(ENV.MOCK, "agentic-proposed");
 
 /**
  * Read it where the feature renders or is called (in render, in a hook's

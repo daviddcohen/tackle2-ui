@@ -4,9 +4,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { HubRef, StageAgentRun, defaultStageAgentRun } from "@app/agentic";
 import { APPLICATION_PARAM } from "@app/hooks/useBreadcrumbs";
 
-// The trail tells two stage pages apart by the same parameter.
-export { APPLICATION_PARAM };
-
 /** `?application=` as an application id, or undefined. */
 const requestedApplicationOf = (search: string) => {
   const value = new URLSearchParams(search).get(APPLICATION_PARAM);

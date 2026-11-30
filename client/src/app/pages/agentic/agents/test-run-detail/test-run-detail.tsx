@@ -105,7 +105,7 @@ const TestRunDetail: React.FC = () => {
     ...(run.targetBranch != null
       ? [
           [
-            t("agentic.planRun.targetBranch"),
+            t("terms.targetBranch"),
             <span key="branch" className={textStyles.fontFamilyMonospace}>
               {run.targetBranch}
             </span>,
