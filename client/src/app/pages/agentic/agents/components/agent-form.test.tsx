@@ -251,13 +251,13 @@ describe("AgentForm", () => {
     const name = await screen.findByRole("textbox", { name: "terms.name" });
     expect(name).toHaveValue("Migration Agent");
     expect(name).toBeDisabled();
-    expect(name).toHaveAccessibleDescription("agentic.agent.nameReadOnly");
+    expect(name).toHaveAccessibleDescription("agentic.common.nameReadOnly");
     unmount();
 
     render(<AgentForm agent={null} onClose={jest.fn()} />);
     const newName = await screen.findByRole("textbox", { name: "terms.name" });
     expect(newName).toBeEnabled();
-    expect(screen.queryByText("agentic.agent.nameReadOnly")).toBeNull();
+    expect(screen.queryByText("agentic.common.nameReadOnly")).toBeNull();
   });
 
   it("shows a name the Hub says is taken on Name, also when it is typed again", async () => {

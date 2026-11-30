@@ -410,9 +410,7 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
             // The Hub keeps a resource's name: it is set at create.
             isDisabled={collection != null}
             helperText={
-              collection != null
-                ? t("agentic.skillCollection.nameReadOnly")
-                : undefined
+              collection != null ? t("agentic.common.nameReadOnly") : undefined
             }
           />
           {capabilities.entityDescriptions && (

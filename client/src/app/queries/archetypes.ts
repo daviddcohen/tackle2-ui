@@ -21,7 +21,8 @@ export const ARCHETYPES_QUERY_KEY = "archetypes";
 export const ARCHETYPE_QUERY_KEY = "archetype";
 
 export const useFetchArchetypes = (
-  refetchInterval: number | false = DEFAULT_REFETCH_INTERVAL
+  refetchInterval: number | false = DEFAULT_REFETCH_INTERVAL,
+  enabled: boolean = true
 ) => {
   const queryClient = useQueryClient();
   const { data, isLoading, isSuccess, error, failureCount, refetch } = useQuery(
@@ -35,6 +36,7 @@ export const useFetchArchetypes = (
       },
       onError: (error: AxiosError) => console.log(error),
       refetchInterval,
+      enabled,
     }
   );
 

@@ -177,7 +177,9 @@ const AgentTestModalContent: React.FC<{
       : agents.find((candidate) => candidate.id === agentId);
   // A test run needs a model: the agent's own, else the organization default.
   // While the models load or fail, the default is not known to be missing.
-  const { models, isSuccess: hasModels } = useFetchModels();
+  const { models, isSuccess: hasModels } = useFetchModels({
+    enabled: capabilities.defaultModel && agent?.model.id === "",
+  });
   const mayUseDefaultModel =
     capabilities.defaultModel &&
     (!hasModels || models.some((model) => model.isOrganizationDefault));

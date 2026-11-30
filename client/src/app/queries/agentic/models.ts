@@ -16,11 +16,15 @@ import { agenticKeys } from "./keys";
 import { useAgenticMutation } from "./mutation";
 import { OnError, POLL_FAST_MS, hasPendingVerification } from "./policy";
 
-export const useFetchModels = () => {
+/** `enabled: false` skips the request (for example where the list is not read). */
+export const useFetchModels = ({
+  enabled = true,
+}: { enabled?: boolean } = {}) => {
   const { data, isFetching, isInitialLoading, isSuccess, error, refetch } =
     useQuery({
       queryKey: agenticKeys.list("models"),
       queryFn: getModels,
+      enabled,
       retry: agenticRetry,
       refetchInterval: (models, query) =>
         pollUnlessErrored(

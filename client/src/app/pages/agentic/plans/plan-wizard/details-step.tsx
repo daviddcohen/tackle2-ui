@@ -71,7 +71,7 @@ export const DetailsStep: React.FC<DetailsStepProps> = ({
         label={t("terms.name")}
         fieldId="plan-name"
         isRequired
-        helperText={isEdit ? t("agentic.plan.nameReadOnly") : undefined}
+        helperText={isEdit ? t("agentic.common.nameReadOnly") : undefined}
         // The plans' state comes first: without them the name is unchecked.
         errorsSuppressed={plansHelper != null}
         renderInput={({
