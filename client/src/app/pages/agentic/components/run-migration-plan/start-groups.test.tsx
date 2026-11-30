@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import {
+  Agent,
   ApplicationMigrationPath,
   ApplicationMigrationView,
   MigrationPlan,
@@ -16,7 +17,7 @@ import {
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
-import { MigrationPreflightModal } from "./migration-preflight-modal";
+import { MigrationPreflightModal } from "./preflight-modal";
 import {
   PreflightRow,
   archetypeTargetProfiles,
@@ -386,10 +387,24 @@ describe("archetypeTargetProfiles", () => {
   });
 });
 
+// The plans' stage Agent, with a Model: a plan whose stage Agent has none
+// cannot run (`MigrationPlan.runBlocker`).
+const stageAgent: Agent = {
+  id: "a1",
+  name: "Code Migrator",
+  description: "",
+  model: { id: "1", name: "Claude" },
+  skills: [],
+  prompt: "",
+  capabilities: [],
+  parameters: [],
+};
+
 describe("Run migration plan: the preview covers exactly what Run sends", () => {
   beforeEach(() => {
     stubAgentic(server, {
       plans,
+      agents: [stageAgent],
       planSkillsResolve: (request) => ({
         stages: [
           {

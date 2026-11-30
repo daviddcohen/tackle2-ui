@@ -16,6 +16,7 @@ const readyMigration: ApplicationMigrationView = {
 
 const mockState: {
   planRuns: PlanRun[];
+  planRunsQuery?: { planId?: string; applicationId?: number };
   fetchError?: unknown;
   isLoading?: boolean;
   canRun: boolean;
@@ -26,11 +27,22 @@ const mockState: {
 } = { planRuns: [], canRun: true, open: jest.fn() };
 
 jest.mock("@app/queries/agentic", () => ({
-  useFetchPlanRuns: () => ({
-    planRuns: mockState.planRuns,
-    isLoading: mockState.isLoading ?? false,
-    fetchError: mockState.fetchError ?? null,
-  }),
+  // Like the real hook: the runs that include the application asked for.
+  useFetchPlanRuns: (
+    planId?: string,
+    { applicationId }: { applicationId?: number } = {}
+  ) => {
+    mockState.planRunsQuery = { planId, applicationId };
+    return {
+      planRuns: mockState.planRuns.filter(
+        (run) =>
+          applicationId == null ||
+          run.applications.some((app) => app.id === applicationId)
+      ),
+      isLoading: mockState.isLoading ?? false,
+      fetchError: mockState.fetchError ?? null,
+    };
+  },
   useFetchApplicationMigrations: () => ({
     migrations: mockState.migration != null ? { 1: mockState.migration } : {},
     isLoading: mockState.migrationsLoading ?? false,
@@ -39,12 +51,15 @@ jest.mock("@app/queries/agentic", () => ({
 }));
 
 // The launcher gives no `open` without the run write scope, like the real one.
-jest.mock("@app/pages/agentic/components/run-migration-plan-launcher", () => ({
-  useRunMigrationPlanLauncher: () => ({
-    open: mockState.canRun ? mockState.open : undefined,
-    modal: null,
-  }),
-}));
+jest.mock(
+  "@app/pages/agentic/components/run-migration-plan/run-migration-plan-launcher",
+  () => ({
+    useRunMigrationPlanLauncher: () => ({
+      open: mockState.canRun ? mockState.open : undefined,
+      modal: null,
+    }),
+  })
+);
 
 const run = (id: string, applicationIds: number[]): PlanRun => ({
   id,
@@ -88,6 +103,11 @@ describe("PlanRunsTab", () => {
   it("lists only the runs that include the application, under a counted heading", () => {
     mockState.planRuns = [run("1", [1, 2]), run("2", [3]), run("3", [1])];
     renderTab();
+    // The query asks for the application's runs, not every run.
+    expect(mockState.planRunsQuery).toEqual({
+      planId: undefined,
+      applicationId: 1,
+    });
     expect(
       screen.getByRole("heading", {
         name: "agentic.applicationDetail.planRunsTitle",

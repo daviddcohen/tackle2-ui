@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 
 import { ApplicationMigrationView, PlanRun, SkillsByStage } from "@app/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   createMockNotifications,
   render,
@@ -12,7 +13,7 @@ import {
   within,
 } from "@app/test-config/test-utils";
 
-import { DecoratedApplication } from "../../useDecoratedApplications";
+import { DecoratedApplication } from "../../../useDecoratedApplications";
 
 import { MigrationTab } from "./migration-tab";
 
@@ -26,6 +27,7 @@ const mockState: {
   planRuns?: PlanRun[];
   planRunsLoading?: boolean;
   planRunsError?: unknown;
+  planRunsQuery?: { planId?: string; applicationId?: number };
   canRun: boolean;
   open: jest.Mock;
   decide: jest.Mock;
@@ -47,12 +49,25 @@ jest.mock("@app/queries/agentic", () => ({
     isLoading: mockState.runLoading ?? false,
     fetchError: mockState.runError ?? null,
   }),
-  useFetchPlanRuns: () => ({
-    // Like the real hook: no runs until the list is read.
-    planRuns: mockState.planRunsLoading ? [] : (mockState.planRuns ?? []),
-    isLoading: mockState.planRunsLoading ?? false,
-    fetchError: mockState.planRunsError ?? null,
-  }),
+  useFetchPlanRuns: (
+    planId?: string,
+    { applicationId }: { applicationId?: number } = {}
+  ) => {
+    mockState.planRunsQuery = { planId, applicationId };
+    return {
+      // Like the real hook: no runs until the list is read, and only the
+      // runs that include the application asked for.
+      planRuns: mockState.planRunsLoading
+        ? []
+        : (mockState.planRuns ?? []).filter(
+            (run) =>
+              applicationId == null ||
+              run.applications.some((app) => app.id === applicationId)
+          ),
+      isLoading: mockState.planRunsLoading ?? false,
+      fetchError: mockState.planRunsError ?? null,
+    };
+  },
   useResolveApplicationMigrationRequestMutation: () => ({
     mutateAsync: mockState.decide,
     isPending: false,
@@ -60,12 +75,15 @@ jest.mock("@app/queries/agentic", () => ({
 }));
 
 // The launcher gives no `open` without the run write scope, like the real one.
-jest.mock("@app/pages/agentic/components/run-migration-plan-launcher", () => ({
-  useRunMigrationPlanLauncher: () => ({
-    open: mockState.canRun ? mockState.open : undefined,
-    modal: null,
-  }),
-}));
+jest.mock(
+  "@app/pages/agentic/components/run-migration-plan/run-migration-plan-launcher",
+  () => ({
+    useRunMigrationPlanLauncher: () => ({
+      open: mockState.canRun ? mockState.open : undefined,
+      modal: null,
+    }),
+  })
+);
 
 const application = (archetypes: DecoratedApplication["archetypes"] = []) =>
   ({
@@ -227,7 +245,7 @@ describe("MigrationTab", () => {
       ).toHaveAttribute("href", "/archetypes/4/target-profiles");
       // The chain facts say which link is missing.
       expect(fact("agentic.entity.migrationPlan")).toHaveTextContent(
-        "agentic.execution.notAssigned"
+        "terms.notAssigned"
       );
       // No run: no Latest plan run section.
       expect(screen.queryByRole("region", { name: LATEST_RUN })).toBeNull();
@@ -242,12 +260,11 @@ describe("MigrationTab", () => {
       expect(
         screen.getByText("agentic.execution.noTargetProfileBody")
       ).toBeInTheDocument();
-      expect(fact("agentic.execution.targetProfile")).toHaveTextContent(
-        "agentic.execution.none"
+      expect(fact("terms.targetProfile")).toHaveTextContent("terms.none");
+      expect(within(fact("terms.archetype")).getByRole("link")).toHaveAttribute(
+        "href",
+        "/archetypes?ar%3AactiveItem=3"
       );
-      expect(
-        within(fact("agentic.execution.archetype")).getByRole("link")
-      ).toHaveAttribute("href", "/archetypes?ar%3AactiveItem=3");
       expect(
         screen.getByRole("link", {
           name: "agentic.execution.viewTargetProfiles",
@@ -272,7 +289,7 @@ describe("MigrationTab", () => {
       ).toBeInTheDocument();
       // The only path is the chain the facts show.
       expect(
-        within(fact("agentic.execution.targetProfile")).getByRole("link", {
+        within(fact("terms.targetProfile")).getByRole("link", {
           name: "Quarkus 3.x",
         })
       ).toHaveAttribute(
@@ -322,9 +339,7 @@ describe("MigrationTab", () => {
       expect(
         screen.getByText("agentic.execution.noArchetypeBody")
       ).toBeInTheDocument();
-      expect(fact("agentic.execution.archetype")).toHaveTextContent(
-        "agentic.execution.none"
-      );
+      expect(fact("terms.archetype")).toHaveTextContent("terms.none");
       expect(
         screen.getByRole("link", { name: "agentic.execution.goToArchetypes" })
       ).toHaveAttribute("href", "/archetypes");
@@ -347,9 +362,7 @@ describe("MigrationTab", () => {
     mockState.runLoading = true;
     renderTab();
     expect(screen.getByText("Loading...")).toBeInTheDocument();
-    expect(
-      screen.queryByText("agentic.execution.statusLabel")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("terms.status")).not.toBeInTheDocument();
   });
 
   it("shows the error state when the migration cannot be read", () => {
@@ -391,12 +404,12 @@ describe("MigrationTab", () => {
       ).toBeInTheDocument();
       // The chain: archetype, its target profile, the plan they resolve to.
       expect(
-        within(fact("agentic.execution.archetype")).getByRole("link", {
+        within(fact("terms.archetype")).getByRole("link", {
           name: "Java EE Application",
         })
       ).toHaveAttribute("href", "/archetypes?ar%3AactiveItem=4");
       expect(
-        within(fact("agentic.execution.targetProfile")).getByRole("link")
+        within(fact("terms.targetProfile")).getByRole("link")
       ).toHaveAttribute(
         "href",
         "/archetypes/4/target-profiles#target-profile-11"
@@ -409,7 +422,7 @@ describe("MigrationTab", () => {
       expect(
         within(fact("agentic.entity.planRun", section)).getByRole("link")
       ).toHaveAttribute("href", "/plan-runs/1");
-      expect(fact("agentic.execution.targetBranch", section)).toHaveTextContent(
+      expect(fact("terms.targetBranch", section)).toHaveTextContent(
         "konveyor/agentic-migration"
       );
       expect(
@@ -493,8 +506,91 @@ describe("MigrationTab", () => {
           applicationId: 1,
           decision,
         });
+        // The decided alert's buttons go away: focus keeps the user's place.
+        await waitFor(() =>
+          expect(
+            screen.getByRole("heading", { level: 2, name: LATEST_RUN })
+          ).toHaveFocus()
+        );
       }
     );
+
+    it("offers no decision where the server keeps no stage approvals", () => {
+      withCapabilities({ stageApproval: false });
+      mockState.migration = view({
+        planRun: runRef,
+        runPhase: "Running",
+        intervention: "actionRequired",
+        stages: [{ stageName: "Prepare proposal", phase: "AwaitingApproval" }],
+      });
+      mockState.planRun = awaiting();
+      renderTab();
+      expect(
+        screen.queryByRole("button", {
+          name: "agentic.stageAttention.approve",
+        })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "agentic.stageAttention.reject" })
+      ).not.toBeInTheDocument();
+    });
+
+    it("announces a new status: the Status fact is a polite live region", () => {
+      mockState.migration = view({ planRun: runRef, runPhase: "Running" });
+      mockState.planRun = run("Running", [
+        stageRun(1, "Prepare proposal", "Running"),
+      ]);
+      const { rerender } = renderTab();
+      const liveRegion = () =>
+        fact("terms.status").querySelector("[aria-live]") as HTMLElement;
+      const status = liveRegion();
+      expect(status).toHaveAttribute("aria-live", "polite");
+      expect(status).toHaveAttribute("aria-atomic", "true");
+      expect(status).toHaveTextContent("agentic.runStatus.running");
+
+      mockState.migration = view({ planRun: runRef, runPhase: "Succeeded" });
+      rerender(
+        <NotificationsContext.Provider value={createMockNotifications()}>
+          <MemoryRouter initialEntries={["/applications/1?tab=migration"]}>
+            <MigrationTab
+              application={application()}
+              applicationId={1}
+              linkCrumbs={[]}
+            />
+          </MemoryRouter>
+        </NotificationsContext.Provider>
+      );
+      // The same region, so the change is announced.
+      expect(liveRegion()).toBe(status);
+      expect(status).toHaveTextContent("agentic.runStatus.succeeded");
+    });
+
+    it("says Unavailable for the target profile and plan without target profile plans", () => {
+      withCapabilities({ targetProfilePlans: false });
+      // The composed view: configured, no target profile, no plan.
+      mockState.migration = view({
+        plan: undefined,
+        targetProfile: undefined,
+        archetype: undefined,
+        planRun: runRef,
+        runPhase: "Running",
+      });
+      mockState.planRun = run("Running", [
+        stageRun(1, "Prepare proposal", "Running"),
+      ]);
+      renderTab(application([{ id: 4, name: "Java EE Application" }]));
+      expect(fact("terms.targetProfile")).toHaveTextContent(
+        "agentic.common.unavailable"
+      );
+      expect(fact("agentic.entity.migrationPlan")).toHaveTextContent(
+        "agentic.common.unavailable"
+      );
+      expect(
+        within(fact("terms.archetype")).getByRole("link", {
+          name: "Java EE Application",
+        })
+      ).toBeInTheDocument();
+    });
 
     it("keeps a profile without a known archetype as text", () => {
       mockState.migration = view({
@@ -504,11 +600,9 @@ describe("MigrationTab", () => {
       });
       mockState.planRun = run("Running", []);
       renderTab();
-      expect(fact("agentic.execution.targetProfile")).toHaveTextContent(
-        "Quarkus 3.x"
-      );
+      expect(fact("terms.targetProfile")).toHaveTextContent("Quarkus 3.x");
       expect(
-        within(fact("agentic.execution.targetProfile")).queryByRole("link")
+        within(fact("terms.targetProfile")).queryByRole("link")
       ).not.toBeInTheDocument();
     });
 
@@ -522,7 +616,7 @@ describe("MigrationTab", () => {
         ])
       );
       expect(
-        within(fact("agentic.execution.archetypes"))
+        within(fact("terms.archetypes"))
           .getAllByRole("link")
           .map((link) => link.textContent)
       ).toEqual(["Java EE Application", "Batch Jobs"]);
@@ -564,9 +658,7 @@ describe("MigrationTab", () => {
           screen.getByText("agentic.execution.migrationPathsNote")
         ).toBeInTheDocument();
         // No single chain: no Target profile or Migration plan fact.
-        expect(
-          screen.queryByText("agentic.execution.targetProfile")
-        ).toBeNull();
+        expect(screen.queryByText("terms.targetProfile")).toBeNull();
         expect(screen.queryByText("agentic.entity.migrationPlan")).toBeNull();
       });
 
@@ -653,7 +745,7 @@ describe("MigrationTab", () => {
         ],
       };
       renderTab();
-      const ranOn = fact("agentic.execution.targetProfile", latestRun());
+      const ranOn = fact("terms.targetProfile", latestRun());
       expect(ranOn).toHaveTextContent("OpenJDK 21 on OpenShift");
       expect(
         within(ranOn).getByRole("link", { name: "OpenJDK 21 on OpenShift" })
@@ -675,9 +767,9 @@ describe("MigrationTab", () => {
         ],
       };
       const { unmount } = renderTab();
-      expect(
-        fact("agentic.execution.targetProfile", latestRun())
-      ).toHaveTextContent("agentic.execution.none");
+      expect(fact("terms.targetProfile", latestRun())).toHaveTextContent(
+        "terms.none"
+      );
       unmount();
       mockState.planRun = {
         ...run("Running", []),
@@ -689,7 +781,7 @@ describe("MigrationTab", () => {
         ],
       };
       renderTab();
-      const ranOn = fact("agentic.execution.targetProfile", latestRun());
+      const ranOn = fact("terms.targetProfile", latestRun());
       expect(ranOn).toHaveTextContent("OpenJDK 21 on OpenShift");
       expect(within(ranOn).queryByRole("link")).toBeNull();
     });
@@ -698,9 +790,7 @@ describe("MigrationTab", () => {
       mockState.migration = view({ planRun: runRef, runPhase: "Running" });
       mockState.planRun = run("Running", []);
       const { unmount } = renderTab();
-      expect(
-        within(latestRun()).queryByText("agentic.execution.targetProfile")
-      ).toBeNull();
+      expect(within(latestRun()).queryByText("terms.targetProfile")).toBeNull();
       unmount();
       mockState.planRun = {
         ...run("Running", []),
@@ -713,9 +803,7 @@ describe("MigrationTab", () => {
         ],
       };
       renderTab();
-      expect(
-        within(latestRun()).queryByText("agentic.execution.targetProfile")
-      ).toBeNull();
+      expect(within(latestRun()).queryByText("terms.targetProfile")).toBeNull();
     });
 
     it("sends the user to the run when it cannot be read and needs action", () => {
@@ -726,12 +814,15 @@ describe("MigrationTab", () => {
       mockState.runError = new Error("503");
       renderTab();
       expect(
-        screen.getByText("agentic.execution.planRunUnavailable")
+        screen.getByRole("heading", {
+          level: 2,
+          name: /agentic\.execution\.planRunUnavailable/,
+        })
       ).toBeInTheDocument();
       expect(
         screen.getByRole("link", { name: "agentic.execution.viewPlanRun" })
       ).toHaveAttribute("href", "/plan-runs/1");
-      expect(fact("agentic.execution.targetBranch")).toHaveTextContent(
+      expect(fact("terms.targetBranch")).toHaveTextContent(
         "agentic.common.unavailable"
       );
     });
@@ -740,7 +831,7 @@ describe("MigrationTab", () => {
       // A run id the query will not fetch: no error, no run, no loading.
       mockState.migration = view({ planRun: runRef, runPhase: "Running" });
       renderTab();
-      expect(fact("agentic.execution.targetBranch")).toHaveTextContent(
+      expect(fact("terms.targetBranch")).toHaveTextContent(
         "agentic.common.unavailable"
       );
     });
@@ -768,7 +859,7 @@ describe("MigrationTab", () => {
       ]);
       renderTab();
       expect(
-        within(fact("agentic.execution.targetBranch")).getByRole("link")
+        within(fact("terms.targetBranch")).getByRole("link")
       ).toHaveAttribute("href", "https://git.example.com/tree/konveyor");
       expect(
         screen.getByRole("heading", { name: "agentic.execution.commitsTitle" })
@@ -800,13 +891,9 @@ describe("MigrationTab", () => {
         "2026-11-10 10:06"
       );
       // The top facts: the application's migration, not its run.
-      const top = screen
-        .getByText("agentic.execution.statusLabel")
-        .closest("dl") as HTMLElement;
+      const top = screen.getByText("terms.status").closest("dl") as HTMLElement;
       expect(within(top).queryByText("agentic.entity.planRun")).toBeNull();
-      expect(
-        within(top).queryByText("agentic.execution.targetBranch")
-      ).toBeNull();
+      expect(within(top).queryByText("terms.targetBranch")).toBeNull();
       expect(
         within(section).queryByText("agentic.stageSkills.title")
       ).toBeNull();
@@ -833,7 +920,7 @@ describe("MigrationTab", () => {
       mockState.planRuns = [
         mockState.planRun as PlanRun,
         otherRun,
-        // Another application's run is not counted.
+        // Another application's run: the query leaves it out.
         {
           ...otherRun,
           id: "3",
@@ -856,6 +943,11 @@ describe("MigrationTab", () => {
           name: "agentic.execution.viewPlanRuns",
         })
       ).toHaveAttribute("href", "/applications/1?tab=plan-runs&keep=1");
+      // The count is the Plan runs tab's query: this application's runs.
+      expect(mockState.planRunsQuery).toEqual({
+        planId: undefined,
+        applicationId: 1,
+      });
     });
 
     it("says nothing about other runs when there is one", () => {
@@ -936,7 +1028,7 @@ describe("MigrationTab", () => {
       expect(
         within(fact("agentic.entity.planRun", section)).getByRole("link")
       ).toHaveAttribute("href", "/plan-runs/1");
-      expect(fact("agentic.execution.targetBranch", section)).toHaveTextContent(
+      expect(fact("terms.targetBranch", section)).toHaveTextContent(
         "konveyor/agentic-migration"
       );
       expect(
@@ -952,7 +1044,7 @@ describe("MigrationTab", () => {
       mockState.migration = view();
       renderTab();
       expect(screen.queryByText("agentic.entity.planRun")).toBeNull();
-      expect(screen.queryByText("agentic.execution.targetBranch")).toBeNull();
+      expect(screen.queryByText("terms.targetBranch")).toBeNull();
       expect(
         screen.getByText("agentic.execution.noRunYet")
       ).toBeInTheDocument();
@@ -983,7 +1075,10 @@ describe("MigrationTab", () => {
       });
       renderTab();
       expect(
-        screen.getByText("agentic.execution.cannotStartTitle")
+        screen.getByRole("heading", {
+          level: 2,
+          name: /agentic\.execution\.cannotStartTitle/,
+        })
       ).toBeInTheDocument();
       expect(
         screen.getByText("agentic.execution.stagesAppearHere")

@@ -39,7 +39,8 @@ test.describe("Start migration journey", () => {
     await expect(
       summary.getByRole("link", { name: "Customer Management" })
     ).toBeVisible();
-    await expect(summary).toContainText("konveyor/agentic-migration");
+    // Each opening defaults to a fresh branch.
+    await expect(summary).toContainText(/konveyor\/migration-\d+/);
     // Breadcrumb returns to the inventory the journey started from.
     await page
       .getByRole("navigation", { name: "Breadcrumb" })
