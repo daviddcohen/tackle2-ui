@@ -41,7 +41,7 @@ This branch adds the agentic migration UX prototype on top of tackle2-ui. The ag
 - `docs/agentic-handoff.md` -- backend hand-off: mocks, data layer, endpoint inventory, CRD field mapping, wiring checklist (adapters in `client/src/app/agentic/adapters/`)
 - `docs/prototype-architecture.md` -- prototype boundaries: switcher state, mock transport, what production code may import
 - `docs/navigation-context-handoff.md` -- breadcrumb / navigation context contract
-- `docs/demo-script.md` -- demo walkthrough (`Dockerfile.prototype` and `build:prototype` build the demo image)
+- `client/src/app/agentic/capabilities.ts` -- the gate for features ahead of the backend; each key names the backend piece it waits on
 
 Prototype end-to-end specs: `npm run test:e2e:prototype` (Playwright, `e2e/`).
 

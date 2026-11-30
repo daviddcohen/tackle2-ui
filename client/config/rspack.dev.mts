@@ -33,7 +33,7 @@ const devClientEnv = (env: ClientEnv = process.env as unknown as ClientEnv) =>
       AUTH_REQUIRED: env.AUTH_REQUIRED ?? "false",
       // Off by default so the agentic UI has zero impact on the rest of the
       // product unless explicitly opted in, except when MOCK stubs the agentic
-      // endpoints (the prototype); matches serverConfig.js.
+      // endpoints (development against the mock); matches serverConfig.js.
       AGENTIC_ENABLED:
         env.AGENTIC_ENABLED ??
         (isMockStubEnabled(env.MOCK, "agentic") ? "true" : "false"),
@@ -111,11 +111,6 @@ const config: Configuration = mergeWithRules({
       patterns: [
         {
           from: pathTo("../public/mockServiceWorker.js"),
-        },
-        // Prototype visitor guide, linked from the prototype switcher.
-        {
-          from: pathTo("../public/prototype-guide"),
-          to: "prototype-guide",
         },
       ],
     }),

@@ -1,0 +1,323 @@
+import { isMockStubEnabled } from "@konveyor-ui/common";
+import { ENV } from "@app/env";
+
+/**
+ * The agentic features the UI supports ahead of the backend.
+ *
+ * Everything the Hub and the agentic controller serve today has no entry
+ * here: it is gated only by `isAgenticEnabled`. Each entry below names a
+ * feature that waits on a backend piece. While it is off, the UI hides the
+ * feature's actions and inputs, never sends its proposed fields (the Hub
+ * decodes requests strictly, `internal/api/base.go` `BindJSON`), and renders
+ * data that has no source as "Unavailable" (`EmptyTextMessage`), never as
+ * "None" or "0".
+ *
+ * The map is static and release-coupled: when the backend ships a piece,
+ * its entry becomes `true` in the UI release that supports that backend.
+ *
+ * Backend references are to konveyor/tackle2-hub (`hub`) at 6c94cb5c and
+ * konveyor/agentic-controller (`controller`) at cdded34c (main, November
+ * 2026).
+ */
+export interface ProposedCapabilities {
+  /**
+   * The per-application migration view served by the Hub: the inventory
+   * Migration column and its filters, the "need action" alert, the
+   * application Migration and Plan runs tabs, and the run dialog's
+   * readiness.
+   *
+   * Off: the view is composed on the client from the AgentWorkflowRuns list
+   * (the latest run per application, by the `konveyor.io/application` label)
+   * and the client preflight (`applicationRunBlocker`, `targetBranchBlocker`);
+   * fields only the aggregate can serve are left out.
+   *
+   * Waits on: a Hub aggregate route (proposed
+   * `GET /hub/agentic/applicationmigrations`), or at least an
+   * `application:<id>` filter on the `workflowruns` and `agentruns` lists,
+   * the same mechanism hub#1186 added for `managed`. The Hub has neither
+   * (`internal/api/agentic.go` `AddRoutes`).
+   */
+  applicationMigrations: boolean;
+
+  /**
+   * The migration plan a target profile uses: assigning a plan to a target
+   * profile, the plan shown on target profiles (archetype drawer, target
+   * profiles page), the plans list Target profiles column, a plan's migration
+   * paths and application impact, a plan run's target profiles, and starting
+   * a run with the recommended plan.
+   *
+   * Off: assignment actions are hidden, the target profile plan reads
+   * "Unavailable", and a run needs an explicit plan.
+   *
+   * Waits on: a workflow reference on the Hub TargetProfile and the API to
+   * set it. Today it has only `name`, `generators` and `analysisProfile`
+   * (hub `shared/api/archetype.go` `TargetProfile`).
+   */
+  targetProfilePlans: boolean;
+
+  /**
+   * Model providers as their own resource: the Providers page, route and
+   * navigation entry, the Models empty state's "Go to providers" step, and
+   * the Model form's provider picker and available-models lookup.
+   *
+   * Off: the Providers page and its navigation entry are not registered and
+   * the Models empty state offers no "Go to providers"; the Model form
+   * offers a fixed provider catalog kept in the UI and a free-text model id.
+   *
+   * Waits on: a Provider resource with an available-models probe, or a
+   * product decision that the fixed catalog is final. `GatewaySpec.provider`
+   * is a free string that the controller only normalizes (lowercase, `-` to
+   * `_`, `internal/controller/gateway_controller.go` `normalizeProvider`),
+   * and the Gateway verification Job checks only reachability.
+   */
+  providers: boolean;
+
+  /**
+   * An organization default Model: the Set default action and Default label
+   * on Models, and the agent form preselecting the default.
+   *
+   * Off: Set default and the Default label are hidden; the agent form
+   * preselects no Model.
+   *
+   * Waits on: a stored default (a Hub setting such as
+   * `/settings/agentic.gateway.default`, or a marked namespace Gateway) and a
+   * consumer that applies it to runs. Today a run without `spec.gateway`
+   * gets only the Agent's single declared gateway (controller
+   * `internal/controller/agentrun_controller.go` `validateGateway`).
+   */
+  defaultModel: boolean;
+
+  /**
+   * Creating a Model from the UI, which needs its credential stored as the
+   * Kubernetes Secret that `GatewaySpec.credentialRef` points at.
+   *
+   * Off: Create model is hidden; editing a Model keeps its existing
+   * `credentialRef`.
+   *
+   * Waits on: a Hub endpoint that turns a Hub identity into that Secret.
+   * The Hub has none (`internal/api/agentic.go` `AddRoutes`).
+   */
+  modelCredentials: boolean;
+
+  /**
+   * Skills attached to archetypes, target profiles and applications: the
+   * skill form's scope pickers, Manage skills on archetypes, target profiles
+   * and the application Skills tab, and the matching usage rows.
+   *
+   * Off: the pickers and Manage skills are hidden; Hub-scope skill cells
+   * read "Unavailable". Skills attached to Agents are supported.
+   *
+   * Waits on: a Hub relation from SkillCard to archetype, target profile and
+   * application, used when stage AgentRuns are assembled. None of the three
+   * Hub resources has one.
+   */
+  hubScopeSkills: boolean;
+
+  /**
+   * Extra skills for one agent test run (Added skills in the Test agent
+   * modal).
+   *
+   * Off: Added skills is hidden; a test run uses the Agent's own skills.
+   *
+   * Waits on: a run-level skill list on AgentRun. `AgentRunSpec` takes the
+   * Agent's skills as they are and has no skills field of its own
+   * (controller `api/v1alpha1/agentrun_types.go`).
+   */
+  agentTestRunAddedSkills: boolean;
+
+  /**
+   * Resolving which skills each stage of a plan gets: the plan wizard Skills
+   * step, Skills by stage on a plan, and the run dialog's skills preview.
+   *
+   * Off: those surfaces show their existing "unavailable" states.
+   *
+   * Waits on: a dry-run resolve over a draft workflow (proposed
+   * `POST /hub/agentic/workflows/skills/resolve`) that answers the skills per
+   * stage with their origins.
+   */
+  planSkillResolve: boolean;
+
+  /**
+   * The migration plans that use a skill ("Used in migration plans" on the
+   * skill Usage tab).
+   *
+   * Off: that section shows its existing "unavailable" state.
+   *
+   * Waits on: a route keyed by skill (proposed
+   * `GET /hub/agentic/skills/:name/workflows`), or the resolve route of
+   * `planSkillResolve`.
+   */
+  skillPlans: boolean;
+
+  /**
+   * Excluding skills from a plan stage or a run: the exclusion checkboxes in
+   * the plan wizard and the run dialog, and excluded skills on plans and
+   * plan runs.
+   *
+   * Off: the checkboxes are hidden and no exclusion is written.
+   *
+   * Waits on: `skills.exclude[]` on `AgentWorkflowStage`, which has only
+   * `name`, `agentRef`, `instructions` and `execution` (controller
+   * `api/v1alpha1/agentworkflow_types.go`).
+   */
+  skillExclusions: boolean;
+
+  /**
+   * Durable stage approvals: a stage that waits for a decision shows as
+   * Awaiting approval (status, plan runs filter), and Approve and Reject are
+   * offered from the application Migration tab and the inventory at any
+   * time, not only while someone watches the run.
+   *
+   * Off: no stage is Awaiting approval (the status is derived only while
+   * this is on), and the Awaiting approval filter and the Migration tab's
+   * Approve and Reject are hidden. An approval exists only as a pending
+   * permission request in the live session (`liveApprovals`); a request
+   * nobody answers is denied, not left waiting.
+   *
+   * Waits on: a decision on durable approvals (hand-off design question A):
+   * the harness parking a permission ask durably (proposed
+   * `status.awaitingDecision`, or a Hub record the UI can list and answer).
+   * Today an unanswered ask is denied after `HARNESS_HITL_TIMEOUT_SECONDS`
+   * or when no viewer is attached (controller `harness/internal/tee/tee.go`).
+   * Controller PR #348 (attended workflow) points at attended-only.
+   */
+  stageApproval: boolean;
+
+  /**
+   * A run's pod logs (Logs on the stage run and test run pages), both live
+   * from the pod and after the run ends: the live view reads the same route.
+   *
+   * Off: the logs view shows its existing "unavailable" state for every
+   * run. The Hub serves no logs today, live or saved.
+   *
+   * Waits on: run artifact persistence (controller ADR 0024, PR #353, issue
+   * #341) and a Hub route for it, expected at
+   * `GET /hub/agentic/agentruns/:name/logs?container=&offset=`.
+   */
+  agentRunLogs: boolean;
+
+  /**
+   * A run's transcript after its pod is gone (Transcript on the stage run
+   * and test run pages).
+   *
+   * Off: the transcript comes only from the live ACP session
+   * (`/hub/agentic/agentruns/:name/acp`); after it ends the view shows its
+   * existing "unavailable" state.
+   *
+   * Waits on: the same ADR 0024 (controller PR #353, issue #341) and a Hub
+   * route, expected at `GET /hub/agentic/agentruns/:name/transcript?offset=`.
+   */
+  agentRunTranscript: boolean;
+
+  /**
+   * Descriptions of Agents, Models, Skill collections and Plans: the form
+   * fields, the writes, and where they are shown.
+   *
+   * Off: description inputs are hidden and never sent; shown descriptions
+   * read "Unavailable". Skill descriptions are supported
+   * (`SkillCard.spec.description`), and display names live in the
+   * create-time `konveyor.io/display-name` annotation, so neither is gated.
+   *
+   * Waits on: a `description` on `AgentSpec`, `GatewaySpec`,
+   * `AgentWorkflowSpec` and `SkillCollectionSpec`, or an annotation the Hub
+   * keeps on update (hub `internal/api/agentic.go`: every update copies
+   * only `spec`).
+   */
+  entityDescriptions: boolean;
+
+  /**
+   * Agent capabilities: the Capabilities field of the agent form and the
+   * capabilities shown on an Agent's details.
+   *
+   * Off: the field is hidden and nothing is sent; shown capabilities read
+   * "Unavailable".
+   *
+   * Waits on: a `capabilities` field on `AgentSpec`, which has `image`,
+   * `prompt`, `gateways`, `skillCards`, `skillCollections`, `params`,
+   * `gitConfig` and `execution` only (controller
+   * `api/v1alpha1/agent_types.go`); the adapter drops the value on save
+   * (`agentic/adapters/agents.ts`).
+   */
+  agentCapabilities: boolean;
+
+  /**
+   * Typed run usage (turns, context, cost) per stage and per run, including
+   * while a run is live.
+   *
+   * Off: usage comes only from `status.terminationData.usage` once a stage's
+   * pod has ended; until then it reads "Unavailable".
+   *
+   * Waits on: usage telemetry on AgentRun and AgentWorkflowRun (controller
+   * ADR 0021, PR #282, issue #192); cost enforcement is controller PR #352.
+   */
+  runUsage: boolean;
+
+  /**
+   * What a run produced: its commits and pushed branch on the Migration tab,
+   * plan runs and stage runs.
+   *
+   * Off: commits and results read "Unavailable".
+   *
+   * Waits on: the push record in the harness termination data (controller
+   * PR #349, issue #129).
+   */
+  runResults: boolean;
+
+  /**
+   * The skills a run actually assembled: the skills of a plan run and its
+   * stages, and runs on the skill Usage tab.
+   *
+   * Off: those read "Unavailable".
+   *
+   * Waits on: the assembled skills on `AgentRun.status` (controller issue
+   * #172).
+   */
+  runSkills: boolean;
+}
+
+export type CapabilityKey = keyof ProposedCapabilities;
+
+export interface Capabilities extends Readonly<ProposedCapabilities> {
+  /**
+   * Approve is answered through the live ACP session (the harness's
+   * permission request, from the stage run page), the path the Hub supports
+   * today. Derived: on exactly when `stageApproval` is off.
+   */
+  readonly liveApprovals: boolean;
+}
+
+/**
+ * The development mock (`MOCK=stub`) serves every proposed route and field,
+ * so the demo and the e2e suite run with every capability on.
+ */
+const servedByMock = isMockStubEnabled(ENV.MOCK, "agentic");
+
+/**
+ * Read it where the feature renders or is called (in render, in a hook's
+ * `enabled`, or as an argument to a REST function), not at module load, so
+ * tests can switch a capability off with `withCapabilities()`. Route tables
+ * are the exception: they are built at load.
+ */
+export const capabilities: Capabilities = {
+  applicationMigrations: servedByMock,
+  targetProfilePlans: servedByMock,
+  providers: servedByMock,
+  defaultModel: servedByMock,
+  modelCredentials: servedByMock,
+  hubScopeSkills: servedByMock,
+  agentTestRunAddedSkills: servedByMock,
+  planSkillResolve: servedByMock,
+  skillPlans: servedByMock,
+  skillExclusions: servedByMock,
+  stageApproval: servedByMock,
+  agentRunLogs: servedByMock,
+  agentRunTranscript: servedByMock,
+  entityDescriptions: servedByMock,
+  agentCapabilities: servedByMock,
+  runUsage: servedByMock,
+  runResults: servedByMock,
+  runSkills: servedByMock,
+  get liveApprovals() {
+    return !this.stageApproval;
+  },
+};

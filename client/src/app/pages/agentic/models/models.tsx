@@ -34,6 +34,7 @@ import {
 
 import { AdminPaths, DevPaths } from "@app/Paths";
 import { Agent, ModelProjection } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
@@ -92,8 +93,12 @@ const ModelsPage: React.FC = () => {
     isLoading: isLoadingProviders,
     fetchError: providersError,
   } = useFetchProviders();
+  // Without the Providers page there is no providers step to offer.
   const hasNoProviders =
-    !isLoadingProviders && !providersError && providers.length === 0;
+    capabilities.providers &&
+    !isLoadingProviders &&
+    !providersError &&
+    providers.length === 0;
   // An empty model list offers its next step only once that count is known.
   const isEmptyStateWaiting = gateways.length === 0 && isLoadingProviders;
   const providersLink = useLinkComponent(AdminPaths.providers);
