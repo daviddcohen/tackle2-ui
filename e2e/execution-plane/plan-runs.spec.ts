@@ -231,7 +231,7 @@ test.describe("Plan run detail", () => {
         .getByRole("row")
         .filter({ hasText: "Application: Claims Processing" })
     ).toHaveCount(0);
-    // Every Every stage title says what the group holds.
+    // Each "Every stage" group title says what the group holds.
     await expect(
       table.getByRole("row").filter({
         has: page.getByRole("heading", {
@@ -263,7 +263,7 @@ test.describe("Plan run detail", () => {
     );
   });
 
-  // Regression guard: fetchError is ignored; an API failure renders "Plan run not found".
+  // Guards: a failed request shows an error, not "Plan run not found".
   test("API error is reported as an error, not as not-found", async ({
     page,
   }) => {
@@ -281,8 +281,8 @@ test.describe("Plan run detail", () => {
 });
 
 test.describe("Status consistency across surfaces", () => {
-  // Regression guard: GET /plan-runs returns raw fixtures while GET /plan-runs/:id re-projects the run for
-  // the active scenario, so list, application tab and detail disagree.
+  // Guards: the list, the application tab and the detail page show the same status for a
+  // run, in the running, failed and completed scenarios.
   for (const scenario of ["running", "failed", "completed"] as const) {
     test(`Run #2 status matches in list, application tab and detail (${scenario})`, async ({
       page,
@@ -319,8 +319,8 @@ test.describe("Status consistency across surfaces", () => {
     });
   }
 
-  // Regression guard: Notification Service is a member of Run #2 (Spring Boot to Quarkus) but the
-  // inventory projection resolved it to an unrelated Plan, stage and status.
+  // Guards: an application in a run (Notification Service in Run #2, Spring Boot to
+  // Quarkus; Partner Portal in Java lift and shift) shows that run's plan in the inventory.
   test("an application in a run shows that run's Plan in the inventory", async ({
     page,
   }) => {
@@ -469,9 +469,9 @@ test.describe("Plan run stages: context and failed stage logs", () => {
     ).toHaveAttribute("aria-selected", "true");
   });
 
-  // Regression guard: seeded snapshots gave every application its first
-  // target profile's skills, whatever the run's plan, so Run #4 (Java lift
-  // and shift) listed Quarkus 3.x skills.
+  // Guards: a seeded run's snapshot holds the skills of the target profile on
+  // the run's plan, so Run #4 (Java lift and shift) lists no Quarkus 3.x
+  // skills.
   test("a seeded run's snapshot has the skills of the target profile on the run's plan", async ({
     page,
   }) => {

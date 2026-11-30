@@ -211,7 +211,7 @@ const servedAgentRun = (
 const nameOf = (resource: { metadata: Crd.ObjectMeta }): EntityId =>
   resource.metadata.name ?? "";
 
-/** Plans as AgentWorkflows. */
+/** Plans as AgentWorkflows (the plan id is the name). */
 export const workflowStore = (
   options: HubResourceOptions
 ): HubResourceStore<ProposedWorkflow> => {

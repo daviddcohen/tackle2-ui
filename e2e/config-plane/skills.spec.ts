@@ -124,7 +124,7 @@ test.describe("Skills list", () => {
     await expect(page.getByRole("menuitem", { name: "Delete" })).toBeDisabled();
   });
 
-  // Regression guard: translation agentic.skill.collectionContents has no _one/_other variants ('1 skills')
+  // Guards: a collection with one skill names the skill instead of counting (no "1 skills").
   test("a collection with one skill names it instead of counting", async ({
     page,
   }) => {
@@ -223,7 +223,7 @@ test.describe("Skill form", () => {
     await expect(dialog(page)).toContainText("already exists");
   });
 
-  // Regression guard: skill-form.tsx repoUrl only has .required()
+  // Guards: the Git repository URL must be a valid URL, not only filled in.
   test("git repository URL must be a valid URL", async ({ page }) => {
     await sourceButton(page, "Git").click();
     await field(dialog(page), "Repository URL").fill("not a url");
@@ -297,7 +297,8 @@ test.describe("Import skill", () => {
     await expect(dataRows(page)).toHaveCount(1);
   });
 
-  // Regression guard: import-skill-modal.tsx derives the name from the first heading with no duplicate check and no way to edit it; mock POST accepts duplicates
+  // Guards: the name an import takes from the file's first heading is checked for
+  // duplicates, like a typed name.
   test("importing a file whose heading duplicates an existing skill is rejected", async ({
     page,
   }) => {
@@ -427,7 +428,7 @@ test.describe("Skill detail", () => {
     ).toBeVisible();
   });
 
-  // Regression guard: skill-detail.tsx renders Actions without an agenticSkillsWriteScopes check
+  // Guards: the skill detail page offers Edit and Delete only to users who can write skills.
   test("migrator gets no Edit/Delete actions on skill detail", async ({
     page,
   }) => {
@@ -443,7 +444,7 @@ test.describe("Skill detail", () => {
     await expect(page.getByRole("menuitem")).toHaveText(["Test with an agent"]);
   });
 
-  // Regression guard: skill-detail.tsx Delete has no in-use guard (list disables it)
+  // Guards: Delete on the skill detail page is held while the skill is in use, as on the list.
   test("skill in use cannot be deleted from the detail page", async ({
     page,
   }) => {
@@ -515,7 +516,7 @@ test.describe("Skill collections", () => {
     ).toBeVisible();
   });
 
-  // Regression guard: skill-collection-form.tsx has no duplicateNameCheck or max length
+  // Guards: the collection form rejects a name another collection has.
   test("duplicate collection names are rejected", async ({ page }) => {
     await openSkills(page);
     await page.getByRole("tab", { name: "Skill collections" }).click();
@@ -532,7 +533,8 @@ test.describe("Skill collections", () => {
     ).toBeDisabled();
   });
 
-  // Regression guard: skill-collection-detail.tsx renders Actions without an agenticSkillCollectionsWriteScopes check
+  // Guards: the collection detail page offers Edit and Delete only to users who can write
+  // skill collections.
   test("migrator gets no Edit/Delete actions on collection detail", async ({
     page,
   }) => {
@@ -550,7 +552,8 @@ test.describe("Skill collections", () => {
 });
 
 test.describe("Skill cross-entity consistency", () => {
-  // Regression guard: isSkillInUse ignores collection membership; mock DELETE /skills/:id leaves the skill in mockSkillCollections -> dangling member link
+  // Guards: a skill that belongs to a collection counts as in use, so deleting it cannot
+  // leave the collection with a member that no longer exists.
   test("a skill that belongs to a collection cannot be deleted", async ({
     page,
   }) => {
@@ -572,7 +575,8 @@ test.describe("Skill cross-entity consistency", () => {
     await expect(page.getByRole("menuitem", { name: "Delete" })).toBeDisabled();
   });
 
-  // Regression guard: Agent.skills / SkillCollection.skills store {id,name}; mock PUT /skills/:id does not cascade the new name
+  // Guards: a renamed skill shows its new name on the detail page of a collection that
+  // holds it.
   test("renaming a skill is reflected on agent and collection detail pages", async ({
     page,
   }) => {
@@ -589,7 +593,8 @@ test.describe("Skill cross-entity consistency", () => {
     ).toBeVisible();
   });
 
-  // Regression guard: agent-form.tsx maps skills by NAME; the stale name no longer matches any skill so onSubmit silently drops it (Security Review Agent 2 -> 1 skills)
+  // Guards: after a skill rename, saving an unrelated edit of an agent that uses the skill
+  // keeps all of the agent's skills (Security Review Agent keeps both).
   test("saving an unrelated agent edit after a skill rename keeps all its skills", async ({
     page,
   }) => {

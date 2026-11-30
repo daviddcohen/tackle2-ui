@@ -675,7 +675,7 @@ describe("observability mock: agent test runs", () => {
     );
   });
 
-  it("serves a test run started in the prototype, live, then finished", () => {
+  it("serves a test run started in the mock, live, then finished", () => {
     const [run] = listAgentTestRuns("2");
     const started = startAgentTestRun({
       agentId: run.agent.id,
@@ -949,7 +949,7 @@ describe("observability mock: runs on several applications", () => {
         completedAt: readyAt,
         logSource: "saved",
       });
-      // Finished: not recording any more (stage 2 has the demo gap).
+      // Finished: not recording any more (stage 2 has the recording gap).
       expect(getAgentRunTranscript(agentRun.name).status).toMatch(
         /^(complete|incomplete)$/
       );

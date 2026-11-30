@@ -8,8 +8,8 @@ import { Ref } from "@app/api/models";
  * The UI must treat it as an opaque string: never parse it, never do math on
  * it, never mint one. The server assigns ids on create.
  *
- * Prototype fixtures use numeric-looking values ("1", "2", ...) so existing
- * URLs keep working. The real agentic backend addresses resources by
+ * The mock's fixtures use numeric-looking values ("1", "2", ...). The real
+ * agentic backend addresses resources by
  * Kubernetes `metadata.name` (DNS-1123, e.g. `java-ee-to-quarkus`); the
  * integration adapter maps `metadata.name` to `id` and a display name to
  * `name`.
@@ -95,7 +95,7 @@ export interface Skill {
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
    * agentic-controller-defaults`): it reverts edits and recreates deletes, so
-   * render it read-only. The prototype API never sets it.
+   * render it read-only. The mock never sets it.
    */
   operatorManaged?: boolean;
   /** Server-owned. */
@@ -131,7 +131,7 @@ export interface SkillCollection {
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
    * agentic-controller-defaults`): it reverts edits and recreates deletes, so
-   * render it read-only. The prototype API never sets it.
+   * render it read-only. The mock never sets it.
    */
   operatorManaged?: boolean;
 }
@@ -164,7 +164,10 @@ export interface Model {
 }
 
 export interface ModelProjection extends Model {
-  /** Server-owned. Change it with `PUT /models/:id/default`. */
+  /**
+   * Server-owned. Change it with `PUT /hub/settings/agentic.gateway.default`
+   * (`setDefaultModel`).
+   */
   isOrganizationDefault: boolean;
 }
 
@@ -238,7 +241,7 @@ export interface Agent {
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
    * agentic-controller-defaults`): it reverts edits and recreates deletes, so
-   * render it read-only. The prototype API never sets it.
+   * render it read-only. The mock never sets it.
    */
   operatorManaged?: boolean;
   /** Server-owned. */
@@ -266,7 +269,7 @@ export interface AgentTestRunRequest {
    * The Model (controller Gateway) to run on: AgentRun `spec.gateway`. The
    * controller defaults it only when the Agent declares exactly one Gateway;
    * otherwise a run without it fails validation. Not collected by the UI yet
-   * (the prototype API ignores it).
+   * (the mock ignores it).
    */
   modelId?: EntityId;
   /**
@@ -278,7 +281,7 @@ export interface AgentTestRunRequest {
   /**
    * Agent parameter values by parameter name: AgentRun `spec.params`.
    * Required Agent parameters must be present. Not collected by the UI yet
-   * (the prototype API ignores it).
+   * (the mock ignores it).
    */
   params?: Record<string, string>;
   /**
@@ -524,7 +527,7 @@ export interface MigrationPlan {
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
    * agentic-controller-defaults`): it reverts edits and recreates deletes, so
-   * render it read-only. The prototype API never sets it.
+   * render it read-only. The mock never sets it.
    */
   operatorManaged?: boolean;
   /** Server-owned. */
@@ -569,7 +572,7 @@ export type ApplicationPreflightStatus = "ready" | "blocked" | "reviewRequired";
  * The status of a run, a stage run or an agent run: the controller phase, or
  * `AwaitingApproval` while a stage waits for a decision. The controller has
  * no such phase (a pending approval is an ACP permission request on the
- * running stage, see the backend integration map), so it is a domain status
+ * running stage, see `docs/agentic-handoff.md` section 6A), so it is a domain status
  * the adapters derive; read it through `isAwaitingDecision`.
  */
 export type RunStatus = AgentRunPhase | "AwaitingApproval";
@@ -621,12 +624,14 @@ export interface StartApplicationMigrationsRequest {
    * The Model (controller Gateway) every run uses: AgentWorkflowRun
    * `spec.gateway`, which feeds each stage. Required by the controller when a
    * stage Agent declares no Gateway or several (the shipped defaults declare
-   * none). Not collected by the UI yet (the prototype API ignores it).
+   * none). Not collected by the UI yet (the mock keeps it as posted but does
+   * not act on it).
    */
   modelId?: EntityId;
   /**
    * Workflow parameter values by name: AgentWorkflowRun `spec.params`. Not
-   * collected by the UI yet (the prototype API ignores it).
+   * collected by the UI yet (the mock keeps it as posted but does not act on
+   * it).
    */
   params?: Record<string, string>;
   /**

@@ -11,7 +11,7 @@ describe("action props", () => {
       tooltipProps: { content: "why" },
     });
     expect(managedActionProps(false, "why")).toEqual({});
-    // The prototype API never sets the flag.
+    // The mock never sets the flag.
     expect(managedActionProps(undefined, "why")).toEqual({});
   });
 

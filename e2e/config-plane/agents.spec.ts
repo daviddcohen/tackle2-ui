@@ -179,7 +179,7 @@ test.describe("Agent form", () => {
     ).toBeEnabled();
   });
 
-  // Regression guard: agent-form.tsx has no uniqueness test on parameters[].name; detail page then logs a React duplicate-key warning (key={p.name})
+  // Guards: the agent form rejects two parameters with the same name.
   test("duplicate parameter names are rejected", async ({ page }) => {
     await fillMinimalAgent(page, "QA Dup Params");
     await page.getByRole("button", { name: "Add parameter" }).click();
@@ -225,7 +225,7 @@ test.describe("Agent form", () => {
     expectHealthy(diagnostics);
   });
 
-  // Regression guard: Escape in MultiSelect/TypeaheadSelect propagates to the PF Modal, which closes and discards the whole form (no dirty-state guard)
+  // Guards: Escape in an open select closes only the select, so the modal and its form stay.
   test("pressing Escape inside an open select only closes the select", async ({
     page,
   }) => {
@@ -325,7 +325,8 @@ test.describe("Agent test modal", () => {
     ).toBeVisible();
   });
 
-  // Regression guard: AgentTestModal stays mounted and never resets react-hook-form on close/agent change; previous application + task leak into the next agent's test
+  // Guards: the Test agent dialog starts empty for each agent, without the application and
+  // task of the previous test.
   test("re-opening the modal for another agent starts with an empty form", async ({
     page,
   }) => {
@@ -434,7 +435,7 @@ test.describe("Agent detail", () => {
     ).toContainText("Test Runner");
   });
 
-  // Regression guard: agent-detail.tsx Delete has no in-use guard (list blocks it); mock DELETE succeeds and 8 plans keep a dangling agent ref
+  // Guards: Delete on the agent detail page is held while plans use the agent, as on the list.
   test("agent used by plans cannot be deleted from the detail page", async ({
     page,
   }) => {
@@ -444,7 +445,7 @@ test.describe("Agent detail", () => {
     await expect(del).toHaveAttribute("aria-disabled", "true");
   });
 
-  // Regression guard: agent-detail.tsx renders the Actions dropdown without a useHasSomeScopes(agenticAgentsWriteScopes) check
+  // Guards: the agent detail page offers Edit and Delete only to users who can write agents.
   test("migrator gets only Test agent, no Edit/Delete, on the detail page", async ({
     page,
   }) => {
@@ -456,7 +457,7 @@ test.describe("Agent detail", () => {
     await expect(page.getByRole("menuitem")).toHaveText(["Test agent"]);
   });
 
-  // Regression guard: agent-detail.tsx reuses agentic.agent.emptyTitle ('No Agents yet' / 'Create an Agent...') for 404 and 503 alike
+  // Guards: an unknown agent id shows a not-found message, not the empty state of the list.
   test("unknown agent id shows a not-found message (not the list empty state)", async ({
     page,
   }) => {
@@ -466,7 +467,7 @@ test.describe("Agent detail", () => {
     await expect(page.getByText("No agents yet")).toHaveCount(0);
   });
 
-  // Regression guard: agent-detail.tsx casts searchParams.get('tab') without validation; ?tab=foo renders no tab content (skill-detail validates)
+  // Guards: an unknown ?tab value opens the Details tab instead of an empty page.
   test("invalid ?tab value falls back to the details tab", async ({ page }) => {
     await gotoWorld(page, "/agents/1?tab=foo", { role: ARCHITECT });
     await expect(page.getByRole("tab", { name: "Details" })).toHaveAttribute(
@@ -477,7 +478,8 @@ test.describe("Agent detail", () => {
 });
 
 test.describe("Agent cross-entity consistency", () => {
-  // Regression guard: mock DELETE /agents/:id does not clean Skill.associations (synchronizeAgentSkills is not called); the skill still lists the deleted agent and stays undeletable
+  // Guards: deleting an agent removes it from the skills associated with it, so no skill
+  // lists a deleted agent.
   test("deleting an agent removes it from skill associations", async ({
     page,
   }) => {
@@ -493,7 +495,7 @@ test.describe("Agent cross-entity consistency", () => {
     ).not.toContainText("Test Runner");
   });
 
-  // Regression guard: agent-form.tsx filters models to verified; a re-pointed (and now pending) model is not an option, field looks empty, Save is enabled but onSubmit returns silently (`if (!matchedModel) return`)
+  // Guards: an agent whose model was re-pointed can still be edited and saved.
   test("editing an agent after its model was re-pointed still saves", async ({
     page,
   }) => {

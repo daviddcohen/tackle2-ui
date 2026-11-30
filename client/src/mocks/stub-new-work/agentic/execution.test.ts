@@ -176,7 +176,7 @@ describe("seeded worlds", () => {
           expect(entry.targetProfile?.id ?? null).toBe(
             picks.get(entry.application.id)
           );
-          // Every Every stage target profile skill comes from that profile.
+          // Each target profile skill of the "Every stage" group comes from that profile.
           run.skills!.everyStage[index].skills.forEach(({ from }) =>
             from.forEach((origin) => {
               if (origin.kind === "targetProfile") {
