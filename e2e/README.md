@@ -57,7 +57,7 @@ Failures keep a screenshot, a trace and the error context under
 `test-results/playwright/`; open a trace with
 `npx playwright show-trace <path>/trace.zip`.
 
-The full run (628 tests) takes about 5 minutes with Playwright's default
+The full run (about 670 tests) takes about 5 minutes with Playwright's default
 workers (half the CPU cores, 9 when measured); the navigation link sweep
 (`navigation/entity-links.spec.ts`, about 13 minutes of test time spread over
 the workers) is the longest part.
@@ -69,7 +69,7 @@ the workers) is the longest part.
 | `config-plane/`    | Configuration plane: Models, Providers, Agents, Skills and Skill collections. Lists, row actions and in-use guards, create/edit forms and validation, RBAC per role, cross-entity effects of renames and deletes, and a per-role/scenario page-health matrix (no console errors, raw i18n keys, `undefined`/`NaN`). |
 | `execution-plane/` | Execution plane: the inventory Migration column and next actions, preflight and starting migrations, plan runs (list and its filters, detail, approval, stage progression, stage runs), the plan wizard, plan impact, and execution RBAC per role.                                                                  |
 | `navigation/`      | Routes, sidebar and perspectives, breadcrumbs and navigation context (history-state trails, an exhaustive link sweep), not-found states, URL-backed tabs, and regression checks for the upstream (non-agentic) pages the agentic UI touched.                                                                        |
-| `data-layer/`      | The mock API contract (status codes, id semantics, referential integrity), query behavior seen on the network (no retries on 404, no `/NaN` requests), cache invalidation after writes, and polling policy (driven by Playwright's fake clock).                                                                     |
+| `data-layer/`      | The mock API contract (the Hub's status codes and semantics on the agentic routes, the proposed routes' bodies), query behavior seen on the network (no retries on 404, no `/NaN` requests), cache invalidation after writes, and polling policy (driven by Playwright's fake clock).                               |
 | `support/`         | Shared helpers, imported as `../support`: `test`/`expect` with fixtures, the mock world and role, the fake clock, locators and interactions, mock API calls, the fixture graph.                                                                                                                                     |
 
 ## Conventions
@@ -103,7 +103,11 @@ the workers) is the longest part.
   progress, transcript and log growth, polling and React Query retries move
   with Playwright's clock: `page.clock.install()` before the page opens, then
   `advanceClock(page, seconds)`, `expect.poll(afterClock(page, seconds, read))`
-  or `expectVisibleAfterClock(page, locator)`, instead of long timeouts.
+  or `expectVisibleAfterClock(page, locator)`, instead of long timeouts. For a
+  wait of many fake seconds (a poll and its retries), use
+  `expectVisibleWithinClock(page, locator, seconds)`: it steps the clock one
+  second at a time up to a fake-time limit, so a slow machine gets the same
+  fake time instead of running out of real time.
   Two kinds of wait stay real: the `loading` delay, which the mock service
   worker waits out outside the page's clock (those assertions pass a
   `{ timeout: 20_000 }` with a comment), and three first-render checks (two

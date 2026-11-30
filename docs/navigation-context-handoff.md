@@ -21,16 +21,16 @@ The shared helper parses and formats paths with React Router's own `parsePath` a
 - A selected Archetype's breadcrumb appears in its drawer header. The existing overlay drawer can cover the page header, so the entity trail belongs in the visible detail surface. Closing the drawer restores the list's header.
 - Drawer cleanup runs before the next page is painted, preventing an outgoing drawer from retaining a second breadcrumb while navigating. Target-profile cells use PatternFly's responsive labels and header widths, with related links grouped in a single cell body.
 - Target profiles use the existing owning archetype route with a `target-profile-ID` fragment. The referenced row is selected, scrolled into view, and focused. Target profile ownership comes from query data.
-- Application details fetch the item by ID rather than searching the sampled inventory. Valid associated applications remain reachable even when they are absent from the inventory's current page or demonstration sample.
-- Prototype application reference labels and Agent Skill references derive from their canonical fixtures, preventing an ID from linking to a differently named entity.
+- Application details fetch the item by ID rather than searching the sampled inventory. Valid associated applications remain reachable even when they are absent from the inventory's current page or filters.
+- Reference labels (a run's application, an Agent's Skills) are named from the lists they reference (`joinedList` in `client/src/app/api/rest/agentic/lists.ts`), so an ID never links to a differently named entity; when a list cannot be read the label shows the ID.
 
-Breadcrumbs come only from history state set by in-app navigation; a pasted URL or a newly opened tab has no history state, so it shows the page's default (canonical) trail.
+Breadcrumbs come only from history state set by in-app navigation; a pasted URL or a newly opened tab has no history state, so it shows the page's default (canonical) trail. One known gap: the stage run page writes `?application=` with a history replace once its agent runs load (`client/src/app/pages/agentic/plan-runs/components/use-selected-application.ts`), and in Chromium a reload that overlaps that write loses the history state, so the page shows its default trail.
 
-Resolved Skill provenance currently provides scope names without stable source-resource IDs. Those provenance labels remain text; the Skill itself is navigable. Production APIs must supply source IDs before those labels can safely become links. No routing by display name is introduced.
+Resolved Skill provenance (`SkillOrigin`) carries the IDs of its sources, so each origin links to where it is edited: the Agent and collection pages, the archetype drawer, the target profile on its archetype's target profiles page, the application's Skills tab (`client/src/app/pages/agentic/components/skill-origin.tsx`). No routing by display name is introduced.
 
 ## Verification
 
-`e2e/navigation/navigation-context.spec.ts` discovers entity data through the running MSW transport. It visits the available list/detail/tab/drawer surfaces, clicks each unique rendered internal entity destination, checks its name and breadcrumb context, and returns through the breadcrumb to the exact source URL. Additional cases exercise long journeys, cycles, refresh, Back/Forward, list filters, tabs, scenario changes, fresh tabs, loading/error/missing entities, and keyboard navigation at desktop, tablet, and mobile widths. Screenshots are attached to the responsive cases.
+`e2e/navigation/navigation-context.spec.ts` discovers entity data through the running MSW transport. It visits the available list/detail/tab/drawer surfaces, clicks each unique rendered internal entity destination, checks its name and breadcrumb context, and returns through the breadcrumb to the exact source URL. Additional cases exercise long journeys, cycles, refresh, Back/Forward, list filters, tabs, a reload into another mock world, fresh tabs, loading/error/missing entities, and keyboard navigation at desktop, tablet, and mobile widths. Screenshots are attached to the responsive cases.
 
 Responsive cases check mouse actionability for every breadcrumb link, including the Archetype drawer and selected target profile. Visibility and bounding boxes alone do not detect a drawer covering a link.
 
@@ -41,7 +41,7 @@ Repeatable checks:
 ```sh
 npm run test -w client -- --runInBand
 npm run build -w client
-npm run test:e2e:prototype -- --workers=4
+npm run test:e2e:mock -- e2e/navigation
 ```
 
 The Playwright executable and module resolution follow the repository's existing local Playwright configuration. The new graph suite reads IDs and relationships from the running API instead of maintaining a separate navigation fixture.
