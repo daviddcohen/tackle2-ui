@@ -20,13 +20,31 @@ import {
   ProviderType,
   Skill,
   SkillCollection,
+  StageMessage,
   StageRun,
 } from "@app/agentic";
 import { mockApplicationArray } from "@mocks/stub-new-work/applications";
 
+/**
+ * A stage run as the mock keeps it. The served plan run has no messages: the
+ * agent's messages reach the UI through the stage's transcript and its
+ * workflow run's `sessionMessages` (`observability.ts`, `crd/execution-codec.ts`),
+ * and a waiting stage's `awaitingSince` is its last agent message.
+ */
+export interface MockStageRun extends StageRun {
+  messages?: StageMessage[];
+  /** When a reviewer rejected the stage's proposal (the stage Failed then). */
+  rejectedAt?: string;
+}
+
+/** A plan run as the mock keeps it: its stages with their messages. */
+export type MockPlanRun = Omit<PlanRun, "stageRuns"> & {
+  stageRuns: MockStageRun[];
+};
+
 /** A stage run without its stage definition; the store adds the Plan's stage snapshot. */
 export type StageRunTemplate = Omit<
-  StageRun,
+  MockStageRun,
   "name" | "agent" | "instructions" | "requiresApproval" | "order"
 >;
 

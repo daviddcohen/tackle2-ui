@@ -1,4 +1,3 @@
-import { isAxiosError } from "axios";
 import { TFunction } from "i18next";
 import { array, boolean, object, string } from "yup";
 
@@ -215,7 +214,7 @@ export type PlanNameError =
  * which the wizard shows as a toast.
  */
 export const planNameErrorOf = (error: unknown): PlanNameError | undefined => {
-  const reason = agenticErrorReason(error) ?? unclassifiedReason(error);
+  const reason = agenticErrorReason(error);
   if (reason === "AlreadyExists") {
     return { kind: "taken" };
   }
@@ -227,24 +226,4 @@ export const planNameErrorOf = (error: unknown): PlanNameError | undefined => {
     return { kind: "invalid", detail: error.detail };
   }
   return undefined;
-};
-
-// Remove once plan calls are classified by hubCall: until then a failed plan
-// request is the plain AxiosError, and only a taken name is read from it (a
-// 409, or the Hub's 500 with the Kubernetes AlreadyExists message).
-const unclassifiedReason = (error: unknown): "AlreadyExists" | undefined => {
-  if (!isAxiosError(error) || error.response == null) {
-    return undefined;
-  }
-  const { status, data } = error.response;
-  if (status === 409) {
-    return "AlreadyExists";
-  }
-  const message =
-    typeof data === "object" && data != null && "error" in data
-      ? data.error
-      : undefined;
-  return typeof message === "string" && /already exists/i.test(message)
-    ? "AlreadyExists"
-    : undefined;
 };

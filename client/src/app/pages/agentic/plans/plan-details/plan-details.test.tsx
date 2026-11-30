@@ -88,7 +88,15 @@ const plan: MigrationPlan = {
       targetProfile: { id: 11, name: "Quarkus 3.x" },
     },
   ],
-  applicationImpact: { matching: 3 },
+  // The Hub counts the applications the plan's migration paths list.
+  applicationImpact: {
+    matching: 3,
+    applications: [
+      { id: 3, name: "Billing" },
+      { id: 1, name: "Customer Management" },
+      { id: 2, name: "Inventory Service" },
+    ],
+  },
   runCount: 0,
 };
 
@@ -704,6 +712,9 @@ describe("PlanDetailsPage", () => {
       releaseRuns = resolve;
     });
     stubAgentic(server, {
+      // Served apart: unstubbed, the skills list would wait for the held
+      // runs to learn the skills they name, and with it the plan.
+      skills: [],
       // A 4xx is not retried, so the error shows once it is answered.
       planRuns: async () => {
         await runsReleased;
@@ -850,11 +861,31 @@ describe("PlanDetailsPage", () => {
     it("blocks the delete of a plan with runs", async () => {
       const user = userEvent.setup();
       useEndpoints({ ...plan, runCount: 2 });
+      // A plan's run count is its runs.
+      stubAgentic(server, {
+        planRuns: ["1", "2"].map(
+          (id) =>
+            ({
+              id,
+              name: `Run #${id}`,
+              planId: "1",
+              planName: plan.name,
+              status: "Succeeded",
+              applications: [],
+              stageRuns: [],
+            }) as unknown as PlanRun
+        ),
+      });
       renderAt();
       await openActions(user);
+      const deleteItem = screen.getByRole("menuitem", {
+        name: "actions.delete",
+      });
+      expect(deleteItem).toHaveAttribute("aria-disabled", "true");
+      await user.hover(deleteItem);
       expect(
-        screen.getByRole("menuitem", { name: "actions.delete" })
-      ).toHaveAttribute("aria-disabled", "true");
+        await screen.findByText("agentic.plan.deleteUsedByRuns")
+      ).toBeInTheDocument();
     });
   });
 });

@@ -20,12 +20,24 @@
  *
  * A plan run snapshots its Plan's stages when it starts, so editing or deleting
  * stages of the Plan never changes an existing run.
+ *
+ * A run is started one application at a time, as the UI posts one
+ * AgentWorkflowRun per application (`startWorkflowRun`): the first workflow
+ * run of a plan run creates it, the next ones add their application. A
+ * record keeps the workflow run name of each application, so the Hub
+ * routes (`crd/execution-codec.ts`) and the stage AgentRuns
+ * (`observability.ts`) name them alike.
+ *
+ * The records keep each stage's agent messages (`MockStageRun`); the plan
+ * runs this module serves (`listPlanRuns`, `getPlanRun`) do not carry them,
+ * and a waiting stage says since when it waits (`awaitingSince`, its last
+ * agent message). `listRunsWithMessages` and `getRunWithMessages` give the
+ * records with their messages, for the transcript and the workflow runs.
  */
 import {
   ApplicationMigrationStageExecution,
   ApplicationMigrationView,
   EntityId,
-  EntityRef,
   HubRef,
   PlanRun,
   PlanRunTargetProfile,
@@ -33,34 +45,34 @@ import {
   RunStatus,
   StageMessage,
   StageRun,
-  StartApplicationMigrationsResponse,
   isCommitOf,
 } from "@app/agentic";
+import { toResourceName } from "@app/agentic/adapters";
+import type { MigrationPathResource } from "@app/api/agentic/proposed";
 import { Application } from "@app/api/models";
 import { mockApplicationArray } from "@mocks/stub-new-work/applications";
+import { mockArchetypes } from "@mocks/stub-new-work/archetypes";
 
 import {
-  Body,
   StoredPlan,
-  asBody,
   badRequest,
   conflict,
   db,
-  entityIdOf,
   findApplication,
   findArchetype,
   findTargetProfile,
-  hubIdOf,
-  listNames,
   notFound,
-  optionalArray,
-  requiredArray,
-  requiredString,
   resolveAgentRef,
   resolvePlanRef,
   resolveSkillRef,
 } from "./db";
-import { PlanRunTemplate, mockMigrationPlans, mockPlanRuns } from "./fixtures";
+import {
+  MockPlanRun,
+  MockStageRun,
+  PlanRunTemplate,
+  mockMigrationPlans,
+  mockPlanRuns,
+} from "./fixtures";
 import { MockScenario, getMockWorld } from "./mock-world";
 import { selectPortfolio } from "./portfolio";
 import {
@@ -74,7 +86,6 @@ import {
   resolvedSkillIds,
   stagesOfPlan,
   targetProfilePickOf,
-  targetProfilesOf,
 } from "./skill-resolution";
 
 // ---------------------------------------------------------------------------
@@ -96,8 +107,27 @@ interface RunClock {
   since: number;
 }
 
+/** One application's AgentWorkflowRun of a plan run. */
+interface WorkflowRunRecord {
+  /** The workflow run's name: the posted one, or the seeded run's. */
+  name: string;
+  /** The target profile the application runs on (null: none). */
+  targetProfileId: number | null;
+  /** As posted: `spec.gateway` and `spec.params`. */
+  gateway?: string;
+  params?: Record<string, string>;
+}
+
 interface RunRecord {
-  run: PlanRun;
+  run: MockPlanRun;
+  /** The run's number: "Run #N" and the seed of its commit hashes. */
+  number: number;
+  /** By application id, one per application of the run. */
+  workflowRuns: Map<number, WorkflowRunRecord>;
+  /** A started run's Plan when it started: its stages and exclusions. */
+  snapshot?: Pick<StoredPlan, "stages" | "excludedSkills">;
+  /** The run's own exclusions, on top of its Plan's (a started run's). */
+  excludedSkillIds?: Set<EntityId>;
   /** Present while the server advances the run over time. */
   clock?: RunClock;
   /** A running stage whose agent messages are revealed over time. */
@@ -150,9 +180,9 @@ export const mockRunHash = (runId: EntityId, stageIndex: number): string =>
  * application is unchanged.
  */
 const stageCommitsPerApplication = (
-  stageRun: StageRun,
+  stageRun: MockStageRun,
   applications: PlanRun["applications"]
-): StageRun => {
+): MockStageRun => {
   const commits = stageRun.commits ?? [];
   if (
     applications.length < 2 ||
@@ -183,7 +213,7 @@ const stageCommitsPerApplication = (
 };
 
 /** Every stage of a run with its commits per application. */
-const commitsPerApplication = (run: PlanRun): PlanRun => ({
+const commitsPerApplication = (run: MockPlanRun): MockPlanRun => ({
   ...run,
   stageRuns: run.stageRuns.map((stageRun) =>
     stageCommitsPerApplication(stageRun, run.applications)
@@ -313,7 +343,7 @@ const snapshotStage = (stage: PlanStage) => ({
   order: stage.order,
 });
 
-const pendingStage = (stage: PlanStage): StageRun => ({
+const pendingStage = (stage: PlanStage): MockStageRun => ({
   ...snapshotStage(stage),
   status: "Pending",
 });
@@ -324,7 +354,7 @@ const succeededStage = (
   index: number,
   startMs: number,
   endMs: number
-): StageRun => ({
+): MockStageRun => ({
   ...snapshotStage(stage),
   status: "Succeeded",
   startedAt: new Date(startMs).toISOString(),
@@ -354,7 +384,7 @@ const succeededStage = (
   ],
 });
 
-const runningStage = (stage: PlanStage, startMs: number): StageRun => ({
+const runningStage = (stage: PlanStage, startMs: number): MockStageRun => ({
   ...snapshotStage(stage),
   status: "Running",
   startedAt: new Date(startMs).toISOString(),
@@ -368,7 +398,7 @@ const awaitingStage = (
   index: number,
   startMs: number,
   readyMs: number
-): StageRun => ({
+): MockStageRun => ({
   ...snapshotStage(stage),
   status: "AwaitingApproval",
   startedAt: new Date(startMs).toISOString(),
@@ -401,7 +431,7 @@ const failedStage = (
   startMs: number,
   endMs: number,
   output = FAILURE_OUTPUT
-): StageRun => ({
+): MockStageRun => ({
   ...snapshotStage(stage),
   status: "Failed",
   startedAt: new Date(startMs).toISOString(),
@@ -578,7 +608,7 @@ const generateRun = (
   );
   const stageStart = (i: number) => baseMs + i * 10 * MINUTE;
   const stageEnd = (i: number) => stageStart(i) + 9 * MINUTE;
-  const base: PlanRun = {
+  const base: MockPlanRun = {
     ...template,
     applications,
     skills: seedSkillsFor(template.planId, applications),
@@ -634,31 +664,57 @@ const generateRun = (
       base.completedAt = new Date(stageEnd(target)).toISOString();
       break;
   }
-  return { run: base, live };
+  return seededRecord(base, live);
+};
+
+/**
+ * A seeded run's record: its number is its id, and each application's
+ * workflow run is named after the run (`run-{id}`), the applications after
+ * the first adding their id (`run-{id}-app-{application}`), as the stage
+ * AgentRuns label them. Each runs on its target profile that uses the run's
+ * Plan (`seedPicksFor`).
+ */
+const seededRecord = (
+  run: MockPlanRun,
+  live?: RunRecord["live"]
+): RunRecord => {
+  const picks = seedPicksFor(run.planId, run.applications);
+  return {
+    run,
+    number: runNumber(run.id),
+    workflowRuns: new Map(
+      run.applications.map((application, index) => [
+        application.id,
+        {
+          name: toResourceName(
+            index > 0 ? `run-${run.id}-app-${application.id}` : `run-${run.id}`
+          ),
+          targetProfileId: picks.get(application.id) ?? null,
+        },
+      ])
+    ),
+    live,
+  };
 };
 
 /** A fixture run as-is, with the stage snapshot attached to each stage run. */
 const fixtureRun = (template: PlanRunTemplate): RunRecord => {
   const stages = seedStagesFor(template.planId);
-  return {
-    run: {
-      ...template,
-      applications: template.applications.map((ref) => ({ ...ref })),
-      skills: seedSkillsFor(template.planId, template.applications),
-      targetProfiles: seedTargetProfilesFor(
-        template.planId,
-        template.applications
-      ),
-      stageRuns: stages.map((stage) => {
-        const content = template.stageRuns.find(
-          (sr) => sr.stageId === stage.id
-        );
-        return content
-          ? { ...snapshotStage(stage), ...JSON.parse(JSON.stringify(content)) }
-          : pendingStage(stage);
-      }),
-    },
-  };
+  return seededRecord({
+    ...template,
+    applications: template.applications.map((ref) => ({ ...ref })),
+    skills: seedSkillsFor(template.planId, template.applications),
+    targetProfiles: seedTargetProfilesFor(
+      template.planId,
+      template.applications
+    ),
+    stageRuns: stages.map((stage) => {
+      const content = template.stageRuns.find((sr) => sr.stageId === stage.id);
+      return content
+        ? { ...snapshotStage(stage), ...JSON.parse(JSON.stringify(content)) }
+        : pendingStage(stage);
+    }),
+  });
 };
 
 const seedWorld = (
@@ -730,7 +786,7 @@ const ensureWorld = (): World => {
 // Progression
 // ---------------------------------------------------------------------------
 
-const isGate = (stage: StageRun) =>
+const isGate = (stage: MockStageRun) =>
   stage.requiresApproval &&
   stage.approvedAt == null &&
   db.executionPolicy.interactionMode === "interactive";
@@ -775,7 +831,13 @@ const advance = (record: RunRecord, now: number) => {
     const definition = { ...stage, id: stage.stageId };
     if (isGate(stage)) {
       record.run.stageRuns[clock.index] = stageCommitsPerApplication(
-        awaitingStage(record.run.id, definition, clock.index, clock.since, end),
+        awaitingStage(
+          String(record.number),
+          definition,
+          clock.index,
+          clock.since,
+          end
+        ),
         record.run.applications
       );
       record.run.stageRuns[clock.index].approvedAt = undefined;
@@ -787,7 +849,7 @@ const advance = (record: RunRecord, now: number) => {
     record.run.stageRuns[clock.index] = {
       ...stageCommitsPerApplication(
         succeededStage(
-          record.run.id,
+          String(record.number),
           definition,
           clock.index,
           clock.since,
@@ -818,7 +880,7 @@ const records = (): RunRecord[] => {
 
 /** The run's skills snapshot with current names. */
 const presentRunSkills = (
-  run: PlanRun
+  run: MockPlanRun
 ): Pick<PlanRun, "skills" | "excludedSkills"> => ({
   ...(run.skills ? { skills: presentSkillsByStage(run.skills) } : {}),
   ...(run.excludedSkills
@@ -856,7 +918,8 @@ const presentTargetProfiles = (
       : { ...entry, application };
   });
 
-const presentRun = (record: RunRecord, now = Date.now()): PlanRun => {
+/** The run with current names and a live stage's messages so far. */
+const presentRun = (record: RunRecord, now = Date.now()): MockPlanRun => {
   const { run, live } = record;
   const {
     skills: _skills,
@@ -886,14 +949,47 @@ const presentRun = (record: RunRecord, now = Date.now()): PlanRun => {
   };
 };
 
+/** The latest agent message's time, of those at or before `limit` if given. */
+export const lastAgentMessageAt = (stage: MockStageRun, limit?: string) =>
+  stage.messages?.reduce<string | undefined>(
+    (latest, message) =>
+      message.role === "agent" &&
+      (limit == null || message.timestamp <= limit) &&
+      (latest == null || message.timestamp > latest)
+        ? message.timestamp
+        : latest,
+    undefined
+  );
+
+/**
+ * A run as it is served: its stages without their messages, a waiting
+ * stage with since when it waits (its last agent message; none without
+ * one).
+ */
+export const servedRun = (run: MockPlanRun): PlanRun => ({
+  ...run,
+  stageRuns: run.stageRuns.map((stage) => {
+    const { messages: _messages, rejectedAt: _rejectedAt, ...stageRun } = stage;
+    const since =
+      stage.status === "AwaitingApproval"
+        ? lastAgentMessageAt(stage)
+        : undefined;
+    return since != null ? { ...stageRun, awaitingSince: since } : stageRun;
+  }),
+});
+
 // ---------------------------------------------------------------------------
 // Plan run API
 // ---------------------------------------------------------------------------
 
-export const listPlanRuns = (planId?: EntityId | null): PlanRun[] =>
+/** The runs with their stage messages, newest first. */
+export const listRunsWithMessages = (planId?: EntityId | null): MockPlanRun[] =>
   records()
     .filter((record) => planId == null || record.run.planId === planId)
     .map((record) => presentRun(record));
+
+export const listPlanRuns = (planId?: EntityId | null): PlanRun[] =>
+  listRunsWithMessages(planId).map(servedRun);
 
 const findRecord = (runId: EntityId) => {
   const record = records().find((candidate) => candidate.run.id === runId);
@@ -901,8 +997,53 @@ const findRecord = (runId: EntityId) => {
   return record;
 };
 
-export const getPlanRun = (runId: EntityId): PlanRun =>
+/** One run with its stage messages. */
+export const getRunWithMessages = (runId: EntityId): MockPlanRun =>
   presentRun(findRecord(runId));
+
+export const getPlanRun = (runId: EntityId): PlanRun =>
+  servedRun(getRunWithMessages(runId));
+
+/**
+ * The AgentWorkflowRun name of one application of a run (`index`: its
+ * place in the run): the posted one, else the seeded run's naming.
+ */
+export const workflowRunNameOf = (
+  runId: EntityId,
+  applicationId: number | undefined,
+  index: number
+): string => {
+  const record = ensureWorld().records.find(
+    (candidate) => candidate.run.id === runId
+  );
+  const name =
+    applicationId != null
+      ? record?.workflowRuns.get(applicationId)?.name
+      : undefined;
+  return (
+    name ??
+    toResourceName(
+      index > 0 && applicationId != null
+        ? `run-${runId}-app-${applicationId}`
+        : `run-${runId}`
+    )
+  );
+};
+
+/** The plan run the AgentWorkflowRun `name` is part of, if any. */
+export const runIdOfWorkflowRun = (name: string): EntityId | undefined =>
+  records().find((record) =>
+    [...record.workflowRuns.values()].some(
+      (workflowRun) => workflowRun.name === name
+    )
+  )?.run.id;
+
+/** What each application's workflow run of a run was posted with. */
+export const workflowRunInputsOf = (
+  runId: EntityId
+): ReadonlyMap<number, Readonly<WorkflowRunRecord>> =>
+  ensureWorld().records.find((candidate) => candidate.run.id === runId)
+    ?.workflowRuns ?? new Map();
 
 /**
  * When the given stage became the run's live stage (ms since the epoch),
@@ -950,8 +1091,12 @@ export const approveStage = (runId: EntityId, stageId: EntityId): PlanRun => {
   } else {
     completeRun(record, now);
   }
-  return presentRun(record, now);
+  return servedRun(presentRun(record, now));
 };
+
+/** What a stage's agent run says when a reviewer rejected its proposal. */
+export const REJECTED_OUTPUT =
+  "The migration request was rejected during review.";
 
 const rejectRun = (record: RunRecord) => {
   const index = record.run.stageRuns.findIndex(
@@ -964,13 +1109,51 @@ const rejectRun = (record: RunRecord) => {
       ...stage,
       status: "Failed",
       completedAt: new Date(now).toISOString(),
-      output: "The migration request was rejected during review.",
+      rejectedAt: new Date(now).toISOString(),
+      output: REJECTED_OUTPUT,
     };
   }
   record.run.status = "Failed";
   record.run.completedAt = new Date(now).toISOString();
   record.clock = undefined;
   record.live = undefined;
+};
+
+/**
+ * A decision on stage `stageId` of run `runId`, as one workflow run of the
+ * run posts it: approve continues the run (`approveStage`), reject fails it.
+ * Every workflow run of a batch whose stage waits posts one, and the first
+ * decides for the run, so the same decision again is accepted and changes
+ * nothing. 409 when the stage never waited for one, or was decided the
+ * other way; 404 for a stage the run does not have.
+ */
+export const decideStage = (
+  runId: EntityId,
+  stageId: EntityId,
+  decision: "approve" | "reject"
+): void => {
+  const record = findRecord(runId);
+  const stage = record.run.stageRuns.find((sr) => sr.stageId === stageId);
+  if (stage == null) {
+    throw notFound(`Stage "${stageId}" not found in plan run "${runId}".`);
+  }
+  if (stage.status === "AwaitingApproval") {
+    if (decision === "approve") approveStage(runId, stageId);
+    else rejectRun(record);
+    return;
+  }
+  const taken =
+    stage.approvedAt != null
+      ? "approve"
+      : stage.rejectedAt != null
+        ? "reject"
+        : undefined;
+  if (taken === decision) return;
+  throw conflict(
+    taken == null
+      ? `Stage "${stage.name}" is not awaiting approval.`
+      : `Stage "${stage.name}" was already ${taken === "approve" ? "approved" : "rejected"}.`
+  );
 };
 
 // ---------------------------------------------------------------------------
@@ -980,6 +1163,37 @@ const rejectRun = (record: RunRecord) => {
 /** The applications the inventory shows (Hub applications in the portfolio). */
 export const portfolioApplications = () =>
   selectPortfolio(mockApplicationArray);
+
+/**
+ * Every target profile of every archetype, by archetype then target profile
+ * name, with the Plan it uses (none in `initial` for a seeded one, as the
+ * workflows list hides it) and the archetype's portfolio applications: the
+ * migration paths a run's applications can take (`migrationpaths`).
+ */
+export const listMigrationPaths = (): MigrationPathResource[] => {
+  const applications = portfolioApplications();
+  const byName = (a: { name: string }, b: { name: string }) =>
+    a.name.localeCompare(b.name);
+  return Object.values(mockArchetypes)
+    .sort(byName)
+    .flatMap((archetype) =>
+      [...(archetype.profiles ?? [])].sort(byName).map((profile) => {
+        const workflow = assignedPlanFor(profile.id)?.id;
+        return {
+          archetype: { id: archetype.id, name: archetype.name },
+          targetProfile: { id: profile.id, name: profile.name },
+          ...(workflow != null ? { workflow } : {}),
+          applications: applications
+            .filter((application) =>
+              (application.archetypes ?? []).some(
+                (ref) => ref.id === archetype.id
+              )
+            )
+            .map(({ id, name }) => ({ id, name })),
+        };
+      })
+    );
+};
 
 /**
  * Number of portfolio applications that the Plan can migrate: one of their
@@ -1001,29 +1215,6 @@ export const planApplications = (planId: EntityId): HubRef[] =>
     .map(({ id, name }) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-/**
- * The target profile each application runs on when the Plan runs for it
- * without a pick ("Use one migration plan for all applications", seeded
- * runs): its only path whose target profile uses the Plan, or none (null)
- * when no path does. 409 when several do: the server's state makes the
- * choice ambiguous, as with "recommended" and several runnable paths.
- */
-const planPicksFor = (
-  plan: { id: EntityId; name: string },
-  applications: Application[]
-): Map<number, number | null> =>
-  new Map(
-    applications.map((application) => {
-      const using = pathsUsingPlan(application, plan.id);
-      if (using.length > 1) {
-        throw conflict(
-          `${application.name} has several target profiles that use ${plan.name}. Pick the target profile it runs on.`
-        );
-      }
-      return [application.id, using[0]?.profile.id ?? null];
-    })
-  );
-
 // ---------------------------------------------------------------------------
 // Application migration view
 // ---------------------------------------------------------------------------
@@ -1036,7 +1227,7 @@ const latestRecordFor = (applicationId: number) =>
     .sort(
       (a, b) =>
         Date.parse(b.run.startedAt) - Date.parse(a.run.startedAt) ||
-        runNumber(b.run.id) - runNumber(a.run.id)
+        b.number - a.number
     )[0];
 
 const scenarioPreflight = (
@@ -1284,288 +1475,213 @@ export const getApplicationMigrations = (applicationIds: number[]) => {
 };
 
 // ---------------------------------------------------------------------------
-// Start and decisions
+// Start and removal: one AgentWorkflowRun per application
 // ---------------------------------------------------------------------------
 
-const nextRunId = () =>
-  String(
-    records().reduce(
-      (max, record) => Math.max(max, runNumber(record.run.id)),
-      0
-    ) + 1
-  );
+const nextRunNumber = () =>
+  records().reduce((max, record) => Math.max(max, record.number), 0) + 1;
 
-const createRun = (
-  plan: StoredPlan,
-  applications: Application[],
-  targetBranch: string,
-  now: number,
-  choices: RunChoices = {}
-): RunRecord => {
-  const id = nextRunId();
-  const runApplications = applications.map((application) => ({
-    id: application.id,
-    name: application.name,
-  }));
+/** What one application's AgentWorkflowRun of a plan run starts with. */
+export interface WorkflowRunStartInput {
+  /** The plan run (the batch label): its first workflow run creates it. */
+  planRunId: EntityId;
+  /** The workflow run's name, as posted. */
+  name: string;
+  planId: EntityId;
+  applicationId: number;
+  targetBranch: string;
+  gateway?: string;
+  params?: Record<string, string>;
+  /**
+   * The target profile pick: null for none; undefined when the run sent
+   * none, then the application's only path whose profile uses the Plan
+   * (none when no path, or several, do).
+   */
+  targetProfileId?: number | null;
+  /** Skills the run excludes on top of its Plan's, for every origin. */
+  excludedSkillIds?: readonly EntityId[];
+}
+
+/**
+ * The run's snapshot for its applications so far: the skills each stage
+ * gets (resolved with each application's target profile and the run's own
+ * exclusions), the exclusions its snapshot lists, in name order, and the
+ * target profile of each application.
+ */
+const snapshotChoices = (record: RunRecord) => {
+  const plan = record.snapshot ?? { stages: [] };
+  const targetProfileIds = new Map(
+    [...record.workflowRuns].map(([applicationId, workflowRun]) => [
+      applicationId,
+      workflowRun.targetProfileId,
+    ])
+  );
   const skills = resolveRunSkills(
     plan,
-    applications.map((application) => application.id),
-    choices
+    record.run.applications.map((application) => application.id),
+    { targetProfileIds, excludedSkillIds: record.excludedSkillIds }
   );
-  // The run's own exclusions that its snapshot lists, in name order.
   const listed = resolvedSkillIds(skills);
-  const excludedSkills = [...(choices.excludedSkillIds ?? [])]
+  const excludedSkills = [...(record.excludedSkillIds ?? [])]
     .filter((skillId) => listed.has(skillId))
     .flatMap((skillId) => {
       const skill = db.skills.find((candidate) => candidate.id === skillId);
       return skill != null ? [{ id: skill.id, name: skill.name }] : [];
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  return {
-    run: {
-      id,
-      name: `Run #${id}: ${plan.name}`,
-      planId: plan.id,
-      planName: plan.name,
-      applications: runApplications,
-      status: "Pending",
-      targetBranch,
-      startedAt: new Date(now).toISOString(),
-      skills,
-      ...(excludedSkills.length > 0 ? { excludedSkills } : {}),
-      // The profiles the snapshot resolved with (`startApplicationMigrations`
-      // settles one for every application, null for none).
-      targetProfiles: runTargetProfiles(
-        runApplications,
-        choices.targetProfileIds ?? new Map()
-      ),
-      stageRuns: [...plan.stages]
-        .sort((a, b) => a.order - b.order)
-        .map((stage) =>
-          pendingStage({ ...stage, agent: resolveAgentRef(stage.agent) })
-        ),
-    },
-    clock: { index: 0, phase: "pending", since: now },
-  };
+  record.run.skills = skills;
+  if (excludedSkills.length > 0) record.run.excludedSkills = excludedSkills;
+  else delete record.run.excludedSkills;
+  record.run.targetProfiles = runTargetProfiles(
+    record.run.applications,
+    targetProfileIds
+  );
 };
 
 /**
- * POST /application-migrations. Validates the request completely, then
- * creates one run per resolved Plan and returns the created runs.
- *
- * Optional run choices:
- * - `targetProfiles`: one pick per listed application (an application of
- *   the request, once), a profile of its archetypes or null (400 otherwise).
- *   With "recommended" the pick decides the Plan: the one that profile uses
- *   (409 when it uses none, 400 for null). An application left out runs on
- *   its default path (409 when several of its paths have a Plan, so it
- *   needs a pick, or none has); with "single" on its only path whose
- *   profile uses the Plan (`planPicksFor`: none, no target profile; several,
- *   409). Every application's target profile is settled before any run is
- *   created; its snapshot resolves with it and the run records it
- *   (`PlanRun.targetProfiles`).
- * - `excludedSkills`: per Plan the request runs (400 for another Plan), the
- *   Skills that run excludes on top of the Plan's, for every origin. Ids
- *   that are not Skills, or that the run's snapshot does not list, are
- *   ignored; the others are the run's `excludedSkills`.
+ * Starts one application's workflow run of plan run `planRunId`. The first
+ * creates the run, Pending, then advancing over time, named
+ * `Run #{n}: {plan}` and numbered after the runs there are; the next ones
+ * add their application to it. The run snapshots its Plan's stages when it
+ * is created and its skills for every application it has. Refused: an
+ * unknown Plan (404, as a missing workflow), an application outside the
+ * portfolio, a target profile that is not one of the application's, a
+ * second workflow run of one application in a run, or one on another Plan
+ * than its run's (400). Nothing checks the application's preflight: the
+ * UI does, as against the Hub.
  */
-export const startApplicationMigrations = (
-  input: unknown
-): StartApplicationMigrationsResponse => {
-  const body: Body = asBody(input);
-  const ids = requiredArray(body, "applicationIds");
-  if (ids.length === 0) throw badRequest("applicationIds must not be empty.");
-  if (!ids.every((id): id is number => typeof id === "number")) {
-    throw badRequest("applicationIds must be numbers.");
-  }
-  const planSelection = body.planSelection;
-  if (planSelection !== "recommended" && planSelection !== "single") {
-    throw badRequest('planSelection must be "recommended" or "single".');
-  }
-  const targetBranch = requiredString(body, "targetBranch", "targetBranch");
-
-  const portfolio = portfolioApplications();
-  const applications = ids.map((id) => {
-    const application = portfolio.find((candidate) => candidate.id === id);
-    if (!application) throw badRequest(`Application "${id}" does not exist.`);
-    return application;
-  });
-
-  let singlePlan: StoredPlan | undefined;
-  if (planSelection === "single") {
-    const planId = body.planId;
-    if (typeof planId !== "string" || planId === "") {
-      throw badRequest('planId is required when planSelection is "single".');
-    }
-    singlePlan = db.plans.find((plan) => plan.id === planId);
-    if (!singlePlan) throw badRequest(`Plan "${planId}" does not exist.`);
-  }
-
-  const picks = new Map<number, number | null>();
-  optionalArray(body, "targetProfiles").forEach((value, index) => {
-    const entry = asBody(value);
-    const field = `targetProfiles[${index}]`;
-    const applicationId = hubIdOf(entry.application, `${field}.application`);
-    const application = applications.find(
-      (candidate) => candidate.id === applicationId
-    );
-    if (!application) {
-      throw badRequest(`${field}.application must be one of applicationIds.`);
-    }
-    if (picks.has(applicationId)) {
-      throw badRequest(`${field}: ${application.name} is listed twice.`);
-    }
-    const pick = targetProfilePickOf(
-      entry.targetProfile,
-      application,
-      `${field}.targetProfile`
-    );
-    if (pick === undefined) {
-      throw badRequest(`${field}.targetProfile is required (null for none).`);
-    }
-    picks.set(applicationId, pick);
-  });
-
-  const notReady = applications.filter(
-    (application) => getApplicationMigration(application).preflight !== "ready"
-  );
-  if (notReady.length > 0) {
-    throw conflict(
-      `These applications cannot start: ${listNames(notReady.map((a) => a.name))}. Resolve their preflight first.`
-    );
-  }
-
-  // The Plan and target profile of every application, explicit before any
-  // run is created, so a snapshot never falls back to a default. "Use each
-  // application's migration plan" never follows the plan of its last run.
-  const effectivePicks = new Map<number, number | null>();
-  const groups = new Map<EntityId, { plan: StoredPlan; apps: Application[] }>();
-  const unpicked =
-    singlePlan != null
-      ? planPicksFor(
-          singlePlan,
-          applications.filter((application) => !picks.has(application.id))
-        )
-      : undefined;
-  applications.forEach((application) => {
-    const pick = picks.get(application.id);
-    let plan: StoredPlan;
-    let targetProfileId: number | null;
-    if (singlePlan != null) {
-      plan = singlePlan;
-      targetProfileId =
-        pick !== undefined ? pick : (unpicked?.get(application.id) ?? null);
-    } else {
-      ({ plan, targetProfileId } = recommendedRunFor(application, pick));
-    }
-    effectivePicks.set(application.id, targetProfileId);
-    const group = groups.get(plan.id) ?? { plan, apps: [] };
-    group.apps.push(application);
-    groups.set(plan.id, group);
-  });
-
-  const runExclusions = new Map<EntityId, Set<EntityId>>();
-  optionalArray(body, "excludedSkills").forEach((value, index) => {
-    const entry = asBody(value);
-    const field = `excludedSkills[${index}]`;
-    const planId = entityIdOf(entry.plan, `${field}.plan`);
-    if (!groups.has(planId)) {
-      throw badRequest(`${field}.plan: Plan "${planId}" is not started here.`);
-    }
-    const skillIds = runExclusions.get(planId) ?? new Set<EntityId>();
-    requiredArray(entry, "skills").forEach((skill, skillIndex) =>
-      skillIds.add(entityIdOf(skill, `${field}.skills[${skillIndex}]`))
-    );
-    runExclusions.set(planId, skillIds);
-  });
-
-  const now = Date.now();
-  const current = ensureWorld();
-  const created: EntityRef[] = [];
-  groups.forEach(({ plan, apps }) => {
-    const record = createRun(plan, apps, targetBranch, now, {
-      targetProfileIds: effectivePicks,
-      excludedSkillIds: runExclusions.get(plan.id),
-    });
-    current.records.unshift(record);
-    created.push({ id: record.run.id, name: record.run.name });
-  });
-  return { planRuns: created };
-};
-
-/**
- * "Use the migration plan of each target profile" for one application: the Plan its
- * picked target profile uses; without a pick, its default path's
- * (`defaultPathOf`). 409 when the picked profile uses no Plan, when no path
- * has one, or when several do and nothing is picked; 400 for a null pick.
- */
-const recommendedRunFor = (
-  application: Application,
-  pick: number | null | undefined
-): { plan: StoredPlan; targetProfileId: number } => {
-  if (pick === undefined) {
-    const defaultPath = defaultPathOf(application);
-    if (defaultPath?.plan != null) {
-      return {
-        plan: defaultPath.plan,
-        targetProfileId: defaultPath.profile.id,
-      };
-    }
-    const runnable = migrationPathsOf(application).filter(
-      (path) => path.plan != null
-    );
-    throw conflict(
-      runnable.length > 1
-        ? `${application.name} has several target profiles with a migration plan (${listNames(runnable.map((path) => path.profile.name))}). Pick the target profile it runs on.`
-        : `No Plan resolves for ${application.name}.`
-    );
-  }
-  if (pick === null) {
-    throw badRequest(
-      `${application.name} needs a target profile when planSelection is "recommended".`
-    );
-  }
-  const target = targetProfilesOf(application).find(
-    ({ profile }) => profile.id === pick
-  );
-  const plan = target != null ? assignedPlanFor(pick) : undefined;
-  if (!plan) {
-    throw conflict(
-      `No migration plan is assigned to ${target?.profile.name ?? pick}, the target profile picked for ${application.name}.`
-    );
-  }
-  return { plan, targetProfileId: pick };
-};
-
-/** POST /application-migrations/:id/requests/current */
-export const resolveApplicationRequest = (
-  applicationId: number,
-  input: unknown
-): ApplicationMigrationView => {
-  const body = asBody(input);
-  const decision = body.decision;
-  if (decision !== "approve" && decision !== "reject") {
-    throw badRequest('decision must be "approve" or "reject".');
+export const startWorkflowRun = (input: WorkflowRunStartInput): void => {
+  const plan = db.plans.find((candidate) => candidate.id === input.planId);
+  if (plan == null) {
+    throw notFound(`agentworkflows.konveyor.io "${input.planId}" not found`);
   }
   const application = portfolioApplications().find(
-    (candidate) => candidate.id === applicationId
+    (candidate) => candidate.id === input.applicationId
   );
-  if (!application) {
-    throw notFound(`Application migration "${applicationId}" not found.`);
+  if (application == null) {
+    throw badRequest(`Application "${input.applicationId}" does not exist.`);
   }
-  const record = latestRecordFor(applicationId);
-  const awaiting = record?.run.stageRuns.find(
-    (sr) => sr.status === "AwaitingApproval"
+  const using = pathsUsingPlan(application, plan.id);
+  const targetProfileId =
+    input.targetProfileId !== undefined
+      ? (targetProfilePickOf(
+          input.targetProfileId === null ? null : { id: input.targetProfileId },
+          application,
+          "spec.targetProfile"
+        ) ?? null)
+      : using.length === 1
+        ? using[0].profile.id
+        : null;
+  const now = Date.now();
+  let record = records().find(
+    (candidate) => candidate.run.id === input.planRunId
   );
-  if (!record || !awaiting) {
-    throw conflict(`${application.name} has no request awaiting a decision.`);
+  if (record == null) {
+    const number = nextRunNumber();
+    record = {
+      run: {
+        id: input.planRunId,
+        name: `Run #${number}: ${plan.name}`,
+        planId: plan.id,
+        planName: plan.name,
+        applications: [],
+        status: "Pending",
+        targetBranch: input.targetBranch,
+        startedAt: new Date(now).toISOString(),
+        stageRuns: [...plan.stages]
+          .sort((a, b) => a.order - b.order)
+          .map((stage) =>
+            pendingStage({ ...stage, agent: resolveAgentRef(stage.agent) })
+          ),
+      },
+      number,
+      workflowRuns: new Map(),
+      snapshot: JSON.parse(
+        JSON.stringify({
+          stages: plan.stages,
+          excludedSkills: plan.excludedSkills,
+        })
+      ),
+      clock: { index: 0, phase: "pending", since: now },
+    };
+    ensureWorld().records.unshift(record);
+  } else if (record.run.planId !== plan.id) {
+    throw badRequest(
+      `Plan run "${input.planRunId}" runs workflow "${record.run.planId}", not "${plan.id}".`
+    );
+  } else if (record.workflowRuns.has(application.id)) {
+    throw badRequest(
+      `${application.name} already has a workflow run in plan run "${input.planRunId}".`
+    );
   }
-  if (decision === "approve") {
-    approveStage(record.run.id, awaiting.stageId);
-  } else {
-    rejectRun(record);
+  record.run.applications.push({
+    id: application.id,
+    name: application.name,
+  });
+  record.workflowRuns.set(application.id, {
+    name: input.name,
+    targetProfileId,
+    ...(input.gateway ? { gateway: input.gateway } : {}),
+    ...(input.params != null && Object.keys(input.params).length > 0
+      ? { params: { ...input.params } }
+      : {}),
+  });
+  if (input.excludedSkillIds != null && input.excludedSkillIds.length > 0) {
+    record.excludedSkillIds = new Set([
+      ...(record.excludedSkillIds ?? []),
+      ...input.excludedSkillIds,
+    ]);
   }
-  return getApplicationMigration(application);
+  snapshotChoices(record);
+};
+
+/**
+ * Deletes the workflow run `name`: its application leaves its run (its
+ * target profile, every-stage skills and commits with it); a run without
+ * applications is gone. Nothing happens for an unknown name.
+ */
+export const removeWorkflowRun = (name: string): void => {
+  const current = ensureWorld();
+  for (const record of current.records) {
+    const entry = [...record.workflowRuns].find(
+      ([, workflowRun]) => workflowRun.name === name
+    );
+    if (entry == null) continue;
+    const [applicationId] = entry;
+    record.workflowRuns.delete(applicationId);
+    const { run } = record;
+    run.applications = run.applications.filter(
+      (application) => application.id !== applicationId
+    );
+    if (run.applications.length === 0) {
+      current.records = current.records.filter(
+        (candidate) => candidate !== record
+      );
+      return;
+    }
+    run.targetProfiles = run.targetProfiles?.filter(
+      (entry) => entry.application.id !== applicationId
+    );
+    if (run.skills != null) {
+      run.skills = {
+        ...run.skills,
+        everyStage: run.skills.everyStage.filter(
+          (group) => group.application?.id !== applicationId
+        ),
+      };
+    }
+    run.stageRuns = run.stageRuns.map((stage) =>
+      stage.commits != null
+        ? {
+            ...stage,
+            commits: stage.commits.filter(
+              (commit) => commit.application?.id !== applicationId
+            ),
+          }
+        : stage
+    );
+    return;
+  }
 };
 
 /** Test helper: the phase of every run in the current world. */

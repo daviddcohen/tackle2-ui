@@ -5,13 +5,13 @@
  */
 import {
   type Named,
-  agenticGet,
   dialog,
   expect,
   gotoWorld,
   hubAgenticGet,
   main,
   mainHeading,
+  readPlan,
   spaNavigate,
   stageLinks,
   test,
@@ -19,10 +19,6 @@ import {
 
 interface SkillPlans {
   plans: { plan: Named; placements: { from: { kind: string }[] }[] }[];
-}
-
-interface PlanWithStages extends Named {
-  stages: Named[];
 }
 
 test("skill detail: the plans-resolving-skill table refreshes after its associations are cleared", async ({
@@ -86,7 +82,7 @@ test("editing a plan keeps its stage ids, so its runs keep their stage runs", as
   const viewRunLinks = stageLinks(page);
   await expect(viewRunLinks.first()).toBeVisible();
   const stageRunCount = await viewRunLinks.count();
-  const before = await agenticGet<PlanWithStages>(page, "/plans/2");
+  const before = await readPlan(page, "2");
   expect(before.stages.map((stage) => stage.id)).toEqual(["4", "5", "6"]);
 
   await main(page)
@@ -104,7 +100,7 @@ test("editing a plan keeps its stage ids, so its runs keep their stage runs", as
   await wizard.getByRole("button", { name: "Save", exact: true }).click();
   await expect(wizard).toHaveCount(0);
 
-  const after = await agenticGet<PlanWithStages>(page, "/plans/2");
+  const after = await readPlan(page, "2");
   expect(after.stages.map((stage) => stage.id)).toEqual(["4", "5", "6"]);
 
   await page.goBack();

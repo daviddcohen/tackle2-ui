@@ -31,7 +31,7 @@ test.describe("Start migration journey", () => {
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     await pickRunTargetProfile(page, dialog, "Customer Management", QUARKUS);
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+    await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       /^Run #\d+: /
     );
@@ -112,7 +112,7 @@ test.describe("Start migration journey", () => {
       .getByRole("textbox", { name: /Target branch/ })
       .fill("feature/e2e-branch");
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+    await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
     await expect(page.getByRole("main").locator("dl").first()).toContainText(
       "feature/e2e-branch"
     );
@@ -131,7 +131,7 @@ test.describe("Start migration journey", () => {
       dialog.getByRole("row", { name: /Customer Management/ })
     ).toContainText("Node.js runtime modernization");
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+    await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       "Node.js runtime modernization"
     );
@@ -150,7 +150,7 @@ test.describe("Start migration journey", () => {
       dialog.getByRole("row", { name: /Customer Management/ })
     ).toContainText("Java EE to Quarkus");
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+    await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       "Java EE to Quarkus"
     );
@@ -166,7 +166,7 @@ test.describe("Start migration journey", () => {
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     await pickRunTargetProfile(page, dialog, "Customer Management", QUARKUS);
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+    await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
     await page
       .getByRole("navigation", { name: "Breadcrumb" })
       .getByRole("link", { name: "Application inventory" })
@@ -189,7 +189,7 @@ test.describe("Start migration journey", () => {
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     await pickRunTargetProfile(page, dialog, "Customer Management", QUARKUS);
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+    await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Run #/);
     const title = await page.getByRole("heading", { level: 1 }).innerText();
     const detailStatus = await page
@@ -220,7 +220,7 @@ test.describe("Start migration journey", () => {
     await dialog.getByRole("button", { name: "Migration plan to run" }).click();
     await pickMenuOption(page, "Java lift and shift");
     await dialog.getByRole("button", { name: "Run on 1 application" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+    await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
     const status = page.getByRole("main").locator(AGENTIC_STATUS).first();
     const approve = approveButton(page);
     let approvals = 0;

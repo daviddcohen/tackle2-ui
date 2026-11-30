@@ -11,11 +11,11 @@
 import type { Locator, Page } from "@playwright/test";
 
 import {
+  type HubResource,
   afterClock,
-  agenticGet,
-  agenticRequest,
   bootMockApi,
   dialog,
+  excludeSkillsOnPlan,
   expect,
   hubAgenticGet,
   hubRequest,
@@ -23,6 +23,9 @@ import {
   openBulkRunMigration,
   pickMenuOption,
   pickRunTargetProfile,
+  readMigrationViews,
+  readPlan,
+  readPlanRun,
   spaNavigate,
   switchRole,
   test,
@@ -50,37 +53,21 @@ interface SkillEntry {
 interface SkillGroup {
   skills: SkillEntry[];
 }
-interface StoredPlan {
-  name: string;
-  description: string;
-  stages: {
-    id: string;
-    name: string;
-    agent: Ref;
-    instructions: string;
-    requiresApproval: boolean;
-  }[];
-}
-interface MigrationView {
-  migrationPaths?: { targetProfile: { id: number }; plan?: Ref }[];
-}
 
 /** Saves plan 5 with one excluded skill, as the plan wizard does. */
-const savePlanExclusion = async (page: Page, skillId: string) => {
-  const plan = await agenticGet<StoredPlan>(page, `/plans/${PLAN_ID}`);
-  const saved = await agenticRequest(page, "PUT", `/plans/${PLAN_ID}`, {
-    name: plan.name,
-    description: plan.description,
-    stages: plan.stages.map((stage) => ({
-      id: stage.id,
-      name: stage.name,
-      agent: { id: stage.agent.id },
-      instructions: stage.instructions,
-      requiresApproval: stage.requiresApproval,
-    })),
-    excludedSkills: [{ id: skillId }],
-  });
-  expect(saved.status, "PUT plan").toBeLessThan(300);
+const savePlanExclusion = (page: Page, skillId: string) =>
+  excludeSkillsOnPlan(page, PLAN_ID, [skillId]);
+
+/** A SkillCard's display name, as the pages show it. */
+const skillNameOf = async (page: Page, id: string) => {
+  const { metadata, spec } = await hubAgenticGet<
+    HubResource<{ displayName?: string }>
+  >(page, `/skills/${id}`);
+  return (
+    spec.displayName ||
+    metadata.annotations?.["konveyor.io/display-name"] ||
+    metadata.name
+  );
 };
 
 /**
@@ -90,20 +77,14 @@ const savePlanExclusion = async (page: Page, skillId: string) => {
 const excludeSkillOnPlan = async (page: Page) => {
   await savePlanExclusion(page, EXCLUDED_SKILL_ID);
 
-  const views = await agenticGet<Record<number, MigrationView>>(
-    page,
-    `/application-migrations?applicationIds=${APPLICATION_ID}`
-  );
+  const views = await readMigrationViews(page, [APPLICATION_ID]);
   const path = views[APPLICATION_ID].migrationPaths?.find(
     ({ targetProfile }) => targetProfile.id === TARGET_PROFILE_ID
   );
   expect(path?.plan?.id).toBe(PLAN_ID);
-  const plan = await agenticGet<{ excludedSkills?: Ref[] }>(
-    page,
-    `/plans/${PLAN_ID}`
-  );
-  expect(plan.excludedSkills?.map(({ id }) => id)).toEqual([EXCLUDED_SKILL_ID]);
-  return { skillName: plan.excludedSkills![0].name };
+  const plan = await readPlan(page, PLAN_ID);
+  expect(plan.excludedSkills).toEqual([EXCLUDED_SKILL_ID]);
+  return { skillName: await skillNameOf(page, EXCLUDED_SKILL_ID) };
 };
 
 /**
@@ -242,7 +223,7 @@ test.describe("Skills in the run dialog and on the run pages", () => {
     await preflight
       .getByRole("button", { name: "Run on 1 application" })
       .click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+    await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
     const runPath = new URL(page.url()).pathname;
     await expect(
       main(page).getByRole("heading", {
@@ -291,7 +272,7 @@ test.describe("Skills in the run dialog and on the run pages", () => {
   test("the skill page marks the plan that excludes it", async ({ page }) => {
     await bootMockApi(page);
     await excludeSkillOnPlan(page);
-    const plan = await agenticGet<StoredPlan>(page, `/plans/${PLAN_ID}`);
+    const plan = await readPlan(page, PLAN_ID);
 
     await spaNavigate(page, `/skills/${EXCLUDED_SKILL_ID}?tab=usage`);
     const plans = main(page).getByRole("grid", {
@@ -329,7 +310,7 @@ test.describe("Skills in the run dialog and on the run pages", () => {
   }) => {
     await bootMockApi(page);
     await savePlanExclusion(page, COLLECTION_SKILL_ID);
-    const plan = await agenticGet<StoredPlan>(page, `/plans/${PLAN_ID}`);
+    const plan = await readPlan(page, PLAN_ID);
 
     await spaNavigate(page, `/skills/${COLLECTION_SKILL_ID}?tab=usage`);
     const plans = main(page).getByRole("grid", {
@@ -422,7 +403,7 @@ test.describe("Skills in the run dialog and on the run pages", () => {
 /** A plan run as the mock serves it: its snapshot and own exclusions. */
 interface RunWithExclusions {
   name: string;
-  excludedSkills?: Ref[];
+  excludedSkills: Ref[];
   skills: { stages: SkillGroup[]; everyStage: SkillGroup[] };
 }
 
@@ -450,13 +431,27 @@ const openRunDialog = async (page: Page, applicationId = APPLICATION_ID) => {
 };
 
 /** Runs, lands on the new plan run and returns it as the server has it. */
-const runAndOpen = async (page: Page, preflight: Locator) => {
+const runAndOpen = async (
+  page: Page,
+  preflight: Locator
+): Promise<RunWithExclusions> => {
   await preflight
     .getByRole("button", { name: /^Run on 1 application/ })
     .click();
-  await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+  await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
   const runId = new URL(page.url()).pathname.split("/")[2];
-  return agenticGet<RunWithExclusions>(page, `/plan-runs/${runId}`);
+  const run = await readPlanRun(page, runId);
+  expect(run.skills, "the run's skills snapshot").toBeDefined();
+  return {
+    name: run.name,
+    excludedSkills: await Promise.all(
+      run.excludedSkills.map(async (id) => ({
+        id,
+        name: await skillNameOf(page, id),
+      }))
+    ),
+    skills: run.skills!,
+  };
 };
 
 test.describe("Excluding skills and picking the target profile for a run", () => {

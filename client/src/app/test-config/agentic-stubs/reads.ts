@@ -1,27 +1,10 @@
 import type { SetupServer } from "msw/node";
 
-import {
-  type ConfigReadGroup,
-  isConfigReadGroup,
-  pushPending,
-  pushReply,
-} from "./config-graph";
-import { configHandlers } from "./config-handlers";
-import { betweenTests, hold } from "./held";
-import {
-  type AgenticReadGroup,
-  type AgenticReads,
-  type ExecutionReadGroup,
-  readRoutes,
-} from "./read-routes";
-import {
-  AgenticError,
-  type AgenticReply,
-  agenticError,
-  failure,
-  handler,
-  resolveReply,
-} from "./replies";
+import { pushPending, pushReply } from "./fixture-graph";
+import { hold } from "./held";
+import { hubHandlers } from "./hub-handlers";
+import type { AgenticReadGroup, AgenticReads } from "./read-routes";
+import { type AgenticReply, agenticError } from "./replies";
 
 export type AgenticFixtures = {
   [Group in AgenticReadGroup]?: AgenticReply<
@@ -30,57 +13,14 @@ export type AgenticFixtures = {
   >;
 };
 
-type GroupReply<Group extends AgenticReadGroup> = AgenticReply<
-  AgenticReads[Group]["data"],
-  AgenticReads[Group]["request"]
->;
-
-const serveGroup = <Group extends ExecutionReadGroup>(
-  group: Group,
-  reply: GroupReply<Group>
-) =>
-  readRoutes[group].map((route) =>
-    handler(route.method, route.path, async (req, res, ctx) => {
-      const request = await route.request(req);
-      const data = await resolveReply(reply, request);
-      return data instanceof AgenticError
-        ? failure(res, ctx, data)
-        : route.send(data, request, res, ctx);
-    })
-  );
-
-/**
- * Serves `reply` for the group's reads: an execution-plane group through
- * its routes, a configuration group through the fixture graph.
- */
-const serve = <Group extends AgenticReadGroup>(
-  group: Group,
-  reply: GroupReply<Group>
-) => {
-  if (isConfigReadGroup(group)) {
-    pushReply(
-      group as ConfigReadGroup,
-      reply as unknown as GroupReply<ConfigReadGroup>
-    );
-    return [];
-  }
-  return serveGroup(
-    group as ExecutionReadGroup,
-    reply as GroupReply<ExecutionReadGroup>
-  );
-};
-
 /** Serves the reads of each group in `fixtures`. */
 export const stubAgentic = (server: SetupServer, fixtures: AgenticFixtures) => {
-  const groups = Object.keys(fixtures) as AgenticReadGroup[];
-  const handlers = groups.flatMap((group) => {
-    const reply = fixtures[group] as GroupReply<typeof group> | undefined;
-    return reply === undefined ? [] : serve(group, reply);
-  });
-  server.use(
-    ...handlers,
-    ...(groups.some(isConfigReadGroup) ? configHandlers() : [])
-  );
+  const push = <Group extends AgenticReadGroup>(group: Group) => {
+    const reply = fixtures[group];
+    if (reply !== undefined) pushReply<Group>(group, reply);
+  };
+  (Object.keys(fixtures) as AgenticReadGroup[]).forEach(push);
+  server.use(...hubHandlers(server));
 };
 
 /** Fails every read of `group` with `status` (and `message` when given). */
@@ -89,11 +29,10 @@ export const stubAgenticError = (
   group: AgenticReadGroup,
   status: number,
   message?: string
-) =>
-  server.use(
-    ...serve(group, agenticError(status, message)),
-    ...(isConfigReadGroup(group) ? configHandlers() : [])
-  );
+) => {
+  pushReply(group, agenticError(status, message));
+  server.use(...hubHandlers(server));
+};
 
 /**
  * Holds every read of `group` until the returned function is called; the
@@ -105,19 +44,7 @@ export const stubAgenticPending = (
   group: AgenticReadGroup
 ) => {
   const { released, release } = hold();
-  if (isConfigReadGroup(group)) {
-    pushPending(group, released);
-    server.use(...configHandlers());
-    return release;
-  }
-  server.use(
-    ...readRoutes[group as ExecutionReadGroup].map((route) =>
-      handler(route.method, route.path, async (_req, res, ctx) => {
-        await released;
-        // A response here ends the request; none passes it to the next stub.
-        return betweenTests() ? res(ctx.status(503)) : undefined;
-      })
-    )
-  );
+  pushPending(group, released);
+  server.use(...hubHandlers(server));
   return release;
 };

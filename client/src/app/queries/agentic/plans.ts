@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { EntityId, MigrationPlan } from "@app/agentic";
@@ -14,15 +15,24 @@ import { agenticRetry, isNotFoundError } from "../retry";
 
 import { agenticKeys } from "./keys";
 import { useAgenticMutation } from "./mutation";
+import { useFetchPlanRuns } from "./plan-runs";
 import { AgenticListQueryOptions, OnError, isUsableId } from "./policy";
 
+/**
+ * The plans. `withRunCounts` adds each plan's `runCount`, which reads every
+ * workflow run: only the plans list asks for it.
+ */
 export const useFetchMigrationPlans = ({
   enabled = true,
-}: AgenticListQueryOptions = {}) => {
+  withRunCounts = false,
+}: AgenticListQueryOptions & { withRunCounts?: boolean } = {}) => {
   const { data, isFetching, isInitialLoading, isSuccess, error, refetch } =
     useQuery({
-      queryKey: agenticKeys.list("plans"),
-      queryFn: getMigrationPlans,
+      queryKey: agenticKeys.list(
+        "plans",
+        withRunCounts ? { runCounts: true } : undefined
+      ),
+      queryFn: () => getMigrationPlans({ runCounts: withRunCounts }),
       enabled,
       retry: agenticRetry,
     });
@@ -44,12 +54,25 @@ export const migrationPlanDetailQuery = (id: EntityId | undefined) => ({
   retry: agenticRetry,
 });
 
+/**
+ * A plan, with its `runCount` from its plan runs once they are read (the
+ * same query as its Runs tab), so the plan shows while they load.
+ */
 export const useFetchMigrationPlanById = (id: EntityId | undefined) => {
   const { data, isFetching, isInitialLoading, error } = useQuery({
     ...migrationPlanDetailQuery(id),
   });
+  const runs = useFetchPlanRuns(id, { enabled: isUsableId(id) });
+  const runCount =
+    runs.isLoading || runs.fetchError != null
+      ? undefined
+      : runs.planRuns.length;
+  const migrationPlan = useMemo(
+    () => (data != null && runCount != null ? { ...data, runCount } : data),
+    [data, runCount]
+  );
   return {
-    migrationPlan: data,
+    migrationPlan,
     isFetching,
     isLoading: isInitialLoading,
     fetchError: error,

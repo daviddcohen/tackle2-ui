@@ -26,27 +26,27 @@ import {
 import { server } from "@mocks/server";
 
 import { listAgentTestRuns, startAgentTestRun, updatePlan } from "./catalog";
+import handlers from "./crd/handlers";
 import { db, findApplication, resetAgenticDb } from "./db";
 import {
   PENDING_MS,
   STAGE_MS,
   approveStage,
   getPlanRun,
+  getRunWithMessages,
   resetExecutionWorld,
-  resolveApplicationRequest,
-  startApplicationMigrations,
 } from "./execution";
-import handlers from "./handlers";
 import { MockScenario, setMockWorld } from "./mock-world";
 import {
   LONG_LOG_LINES,
   OBSERVABILITY_SCRIPT_MS,
-  getAgentRunLog,
+  getAgentRunLog as readLogBytes,
   getAgentRunResource,
   getAgentRunTranscript as readRecordedTranscript,
   listPlanRunAgentRuns,
   utf8Length,
 } from "./observability";
+import { decideApplicationRequest, startMigrations } from "./test-support";
 
 const START = Date.parse("2026-11-17T09:00:00Z");
 
@@ -88,6 +88,26 @@ const getAgentRunTranscript = (name: string): AgentRunTranscript => {
 };
 
 const lineCount = (text: string) => text.split("\n").length - 1;
+
+/**
+ * One container's log from byte `offset` on, read as the REST client reads
+ * it: the text, the offset to read on from, complete once saved.
+ */
+const getAgentRunLog = (
+  name: string,
+  container: string | null,
+  offset: string | null = null
+) => {
+  const { source, bytes } = readLogBytes(name, container, offset);
+  const from = offset == null || offset === "" ? 0 : Number(offset);
+  return {
+    source,
+    offset: from,
+    text: new TextDecoder().decode(bytes),
+    nextOffset: from + bytes.length,
+    complete: source === "saved",
+  };
+};
 
 describe("observability mock", () => {
   beforeEach(() => {
@@ -161,7 +181,7 @@ describe("observability mock", () => {
 
     it("includes the stage's live progress messages in the transcript", () => {
       jest.setSystemTime(START + 15000);
-      const stage = getPlanRun("1").stageRuns[1];
+      const stage = getRunWithMessages("1").stageRuns[1];
       const messages = stage.messages ?? [];
       expect(messages.length).toBeGreaterThan(1);
       const transcript = texts(getAgentRunTranscript("run-1-migrate").entries);
@@ -175,7 +195,9 @@ describe("observability mock", () => {
       for (let ms = 0; ms <= 60000; ms += 1000) {
         jest.setSystemTime(START + ms);
         const progress = new Set(
-          (getPlanRun("1").stageRuns[1].messages ?? []).map((m) => m.content)
+          (getRunWithMessages("1").stageRuns[1].messages ?? []).map(
+            (m) => m.content
+          )
         );
         const { entries } = getAgentRunTranscript("run-1-migrate");
         entries.forEach((entry, index) => {
@@ -295,7 +317,7 @@ describe("observability mock", () => {
     });
 
     it("keeps the stage's messages in the transcript of a recorded stage", () => {
-      const stage = getPlanRun("1").stageRuns[2];
+      const stage = getRunWithMessages("1").stageRuns[2];
       const transcript = texts(getAgentRunTranscript("run-1-validate").entries);
       (stage.messages ?? []).forEach((message) =>
         expect(transcript).toContain(message.content)
@@ -365,6 +387,11 @@ describe("observability mock", () => {
         getAgentRunLog("run-1-validate", "agent", String(utf8Length(firstLine)))
           .text
       ).toBe(log.text.slice(firstLine.length));
+      // The reply is the log's bytes from the offset, wherever it falls.
+      const whole = new TextEncoder().encode(log.text);
+      expect(readLogBytes("run-1-validate", "agent", "7").bytes).toEqual(
+        whole.subarray(7)
+      );
     });
   });
 
@@ -410,7 +437,7 @@ describe("observability mock", () => {
     });
     const {
       planRuns: [ref],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [13],
       planSelection: "single",
       planId: "5",
@@ -473,7 +500,7 @@ describe("observability mock", () => {
       db.executionPolicy = { interactionMode: "unattended" };
       const {
         planRuns: [ref],
-      } = startApplicationMigrations({
+      } = startMigrations({
         applicationIds: [1],
         planSelection: "single",
         planId: "1",
@@ -511,7 +538,7 @@ describe("observability mock", () => {
       db.executionPolicy = { interactionMode: "unattended" };
       const {
         planRuns: [ref],
-      } = startApplicationMigrations({
+      } = startMigrations({
         applicationIds: [1],
         planSelection: "single",
         planId: "1",
@@ -551,7 +578,7 @@ describe("observability mock", () => {
       const rest = readRecordedTranscript(name, String(lineCount(live)));
       expect(live + rest.ndjson).toBe(saved.ndjson);
       // The final messages are recorded too.
-      const stage = getPlanRun(runId).stageRuns.find(
+      const stage = getRunWithMessages(runId).stageRuns.find(
         (candidate) => candidate.stageId === stageId
       );
       const shown = texts(getAgentRunTranscript(name).entries);
@@ -789,7 +816,7 @@ describe("observability mock: runs on several applications", () => {
 
     it("keeps the stage's messages on the first application's transcript only", () => {
       jest.setSystemTime(START + 15000);
-      const messages = getPlanRun("1").stageRuns[1].messages ?? [];
+      const messages = getRunWithMessages("1").stageRuns[1].messages ?? [];
       expect(messages.length).toBeGreaterThan(0);
       const [first, ...others] = listPlanRunAgentRuns("1").filter(
         (agentRun) => agentRun.stageId === "2"
@@ -822,7 +849,7 @@ describe("observability mock: runs on several applications", () => {
     });
     const {
       planRuns: [ref],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [1, 13],
       planSelection: "single",
       planId: "1",
@@ -902,9 +929,11 @@ describe("observability mock: runs on several applications", () => {
 
   it("waits for approval on the first application only; the others finished when the proposal was ready", () => {
     seed("actionRequired", 2);
-    const stage = getPlanRun("1").stageRuns[1];
+    const stage = getRunWithMessages("1").stageRuns[1];
     expect(stage.status).toBe("AwaitingApproval");
     const readyAt = stage.messages?.[stage.messages.length - 1]?.timestamp;
+    // The run says since when it waits: the proposal's last message.
+    expect(getPlanRun("1").stageRuns[1].awaitingSince).toBe(readyAt);
     const [first, ...others] = listPlanRunAgentRuns("1").filter(
       (agentRun) => agentRun.stageId === stage.stageId
     );
@@ -957,7 +986,7 @@ describe("observability mock: runs on several applications", () => {
     });
     const {
       planRuns: [ref],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [1, 13],
       planSelection: "single",
       planId: "1",
@@ -999,9 +1028,7 @@ describe("observability mock: runs on several applications", () => {
       if (decision === "approve") {
         approveStage("1", stageId);
       } else {
-        resolveApplicationRequest(getPlanRun("1").applications[0].id, {
-          decision: "reject",
-        });
+        decideApplicationRequest(getPlanRun("1").applications[0].id, "reject");
       }
       const stage = getPlanRun("1").stageRuns[1];
       expect(stage.status).toBe(decided);

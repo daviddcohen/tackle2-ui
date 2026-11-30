@@ -1,6 +1,6 @@
 /**
- * AgentRun (konveyor.io/v1alpha1, `/hub/agentic/agentruns/{name}`) -> the
- * stage agent run the observability views show.
+ * AgentRun (konveyor.io/v1alpha1, `/hub/agentic/agentruns`) -> the stage
+ * agent run the observability views show, and agent test run <-> AgentRun.
  *
  * A plan run stage is one AgentRun per application: each application's
  * AgentWorkflowRun names its stage's AgentRun in
@@ -18,7 +18,13 @@
  * unless 1 does (its id, over the plan ladder's display name in 3).
  */
 import type * as Crd from "@app/api/agentic/contract";
-import { isTerminalPhase } from "@app/api/agentic/contract";
+import {
+  ACP_READY_CONDITION,
+  APPLICATION_LABEL,
+  RUN_ENV,
+  WORKFLOW_RUN_LABEL,
+  isTerminalPhase,
+} from "@app/api/agentic/contract";
 import type { ProposedAgentRun, RunUsage } from "@app/api/agentic/proposed";
 
 import {
@@ -27,9 +33,23 @@ import {
   AgentRunUsage,
   StageAgentRun,
 } from "../observability";
-import { EntityId, RunStatus } from "../types";
+import { runFailureReason } from "../run-outcome";
+import {
+  AgentTestRun,
+  AgentTestRunRequest,
+  EntityId,
+  RunStatus,
+  StageMessage,
+} from "../types";
 
-import { ApplicationNameIndex, toEntityId, toRunApplication } from "./common";
+import {
+  ApplicationNameIndex,
+  NameIndex,
+  toEntityId,
+  toEntityRef,
+  toResourceName,
+  toRunApplication,
+} from "./common";
 
 /** Defined with the agent run type; kept here for the adapters' callers. */
 export { AGENT_RUN_CONTAINERS };
@@ -51,6 +71,8 @@ export interface StageAgentRunContext {
   logSource?: AgentRunLogSource;
   /** Hub application names, for `application.name` (else `#{id}`). */
   applicationNames?: ApplicationNameIndex;
+  /** The session messages the backend relays for this agent run. */
+  liveMessages?: StageMessage[];
 }
 
 /** Drops undefined fields, so a spread never erases a value. */
@@ -150,6 +172,10 @@ export const toStageAgentRun = (
     run.spec.env,
     context.applicationNames
   );
+  const failureReason = runFailureReason(run);
+  const acp = status?.conditions?.find(
+    (condition) => condition.type === ACP_READY_CONDITION
+  );
   const logSource =
     context.logSource ??
     (isTerminalPhase(status?.phase) ? "saved" : started ? "live" : undefined);
@@ -160,6 +186,7 @@ export const toStageAgentRun = (
     ...(application != null ? { application } : {}),
     phase: context.phase ?? status?.phase ?? "Pending",
     ...(status?.sandboxName ? { podName: status.sandboxName } : {}),
+    ...(acp != null ? { acpReady: acp.status === "True" } : {}),
     containers: [...AGENT_RUN_CONTAINERS],
     ...(status?.startTime != null ? { startedAt: status.startTime } : {}),
     ...(status?.completionTime != null
@@ -167,5 +194,110 @@ export const toStageAgentRun = (
       : {}),
     ...(usage != null ? { usage } : {}),
     ...(logSource != null ? { logSource } : {}),
+    ...(context.liveMessages != null
+      ? { liveMessages: context.liveMessages }
+      : {}),
+    ...(failureReason != null ? { failureReason } : {}),
+  };
+};
+
+// ------------------------------------------------------------ test runs
+
+/** True for an AgentRun started directly (not as a workflow stage). */
+export const isAgentTestRun = (run: Pick<Crd.AgentRun, "metadata">) =>
+  run.metadata.labels?.[WORKFLOW_RUN_LABEL] == null;
+
+/** Display names an agent test run read joins, by resource name. */
+export interface AgentTestRunNames {
+  applications?: ApplicationNameIndex;
+  agents?: NameIndex;
+  skills?: NameIndex;
+}
+
+/**
+ * AgentRun -> Agent test run. Its id is the AgentRun name; its name the
+ * proposed `status.displayName` (`entityDescriptions`), else that name.
+ * `application` is omitted when the run carries no application label or
+ * `APP_ID`, `startedAt` when it has neither a start nor a creation time,
+ * `addedSkills` unless the run has the proposed `spec.skillCards`
+ * (`agentTestRunAddedSkills`).
+ */
+export const toAgentTestRun = (
+  run: ProposedAgentRun,
+  names: AgentTestRunNames = {}
+): AgentTestRun => {
+  const id = toEntityId(run.metadata);
+  const application = toRunApplication(
+    run.metadata,
+    run.spec.env,
+    names.applications
+  );
+  const startedAt = run.status?.startTime ?? run.metadata.creationTimestamp;
+  const addedSkills = run.spec.skillCards?.map(({ ref }) =>
+    toEntityRef(ref, names.skills)
+  );
+  return {
+    id,
+    name: run.status?.displayName?.trim() || id,
+    agent: toEntityRef(run.spec.agentRef, names.agents),
+    ...(application != null ? { application } : {}),
+    task: run.spec.instructions ?? "",
+    phase: run.status?.phase ?? "Pending",
+    ...(startedAt != null ? { startedAt } : {}),
+    ...(addedSkills != null && addedSkills.length > 0 ? { addedSkills } : {}),
+  };
+};
+
+/**
+ * A new test run's AgentRun name: the Agent's name (cut to 40 characters),
+ * `-test-` and a time-and-random suffix.
+ */
+export const newTestRunName = (
+  agentId: EntityId,
+  now: number = Date.now(),
+  random: () => number = Math.random
+): string =>
+  `${toResourceName(agentId, 40) || "agent"}-test-${now.toString(
+    36
+  )}${Math.floor(random() * 1296)
+    .toString(36)
+    .padStart(2, "0")}`;
+
+/**
+ * Agent test run request -> the AgentRun it creates, named `name`
+ * (`newTestRunName`) and labelled with the application. `task` becomes
+ * `spec.instructions`; `modelId` `spec.gateway`, `params` `spec.params` and
+ * env `APP_ID` and `TARGET_BRANCH` carry the rest, each omitted when the
+ * request leaves it out. `addedSkills` becomes the proposed
+ * `spec.skillCards` only with `addedSkills` (`agentTestRunAddedSkills`).
+ */
+export const toAgentRunCreate = (
+  request: AgentTestRunRequest,
+  name: string,
+  { addedSkills = false }: { addedSkills?: boolean } = {}
+): ProposedAgentRun => {
+  const applicationRef = String(request.applicationId);
+  const params = Object.entries(request.params ?? {}).map(([param, value]) => ({
+    name: param,
+    value,
+  }));
+  const skillCards = (request.addedSkills ?? []).map(({ id }) => ({
+    ref: id,
+  }));
+  return {
+    metadata: { name, labels: { [APPLICATION_LABEL]: applicationRef } },
+    spec: {
+      agentRef: request.agentId,
+      instructions: request.task,
+      ...(request.modelId ? { gateway: request.modelId } : {}),
+      ...(params.length > 0 ? { params } : {}),
+      env: [
+        { name: RUN_ENV.APP_ID, value: applicationRef },
+        ...(request.targetBranch
+          ? [{ name: RUN_ENV.TARGET_BRANCH, value: request.targetBranch }]
+          : []),
+      ],
+      ...(addedSkills && skillCards.length > 0 ? { skillCards } : {}),
+    },
   };
 };

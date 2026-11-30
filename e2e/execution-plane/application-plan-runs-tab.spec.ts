@@ -6,28 +6,27 @@
  * API, not hard-coded, because the fixtures change.
  */
 import {
+  type MigrationView,
   type Scenario,
-  agenticGet,
   bootMockApi,
   expect,
   fixtureGraph,
   gotoWorld,
   main,
+  readMigrationViews,
   test,
 } from "../support";
-
-interface MigrationView {
-  configured: boolean;
-  preflight?: string;
-  runPhase?: string;
-  intervention?: string;
-}
 
 /** An application in `scenario` whose status matches and that has no plan run. */
 const findApplication = async (
   page: Parameters<typeof fixtureGraph>[0],
   scenario: Scenario,
-  matches: (view: MigrationView) => boolean
+  matches: (
+    view: Pick<
+      MigrationView,
+      "configured" | "preflight" | "runPhase" | "intervention"
+    >
+  ) => boolean
 ) => {
   await bootMockApi(page, { scenario });
   const graph = await fixtureGraph(page);
@@ -37,10 +36,7 @@ const findApplication = async (
   const ids = graph.applications
     .map((app) => Number(app.id))
     .filter((id) => !inRuns.has(id));
-  const views = await agenticGet<Record<number, MigrationView>>(
-    page,
-    `/application-migrations?applicationIds=${ids.join(",")}`
-  );
+  const views = await readMigrationViews(page, ids);
   // The aggregate omits an application without a migration plan: it is not
   // configured, as the Migration tab reads it.
   const id = ids.find((candidate) => {

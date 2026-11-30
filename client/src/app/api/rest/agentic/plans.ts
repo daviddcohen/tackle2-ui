@@ -1,84 +1,161 @@
-import axios from "axios";
-
 import {
   EntityId,
   MigrationPlan,
   MigrationPlanRequest,
-  ResolvePlanSkillsRequest,
-  ResolvePlanSkillsResponse,
   WithId,
+  assertNotRenamed,
 } from "../../../agentic";
+import {
+  PlanContext,
+  toCreateMetadata,
+  toMigrationPlan,
+  toWorkflowSpec,
+} from "../../../agentic/adapters";
+import { capabilities } from "../../../agentic/capabilities";
+import type { ProposedWorkflow } from "../../agentic/proposed";
+import * as hub from "../agent-runs";
 
-import { AGENTIC_ENDPOINTS, id } from "./paths";
-
-const {
-  plans: PLANS,
-  planSkillsResolve: PLAN_SKILLS_RESOLVE,
-  archetypes: ARCHETYPES,
-} = AGENTIC_ENDPOINTS;
+import { FieldPaths, hubCall } from "./errors";
+import {
+  agentNames,
+  executionFields,
+  readMigrationPaths,
+  readWorkflowRuns,
+  readWorkflows,
+  skillNames,
+} from "./execution-common";
+import { joinedList, readAgents } from "./lists";
 
 // ---------------------------------------------------------------------------
-// Plans. Real backend: exists for reads and delete; create and update are
-// partial. `/hub/agentic/workflows` (AgentWorkflow CRD):
-// stage identity is the stage `name`; `requiresApproval` maps to
-// `execution.mode: approve` (per tool call, not per stage). The migration path
-// (archetype + target profiles), `applicationImpact` and
-// `runCount` are missing (Hub product vocabulary / Hub-computed views;
-// `runCount` can be counted client-side). `excludedSkills` and the skill
-// resolve preview are missing too (proposed: per-stage
-// `spec.stages[].skills.exclude[].ref` and a Hub resolve endpoint).
+// Plans: AgentWorkflows at `/hub/agentic/workflows`, only the
+// Konveyor-managed ones (`?filter=managed:true`). A stage's id is its CRD
+// `name`; `requiresApproval` is `execution.mode: approve` (per tool call).
+// The display name is the create-time annotation. Joined: in the plans
+// list (`runCounts`), `runCount` from the workflow runs (one per batch; a
+// single plan's comes from its runs, read apart:
+// `useFetchMigrationPlanById`), the stage agents' and excluded skills'
+// names, the stage Agent without a Model (`runBlocker`), and, while
+// `targetProfilePlans` is on, the migration paths (`migrationPaths`,
+// `applicationImpact`). Readiness is the Ready condition. Proposed: the plan's and stages' `displayName` and the
+// `description` (`entityDescriptions`), and the exclusions as every stage's
+// `skills.exclude` (`skillExclusions`).
 // ---------------------------------------------------------------------------
 
-export const getMigrationPlans = () =>
-  axios.get<MigrationPlan[]>(PLANS).then(({ data }) => data);
+const PLAN_FIELDS: FieldPaths = {
+  "spec.displayName": "name",
+  "spec.description": "description",
+  "spec.stages": "stages",
+};
 
-export const getMigrationPlanById = (planId: EntityId) =>
-  axios.get<MigrationPlan>(`${PLANS}/${id(planId)}`).then(({ data }) => data);
+/** Resources by their `metadata.name`. */
+const byName = <T extends { metadata: { name?: string } }>(
+  items: readonly T[]
+): ReadonlyMap<string, T> =>
+  new Map(items.map((item) => [item.metadata.name ?? "", item]));
 
-export const createMigrationPlan = (request: MigrationPlanRequest) =>
-  axios.post<MigrationPlan>(PLANS, request).then(({ data }) => data);
+/** True when a stage of `workflows` excludes a skill. */
+const excludesSkills = (workflows: readonly ProposedWorkflow[]) =>
+  workflows.some(({ spec }) =>
+    spec.stages.some(({ skills }) => (skills?.exclude ?? []).length > 0)
+  );
 
-export const updateMigrationPlan = ({
+/**
+ * What a plan read joins; each join that fails is left out. The skills are
+ * read only for the names of the skills a stage excludes, once `workflows`
+ * show one: a page that lists plans reads no skills otherwise.
+ */
+const planContext = async (
+  workflows: Promise<readonly ProposedWorkflow[]>,
+  { runs: withRuns }: { runs: boolean }
+): Promise<PlanContext> => {
+  const [runs, migrationPaths, names, agents, skills] = await Promise.all([
+    withRuns ? joinedList(readWorkflowRuns) : undefined,
+    capabilities.targetProfilePlans
+      ? joinedList(readMigrationPaths)
+      : undefined,
+    agentNames(),
+    joinedList(readAgents),
+    workflows.then(
+      (read) => (excludesSkills(read) ? skillNames() : undefined),
+      () => undefined
+    ),
+  ]);
+  return {
+    runs,
+    migrationPaths,
+    agentNames: names,
+    agents: agents && byName(agents),
+    skillNames: skills,
+  };
+};
+
+/**
+ * The plans. With `runCounts`, each plan's `runCount` from every workflow
+ * run: the plans list holds Delete while a plan has runs, and the other
+ * pages that list plans need no read of the runs.
+ */
+export const getMigrationPlans = async ({
+  runCounts = false,
+}: { runCounts?: boolean } = {}): Promise<MigrationPlan[]> => {
+  const workflows = hubCall(readWorkflows);
+  const [read, context] = await Promise.all([
+    workflows,
+    planContext(workflows, { runs: runCounts }),
+  ]);
+  return read.map((workflow) => toMigrationPlan(workflow, context));
+};
+
+export const getMigrationPlanById = async (
+  planId: EntityId
+): Promise<MigrationPlan> => {
+  const read = hubCall(() => hub.getWorkflow(planId));
+  const [workflow, context] = await Promise.all([
+    read,
+    planContext(
+      read.then((one) => [one]),
+      { runs: false }
+    ),
+  ]);
+  return toMigrationPlan(workflow, context);
+};
+
+export const createMigrationPlan = async (
+  request: MigrationPlanRequest
+): Promise<MigrationPlan> =>
+  toMigrationPlan(
+    await hubCall(
+      () =>
+        hub.createWorkflow(
+          toCreateMetadata(request.name),
+          toWorkflowSpec(request, undefined, executionFields())
+        ),
+      PLAN_FIELDS
+    )
+  );
+
+/**
+ * Replaces the workflow's spec over its current one (`guide`, `params` and
+ * each kept stage's limits stay). Without `entityDescriptions` the name
+ * cannot change (`RenameNotSupportedError`, before any write).
+ */
+export const updateMigrationPlan = async ({
   id: planId,
   ...request
-}: WithId<MigrationPlanRequest>) =>
-  axios.put<void>(`${PLANS}/${id(planId)}`, request).then(() => undefined);
+}: WithId<MigrationPlanRequest>) => {
+  const proposed = executionFields();
+  const current = await hubCall(() => hub.getWorkflow(planId));
+  if (!proposed.descriptions) {
+    assertNotRenamed(toMigrationPlan(current), request.name);
+  }
+  await hubCall(
+    () =>
+      hub.updateWorkflow(
+        planId,
+        toWorkflowSpec(request, current.spec, proposed)
+      ),
+    PLAN_FIELDS
+  );
+};
 
 export const deleteMigrationPlan = (planId: EntityId) =>
-  axios.delete<void>(`${PLANS}/${id(planId)}`).then(() => undefined);
-
-/**
- * The Skills a draft (or saved) Plan resolves to, per stage and for every
- * stage, each with where it comes from and whether the draft's
- * `excludedSkills` turns it off. Reads only;
- * a full `MigrationPlanRequest` is a valid body. Real backend: missing
- * (proposed `POST /hub/agentic/workflows/skills/resolve` with a draft
- * AgentWorkflow spec; today the controller resolves skills only when a stage's
- * AgentRun starts, from the Agent's skill cards and collections).
- */
-export const resolvePlanSkills = (request: ResolvePlanSkillsRequest) =>
-  axios
-    .post<ResolvePlanSkillsResponse>(PLAN_SKILLS_RESOLVE, request)
-    .then(({ data }) => data);
-
-/**
- * Makes `planId` the migration plan one target profile of an archetype uses.
- * Only that profile changes; several profiles, of any archetypes, may use one
- * plan, whose `migrationPaths` the server derives. Real backend: missing (a
- * `migrationPlan` reference on the Hub `TargetProfile`).
- */
-export const assignPlanToTargetProfile = ({
-  archetypeId,
-  targetProfileId,
-  planId,
-}: {
-  archetypeId: number;
-  targetProfileId: number;
-  planId: EntityId;
-}) =>
-  axios
-    .put<void>(
-      `${ARCHETYPES}/${archetypeId}/target-profiles/${targetProfileId}/plan`,
-      { planId }
-    )
-    .then(() => undefined);
+  hubCall(() => hub.deleteWorkflow(planId));

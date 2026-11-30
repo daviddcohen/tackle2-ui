@@ -1,52 +1,35 @@
 /**
- * The MSW agentic mock behaves like the backend the UI talks to. The
- * configuration plane answers as the Hub's agentic resources do (strict
- * decoding with 400, 404 on unknown names, 204 on PUT and DELETE, only the
- * spec copied on PUT, Kubernetes errors as 500 `{ error }`); the prototype
- * routes of the execution plane answer as a REST backend (400, 404, 409,
- * 202). Mock server: client/src/mocks/stub-new-work/agentic/.
+ * The MSW agentic mock behaves like the backend the UI talks to: every
+ * agentic route answers as the Hub's agentic resources do (strict decoding
+ * with 400, 404 on unknown names, 201 on POST, 204 on PUT and DELETE, only
+ * the spec copied on PUT, Kubernetes errors as 500 `{ error }`), and the
+ * proposed routes (`PROPOSED_AGENTIC_PATHS` in
+ * client/src/app/api/rest/agentic/paths.ts) answer with the bodies their
+ * JSDoc states. Mock server: client/src/mocks/stub-new-work/agentic/.
  */
 import type { Page } from "@playwright/test";
 
 import {
+  APPLICATION_LABEL,
   type HubResource,
-  type Named,
-  agenticGet,
-  agenticRequest,
+  PLAN_RUN_LABEL,
+  type Workflow,
+  type WorkflowRun,
   bootMockApi,
   expect,
   fixtureGraph,
   hubAgenticGet,
   hubAgenticRequest,
   hubRequest,
+  readMigrationViews,
+  readPlan,
+  readPlanRun,
+  readPlanRuns,
+  readPlans,
+  startWorkflowRun,
   test,
 } from "../support";
 
-interface Ref {
-  id: string;
-}
-interface Stage extends Named {
-  agent: Ref;
-  instructions: string;
-  requiresApproval: boolean;
-}
-interface Plan extends Named {
-  stages: Stage[];
-  runCount?: number;
-  migrationPaths?: {
-    archetype: { id: number };
-    targetProfile: { id: number };
-  }[];
-}
-interface PlanRun extends Named {
-  planId: string;
-  status: string;
-  targetBranch: string;
-  stageRuns: { stageId: string; status: string }[];
-  applications: { id: number; name: string }[];
-}
-
-const list = <T>(page: Page, path: string) => agenticGet<T[]>(page, path);
 const resources = <Spec = Record<string, unknown>>(page: Page, path: string) =>
   hubAgenticGet<HubResource<Spec>[]>(page, path);
 
@@ -59,11 +42,14 @@ const CONFIG_PATHS = [
   "/agents",
 ];
 
-test("400: bodies the strict decoder refuses, and empty plans, store nothing", async ({
+/** The execution resource collections. */
+const EXECUTION_PATHS = ["/workflows", "/workflowruns", "/agentruns"];
+
+test("400: bodies the strict decoder refuses store nothing", async ({
   page,
 }) => {
   await bootMockApi(page);
-  for (const path of CONFIG_PATHS) {
+  for (const path of [...CONFIG_PATHS, ...EXECUTION_PATHS]) {
     const before = (await resources(page, path)).length;
     const response = await hubAgenticRequest<{ error: unknown }>(
       page,
@@ -75,16 +61,6 @@ test("400: bodies the strict decoder refuses, and empty plans, store nothing", a
     expect(response.body.error, path).toBe('json: unknown field "colour"');
     expect((await resources(page, path)).length, path).toBe(before);
   }
-  const plans = (await list(page, "/plans")).length;
-  const empty = await agenticRequest<{ message: unknown }>(
-    page,
-    "POST",
-    "/plans",
-    {}
-  );
-  expect(empty.status).toBe(400);
-  expect(typeof empty.body.message).toBe("string");
-  expect((await list(page, "/plans")).length).toBe(plans);
 });
 
 test("500: a taken resource name is AlreadyExists", async ({ page }) => {
@@ -157,7 +133,7 @@ test("204: a referenced Agent or Model is deleted, and its references stay", asy
   page,
 }) => {
   await bootMockApi(page);
-  const [plan] = await list<Plan>(page, "/plans");
+  const [plan] = await readPlans(page);
   const usedAgent = plan.stages[0].agent.id;
   expect(
     (await hubAgenticRequest(page, "DELETE", `/agents/${usedAgent}`)).status
@@ -165,7 +141,7 @@ test("204: a referenced Agent or Model is deleted, and its references stay", asy
   expect(
     (await hubAgenticRequest(page, "GET", `/agents/${usedAgent}`)).status
   ).toBe(404);
-  const [after] = await list<Plan>(page, "/plans");
+  const [after] = await readPlans(page);
   expect(after.stages[0].agent.id).toBe(usedAgent);
 
   const agents = await resources<{ gateways?: { ref: string }[] }>(
@@ -232,190 +208,247 @@ test("names are opaque strings; unknown names are 404, and deleting one is 204",
   expect((await hubAgenticRequest(page, "DELETE", "/skills/abc")).status).toBe(
     204
   );
-  for (const path of ["/plans/NaN", "/plans/0"])
-    expect((await agenticRequest(page, "GET", path)).status, path).toBe(404);
+  for (const path of [
+    "/workflows/nan",
+    "/workflows/0",
+    "/workflowruns/no-such-run",
+    "/agentruns/no-such-run",
+  ])
+    expect((await hubAgenticRequest(page, "GET", path)).status, path).toBe(404);
 });
-
-interface MigrationView {
-  preflight?: string;
-  targetProfile?: { id: number };
-  plan?: { id: string };
-  migrationPaths?: {
-    targetProfile: { id: number; name: string };
-    plan?: { id: string; name: string };
-  }[];
-}
 
 /** The views of every application of the fixture graph, by id. */
 const migrationViews = async (page: Page) => {
   const { applications } = await fixtureGraph(page);
-  return agenticGet<Record<number, MigrationView>>(
+  return readMigrationViews(
     page,
-    `/application-migrations?applicationIds=${applications.map(({ id }) => id).join(",")}`
+    applications.map(({ id }) => Number(id))
   );
 };
 
-test("202: starting migrations returns the created plan runs", async ({
+/** The workflow runs, read back through the Hub route. */
+const workflowRuns = (page: Page) =>
+  hubAgenticGet<WorkflowRun[]>(page, "/workflowruns");
+
+test("201: workflow runs posted with one plan run label read back as one plan run", async ({
   page,
 }) => {
   await bootMockApi(page);
-  // An application with a default path: exactly one of its target profiles
-  // has a migration plan.
+  // Ready applications with a default path: exactly one of their target
+  // profiles has a migration plan, the same one.
   const views = await migrationViews(page);
-  const id = Object.keys(views)
-    .map(Number)
-    .find((candidate) => views[candidate].targetProfile != null);
-  expect(id, "an application with a default target profile").toBeDefined();
-  const response = await agenticRequest<{ planRuns: Named[] }>(
-    page,
-    "POST",
-    "/application-migrations",
-    { applicationIds: [id], planSelection: "recommended", targetBranch: "x" }
+  const ready = Object.values(views).filter(
+    (view) => view.preflight === "ready" && view.plan != null
   );
-  expect(response.status).toBe(202);
-  expect(response.body.planRuns).toHaveLength(1);
-  const run = await agenticGet<PlanRun>(
+  const planId = ready[0]?.plan?.id;
+  const ids = ready
+    .filter((view) => view.plan?.id === planId)
+    .map((view) => view.application.id);
+  expect(ids.length, "two ready applications on one plan").toBeGreaterThan(1);
+  const planRunId = await startWorkflowRun(page, {
+    planId: planId!,
+    applicationId: ids[0],
+    targetBranch: "x",
+  });
+  await startWorkflowRun(page, {
+    planId: planId!,
+    applicationId: ids[1],
+    targetBranch: "x",
+    planRunId,
+  });
+  const created = await hubAgenticGet<WorkflowRun>(
     page,
-    `/plan-runs/${response.body.planRuns[0].id}`
+    `/workflowruns/${planRunId}-${ids[0]}`
   );
+  expect(created.metadata.labels).toMatchObject({
+    [PLAN_RUN_LABEL]: planRunId,
+    [APPLICATION_LABEL]: String(ids[0]),
+  });
+  expect(created.spec.workflowRef).toBe(planId);
+  const run = await readPlanRun(page, planRunId);
   expect(run.targetBranch).toBe("x");
-  expect(run.planId).toBe(views[id!].plan?.id);
+  expect(run.planId).toBe(planId);
+  expect(run.applications.map(({ id }) => id)).toEqual(ids.slice(0, 2));
+  // The mock numbers a run it starts, as the plan runs list shows it.
+  expect(run.name).toMatch(/^Run #\d+: /);
+  expect(run.workflowRuns.map(({ metadata }) => metadata.name)).toEqual([
+    `${planRunId}-${ids[0]}`,
+    `${planRunId}-${ids[1]}`,
+  ]);
 });
 
-test("409 without a pick, 202 with one: an application with several runnable target profiles", async ({
+test("201 with a target profile: the run keeps the pick; a profile of another archetype is 400", async ({
   page,
 }) => {
   await bootMockApi(page);
   const views = await migrationViews(page);
-  // Ready applications whose target profiles run two plans ...
-  const candidates = Object.keys(views)
-    .map(Number)
-    .filter(
-      (id) =>
-        views[id].preflight === "ready" &&
-        (views[id].migrationPaths ?? []).filter(({ plan }) => plan != null)
-          .length > 1
-    );
-  // ... on the same target profiles (one archetype).
-  const profilesOf = (id: number) =>
-    (views[id].migrationPaths ?? [])
-      .map(({ targetProfile }) => targetProfile.id)
-      .join();
-  const ids = candidates.filter(
-    (id) => profilesOf(id) === profilesOf(candidates[0])
+  // A ready application whose target profiles run two plans: the client
+  // makes the pick (`toPlanRunGroups`), the run carries it.
+  const view = Object.values(views).find(
+    (candidate) =>
+      candidate.preflight === "ready" &&
+      (candidate.migrationPaths ?? []).filter(({ plan }) => plan != null)
+        .length > 1
   );
-  expect(ids.length, "two such applications").toBeGreaterThan(1);
+  expect(
+    view,
+    "an application with two runnable target profiles"
+  ).toBeDefined();
   // No default path: the server does not guess.
-  for (const id of ids) expect(views[id].targetProfile).toBeUndefined();
-  const start = (id: number, body: object = {}) =>
-    agenticRequest<{ planRuns: Named[] }>(
+  expect(view!.targetProfile).toBeUndefined();
+  const [path] = view!.migrationPaths!.filter(({ plan }) => plan != null);
+  const planRunId = await startWorkflowRun(page, {
+    planId: path.plan!.id,
+    applicationId: view!.application.id,
+    targetProfile: { id: path.targetProfile.id },
+  });
+  const created = await hubAgenticGet<WorkflowRun>(
+    page,
+    `/workflowruns/${planRunId}-${view!.application.id}`
+  );
+  expect(created.spec.targetProfile?.id).toBe(path.targetProfile.id);
+  expect((await readPlanRun(page, planRunId)).planId).toBe(path.plan!.id);
+
+  const before = (await workflowRuns(page)).length;
+  const foreign = await hubAgenticRequest<{ error: string }>(
+    page,
+    "POST",
+    "/workflowruns",
+    {
+      metadata: {
+        name: "foreign-profile",
+        labels: { [APPLICATION_LABEL]: String(view!.application.id) },
+      },
+      spec: { workflowRef: path.plan!.id, targetProfile: { id: 99999 } },
+    }
+  );
+  expect(foreign.status).toBe(400);
+  expect((await workflowRuns(page)).length).toBe(before);
+});
+
+test("400 without an application, 404 without a workflow: a refused run stores nothing", async ({
+  page,
+}) => {
+  await bootMockApi(page);
+  const [plan] = await readPlans(page);
+  const before = (await workflowRuns(page)).length;
+  const noApplication = await hubAgenticRequest<{ error: string }>(
+    page,
+    "POST",
+    "/workflowruns",
+    { metadata: { name: "no-application" }, spec: { workflowRef: plan.id } }
+  );
+  expect(noApplication.status).toBe(400);
+  expect(typeof noApplication.body.error).toBe("string");
+  const noWorkflow = await hubAgenticRequest<{ error: string }>(
+    page,
+    "POST",
+    "/workflowruns",
+    {
+      metadata: {
+        name: "no-workflow",
+        labels: { [APPLICATION_LABEL]: "1" },
+      },
+      spec: { workflowRef: "no-such-workflow" },
+    }
+  );
+  expect(noWorkflow.status).toBe(404);
+  expect((await workflowRuns(page)).length).toBe(before);
+});
+
+test("409: a decision on a stage that awaits none; 400 and 404 for a bad decision", async ({
+  page,
+}) => {
+  await bootMockApi(page);
+  const done = (await readPlanRuns(page)).find(
+    (run) => run.status === "Succeeded"
+  );
+  expect(done).toBeDefined();
+  const [workflowRun] = done!.workflowRuns;
+  const stage = done!.stageRuns[0].stageId;
+  const decide = (name: string, body: unknown) =>
+    hubAgenticRequest<{ error: string }>(
       page,
       "POST",
-      "/application-migrations",
-      {
-        applicationIds: [id],
-        planSelection: "recommended",
-        targetBranch: "main",
-        ...body,
-      }
+      `/workflowruns/${name}/stages/${stage}/decision`,
+      body
     );
-  const unpicked = await start(ids[0]);
-  expect(unpicked.status).toBe(409);
-  expect(JSON.stringify(unpicked.body)).toContain(
-    "Pick the target profile it runs on."
-  );
-
-  // The pick decides the plan: each runnable profile runs its own plan (one
-  // application per start, since a started application is no longer ready).
-  const paths = views[ids[0]].migrationPaths!.filter(
-    (path) => path.plan != null
-  );
-  for (const [index, { targetProfile, plan }] of paths.entries()) {
-    const id = ids[index];
-    const picked = await start(id, {
-      targetProfiles: [
-        { application: { id }, targetProfile: { id: targetProfile.id } },
-      ],
-    });
-    expect(picked.status, targetProfile.name).toBe(202);
-    const run = await agenticGet<PlanRun>(
-      page,
-      `/plan-runs/${picked.body.planRuns[0].id}`
-    );
-    expect(run.planId, targetProfile.name).toBe(plan!.id);
-  }
-});
-
-test("400: starting migrations without applications or without a Plan", async ({
-  page,
-}) => {
-  await bootMockApi(page);
-  const empty = await agenticRequest(page, "POST", "/application-migrations", {
-    applicationIds: [],
-    planSelection: "single",
-    targetBranch: "",
+  const response = await decide(workflowRun.metadata.name, {
+    decision: "approve",
   });
-  expect(empty.status).toBe(400);
-  const noPlan = await agenticRequest(page, "POST", "/application-migrations", {
-    applicationIds: [1],
-    planSelection: "single",
-    targetBranch: "main",
-  });
-  expect(noPlan.status).toBe(400);
-});
-
-test("409: approving a stage that is not awaiting approval", async ({
-  page,
-}) => {
-  await bootMockApi(page);
-  const runs = await list<PlanRun>(page, "/plan-runs");
-  const done = runs.find((run) => run.status === "Succeeded");
-  expect(done).toBeDefined();
-  const response = await agenticRequest(
-    page,
-    "POST",
-    `/plan-runs/${done!.id}/stages/${done!.stageRuns[0].stageId}/approve`
-  );
   expect(response.status).toBe(409);
-  const after = await agenticGet<PlanRun>(page, `/plan-runs/${done!.id}`);
+  expect(typeof response.body.error).toBe("string");
+  expect(
+    (await decide(workflowRun.metadata.name, { decision: "maybe" })).status
+  ).toBe(400);
+  expect((await decide("no-such-run", { decision: "approve" })).status).toBe(
+    404
+  );
+  const after = await readPlanRun(page, done!.id);
   expect(after.stageRuns[0].status).toBe("Succeeded");
 });
 
-test("201: a created plan gets server-computed fields and resolves its skills", async ({
+test("204: a decision on an awaiting stage approves it", async ({ page }) => {
+  await bootMockApi(page, { scenario: "actionRequired" });
+  const waiting = (await readPlanRuns(page)).find(
+    (run) => run.status === "AwaitingApproval"
+  );
+  expect(waiting, "a run awaiting approval").toBeDefined();
+  const stage = waiting!.stageRuns.find(
+    ({ status }) => status === "AwaitingApproval"
+  )!;
+  const response = await hubAgenticRequest(
+    page,
+    "POST",
+    `/workflowruns/${waiting!.workflowRuns[0].metadata.name}/stages/${stage.stageId}/decision`,
+    { decision: "approve" }
+  );
+  expect(response.status).toBe(204);
+  expect(response.body).toBeNull();
+  const after = await readPlanRun(page, waiting!.id);
+  expect(
+    after.stageRuns.find(({ stageId }) => stageId === stage.stageId)?.status
+  ).not.toBe("AwaitingApproval");
+});
+
+test("201: a created workflow is Konveyor-managed, joins no paths or runs, and resolves its skills", async ({
   page,
 }) => {
   await bootMockApi(page);
-  const [source] = await list<Plan>(page, "/plans");
-  const created = await agenticRequest<Named>(page, "POST", "/plans", {
-    name: "copy",
-    description: "",
-    stages: source.stages.map((stage) => ({
-      name: stage.name,
-      agent: { id: stage.agent.id },
-      instructions: stage.instructions,
-      requiresApproval: stage.requiresApproval,
-    })),
-    // Server-derived: client values are ignored. A plan's paths come from
-    // the target profiles that reference it.
-    migrationPaths: source.migrationPaths,
-    runCount: 7,
-  });
+  const source = (await readPlans(page)).find(
+    (plan) => plan.migrationPaths.length > 0
+  );
+  expect(source, "a plan a target profile uses").toBeDefined();
+  const workflow = await hubAgenticGet<Workflow>(
+    page,
+    `/workflows/${source!.id}`
+  );
+  const created = await hubAgenticRequest<Workflow>(
+    page,
+    "POST",
+    "/workflows",
+    {
+      metadata: { name: "copy" },
+      spec: { ...workflow.spec, displayName: "copy" },
+    }
+  );
   expect(created.status).toBe(201);
-  const plan = await agenticGet<Plan>(page, `/plans/${created.body.id}`);
+  expect(created.body.metadata.labels?.["konveyor.io/managed"]).toBe("true");
+  // Paths and run counts are not fields of the workflow: they are joined
+  // from the migration paths and the workflow runs.
+  const plan = await readPlan(page, "copy");
   expect(plan.runCount).toBe(0);
-  expect(plan.migrationPaths ?? []).toEqual([]);
-  const sourcePaths = source.migrationPaths ?? [];
-  expect(sourcePaths.length, "a plan a target profile uses").toBeGreaterThan(0);
-  const resolved = await agenticRequest<{
+  expect(plan.migrationPaths).toEqual([]);
+  const resolved = await hubAgenticRequest<{
     stages: { skills: unknown[] }[];
     everyStage: { skills: unknown[] }[];
-  }>(page, "POST", "/plans/skills/resolve", {
+  }>(page, "POST", "/workflows/skills/resolve", {
     stages: plan.stages.map((stage) => ({
       agent: { id: stage.agent.id },
       name: stage.name,
     })),
     // Preview the new plan on the source plan's target profiles.
-    targetProfiles: sourcePaths.map(({ targetProfile }) => ({
+    targetProfiles: source!.migrationPaths.map(({ targetProfile }) => ({
       id: targetProfile.id,
     })),
   });
@@ -434,103 +467,107 @@ test("503: the apiError scenario fails every agentic endpoint alike", async ({
   await bootMockApi(page, { apiError: true });
   for (const path of [
     ...CONFIG_PATHS,
+    ...EXECUTION_PATHS,
     "/skillcollections/1",
     "/skillattachments",
     "/skills/1/workflows",
+    "/workflows/1",
+    "/workflowruns/run-1",
+    "/migrationpaths",
+    "/applicationmigrations?application=1",
+    "/agentruns/run-1/logs?container=agent",
+    "/agentruns/run-1/transcript?offset=0",
   ])
     expect((await hubAgenticRequest(page, "GET", path)).status, path).toBe(503);
-  for (const path of [
-    "/plans",
-    "/plan-runs",
-    "/agent-runs",
-    "/plan-runs/1/agent-runs",
-    "/agent-runs/run-1-migrate/logs?container=agent",
-  ])
-    expect((await agenticRequest(page, "GET", path)).status, path).toBe(503);
 });
 
-test("run observability: agent runs, resource, transcript and logs by offset", async ({
+/** A GET as text, with the headers the observability routes set. */
+const getText = (page: Page, path: string) =>
+  page.evaluate(async (url) => {
+    const response = await fetch(url);
+    return {
+      status: response.status,
+      contentType: response.headers.get("Content-Type"),
+      logSource: response.headers.get("X-Log-Source"),
+      transcriptStatus: response.headers.get("X-Transcript-Status"),
+      text: await response.text(),
+    };
+  }, `/hub/agentic${path}`);
+
+test("run observability: stage agent runs, transcript and logs by byte offset", async ({
   page,
 }) => {
   await bootMockApi(page);
-  const run = await agenticGet<PlanRun>(page, "/plan-runs/1");
-  const agentRuns = await list<{
-    name: string;
-    stageId: string;
-    phase: string;
-    containers: string[];
-  }>(page, "/plan-runs/1/agent-runs");
-  // One agent run per started stage per application, stage by stage.
+  const run = await readPlanRun(page, "1");
+  const agentRuns = await resources(page, "/agentruns");
+  // Each started stage names one AgentRun per application, labelled with
+  // its workflow run.
   const started = run.stageRuns
     .filter((stage) => stage.status !== "Pending")
     .map((stage) => stage.stageId);
-  expect([...new Set(agentRuns.map((agentRun) => agentRun.stageId))]).toEqual(
-    started
+  expect(started.length).toBeGreaterThan(0);
+  const named = run.workflowRuns.flatMap((workflowRun) =>
+    (workflowRun.status?.stages ?? [])
+      .filter((stage) => started.includes(stage.name))
+      .map((stage) => ({ workflowRun, agentRunName: stage.agentRunName }))
   );
-  started.forEach((stageId) =>
-    expect(
-      agentRuns.filter((agentRun) => agentRun.stageId === stageId),
-      stageId
-    ).toHaveLength(Math.max(run.applications.length, 1))
+  expect(named).toHaveLength(
+    started.length * Math.max(run.applications.length, 1)
   );
-  const [first] = agentRuns;
-  expect(first.containers).toEqual(["skill-loader", "agent"]);
-  const resource = await agenticGet<{
+  for (const { workflowRun, agentRunName } of named) {
+    const agentRun = agentRuns.find(
+      ({ metadata }) => metadata.name === agentRunName
+    );
+    expect(agentRun, agentRunName).toBeDefined();
+    expect(agentRun!.metadata.labels?.["konveyor.io/agentworkflowrun"]).toBe(
+      workflowRun.metadata.name
+    );
+  }
+  const name = named[0].agentRunName!;
+  const resource = await hubAgenticGet<{
     kind: string;
     metadata: { name: string };
     status: { phase: string };
-  }>(page, `/agent-runs/${first.name}`);
+  }>(page, `/agentruns/${name}`);
   expect(resource.kind).toBe("AgentRun");
-  expect(resource.metadata.name).toBe(first.name);
+  expect(resource.metadata.name).toBe(name);
   // The recorded transcript: NDJSON lines from a line offset, the recording
-  // status in a header, as the hub serves it.
-  const transcript = await page.evaluate(async (url) => {
-    const response = await fetch(url);
-    return {
-      httpStatus: response.status,
-      status: response.headers.get("X-Transcript-Status"),
-      body: await response.text(),
-    };
-  }, `/hub/prototype/agentic/agent-runs/${first.name}/transcript?offset=0`);
-  expect(transcript.httpStatus).toBe(200);
-  expect(["complete", "incomplete", "skipped"]).toContain(transcript.status);
-  expect(transcript.body === "" || transcript.body.endsWith("\n")).toBe(true);
-  const chunk = await agenticGet<{
-    text: string;
-    offset: number;
-    nextOffset: number;
-    complete: boolean;
-  }>(page, `/agent-runs/${first.name}/logs?container=skill-loader&offset=0`);
-  expect(chunk.text.length).toBeGreaterThan(0);
-  // Offsets count UTF-8 bytes, like the hub's text/plain body.
-  expect(chunk.nextOffset).toBe(Buffer.byteLength(chunk.text, "utf8"));
-  const rest = await agenticGet<{ text: string }>(
+  // status in a header.
+  const transcript = await getText(
     page,
-    `/agent-runs/${first.name}/logs?container=skill-loader&offset=${chunk.nextOffset}`
+    `/agentruns/${name}/transcript?offset=0`
   );
-  expect(rest.text).toBe("");
-  // Past the end: no text, not an error (the hub seeks to the end).
-  const pastEnd = await agenticGet<{ text: string; nextOffset: number }>(
-    page,
-    `/agent-runs/${first.name}/logs?container=skill-loader&offset=${chunk.nextOffset + 100}`
+  expect(transcript.status).toBe(200);
+  expect(transcript.contentType).toContain("application/x-ndjson");
+  expect(["complete", "incomplete", "skipped"]).toContain(
+    transcript.transcriptStatus
   );
-  expect(pastEnd).toMatchObject({
-    text: "",
-    nextOffset: chunk.nextOffset + 100,
-  });
+  expect(transcript.text === "" || transcript.text.endsWith("\n")).toBe(true);
+  // Logs: text/plain from a byte offset, the source in a header. Both
+  // containers of the pod have written.
+  for (const container of ["skill-loader", "agent"]) {
+    const logs = `/agentruns/${name}/logs?container=${container}`;
+    const chunk = await getText(page, `${logs}&offset=0`);
+    expect(chunk.status, container).toBe(200);
+    expect(chunk.contentType, container).toContain("text/plain");
+    expect(["live", "saved"], container).toContain(chunk.logSource);
+    expect(chunk.text.length, container).toBeGreaterThan(0);
+    // Offsets count UTF-8 bytes: from the end on, nothing is left.
+    const end = Buffer.byteLength(chunk.text, "utf8");
+    const rest = await getText(page, `${logs}&offset=${end}`);
+    expect(rest).toMatchObject({ status: 200, text: "" });
+    // Past the end: no text, not an error (the Hub seeks to the end).
+    const pastEnd = await getText(page, `${logs}&offset=${end + 100}`);
+    expect(pastEnd).toMatchObject({ status: 200, text: "" });
+  }
   for (const path of [
-    "/plan-runs/9999/agent-runs",
-    "/agent-runs/no-such-run",
-    `/agent-runs/${first.name}/logs?container=sidecar`,
+    "/agentruns/no-such-run/logs?container=agent",
+    "/agentruns/no-such-run/transcript?offset=0",
+    `/agentruns/${name}/logs?container=sidecar`,
   ])
-    expect((await agenticRequest(page, "GET", path)).status, path).toBe(404);
+    expect((await getText(page, path)).status, path).toBe(404);
   expect(
-    (
-      await agenticRequest(
-        page,
-        "GET",
-        `/agent-runs/${first.name}/logs?container=agent&offset=-1`
-      )
-    ).status
+    (await getText(page, `/agentruns/${name}/logs?container=agent&offset=-1`))
+      .status
   ).toBe(400);
 });

@@ -9,8 +9,9 @@ import {
   stageAgentRunsOf,
   stageAttentionApplications,
   testRunAgentRun,
+  withStageAgentRuns,
 } from "./observability";
-import { HubRef, RunStatus } from "./types";
+import { HubRef, PlanRun, RunStatus, StageRun } from "./types";
 
 const claims: HubRef = { id: 3, name: "Claims Processing" };
 const inventory: HubRef = { id: 8, name: "Inventory Service" };
@@ -177,5 +178,126 @@ describe("testRunAgentRun", () => {
     });
     expect(shown.application).toBeUndefined();
     expect(shown.startedAt).toBeUndefined();
+  });
+});
+
+describe("withStageAgentRuns", () => {
+  const stageRun = (stageId: string, status: RunStatus): StageRun => ({
+    stageId,
+    name: stageId,
+    agent: { id: "agent", name: "agent" },
+    instructions: "",
+    requiresApproval: false,
+    order: 1,
+    status,
+  });
+  const planRun = (...stageRuns: StageRun[]): PlanRun => ({
+    id: "1",
+    name: "1",
+    planId: "plan",
+    planName: "plan",
+    applications: [claims, inventory],
+    status: "Failed",
+    targetBranch: "main",
+    startedAt: "2026-11-02T09:00:00Z",
+    stageRuns,
+  });
+  const timed = (
+    run: StageAgentRun,
+    startedAt: string,
+    completedAt?: string,
+    failureReason?: string
+  ): StageAgentRun => ({
+    ...run,
+    startedAt,
+    ...(completedAt != null ? { completedAt } : {}),
+    ...(failureReason != null ? { failureReason } : {}),
+  });
+
+  it("takes a stage's times and its first failed agent run's reason", () => {
+    const run = withStageAgentRuns(
+      planRun(stageRun("migrate", "Failed"), stageRun("verify", "Running")),
+      [
+        timed(
+          agentRun("migrate", claims, "Succeeded"),
+          "2026-11-02T09:05:00Z",
+          "2026-11-02T09:20:00Z"
+        ),
+        timed(
+          agentRun("migrate", inventory, "Failed"),
+          "2026-11-02T09:01:00Z",
+          "2026-11-02T09:30:00Z",
+          "gateway refused the request"
+        ),
+        timed(
+          agentRun("verify", claims, "Running"),
+          "2026-11-02T09:31:00Z",
+          "2026-11-02T09:32:00Z"
+        ),
+      ]
+    );
+    expect(run.stageRuns).toEqual([
+      expect.objectContaining({
+        stageId: "migrate",
+        startedAt: "2026-11-02T09:01:00Z",
+        completedAt: "2026-11-02T09:30:00Z",
+        output: "gateway refused the request",
+      }),
+      // Not ended: no end time, whatever an agent run says.
+      expect.objectContaining({
+        stageId: "verify",
+        startedAt: "2026-11-02T09:31:00Z",
+      }),
+    ]);
+    expect(run.stageRuns[1]).not.toHaveProperty("completedAt");
+  });
+
+  it("keeps what the plan run has, and the plan run without agent runs", () => {
+    const own: StageRun = {
+      ...stageRun("migrate", "Failed"),
+      startedAt: "2026-11-02T09:00:30Z",
+      completedAt: "2026-11-02T09:10:00Z",
+      output: "reported by the run",
+    };
+    const run = planRun(own);
+    expect(
+      withStageAgentRuns(run, [
+        timed(
+          agentRun("migrate", claims, "Failed"),
+          "2026-11-02T09:01:00Z",
+          "2026-11-02T09:30:00Z",
+          "from the agent run"
+        ),
+      ]).stageRuns
+    ).toEqual([own]);
+    expect(withStageAgentRuns(run, [])).toBe(run);
+  });
+
+  it("gives an ended stage no end time while an application's agent run is not read", () => {
+    const [stage] = withStageAgentRuns(planRun(stageRun("migrate", "Failed")), [
+      // Inventory's agent run is gone (404): its end is unknown.
+      timed(
+        agentRun("migrate", claims, "Failed"),
+        "2026-11-02T09:01:00Z",
+        "2026-11-02T09:10:00Z"
+      ),
+    ]).stageRuns;
+    expect(stage.startedAt).toBe("2026-11-02T09:01:00Z");
+    expect(stage).not.toHaveProperty("completedAt");
+  });
+
+  it("gives no reason to a stage that did not fail", () => {
+    const [stage] = withStageAgentRuns(
+      planRun(stageRun("migrate", "AwaitingApproval")),
+      [
+        timed(
+          agentRun("migrate", claims, "Failed"),
+          "2026-11-02T09:01:00Z",
+          undefined,
+          "an earlier failure"
+        ),
+      ]
+    ).stageRuns;
+    expect(stage).not.toHaveProperty("output");
   });
 });

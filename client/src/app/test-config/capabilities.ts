@@ -35,3 +35,13 @@ export const resetCapabilities = () => {
 export const withCapabilities = (overrides: Partial<ProposedCapabilities>) => {
   Object.assign(writable, overrides);
 };
+
+/**
+ * Switches every proposed capability off for the current test: what a Hub
+ * serves today.
+ */
+export const withoutCapabilities = () => {
+  for (const key of proposedKeys) {
+    writable[key] = false;
+  }
+};
