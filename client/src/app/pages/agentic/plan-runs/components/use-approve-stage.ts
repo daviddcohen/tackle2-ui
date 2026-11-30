@@ -3,6 +3,7 @@ import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 
 import { EntityId, StageRun } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { useApproveStageMutation } from "@app/queries/agentic";
 import { getAxiosErrorMessage } from "@app/utils/utils";
@@ -11,7 +12,9 @@ import { getAxiosErrorMessage } from "@app/utils/utils";
  * Approves a stage of a plan run, for the plan run page and the stage page
  * alike: a "{stage} approved" toast on success, the server's message on
  * failure. The returned promise rejects on failure, so
- * `StageAttentionAlert` closes its confirm either way.
+ * `StageAttentionAlert` closes its confirm either way. `approve` is
+ * undefined on a server without durable stage approvals (`stageApproval`),
+ * where no stage waits for a decision to answer here.
  */
 export const useApproveStage = (runId: EntityId) => {
   const { t } = useTranslation();
@@ -31,5 +34,8 @@ export const useApproveStage = (runId: EntityId) => {
         variant: "success",
       })
     );
-  return { approve, isApproving: isPending };
+  return {
+    approve: capabilities.stageApproval ? approve : undefined,
+    isApproving: isPending,
+  };
 };

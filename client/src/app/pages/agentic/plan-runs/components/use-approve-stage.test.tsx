@@ -4,6 +4,7 @@ import {
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   act,
   createMockNotifications,
@@ -54,7 +55,7 @@ describe("useApproveStage", () => {
       notifications,
     });
 
-    await act(() => result.current.approve(stageRun));
+    await act(() => result.current.approve?.(stageRun));
 
     expect(writes.approve).toEqual([{ runId: "2", stageId: "4" }]);
     expect(notifications.pushNotification).toHaveBeenCalledWith({
@@ -73,12 +74,20 @@ describe("useApproveStage", () => {
     });
 
     await act(() =>
-      expect(result.current.approve(stageRun)).rejects.toBeTruthy()
+      expect(result.current.approve?.(stageRun)).rejects.toBeTruthy()
     );
 
     expect(notifications.pushNotification).toHaveBeenCalledTimes(1);
     expect(notifications.pushNotification).toHaveBeenCalledWith(
       expect.objectContaining({ variant: "danger" })
     );
+  });
+
+  it("offers no approval on a server without durable stage approvals", () => {
+    withCapabilities({ stageApproval: false });
+    const { result } = renderHook(() => useApproveStage("2"), {
+      notifications: createMockNotifications(),
+    });
+    expect(result.current.approve).toBeUndefined();
   });
 });

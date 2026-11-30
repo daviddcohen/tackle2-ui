@@ -41,6 +41,7 @@ import {
 } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { MigrationStatus } from "@app/pages/agentic/components/agentic-status";
+import { ApplicationStagesTable } from "@app/pages/agentic/components/application-stages-table";
 import {
   DetailFacts,
   DetailSection,
@@ -51,7 +52,6 @@ import {
 import { useRunMigrationPlanLauncher } from "@app/pages/agentic/components/run-migration-plan-launcher";
 import { linkToPath } from "@app/pages/agentic/components/skill-origin";
 import { StageAttentionAlert } from "@app/pages/agentic/components/stage-attention-alert";
-import { StageRunsTable } from "@app/pages/agentic/components/stage-runs-table";
 import { planRunPath } from "@app/pages/agentic/paths";
 import {
   archetypePath,
@@ -193,7 +193,7 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
             linkTo={linkTo}
           >
             {migration.stages.length > 0 && (
-              <StageRunsTable stages={migration.stages} />
+              <ApplicationStagesTable stages={migration.stages} />
             )}
           </LatestPlanRun>
         )}
@@ -323,7 +323,7 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
           }
         >
           {hasRun && stages.length > 0 ? (
-            <StageRunsTable stages={stages} />
+            <ApplicationStagesTable stages={stages} />
           ) : status === "preflightReady" && runMigrationPlan.open != null ? (
             <SectionEmpty
               action={

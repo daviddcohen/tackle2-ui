@@ -1,0 +1,626 @@
+import userEvent from "@testing-library/user-event";
+
+import { PlanRun, SkillsByStage, StageAgentRun } from "@app/agentic";
+import {
+  stubAgentic,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
+import { screen, waitFor, within } from "@app/test-config/test-utils";
+import { server } from "@mocks/server";
+
+import {
+  agentRunOf,
+  fact,
+  probe,
+  recorded,
+  renderStage,
+  resetTranscript,
+  restoreScrollIntoView,
+  run,
+  stage,
+  useAgentRuns,
+  useRun,
+} from "./__fixtures__/stage-page";
+
+jest.mock("react-i18next", () =>
+  jest.requireActual("@app/test-config/english-i18n")
+);
+jest.mock("react-router-dom", () => jest.requireActual("react-router-dom"));
+jest.mock("@monaco-editor/react", () =>
+  jest.requireActual("@app/test-config/fake-monaco-editor")
+);
+// react-markdown is ESM only; the transcript passes it messages verbatim.
+jest.mock("react-markdown", () => ({
+  __esModule: true,
+  default: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="markdown">{children}</div>
+  ),
+}));
+jest.mock("@patternfly/react-log-viewer", () =>
+  jest.requireActual("@app/test-config/fake-log-viewer")
+);
+
+const mockGrantedScopes = { all: true };
+jest.mock("@app/auth", () => ({
+  ...jest.requireActual("@app/auth"),
+  useHasSomeScopes: () => mockGrantedScopes.all,
+}));
+
+afterEach(restoreScrollIntoView);
+
+beforeEach(() => {
+  mockGrantedScopes.all = true;
+  resetTranscript();
+  useAgentRuns([]);
+});
+
+describe("StageRunDetail", () => {
+  describe("a run on several applications", () => {
+    const customer = { id: 1, name: "Customer Management" };
+    const inventory = { id: 2, name: "Inventory Service" };
+    const proposalAgent = { id: "1", name: "Prepare proposal Agent" };
+    const migrateAgent = { id: "2", name: "Migrate Agent" };
+    const skills: SkillsByStage = {
+      stages: [
+        {
+          order: 1,
+          name: "Prepare proposal",
+          agent: proposalAgent,
+          stageId: "1",
+          skills: [
+            {
+              skill: { id: "10", name: "API compatibility checklist" },
+              loadPolicy: "skill",
+              from: [{ kind: "agent", agent: proposalAgent }],
+              excluded: false,
+            },
+          ],
+        },
+        {
+          order: 2,
+          name: "Migrate",
+          agent: migrateAgent,
+          stageId: "2",
+          skills: [
+            {
+              skill: { id: "20", name: "Jakarta EE namespace migration" },
+              loadPolicy: "skill",
+              from: [{ kind: "agent", agent: migrateAgent }],
+              excluded: false,
+            },
+          ],
+        },
+      ],
+      everyStage: [customer, inventory].map((application) => ({
+        application,
+        skills: [
+          {
+            skill: {
+              id: String(100 + application.id),
+              name: `${application.name} conventions`,
+            },
+            loadPolicy: "rule" as const,
+            from: [{ kind: "application" as const, application }],
+            excluded: false,
+          },
+        ],
+      })),
+    };
+    const severalRun = (
+      status: "Failed" | "AwaitingApproval",
+      overrides: Partial<PlanRun> = {}
+    ): PlanRun => ({
+      ...run(
+        [
+          stage(1, "Prepare proposal", status, {
+            requiresApproval: true,
+            startedAt: "2026-11-10T10:06:00Z",
+            output: "Error: Unable to resolve dependency tree.",
+          }),
+          stage(2, "Migrate", "Pending"),
+        ],
+        status
+      ),
+      applications: [customer, inventory],
+      skills,
+      ...overrides,
+    });
+    /** Customer Management's agent run is the first; Inventory Service's differs in everything. */
+    const severalAgentRuns = (
+      customerPhase: StageAgentRun["phase"],
+      inventoryPhase: StageAgentRun["phase"]
+    ) => [
+      agentRunOf("1", {
+        application: customer,
+        phase: customerPhase,
+        startedAt: "2026-11-10T10:06:00Z",
+        podName: "pod-customer",
+      }),
+      agentRunOf("1", {
+        name: "run-1-stage-1-app-2",
+        application: inventory,
+        phase: inventoryPhase,
+        startedAt: "2026-11-11T12:00:00Z",
+        podName: "pod-inventory",
+      }),
+    ];
+    /** Each agent run's transcript and log name it. */
+    const useNamedViews = () =>
+      stubAgentic(server, {
+        agentRunTranscripts: ({ name }) => ({
+          status: "complete",
+          lines: [
+            recorded({
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: `Working on ${name}` },
+            }),
+          ],
+        }),
+        agentRunLogs: ({ name, container }) => ({
+          [container]: {
+            text: `log of ${name}\n`,
+            source: "saved",
+            complete: true,
+          },
+        }),
+      });
+    const useSeveralAgentRuns = (
+      customerPhase: StageAgentRun["phase"],
+      inventoryPhase: StageAgentRun["phase"]
+    ) => {
+      useAgentRuns(severalAgentRuns(customerPhase, inventoryPhase));
+      useNamedViews();
+    };
+    const header = async () =>
+      (await screen.findByRole("heading", { level: 1 })).closest(
+        ".pf-v6-c-page__main-section"
+      ) as HTMLElement;
+    const searchParam = (key: string) =>
+      new URLSearchParams(probe.search).get(key);
+    /** Transcript, Logs and YAML of the selected application carry no alert. */
+    const expectNoAlertOnViews = async () => {
+      Element.prototype.scrollIntoView = jest.fn();
+      for (const name of ["Transcript", "Logs", "YAML"]) {
+        await userEvent.click(screen.getByRole("tab", { name }));
+        await waitFor(() =>
+          expect(screen.getByRole("tab", { name })).toHaveAttribute(
+            "aria-selected",
+            "true"
+          )
+        );
+        expect(screen.queryByRole("heading", { name: /alert:/ })).toBeNull();
+      }
+      await userEvent.click(screen.getByRole("tab", { name: "Details" }));
+    };
+    const pickApplication = async (name: string) => {
+      await userEvent.click(
+        screen.getByRole("button", { name: /^Application: / })
+      );
+      await userEvent.click(
+        await screen.findByRole("option", { name: new RegExp(`^${name}`) })
+      );
+    };
+
+    it("opens on the application whose agent run needs attention, written once to the URL", async () => {
+      useRun(severalRun("Failed"));
+      useSeveralAgentRuns("Succeeded", "Failed");
+      renderStage("1", "?tab=details&other=1");
+      const head = await header();
+      expect(
+        await within(head).findByRole("button", {
+          name: "Application: Inventory Service",
+        })
+      ).toBeVisible();
+      expect(searchParam("application")).toBe("2");
+      expect(searchParam("tab")).toBe("details");
+      expect(searchParam("other")).toBe("1");
+      // The status line is Inventory Service's agent run.
+      expect(within(head).getByText("Failed")).toBeVisible();
+      expect(within(head).getByText(/^Stage 1 of 2 in/)).toHaveTextContent(
+        /Started November 11, 2026/
+      );
+      await waitFor(() =>
+        expect(fact("Pod")).toHaveTextContent("pod-inventory")
+      );
+    });
+
+    it("lists each application with its status, and switches by keyboard", async () => {
+      useRun(severalRun("Failed"));
+      useSeveralAgentRuns("Succeeded", "Failed");
+      renderStage("1");
+      const head = await header();
+      const toggle = await within(head).findByRole("button", {
+        name: "Application: Inventory Service",
+      });
+      await waitFor(() => expect(searchParam("application")).toBe("2"));
+
+      toggle.focus();
+      await userEvent.keyboard("{Enter}");
+      const list = await screen.findByRole("listbox", {
+        name: "Applications",
+      });
+      await userEvent.keyboard("{ArrowDown}");
+      const options = within(list).getAllByRole("option");
+      // The run's order, each with its agent run's status.
+      expect(options.map((option) => option.textContent)).toEqual([
+        "Customer ManagementSucceeded",
+        "Inventory ServiceFailed",
+      ]);
+      await waitFor(() => expect(options[0]).toHaveFocus());
+      await userEvent.keyboard("{Enter}");
+
+      const picked = await within(head).findByRole("button", {
+        name: "Application: Customer Management",
+      });
+      await waitFor(() => expect(picked).toHaveFocus());
+      expect(searchParam("application")).toBe("1");
+      expect(within(head).getByText("Succeeded")).toBeVisible();
+      expect(within(head).getByText(/^Stage 1 of 2 in/)).toHaveTextContent(
+        /Started November 10, 2026/
+      );
+      expect(fact("Pod")).toHaveTextContent("pod-customer");
+    });
+
+    it("points to the failed application from another one, on Details only, with nothing to decide", async () => {
+      useRun(severalRun("Failed"));
+      useSeveralAgentRuns("Succeeded", "Failed");
+      renderStage("1", "?application=1");
+      await screen.findByRole("button", {
+        name: "Application: Customer Management",
+      });
+      expect(
+        await screen.findByRole("heading", {
+          name: "Danger alert: Prepare proposal failed for Inventory Service",
+        })
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "Run migration plan" })
+      ).toBeNull();
+      expect(screen.queryByRole("link", { name: "View logs" })).toBeNull();
+      expect(
+        screen.queryByText("Error: Unable to resolve dependency tree.")
+      ).toBeNull();
+
+      // The views of Customer Management carry no alert.
+      await expectNoAlertOnViews();
+
+      // "Show" switches every tab to the failed application.
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Show Inventory Service" })
+      );
+      const shown = await screen.findByRole("button", {
+        name: "Application: Inventory Service",
+      });
+      // Focus lands on the toggle, like after a choice in the Select.
+      await waitFor(() => expect(shown).toHaveFocus());
+      expect(searchParam("application")).toBe("2");
+      expect(
+        screen.getByRole("button", { name: "Run migration plan" })
+      ).toBeVisible();
+      const viewLogs = screen.getByRole("link", { name: "View logs" });
+      const search = new URLSearchParams(
+        viewLogs.getAttribute("href")?.split("?")[1]
+      );
+      expect(search.get("tab")).toBe("logs");
+      expect(search.get("application")).toBe("2");
+    });
+
+    it("keeps the decision on the waiting application, and says approving moves every application", async () => {
+      useRun(severalRun("AwaitingApproval"));
+      useSeveralAgentRuns("AwaitingApproval", "Succeeded");
+      renderStage("1", "?application=2");
+      const head = await header();
+      await within(head).findByRole("button", {
+        name: "Application: Inventory Service",
+      });
+      await waitFor(() =>
+        expect(within(head).getByText("Succeeded")).toBeVisible()
+      );
+      // Inventory Service succeeded: a pointer to the application that waits.
+      expect(
+        await screen.findByRole("heading", {
+          name: "Warning alert: Prepare proposal needs approval for Customer Management",
+        })
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "Approve and continue" })
+      ).toBeNull();
+      await expectNoAlertOnViews();
+
+      await userEvent.click(
+        screen.getByRole("button", { name: "Show Customer Management" })
+      );
+      expect(
+        await screen.findByText(
+          "Prepare proposal Agent finished Prepare proposal for Customer Management. Check its logs and commits, then approve to start Migrate for all 2 applications."
+        )
+      ).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Approve and continue" })
+      ).toBeVisible();
+      expect(searchParam("application")).toBe("1");
+    });
+
+    it("names no application when several failed", async () => {
+      useRun(severalRun("Failed"));
+      useSeveralAgentRuns("Failed", "Failed");
+      renderStage("1", "?application=2");
+      expect(
+        await screen.findByRole("heading", {
+          name: "Danger alert: Prepare proposal failed",
+        })
+      ).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Run migration plan" })
+      ).toBeVisible();
+    });
+
+    it("shows the selected application's commits and duration", async () => {
+      useRun(
+        severalRun("Failed", {
+          stageRuns: [
+            stage(1, "Prepare proposal", "Failed", {
+              startedAt: "2026-11-10T10:06:00Z",
+              completedAt: "2026-11-10T10:15:00Z",
+              commits: [
+                {
+                  hash: "aaaa111",
+                  message: "Customer change",
+                  stageName: "Prepare proposal",
+                  application: customer,
+                },
+                {
+                  hash: "bbbb222",
+                  message: "Inventory change",
+                  stageName: "Prepare proposal",
+                  application: inventory,
+                },
+              ],
+            }),
+            stage(2, "Migrate", "Pending"),
+          ],
+        })
+      );
+      useAgentRuns([
+        agentRunOf("1", {
+          application: customer,
+          phase: "Succeeded",
+          startedAt: "2026-11-10T10:06:00Z",
+          completedAt: "2026-11-10T10:09:00Z",
+        }),
+        agentRunOf("1", {
+          name: "run-1-stage-1-app-2",
+          application: inventory,
+          phase: "Failed",
+          startedAt: "2026-11-10T10:06:00Z",
+          completedAt: "2026-11-10T10:15:00Z",
+        }),
+      ]);
+      useNamedViews();
+      renderStage("1", "?application=1");
+      const commits = await screen.findByRole("grid", { name: "Commits" });
+      expect(commits).toHaveTextContent("Customer change");
+      expect(commits).not.toHaveTextContent("Inventory change");
+      expect(
+        screen.getByRole("heading", { name: "Commits (1)" })
+      ).toBeVisible();
+      await waitFor(() => expect(fact("Duration")).toHaveTextContent("3m"));
+
+      await pickApplication("Inventory Service");
+      await waitFor(() =>
+        expect(screen.getByRole("grid", { name: "Commits" })).toHaveTextContent(
+          "Inventory change"
+        )
+      );
+      expect(fact("Duration")).toHaveTextContent("9m");
+    });
+
+    it.each(["Failed", "AwaitingApproval"] as const)(
+      "keeps Skills and Commits loading, and shows no alert, until the application is chosen (%s)",
+      async (status) => {
+        useRun(severalRun(status));
+        stubAgenticPending(server, "stageAgentRuns");
+        renderStage("1");
+        const head = await header();
+        // A disabled toggle holds the Select's place, never the links.
+        const toggle = await within(head).findByRole("button", {
+          name: /^Application:/,
+        });
+        expect(toggle).toBeDisabled();
+        expect(
+          within(head).queryByRole("link", { name: "Customer Management" })
+        ).toBeNull();
+        const skills = screen.getByRole("region", { name: "Skills" });
+        expect(skills).not.toHaveTextContent("Every stage");
+        expect(within(skills).getByText("Loading skills")).toBeInTheDocument();
+        const commits = screen.getByRole("region", { name: "Commits" });
+        expect(within(commits).getByText("Loading")).toBeInTheDocument();
+        expect(commits).not.toHaveTextContent("This stage made no commits.");
+        // Nothing says which application needs a person yet: no alert.
+        expect(screen.queryByRole("heading", { name: /alert:/ })).toBeNull();
+        expect(
+          screen.queryByRole("button", { name: "Approve and continue" })
+        ).toBeNull();
+      }
+    );
+
+    it.each([
+      ["Failed", "Danger alert: Prepare proposal failed"],
+      ["AwaitingApproval", "Warning alert: Prepare proposal needs approval"],
+    ] as const)(
+      "says what happened to the stage (%s), with no actions, when the agent runs cannot be read",
+      async (status, title) => {
+        useRun(severalRun(status));
+        useAgentRuns("error");
+        renderStage("1");
+        expect(
+          await screen.findByRole("heading", { name: title })
+        ).toBeVisible();
+        for (const name of [
+          "Run migration plan",
+          "Approve and continue",
+          /^Show /,
+        ]) {
+          expect(screen.queryByRole("button", { name })).toBeNull();
+        }
+        expect(screen.queryByRole("link", { name: "View logs" })).toBeNull();
+      }
+    );
+
+    it.each([
+      ["transcript", "Working on"],
+      ["logs", "log of"],
+      ["yaml", "name:"],
+    ] as const)(
+      "shows the selected application's agent run on the %s tab",
+      async (tabKey, prefix) => {
+        Element.prototype.scrollIntoView = jest.fn();
+        useRun(severalRun("Failed"));
+        useSeveralAgentRuns("Succeeded", "Failed");
+        renderStage("1", `?tab=${tabKey}&application=1`);
+        const panel = await screen.findByRole("tabpanel");
+        await waitFor(() =>
+          expect(panel).toHaveTextContent(`${prefix} run-1-stage-1`)
+        );
+        expect(panel).not.toHaveTextContent("run-1-stage-1-app-2");
+
+        await pickApplication("Inventory Service");
+        await waitFor(() =>
+          expect(screen.getByRole("tabpanel")).toHaveTextContent(
+            `${prefix} run-1-stage-1-app-2`
+          )
+        );
+        expect(searchParam("tab")).toBe(tabKey);
+      }
+    );
+
+    it("starts the transcript afresh for another application's agent run", async () => {
+      // Entry ids are per transcript: the same id in another agent run is
+      // another entry, so it must not open because the reader opened its
+      // namesake.
+      useRun(severalRun("Failed"));
+      useSeveralAgentRuns("Succeeded", "Failed");
+      stubAgentic(server, {
+        agentRunTranscripts: ({ name }) => ({
+          status: "complete",
+          lines: [
+            recorded({
+              sessionUpdate: "tool_call",
+              title: `Build ${name}`,
+              status: "completed",
+              content: [
+                { type: "content", content: { type: "text", text: "ok" } },
+              ],
+            }),
+          ],
+        }),
+      });
+      // Inventory Service first, so its transcript is cached and shows at
+      // once when the reader comes back to it (no loading in between).
+      renderStage("1", "?tab=transcript&application=2");
+      await screen.findByRole("button", {
+        name: /Build run-1-stage-1-app-2\s*Completed/,
+      });
+      await pickApplication("Customer Management");
+      const first = await screen.findByRole("button", {
+        name: /Build run-1-stage-1\s*Completed/,
+      });
+      await userEvent.click(first);
+      expect(first).toHaveAttribute("aria-expanded", "true");
+
+      await pickApplication("Inventory Service");
+      expect(
+        await screen.findByRole("button", {
+          name: /Build run-1-stage-1-app-2\s*Completed/,
+        })
+      ).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("keeps the application when the tab changes", async () => {
+      useRun(severalRun("Failed"));
+      useSeveralAgentRuns("Succeeded", "Failed");
+      renderStage("1", "?application=1");
+      await screen.findByRole("button", {
+        name: "Application: Customer Management",
+      });
+      await userEvent.click(screen.getByRole("tab", { name: "YAML" }));
+      expect(searchParam("tab")).toBe("yaml");
+      expect(searchParam("application")).toBe("1");
+      await userEvent.click(screen.getByRole("tab", { name: "Details" }));
+      expect(searchParam("application")).toBe("1");
+    });
+
+    it("shows this stage's skills and the selected application's Every stage group only", async () => {
+      useRun(severalRun("Failed"));
+      useSeveralAgentRuns("Succeeded", "Failed");
+      renderStage("1", "?application=2");
+      const section = await screen.findByRole("region", { name: "Skills" });
+      expect(section).toHaveTextContent(
+        "Worked out when the run started. If the agent's skills changed before this stage started, the agent got the new ones."
+      );
+      const table = within(section).getByRole("grid", { name: "Skills" });
+      const groups = () =>
+        within(table)
+          .getAllByRole("heading", { level: 3 })
+          .map((heading) => heading.textContent);
+      expect(groups()).toEqual([
+        "Stage 1: Prepare proposal",
+        "Every stage: Inventory Service",
+      ]);
+      expect(table).toHaveTextContent("Inventory Service conventions");
+      expect(table).not.toHaveTextContent("Customer Management conventions");
+      expect(table).not.toHaveTextContent("Jakarta EE namespace migration");
+
+      await pickApplication("Customer Management");
+      await waitFor(() =>
+        expect(groups()).toEqual([
+          "Stage 1: Prepare proposal",
+          "Every stage: Customer Management",
+        ])
+      );
+    });
+
+    it("says a pending stage's skills are worked out, and keeps the Select", async () => {
+      useRun(severalRun("AwaitingApproval"));
+      useSeveralAgentRuns("AwaitingApproval", "Succeeded");
+      renderStage("2");
+      const head = await header();
+      // No agent runs for a pending stage: the run's first application.
+      expect(
+        await within(head).findByRole("button", {
+          name: "Application: Customer Management",
+        })
+      ).toBeVisible();
+      await waitFor(() => expect(searchParam("application")).toBe("1"));
+      const section = screen.getByRole("region", { name: "Skills" });
+      expect(section).toHaveTextContent(
+        "Worked out when the run started. If the agent's skills change before this stage starts, it gets the new ones."
+      );
+      expect(
+        within(section).getByRole("heading", {
+          level: 3,
+          name: "Stage 2: Migrate",
+        })
+      ).toBeVisible();
+      await userEvent.click(within(head).getByRole("button"));
+      expect(
+        (await screen.findAllByRole("option")).map(
+          (option) => option.textContent
+        )
+      ).toEqual(["Customer ManagementPending", "Inventory ServicePending"]);
+    });
+
+    it("says the skills of a stage the ended run never reached were not read", async () => {
+      useRun(severalRun("Failed"));
+      useSeveralAgentRuns("Succeeded", "Failed");
+      renderStage("2");
+      const section = await screen.findByRole("region", { name: "Skills" });
+      await waitFor(() =>
+        expect(section).toHaveTextContent(
+          "Worked out when the run started. This stage did not run, so its agent did not read them."
+        )
+      );
+      expect(section).not.toHaveTextContent("it gets the new ones");
+    });
+  });
+});

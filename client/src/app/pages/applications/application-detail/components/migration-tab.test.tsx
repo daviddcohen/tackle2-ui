@@ -378,9 +378,11 @@ describe("MigrationTab", () => {
       mockState.planRun = awaiting();
       renderTab();
 
-      expect(screen.getByRole("heading", { level: 4 }).textContent).toContain(
-        "agentic.stageAttention.approvalTitle"
-      );
+      // The alert's title is the tab's first heading, an h2 like the
+      // section under it (the full list is checked below).
+      expect(
+        screen.getAllByRole("heading", { level: 2 })[0].textContent
+      ).toContain("agentic.stageAttention.approvalTitle");
       expect(
         screen.getByRole("button", { name: "agentic.stageAttention.approve" })
       ).toBeInTheDocument();
@@ -424,7 +426,10 @@ describe("MigrationTab", () => {
         screen
           .getAllByRole("heading", { level: 2 })
           .map((heading) => heading.textContent)
-      ).toEqual([LATEST_RUN]);
+      ).toEqual([
+        "Warning alert:agentic.stageAttention.approvalTitle",
+        LATEST_RUN,
+      ]);
     });
 
     it("without the run write scope waits for approval and offers no decision", () => {

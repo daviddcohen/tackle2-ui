@@ -186,11 +186,13 @@ export interface ProposedCapabilities {
   stageApproval: boolean;
 
   /**
-   * A run's pod logs (Logs on the stage run and test run pages), both live
-   * from the pod and after the run ends: the live view reads the same route.
+   * A run's pod logs (the Logs tab of the stage run page), both live from
+   * the pod and after the run ends: the live view reads the same route.
    *
-   * Off: the logs view shows its existing "unavailable" state for every
-   * run. The Hub serves no logs today, live or saved.
+   * Off: the tab and every link to it are hidden ("View logs", "Review
+   * stage" opens the stage on Details), and the stage page's approval alert
+   * asks to check the commits only. The Hub serves no logs today, live or
+   * saved.
    *
    * Waits on: run artifact persistence (controller ADR 0024, PR #353, issue
    * #341) and a Hub route for it, expected at
@@ -200,11 +202,10 @@ export interface ProposedCapabilities {
 
   /**
    * A run's transcript after its pod is gone (Transcript on the stage run
-   * and test run pages).
+   * page, the transcript of the test run page).
    *
-   * Off: the transcript comes only from the live ACP session
-   * (`/hub/agentic/agentruns/:name/acp`); after it ends the view shows its
-   * existing "unavailable" state.
+   * Off: the tab and every link to it are hidden, and the test run page
+   * ends with its facts.
    *
    * Waits on: the same ADR 0024 (controller PR #353, issue #341) and a Hub
    * route, expected at `GET /hub/agentic/agentruns/:name/transcript?offset=`.
