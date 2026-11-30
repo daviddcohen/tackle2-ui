@@ -20,7 +20,7 @@ tackle2-ui is the frontend for [Konveyor](https://konveyor.io), an application m
 
 When `AUTH_REQUIRED` is enabled, the Hub's built-in OIDC provider handles authentication. Access control is scope-based, using OAuth2 resource:verb pairs (e.g., `applications:get`). The legacy Keycloak SSO integration has been removed.
 
-When `AGENTIC_ENABLED` is `true`, the UI also renders the agentic migration UI (configuration of Skills, Models, Agents and Plans, and plan runs started from the application inventory) for [konveyor/agentic-controller](https://github.com/konveyor/agentic-controller). On this branch it runs against a mocked API. See [Agentic Console](#agentic-console).
+When `AGENTIC_ENABLED` is `true`, the UI also renders the agentic migration UI (configuration of Skills, Models, Agents and Plans, and plan runs started from the application inventory) for [konveyor/agentic-controller](https://github.com/konveyor/agentic-controller). It reads and writes the Hub's agentic routes; features the Hub does not serve yet are gated by a capability map. See [Agentic Console](#agentic-console).
 
 ## Monorepo Structure
 
@@ -79,7 +79,7 @@ The UI supports build-time branding via the `BRANDING` environment variable. The
 
 ## Agentic Console
 
-Upstream ships a dev-preview agentic console (agent runs, agents, skills, workflows, a live ACP session panel). **This branch replaces it with the agentic migration UI prototype**: the pages under `client/src/app/pages/agentic/` plus agentic parts of the inventory, application detail, archetypes and Administration (Providers, Models). Its API is mocked; [docs/agentic-handoff.md](docs/agentic-handoff.md) is the guide for wiring it to the Hub's `/agentic/*` API, and [docs/prototype-architecture.md](docs/prototype-architecture.md) describes the prototype boundaries.
+Upstream ships a dev-preview agentic console (agent runs, agents, skills, workflows, a live ACP session panel). **This branch replaces it with the agentic migration UI**: the pages under `client/src/app/pages/agentic/` plus agentic parts of the inventory, application detail, archetypes and Administration (Providers, Models). The pages read and write the Hub's agentic routes (`/hub/agentic/*`); what works on today's Hub, what waits on the backend and how to wire it is in [docs/agentic-handoff.md](docs/agentic-handoff.md).
 
 ### Feature flags
 
@@ -88,16 +88,18 @@ Both flags are read from the server's environment in `server/src/serverConfig.js
 | Variable                | Default                                                                      | Gates                                                                                                                                                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AGENTIC_ENABLED`       | `true` when `MOCK` stubs the `agentic` endpoints (`MOCK=stub`), else `false` | Every agentic route, the agentic sidebar group, Administration > Providers / Models, and the agentic parts of the inventory, application detail, archetype drawer and target profiles page. There is no flag per capability. |
-| `AGENTIC_STEER_ENABLED` | `false`                                                                      | Nothing on this branch (upstream: steering a live run from its chat panel, which this branch removed).                                                                                                                       |
+| `AGENTIC_STEER_ENABLED` | `false`                                                                      | Reserved: nothing reads it on this branch. Upstream it gates steering a live run from its chat panel, which this branch removed; the Hub's steer authorization is hub#1116 (open).                                           |
 
-The pages call `/hub/prototype/agentic/*` (`client/src/app/api/rest/agentic.ts`), which only the development mock (MSW, `client/src/mocks/stub-new-work/agentic/`) serves; MSW is not part of production bundles. Keep `AGENTIC_ENABLED` off in production until the API is wired. On an operator-managed install the [Konveyor operator](https://github.com/konveyor/operator) exposes both flags as `spec.agentic_enabled` and `spec.agentic_steer_enabled` (both default `false`, [konveyor/operator#596](https://github.com/konveyor/operator/pull/596)).
+Features that wait on a backend piece are not environment flags: they are keys of the capability map `client/src/app/agentic/capabilities.ts`, static and coupled to the release. Every key is off against a real Hub and on with `MOCK=stub`, whose `agentic-proposed` group serves the proposed routes; while a key is off its routes are not called and its fields are not sent. On an operator-managed install the [Konveyor operator](https://github.com/konveyor/operator) exposes both flags as `spec.agentic_enabled` and `spec.agentic_steer_enabled` (both default `false`, [konveyor/operator#596](https://github.com/konveyor/operator/pull/596)).
 
 ### Code map
 
-- `agentic/` -- UI domain types, presentation helpers, and `adapters/` (CRD <-> domain mappers for the real backend).
-- `api/rest/agentic.ts` and `queries/agentic.ts` -- REST functions (prototype API) and TanStack Query hooks. `api/rest/agentic-hub.ts` is a Hub-backed reference implementation, not imported by app code.
-- Kept from upstream as the real-backend reference: `api/agentic/contract.ts` (`konveyor.io/v1alpha1` CRD types), `api/agentic/acp.ts` (ACP session over WebSocket), `api/rest/agent-runs.ts` (REST client for `/hub/agentic/*`), `utils/agentic.ts`, `utils/skills.ts`.
-- `prototype/agentic/` and `layout/PrototypeShell/` -- the persona and scenario switcher, mounted only in development bundles with the agentic mock.
+Under `client/src/app/`:
+
+- `agentic/` -- domain types, the capability map, presentation helpers, and `adapters/` (pure mappers between the Hub's CRD resources and the domain).
+- `api/rest/agentic/` -- REST functions per group on the Hub's routes (`paths.ts` lists the served and the proposed routes), the error classifier and the fresh-read interceptor. `queries/agentic/` -- the TanStack Query hooks and the query keys.
+- Kept from upstream: `api/agentic/contract.ts` (`konveyor.io/v1alpha1` CRD types), `api/agentic/acp.ts` (ACP session over WebSocket), `api/rest/agent-runs.ts` (the Hub calls per resource), `utils/agentic.ts`, `utils/skills.ts`. `api/agentic/proposed.ts` holds the proposed fields and route bodies.
+- `client/src/mocks/stub-new-work/agentic/` -- the development mock: the Hub's routes with the Hub's semantics, the proposed routes, and the mock world (scenario and stage) chosen with `?mockWorld=`. It is not in production bundles; app code does not import it.
 
 ## Dependencies
 
