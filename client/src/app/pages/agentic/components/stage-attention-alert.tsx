@@ -25,6 +25,7 @@ import { capabilities } from "@app/agentic/capabilities";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
+import { LiveSessionProblem } from "@app/queries/agentic";
 
 /** The first line of raw controller output: the alert is a summary, the stage page has the rest. */
 const firstLine = (output?: string) =>
@@ -68,12 +69,38 @@ const STAGE_APPROVE_BODY_KEYS = {
 } as const;
 
 /**
+ * The stage page's notice while it cannot approve the agent's live requests:
+ * the live session is lost, or the agent's requests are denied after one
+ * went unanswered. Reconnect attaches again.
+ */
+export interface LiveSessionNotice {
+  problem: LiveSessionProblem;
+  /** A reconnect is under way. */
+  isReconnecting: boolean;
+  /** Attaches again: the harness offers the agent's requests to this page. */
+  onReconnect: () => void;
+}
+
+/**
  * Where the alert sits, which sets the approval body: the plan run page, a
  * stage page (its own `stageRun`) or an application's Migration tab.
  */
 export type StageAttentionSurface =
-  | { surface: "run" | "application"; stageRun?: undefined }
-  | { surface: "stage"; stageRun: StageRun };
+  | {
+      surface: "run" | "application";
+      stageRun?: undefined;
+      permissionRequest?: undefined;
+    }
+  | {
+      surface: "stage";
+      stageRun: StageRun;
+      /**
+       * A live permission request of the shown agent run: the agent asks to
+       * go on with one action (`title`) while the stage runs. The alert is
+       * the stage's approval, and `onApprove` answers the request.
+       */
+      permissionRequest?: { title?: string };
+    };
 
 export type StageAttentionAlertProps = StageAttentionSurface & {
   planRun: PlanRun;
@@ -91,9 +118,10 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
    */
   onViewLogs?: () => void;
   /**
-   * Approves the stage awaiting approval. Pass it only with
-   * `agenticWorkflowRunsCreateScopes`: without it the alert says "Waiting for
-   * approval." and offers no decision. Errors are the caller's to report.
+   * Approves the stage awaiting approval, or the live `permissionRequest`.
+   * Pass it only with `agenticWorkflowRunsCreateScopes` (a live request:
+   * `agenticAcpScopes`): without it the alert says "Waiting for approval."
+   * and offers no decision. Errors are the caller's to report.
    */
   onApprove?: (stageRun: StageRun) => Promise<unknown> | void;
   /** Rejects the stage and fails the run: only where a reject API exists (application Migration tab). */
@@ -103,7 +131,8 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
   /**
    * Called once a decision succeeded and its dialog closed: the alert and
    * its buttons are about to go, so the page moves focus to what changed
-   * (the run status line).
+   * (the run status line). Also called when the alert goes on its own while
+   * it or its dialog holds focus (a live request answered elsewhere).
    */
   onDecided?: () => void;
   /** Opens "Run migration plan" on a failure; undefined without the scope. */
@@ -148,10 +177,107 @@ export const StageAttentionAlert: React.FC<StageAttentionAlertProps> = ({
   wrapper,
   ...props
 }) => {
-  const attention = getStageAttention(props.planRun, props.stageRun);
+  const attention: StageAttention | undefined =
+    props.permissionRequest != null
+      ? { kind: "approval", stageRun: props.stageRun }
+      : getStageAttention(props.planRun, props.stageRun);
   if (attention == null) return null;
   const alert = <AttentionAlert attention={attention} {...props} />;
   return wrapper != null ? wrapper(alert) : alert;
+};
+
+/**
+ * Hands focus on (`onLeave`) when an alert goes while it, or its dialog,
+ * holds focus: the button focus would return to goes with it, and focus
+ * would fall to the page body. Spread `focusProps` on the alert.
+ */
+const useFocusOnLeave = (onLeave?: () => void, isDialogOpen = false) => {
+  const holdsFocus = React.useRef(false);
+  const latest = React.useRef({ onLeave, isDialogOpen });
+  React.useEffect(() => {
+    latest.current = { onLeave, isDialogOpen };
+  });
+  // Before the alert leaves the document, while focus is still in it.
+  React.useLayoutEffect(
+    () => () => {
+      if (!holdsFocus.current && !latest.current.isDialogOpen) return;
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (active == null || active === document.body) {
+          latest.current.onLeave?.();
+        }
+      }, 0);
+    },
+    []
+  );
+  return {
+    onFocus: () => {
+      holdsFocus.current = true;
+    },
+    onBlur: (event: React.FocusEvent<HTMLDivElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) {
+        holdsFocus.current = false;
+      }
+    },
+  };
+};
+
+const LIVE_NOTICE_KEYS: Record<
+  LiveSessionProblem,
+  { title: string; body: string }
+> = {
+  lost: {
+    title: "agentic.stageAttention.liveLostTitle",
+    body: "agentic.stageAttention.liveLostBody",
+  },
+  denying: {
+    title: "agentic.stageAttention.liveDenyingTitle",
+    body: "agentic.stageAttention.liveDenyingBody",
+  },
+  refused: {
+    title: "agentic.stageAttention.liveRefusedTitle",
+    body: "agentic.stageAttention.liveRefusedBody",
+  },
+};
+
+/**
+ * The stage page's notice while it cannot approve the agent's live requests,
+ * in the attention area of Details and of the view tabs, with Reconnect
+ * unless the Hub refused the session. When it goes while it holds focus (the
+ * reconnect attached), `onLeave` moves focus on, as `onDecided` does for the
+ * decision alert.
+ */
+export const LiveSessionAlert: React.FC<{
+  notice: LiveSessionNotice;
+  onLeave?: () => void;
+}> = ({ notice, onLeave }) => {
+  const { t } = useTranslation();
+  const focusProps = useFocusOnLeave(onLeave);
+  const keys = LIVE_NOTICE_KEYS[notice.problem];
+  return (
+    <Alert
+      variant="warning"
+      isInline
+      isLiveRegion
+      component="h2"
+      title={t(keys.title)}
+      actionLinks={
+        notice.problem !== "refused" && (
+          <AlertActionLink
+            isAriaDisabled={notice.isReconnecting}
+            onClick={notice.onReconnect}
+          >
+            {notice.isReconnecting
+              ? t("agentic.stageAttention.liveReconnecting")
+              : t("agentic.stageAttention.liveReconnect")}
+          </AlertActionLink>
+        )
+      }
+      {...focusProps}
+    >
+      {t(keys.body)}
+    </Alert>
+  );
 };
 
 const AttentionAlert: React.FC<
@@ -174,11 +300,13 @@ const AttentionAlert: React.FC<
   restartBlockedReason,
   planRunTo,
   applicationName,
+  permissionRequest,
 }) => {
   const { t } = useTranslation();
   const [decision, setDecision] = React.useState<"approve" | "reject">();
   // A new key after a decision unmounts the dialog at once.
   const [dialogKey, setDialogKey] = React.useState(0);
+  const focusProps = useFocusOnLeave(onDecided, decision != null);
   const stage = attention.kind === "pending" ? undefined : attention.stageRun;
   // One link slot: Review stage (View logs on the stage page itself), or
   // View plan run when no stage is named.
@@ -347,10 +475,38 @@ const AttentionAlert: React.FC<
       : t("agentic.stageAttention.decisionBodyLast", values),
   };
   const body =
-    onApprove == null
-      ? t("agentic.stageAttention.waitingBody", values)
-      : approveBody[surface];
+    permissionRequest != null
+      ? permissionRequest.title
+        ? t("agentic.stageAttention.liveBody", {
+            agent: values.agent,
+            action: permissionRequest.title,
+          })
+        : t("agentic.stageAttention.liveBodyNoAction", values)
+      : onApprove == null
+        ? t("agentic.stageAttention.waitingBody", values)
+        : approveBody[surface];
   const scope = t("agentic.stageAttention.decisionScope", values);
+  // A live request is one action of one agent run: approving it moves no
+  // stage, and no other application, on.
+  const approveMessage =
+    permissionRequest != null
+      ? [
+          t("agentic.stageAttention.confirmLiveBody", values),
+          planRun.applications.length > 1 && applicationName != null
+            ? t("agentic.stageAttention.liveScopeApplication", {
+                application: applicationName,
+              })
+            : undefined,
+        ]
+      : [
+          t(
+            next
+              ? "agentic.stageAttention.confirmApproveBody"
+              : "agentic.stageAttention.confirmApproveBodyLast",
+            values
+          ),
+          scope,
+        ];
   const confirm = async () => {
     const decide = decision === "reject" ? onReject : onApprove;
     let isDecided = false;
@@ -389,6 +545,7 @@ const AttentionAlert: React.FC<
               })
         }
         actionLinks={onApprove == null ? reviewActionLink : undefined}
+        {...focusProps}
       >
         <Stack hasGutter>
           <StackItem>{body}</StackItem>
@@ -436,15 +593,7 @@ const AttentionAlert: React.FC<
                 scope,
                 t("agentic.stageAttention.cannotBeUndone"),
               ].join(" ")
-            : [
-                t(
-                  next
-                    ? "agentic.stageAttention.confirmApproveBody"
-                    : "agentic.stageAttention.confirmApproveBodyLast",
-                  values
-                ),
-                scope,
-              ].join(" ")
+            : approveMessage.filter(Boolean).join(" ")
         }
         confirmBtnLabel={
           decision === "reject"

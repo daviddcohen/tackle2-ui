@@ -21,7 +21,10 @@ import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
 import { formatDate } from "@app/utils/utils";
 
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan/run-migration-plan-launcher";
-import { StageAttentionAlert } from "../../components/stage-attention-alert";
+import {
+  LiveSessionAlert,
+  StageAttentionAlert,
+} from "../../components/stage-attention-alert";
 import {
   RunStatusLine,
   StageApplicationRow,
@@ -78,8 +81,10 @@ const StageRunDetail: React.FC = () => {
     stageStatus: stageRun?.status,
   });
 
-  const { approve, isApproving } = useApproveStage(runId);
-  const onApprove = canManageRun ? approve : undefined;
+  const { approve, isApproving, permissionRequest, liveSession } =
+    useApproveStage(runId, { stageRun, agentRun: selection.agentRun });
+  const onApprove =
+    canManageRun || permissionRequest != null ? approve : undefined;
   // After a decision the alert goes: focus moves to the new status.
   const statusLineRef = React.useRef<HTMLDivElement>(null);
   const onDecided = () => statusLineRef.current?.focus();
@@ -116,6 +121,7 @@ const StageRunDetail: React.FC = () => {
     selection,
     canApprove: onApprove != null,
     canRunMigrationPlan: runMigrationPlan.open != null,
+    permissionRequest,
   });
 
   if (!planRun || !stageRun || !stage) {
@@ -176,6 +182,7 @@ const StageRunDetail: React.FC = () => {
       runMigrationPlan.open != null
         ? () => runMigrationPlan.open?.(undefined)
         : undefined,
+    permissionRequest,
   };
   // Transcript, Logs and YAML open with the alert of a stage that waits for
   // this user's decision, in its own section above the view, without "View
@@ -191,6 +198,11 @@ const StageRunDetail: React.FC = () => {
         <PageSection hasBodyWrapper={false}>{alert}</PageSection>
       )}
     />
+  );
+  // While the page cannot approve the agent's live requests, every tab says
+  // so in the attention area.
+  const liveNotice = liveSession != null && (
+    <LiveSessionAlert notice={liveSession} onLeave={onDecided} />
   );
   return (
     <>
@@ -267,6 +279,7 @@ const StageRunDetail: React.FC = () => {
           selection={selection}
           shown={shown}
           attention={attention}
+          liveNotice={liveNotice}
           decision={{
             ...decision,
             viewLogsTo: logsFocus.viewLogsTo,
@@ -287,6 +300,9 @@ const StageRunDetail: React.FC = () => {
             activeKey={activeTab}
             isFilled
           >
+            {liveNotice && (
+              <PageSection hasBodyWrapper={false}>{liveNotice}</PageSection>
+            )}
             {viewAlert}
             <PageSection hasBodyWrapper={false} isFilled>
               <StageAgentRunTab
