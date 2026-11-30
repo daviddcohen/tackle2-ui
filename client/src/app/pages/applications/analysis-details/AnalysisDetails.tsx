@@ -59,7 +59,7 @@ const AnalysisDetailsContent = ({
         },
         {
           title: appName,
-          path: `${Paths.applications}/?activeItem=${applicationId}`,
+          path: formatPath(Paths.applicationDetails, { applicationId }),
         },
         {
           title: t("actions.analysisDetails"),

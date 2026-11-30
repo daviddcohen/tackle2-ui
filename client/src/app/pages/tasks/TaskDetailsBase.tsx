@@ -1,4 +1,4 @@
-import { type FC, useState } from "react";
+import { type FC } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { PageSection } from "@patternfly/react-core";
@@ -9,7 +9,7 @@ import {
   DocumentId,
   SimpleDocumentViewer,
 } from "@app/components/simple-document-viewer";
-import { TaskStates, useFetchTaskByID } from "@app/queries/tasks";
+import { isTaskTerminal, useFetchTaskByID } from "@app/queries/tasks";
 import "@app/components/simple-document-viewer/SimpleDocumentViewer.css";
 
 export const TaskDetailsBase: FC<{
@@ -43,21 +43,12 @@ export const TaskDetailsBase: FC<{
 
   // Poll the task (state, attachment list) and the shown document while the
   // task can still change. Polling stops at a terminal state or on an error.
-  const [refetchInterval, setRefetchInterval] = useState<number | false>(false);
   const {
     task,
     fetchError,
     refetch: refetchTask,
-  } = useFetchTaskByID(taskId, refetchInterval);
-  const isLive =
-    task != null &&
-    fetchError == null &&
-    !TaskStates.Terminal.includes(task.state ?? "");
-  const nextRefetchInterval = isLive ? DEFAULT_REFETCH_INTERVAL : false;
-  if (nextRefetchInterval !== refetchInterval) {
-    // the interval depends on the fetched task, so adjust it while rendering
-    setRefetchInterval(nextRefetchInterval);
-  }
+  } = useFetchTaskByID(taskId, DEFAULT_REFETCH_INTERVAL);
+  const isLive = task != null && fetchError == null && !isTaskTerminal(task);
 
   const taskName: string = task?.name ?? t("terms.unknown");
   const attachmentName = task?.attached?.find(
@@ -102,7 +93,7 @@ export const TaskDetailsBase: FC<{
             documentId={resolvedAttachmentId || resolvedLogMode}
             attachments={task?.attached ?? []}
             onDocumentChange={onDocumentChange}
-            refetchInterval={refetchInterval}
+            refetchInterval={isLive ? DEFAULT_REFETCH_INTERVAL : false}
             onRefresh={refetchTask}
             height="full"
           />
