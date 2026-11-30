@@ -26,7 +26,7 @@ import { server } from "@mocks/server";
 import applications from "@mocks/stub-new-work/applications";
 
 import * as catalog from "../catalog";
-import { resetAgenticDb } from "../db";
+import { db, resetAgenticDb } from "../db";
 import * as execution from "../execution";
 import { type MockScenario, setMockWorld } from "../mock-world";
 import * as observability from "../observability";
@@ -250,7 +250,7 @@ describe("Hub semantics of the execution routes", () => {
     expect(one.data.metadata.name).toBe("1");
   });
 
-  it("creates a workflow named by the client, replaces its spec and refuses deleting a used one with a 500", async () => {
+  it("creates a workflow named by the client, replaces its spec and deletes a used one as the Hub does", async () => {
     const created = await axios.post<ProposedWorkflow>(H.workflows, {
       metadata: { name: "lift-and-shift-copy" },
       spec: {
@@ -290,13 +290,15 @@ describe("Hub semantics of the execution routes", () => {
     expect(edited.stages[0].requiresApproval).toBe(true);
     expect(edited.stages[0].instructions).toBe("");
 
-    // Plan 1 has runs: the catalog's 409 is a 500 on the Hub.
+    // Plan 1 has runs and target profile 11 uses it. The Hub has no in-use
+    // protection: the delete succeeds and the references stay.
     setMockWorld({ scenario: "completed", stage: 1 });
-    const refused = await axios
-      .delete(`${H.workflows}/1`)
-      .catch((error) => error.response);
-    expect(refused.status).toBe(500);
-    expect(refused.data.error).toMatch(/plan run/);
+    const runs = execution.runsUsingPlan("1").length;
+    expect(runs).toBeGreaterThan(0);
+    expect(await statusOf(axios.delete(`${H.workflows}/1`))).toBe(204);
+    expect(await statusOf(axios.get(`${H.workflows}/1`))).toBe(404);
+    expect(execution.runsUsingPlan("1")).toHaveLength(runs);
+    expect(db.targetProfilePlans[11]).toBe("1");
     expect(
       await statusOf(axios.delete(`${H.workflows}/lift-and-shift-copy`))
     ).toBe(204);
@@ -480,5 +482,53 @@ describe("the proposed fields", () => {
         })
       )
     ).toBe(400);
+  });
+
+  it.each([
+    ["displayName", { displayName: "Migrate" }],
+    ["skills", { skills: { exclude: [{ ref: "15" }] } }],
+  ])(
+    "are refused in a workflow stage without the proposed contract (%s)",
+    async (field, proposed) => {
+      const write = (stage: object) =>
+        axios.put(`${H.workflows}/1`, {
+          spec: { stages: [{ name: "migrate", agentRef: "2", ...stage }] },
+        });
+      const refused = await write(proposed).catch((error) => error.response);
+      expect(refused.status).toBe(400);
+      expect(refused.data.error).toBe(`json: unknown field "${field}"`);
+      expect(await statusOf(write({ Instructions: "Migrate it." }))).toBe(204);
+      expect(catalog.getPlan("1").stages[0].instructions).toBe("Migrate it.");
+    }
+  );
+
+  it("refuses an unknown field in a workflow stage", async () => {
+    server.resetHandlers();
+    serve(true);
+    const refused = await axios
+      .put(`${H.workflows}/1`, {
+        spec: { stages: [{ name: "migrate", agentRef: "2", colour: "red" }] },
+      })
+      .catch((error) => error.response);
+    expect(refused.status).toBe(400);
+    expect(refused.data.error).toBe('json: unknown field "colour"');
+  });
+});
+
+describe("spec fields the catalog does not hold", () => {
+  it("serve what the last write sent, so a write that leaves one out loses it", async () => {
+    const read = async () =>
+      (await axios.get<ProposedWorkflow>(`${H.workflows}/2`)).data.spec;
+    const { guide: _guide, params: _params, ...seeded } = await read();
+    const params = [{ name: "target", type: "string" }];
+    await axios.put(`${H.workflows}/2`, {
+      spec: { ...seeded, guide: "Keep the API.", params },
+    });
+    expect(await read()).toMatchObject({ guide: "Keep the API.", params });
+
+    await axios.put(`${H.workflows}/2`, { spec: seeded });
+    const replaced = await read();
+    expect(replaced).not.toHaveProperty("guide");
+    expect(replaced).not.toHaveProperty("params");
   });
 });

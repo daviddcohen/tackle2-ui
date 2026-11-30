@@ -4,11 +4,11 @@
  *
  * Every write validates the whole request first (400 for invalid payloads,
  * 409 for duplicate names), then mutates. Skills, Skill collections, Models,
- * Providers and Agents are deleted as the Hub deletes them, also while other
- * entities reference them: the Hub has no in-use protection, so the
- * references stay (the pages' usage checks are what guard a delete). Plans
- * keep their guards. Ref names are resolved on read; a dangling ref keeps
- * the name it was stored with.
+ * Providers, Agents and Plans are deleted as the Hub deletes them, also
+ * while other entities reference them: the Hub has no in-use protection,
+ * so the references stay (the pages' usage checks are what guard a
+ * delete). Ref names are resolved on read; a dangling ref keeps the name it
+ * was stored with.
  */
 import {
   Agent,
@@ -36,7 +36,6 @@ import {
   assertExists,
   assertUniqueName,
   badRequest,
-  conflict,
   db,
   entityIdOf,
   findApplication,
@@ -46,7 +45,6 @@ import {
   findTargetProfile,
   hubIdOf,
   isSeeded,
-  listNames,
   migrationPathsOfPlan,
   nextId,
   notFound,
@@ -312,7 +310,6 @@ export const updateSkillCollection = (id: EntityId, input: unknown) => {
   Object.assign(collection, parseCollection(input, id));
 };
 
-/** Agents keep working without the collection: remove it from them. */
 /** Agents that use the Skill collection keep their refs. */
 export const deleteSkillCollection = (id: EntityId) => {
   findOr404(db.skillCollections, id, "Skill collection");
@@ -950,34 +947,15 @@ export const listSkillPlans = (
 };
 
 /**
- * DELETE /plans/:id. 409 while plan runs use the Plan, then 409 while target
- * profiles use it (the plan list and page block the delete in the same
- * order). References left by deleted target profiles go with the Plan.
+ * DELETE /plans/:id, as the Hub deletes an AgentWorkflow: also while plan
+ * runs or target profiles use it. Their references stay: a run keeps the
+ * plan id and the name it was stored with, a target profile its plan id
+ * (which reads as no plan). The plan list and page are what guard the
+ * delete (`getPlanDeleteBlocker`).
  */
 export const deletePlan = (id: EntityId) => {
-  const plan = findOr404(db.plans, id, "Plan");
-  const runs = runsUsingPlan(id);
-  if (runs.length > 0) {
-    throw conflict(
-      `Plan "${plan.name}" is used by ${runs.length} plan run(s). Plans with runs cannot be deleted.`
-    );
-  }
-  const paths = migrationPathsOfPlan(id);
-  if (paths.length > 0) {
-    const profiles = listNames(
-      paths.map(
-        ({ archetype, targetProfile }) =>
-          `${targetProfile.name} (${archetype.name})`
-      )
-    );
-    throw conflict(
-      `Plan "${plan.name}" is used by target ${paths.length === 1 ? "profile" : "profiles"} ${profiles}. Assign ${paths.length === 1 ? "it" : "them"} another plan first.`
-    );
-  }
+  findOr404(db.plans, id, "Plan");
   db.plans = db.plans.filter((candidate) => candidate.id !== id);
-  Object.entries(db.targetProfilePlans).forEach(([profileId, planId]) => {
-    if (planId === id) delete db.targetProfilePlans[Number(profileId)];
-  });
 };
 
 // ---------------------------------------------------------------------------

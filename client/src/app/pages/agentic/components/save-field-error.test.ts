@@ -114,6 +114,21 @@ describe("saveFieldError", () => {
     ).toBeUndefined();
   });
 
+  it("puts an Invalid on the form field that edits the request field it names", () => {
+    expect(
+      saveFieldError(
+        classified({
+          agenticReason: "Invalid",
+          field: "provider",
+          detail: "Unsupported value",
+        }),
+        ["name", "providerId"],
+        {},
+        { provider: "providerId" }
+      )
+    ).toEqual({ field: "providerId", message: "Unsupported value" });
+  });
+
   it("leaves every other failure to a notification", () => {
     for (const error of [
       classified({

@@ -228,7 +228,12 @@ export const SkillsTab: React.FC = () => {
           <Table {...tableProps} aria-label={t("agentic.skill.title")}>
             <Thead>
               <Tr>
-                <TableHeaderContentWithControls {...tableControls}>
+                {/* The row actions header is the named one below, so the
+                    helper adds no unnamed header of its own after it. */}
+                <TableHeaderContentWithControls
+                  {...tableControls}
+                  numColumnsAfterData={0}
+                >
                   <Th {...getThProps({ columnKey: "name" })} width={20} />
                   <Th
                     {...getThProps({ columnKey: "description" })}
@@ -240,6 +245,9 @@ export const SkillsTab: React.FC = () => {
                   />
                   {/* Not sortable: it counts several kinds of things. */}
                   <Th {...getThProps({ columnKey: "usage" })} />
+                  {canManageSkills && (
+                    <Th screenReaderText={t("actions.rowActions")} />
+                  )}
                 </TableHeaderContentWithControls>
               </Tr>
             </Thead>

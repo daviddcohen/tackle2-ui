@@ -18,6 +18,7 @@ import {
   ProviderRequest,
   ProviderType,
   agenticErrorReason,
+  toResourceName,
 } from "@app/agentic";
 import SimpleSelect from "@app/components/FilterToolbar/components/SimpleSelect";
 import {
@@ -26,6 +27,7 @@ import {
   HookFormPFTextInput,
 } from "@app/components/HookFormPFFields";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
 import { EntityStatusAlert } from "@app/pages/agentic/models/components/entity-status-alert";
 import { verificationStatusText } from "@app/pages/agentic/models/components/status-text";
 import {
@@ -57,6 +59,14 @@ export interface ProviderFormValues {
   endpoint: string;
 }
 
+/** The fields a failed save can point at: every field the form shows. */
+const SERVER_CHECKED_FIELDS = [
+  "name",
+  "description",
+  "providerType",
+  "endpoint",
+] as const;
+
 interface ProviderFormProps {
   provider: Provider | null;
   onClose: () => void;
@@ -82,6 +92,13 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
       .trim()
       .required(t("agentic.provider.validation.nameRequired"))
       .max(120, t("agentic.provider.validation.nameMaximum"))
+      // The Hub names a new provider from its letters and digits.
+      .test(
+        "resource-name",
+        t("agentic.common.nameNoLetters"),
+        (value) =>
+          provider != null || value == null || toResourceName(value) !== ""
+      )
       .test(
         "duplicate-name",
         t("agentic.provider.validation.nameDuplicate"),
@@ -136,16 +153,25 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
     onClose();
   };
   // Keep the modal (and the input) open so the user can correct and retry.
+  // A name the Hub already has, or a value it rejected, shows on its field.
   const onError = (error: AxiosError) => {
-    if (agenticErrorReason(error) === "AlreadyExists") {
-      setTakenNames((names) => [...names, getValues("name")]);
-      setError("name", {
-        type: "server",
-        message: t("agentic.provider.validation.nameDuplicate"),
-      });
+    const onField = saveFieldError(error, SERVER_CHECKED_FIELDS, {
+      name: t("agentic.provider.validation.nameDuplicate"),
+    });
+    if (onField != null) {
+      if (agenticErrorReason(error) === "AlreadyExists") {
+        setTakenNames((names) => [...names, getValues("name")]);
+      }
+      setError(onField.field, { type: "server", message: onField.message });
       return;
     }
-    pushNotification({ title: getAxiosErrorMessage(error), variant: "danger" });
+    pushNotification({
+      title: provider
+        ? t("agentic.provider.updateFailed")
+        : t("agentic.provider.createFailed"),
+      message: getAxiosErrorMessage(error),
+      variant: "danger",
+    });
   };
   const { mutate: createProvider, isPending: isCreating } =
     useCreateProviderMutation(onSuccess, onError);

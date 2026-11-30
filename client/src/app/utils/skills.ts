@@ -7,7 +7,10 @@
  */
 
 import type { Condition, SkillCardSpec } from "@app/api/agentic/contract";
-import { SKILL_RESOLVABLE_CONDITION } from "@app/api/agentic/contract";
+import {
+  RESOURCE_NAME_PATTERN,
+  SKILL_RESOLVABLE_CONDITION,
+} from "@app/api/agentic/contract";
 
 // ------------------------------------------------------------- conditions
 
@@ -281,6 +284,17 @@ export function parseSkillFrontmatter(md: string): ParsedSkillMarkdown {
     },
     body: split.body,
   };
+}
+
+/**
+ * The resource name a new inline skill takes from its SKILL.md: the
+ * frontmatter `name` when it is a valid resource name, else undefined (the
+ * skill is then named from its display name).
+ */
+export function frontmatterResourceName(md: string): string | undefined {
+  const parsed = parseSkillFrontmatter(md);
+  const name = parsed.ok ? parsed.frontmatter.name : undefined;
+  return name != null && RESOURCE_NAME_PATTERN.test(name) ? name : undefined;
 }
 
 /** Markdown without its YAML header; content with no (or unclosed) header is returned unchanged. */

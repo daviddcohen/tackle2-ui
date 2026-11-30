@@ -10,13 +10,13 @@ Key capabilities include application inventory management, assessment questionna
 
 ## Agentic migration frontend workspace
 
-This workspace adds the agentic migration frontend on top of tackle2-ui. Run the mock-backed review environment with:
+This workspace adds the agentic migration frontend on top of tackle2-ui. It runs against a real Hub, and has an optional mock mode for development without one:
 
 ```sh
 MOCK=stub AUTH_REQUIRED=false npm run start:dev
 ```
 
-Choose the mock data set by opening any page with `?mockWorld=<scenario>` (for example `configured`, `running`, `actionRequired`, `failed`, `completed`, or `loading` and `apiError`) and, for runs, `&mockStage=<n>`; the mock keeps the choice for the browser tab and removes the parameters from the URL. Choose the role (Admin, Architect, Migrator) in the masquerade panel in the masthead. The agentic UI is gated by `AGENTIC_ENABLED`, which defaults on when `MOCK` stubs the agentic endpoints and off otherwise.
+Choose the mock data set by opening any page with `?mockWorld=<scenario>` (for example `configured`, `running`, `actionRequired`, `failed`, `completed`, or `loading` and `apiError`) and, for runs, `&mockStage=<n>`; the mock keeps the choice for the browser tab and removes the parameters from the URL. Choose the role (No Auth, Admin, Architect, Migrator, Project Manager) in the masquerade panel in the masthead. The agentic UI is gated by `AGENTIC_ENABLED`, which defaults on when `MOCK` stubs the agentic endpoints and off otherwise.
 
 Against a real Hub, run with `MOCK` unset and `AGENTIC_ENABLED=true`; [docs/agentic-handoff.md](docs/agentic-handoff.md) says what works there and what waits on the backend. The Playwright specs run with `npm run test:e2e:mock`.
 
@@ -128,10 +128,11 @@ The React and Patternfly based UI is composed of web pages served by an http ser
 
 - The agentic migration UI is feature-flagged. The server passes two variables to the browser
   with the rest of the environment:
-  - `AGENTIC_ENABLED` &rarr; `true` shows the agentic pages, Administration &gt; Providers and
-    Models, and the agentic parts of the inventory, application detail and archetypes. Those
-    pages call the Hub's agentic routes (`/hub/agentic/*`); a feature the Hub does not serve yet
-    stays hidden until its capability is switched on (`client/src/app/agentic/capabilities.ts`).
+  - `AGENTIC_ENABLED` &rarr; `true` shows the agentic pages, Administration &gt; Models (and
+    Providers, once `capabilities.providers` is on), and the agentic parts of the inventory,
+    application detail and archetypes. Those pages call the Hub's agentic routes
+    (`/hub/agentic/*`); a feature the Hub does not serve yet stays hidden until its capability
+    is switched on (`client/src/app/agentic/capabilities.ts`).
     [docs/agentic-handoff.md](docs/agentic-handoff.md) says what works on today's Hub and what
     waits on the backend.
   - `AGENTIC_STEER_ENABLED` &rarr; upstream's switch for steering a live run from its chat panel.
@@ -140,8 +141,6 @@ The React and Patternfly based UI is composed of web pages served by an http ser
   An explicit value always wins. Otherwise `AGENTIC_ENABLED` is `true` only when `MOCK` stubs the
   agentic endpoints (`server/src/serverConfig.js`, `client/config/rspack.dev.mts`), and
   `AGENTIC_STEER_ENABLED` is `false`. See [ARCHITECTURE.md](ARCHITECTURE.md#agentic-console).
-  See [Agentic run parameters and supervision](docs/agentic-run-parameters.md)
-  for parameter YAML examples, runtime delivery, and Approval mode safety.
 
 ### Running the UI outside the cluster
 

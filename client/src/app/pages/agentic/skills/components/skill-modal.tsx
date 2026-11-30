@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "@patternfly/react-core";
+import { Alert, Skeleton } from "@patternfly/react-core";
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
 import { Skill } from "@app/agentic";
@@ -25,10 +25,14 @@ export interface SkillModalProps {
 
 /**
  * What an edit changes: everything the skill is attached to and the
- * collections it is in, once both are known (the delete reason names the
- * same things).
+ * collections it is in (the delete reason names the same things). Undefined
+ * for a skill used nowhere; `isLoading` while the collections load; a
+ * usage-unchecked warning when they or the attachments could not be read,
+ * so that unknown usage never reads as "not used".
  */
-const useEditWarning = (skill: Skill | null): string | undefined => {
+const useEditWarning = (
+  skill: Skill
+): { warning?: string; isLoading: boolean } => {
   const { t } = useTranslation();
   const attachmentParts = useSkillAttachmentParts();
   const {
@@ -36,31 +40,60 @@ const useEditWarning = (skill: Skill | null): string | undefined => {
     isLoading: isLoadingCollections,
     fetchError: collectionsError,
   } = useFetchSkillCollections();
-  if (
-    skill?.associations == null ||
-    isLoadingCollections ||
-    collectionsError != null
-  ) {
+  const warning = (): string | undefined => {
+    if (skill.associations == null || collectionsError != null) {
+      return t("agentic.skill.editUsageUnchecked");
+    }
+    const attachments = attachmentParts(skill.associations);
+    const collectionCount = getCollectionsContainingSkill(
+      skill,
+      skillCollections
+    ).length;
+    const collections = t("agentic.skill.collectionCount", {
+      count: collectionCount,
+    });
+    if (attachments.length > 0 && collectionCount > 0) {
+      return t("agentic.skill.editWarning.both", { attachments, collections });
+    }
+    if (attachments.length > 0) {
+      return t("agentic.skill.editWarning.attachedOnly", { attachments });
+    }
+    if (collectionCount > 0) {
+      return t("agentic.skill.editWarning.collectionsOnly", { collections });
+    }
     return undefined;
+  };
+  return {
+    warning: isLoadingCollections ? undefined : warning(),
+    isLoading: isLoadingCollections,
+  };
+};
+
+/** An edit's consequence: a skeleton while the collections load. */
+const EditNotice: React.FC<{ skill: Skill }> = ({ skill }) => {
+  const { t } = useTranslation();
+  const { warning: editWarning, isLoading } = useEditWarning(skill);
+  if (isLoading) {
+    return (
+      <Skeleton
+        width="50%"
+        className={spacing.mbLg}
+        screenreaderText={t("terms.loading")}
+      />
+    );
   }
-  const attachments = attachmentParts(skill.associations);
-  const collectionCount = getCollectionsContainingSkill(
-    skill,
-    skillCollections
-  ).length;
-  const collections = t("agentic.skill.collectionCount", {
-    count: collectionCount,
-  });
-  if (attachments.length > 0 && collectionCount > 0) {
-    return t("agentic.skill.editWarning.both", { attachments, collections });
-  }
-  if (attachments.length > 0) {
-    return t("agentic.skill.editWarning.attachedOnly", { attachments });
-  }
-  if (collectionCount > 0) {
-    return t("agentic.skill.editWarning.collectionsOnly", { collections });
-  }
-  return undefined;
+  if (editWarning == null) return null;
+  return (
+    <Alert
+      variant="warning"
+      isInline
+      isPlain
+      // Below the modal title (h1) in the heading order.
+      component="h2"
+      title={editWarning}
+      className={spacing.mbLg}
+    />
+  );
 };
 
 /** Create or edit a skill, from the list and the skill page. */
@@ -71,7 +104,6 @@ export const SkillModal: React.FC<SkillModalProps> = ({
   onClose,
 }) => {
   const { t } = useTranslation();
-  const editWarning = useEditWarning(skill);
   // Escape and the close button wait for the save: the skill and its
   // memberships are two writes, and the second must not run out of sight.
   const [isSaving, setIsSaving] = React.useState(false);
@@ -91,19 +123,7 @@ export const SkillModal: React.FC<SkillModalProps> = ({
         skill={skill}
         onClose={onClose}
         onSavingChange={setIsSaving}
-        notice={
-          editWarning != null && (
-            <Alert
-              variant="warning"
-              isInline
-              isPlain
-              // Below the modal title (h1) in the heading order.
-              component="h2"
-              title={editWarning}
-              className={spacing.mbLg}
-            />
-          )
-        }
+        notice={skill != null && <EditNotice skill={skill} />}
       />
     </FormModal>
   );

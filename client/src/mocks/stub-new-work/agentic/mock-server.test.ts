@@ -55,7 +55,7 @@ import { server } from "@mocks/server";
 
 import handlers from "./crd/handlers";
 import { db, resetAgenticDb } from "./db";
-import { resetExecutionWorld } from "./execution";
+import { resetExecutionWorld, runsUsingPlan } from "./execution";
 import { MockScenario, setMockWorld } from "./mock-world";
 
 const statusOf = async (promise: Promise<unknown>) => {
@@ -255,8 +255,7 @@ describe("REST semantics", () => {
 
 describe("referential integrity", () => {
   // The Hub has no in-use protection: Kubernetes deletes a referenced object
-  // and the references stay. The pages' usage checks guard deletes; plans
-  // (prototype routes) keep their guards.
+  // and the references stay. The pages' usage checks guard deletes.
   it("deletes referenced entities as the Hub does, and keeps the references", async () => {
     const references = {
       // Skill 15 is used by agent Build Validator.
@@ -282,8 +281,13 @@ describe("referential integrity", () => {
     expect(db.providers.some(({ id }) => id === "1")).toBe(false);
     expect(db.agents.some(({ id }) => id === "1")).toBe(false);
     Object.values(references).forEach((holds) => expect(holds()).toBe(true));
-    // Plan 1 is used by plan runs.
-    expect(await messageOf(deleteMigrationPlan("1"))).toMatch(/plan run/);
+    // Plan 1 is used by plan runs and target profile 11: they keep it.
+    const runs = runsUsingPlan("1").length;
+    expect(runs).toBeGreaterThan(0);
+    await deleteMigrationPlan("1");
+    expect(db.plans.some(({ id }) => id === "1")).toBe(false);
+    expect(runsUsingPlan("1")).toHaveLength(runs);
+    expect(db.targetProfilePlans[11]).toBe("1");
   });
 
   it("deletes a Skill that is a collection member; the collection keeps its entry", async () => {
@@ -585,8 +589,7 @@ describe("plans", () => {
     ).toBe(404);
   });
 
-  it("refuses to delete a Plan that target profiles use, naming them", async () => {
-    // A new plan has no runs, so only its target profiles block it.
+  it("deletes a Plan that target profiles use; they keep the reference", async () => {
     const created = await createMigrationPlan({
       name: "Shared plan",
       description: "",
@@ -604,31 +607,9 @@ describe("plans", () => {
       targetProfileId: 21,
       planId: created.id,
     });
-    await assignPlanToTargetProfile({
-      archetypeId: 1,
-      targetProfileId: 11,
-      planId: created.id,
-    });
-    // The catalog's conflict is a 500 on the Hub, with its message.
-    expect(await statusOf(deleteMigrationPlan(created.id))).toBe(500);
-    expect(await messageOf(deleteMigrationPlan(created.id))).toBe(
-      'Plan "Shared plan" is used by target profiles Quarkus 3.x (Java EE Application), Quarkus 3.x (Spring Boot Application). Assign them another plan first.'
-    );
-    await assignPlanToTargetProfile({
-      archetypeId: 1,
-      targetProfileId: 11,
-      planId: "1",
-    });
-    expect(await messageOf(deleteMigrationPlan(created.id))).toBe(
-      'Plan "Shared plan" is used by target profile Quarkus 3.x (Spring Boot Application). Assign it another plan first.'
-    );
-    await assignPlanToTargetProfile({
-      archetypeId: 2,
-      targetProfileId: 21,
-      planId: "2",
-    });
     await deleteMigrationPlan(created.id);
     expect(await statusOf(getMigrationPlanById(created.id))).toBe(404);
+    expect(db.targetProfilePlans[21]).toBe(created.id);
   });
 });
 

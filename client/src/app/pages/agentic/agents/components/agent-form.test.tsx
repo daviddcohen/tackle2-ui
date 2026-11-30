@@ -1,14 +1,7 @@
 import userEvent from "@testing-library/user-event";
-import { TFunction } from "i18next";
 import { MemoryRouter } from "react-router-dom";
 
-import {
-  Agent,
-  AgenticErrorReason,
-  ModelProjection,
-  Skill,
-  SkillCollection,
-} from "@app/agentic";
+import { Agent, ModelProjection, Skill, SkillCollection } from "@app/agentic";
 import {
   agenticError,
   defaultReply,
@@ -20,7 +13,7 @@ import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
-import { AgentForm, saveErrorOnField } from "./agent-form";
+import { AgentForm } from "./agent-form";
 import {
   findDuplicateParameterIndex,
   isValidParameterDefault,
@@ -260,6 +253,18 @@ describe("AgentForm", () => {
     expect(screen.queryByText("agentic.common.nameReadOnly")).toBeNull();
   });
 
+  it("refuses a name with no Latin letters or digits, such as a Japanese one", async () => {
+    const user = userEvent.setup();
+    render(<AgentForm agent={null} onClose={jest.fn()} />);
+    const name = await screen.findByRole("textbox", { name: "terms.name" });
+    await user.type(name, "移行エージェント");
+    await user.tab();
+    expect(
+      await screen.findByText("agentic.common.nameNoLetters")
+    ).toBeInTheDocument();
+    expect(createButton()).toBeDisabled();
+  });
+
   it("shows a name the Hub says is taken on Name, also when it is typed again", async () => {
     const user = userEvent.setup();
     const writes = recordAgenticWrites(server, "agents", {
@@ -378,47 +383,6 @@ describe("AgentForm", () => {
       capabilities: [],
       prompt: "Migrate the application. Keep the tests green.",
     });
-  });
-});
-
-describe("saveErrorOnField", () => {
-  const t = ((key: string) => key) as unknown as TFunction;
-  const classified = (
-    agenticReason: AgenticErrorReason,
-    field?: string,
-    detail = "the Hub's explanation"
-  ) => Object.assign(new Error(detail), { agenticReason, field, detail });
-  const shown = ["name", "model", "prompt"] as const;
-
-  it("puts a taken name on the name field", () => {
-    expect(
-      saveErrorOnField(classified("AlreadyExists", "name"), shown, t)
-    ).toEqual({
-      field: "name",
-      message: "agentic.agent.validation.nameDuplicate",
-    });
-  });
-
-  it("puts a refused value on its field, with the Hub's explanation", () => {
-    expect(saveErrorOnField(classified("Invalid", "prompt"), shown, t)).toEqual(
-      { field: "prompt", message: "the Hub's explanation" }
-    );
-  });
-
-  it("leaves other failures, and fields the form does not show, to the toast", () => {
-    expect(
-      saveErrorOnField(classified("Invalid", "parameters"), shown, t)
-    ).toBeUndefined();
-    expect(
-      saveErrorOnField(classified("Invalid", "description"), shown, t)
-    ).toBeUndefined();
-    expect(saveErrorOnField(classified("Invalid"), shown, t)).toBeUndefined();
-    expect(
-      saveErrorOnField(classified("Unavailable", "name"), shown, t)
-    ).toBeUndefined();
-    expect(
-      saveErrorOnField(new Error("already exists"), shown, t)
-    ).toBeUndefined();
   });
 });
 

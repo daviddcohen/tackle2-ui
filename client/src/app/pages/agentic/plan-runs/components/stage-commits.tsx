@@ -5,6 +5,7 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { RunStatus, StageRun, isCommitOf } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ExternalLink } from "@app/components/ExternalLink";
 
@@ -27,7 +28,8 @@ const isFinished = (phase: RunStatus) =>
  * application's commits (`applicationId`), and "none" follows that
  * application's agent run (`phase`). Once the agent has started, commits
  * the server does not report (`commits` undefined) read "Unavailable",
- * never "none"; before it starts there are none yet either way.
+ * never "none"; before it starts there are none yet either way. A server
+ * that reports no stage commits at all (`runResults` off) gets no section.
  */
 export const StageCommits: React.FC<{
   stageRun: StageRun;
@@ -39,6 +41,7 @@ export const StageCommits: React.FC<{
   isLoading?: boolean;
 }> = ({ stageRun, applicationId, phase = stageRun.status, isLoading }) => {
   const { t } = useTranslation();
+  if (!capabilities.runResults) return null;
   const reported = stageRun.commits?.filter((commit) =>
     isCommitOf(commit, applicationId)
   );

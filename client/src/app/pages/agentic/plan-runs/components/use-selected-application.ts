@@ -2,9 +2,10 @@ import * as React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { HubRef, StageAgentRun, defaultStageAgentRun } from "@app/agentic";
+import { APPLICATION_PARAM } from "@app/hooks/useBreadcrumbs";
 
-/** The URL parameter holding the selected application. */
-export const APPLICATION_PARAM = "application";
+// The trail tells two stage pages apart by the same parameter.
+export { APPLICATION_PARAM };
 
 /** `?application=` as an application id, or undefined. */
 const requestedApplicationOf = (search: string) => {

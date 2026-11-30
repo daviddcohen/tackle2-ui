@@ -135,6 +135,7 @@ export const SKILL_CARD_KIND: HubResourceKind = {
     "type",
     "version",
   ],
+  keptSpecFields: ["tags", "version"],
   seededKind: "skills",
 };
 
@@ -143,6 +144,7 @@ export const SKILL_COLLECTION_KIND: HubResourceKind = {
   plural: "skillcollections",
   specFields: ["version", "image", "type", "skills"],
   proposedSpecFields: ["displayName", "description"],
+  keptSpecFields: ["version", "type"],
   seededKind: "skillCollections",
 };
 
@@ -182,6 +184,7 @@ export const AGENT_KIND: HubResourceKind = {
     "skillCollections",
   ],
   proposedSpecFields: ["displayName", "description", "capabilities"],
+  keptSpecFields: ["image", "gitConfig", "execution"],
   managedFilter: true,
   createLabels: { "konveyor.io/managed": "true" },
   seededKind: "agents",
