@@ -211,6 +211,54 @@ describe("the configuration plane as Hub resources", () => {
     expect(usesModel().length).toBeGreaterThan(0);
   });
 
+  it("serves the Agent spec fields the catalog does not hold as the last write sent them", async () => {
+    type Spec = Record<string, unknown>;
+    const read = async (name: string) =>
+      (await axios.get<{ spec: Spec }>(`${H.agents}/${name}`)).data.spec;
+    const seeded = await read("1");
+    // Nobody wrote it: the catalog's encoding, with the default image.
+    expect(seeded.image).toEqual(expect.any(String));
+
+    const gitConfig = { userName: "Konveyor", userEmail: "bot@konveyor.io" };
+    const execution = { maxTurns: 80 };
+    await axios.put(`${H.agents}/1`, {
+      spec: { ...seeded, gitConfig, execution },
+    });
+    expect(await read("1")).toMatchObject({
+      image: seeded.image,
+      gitConfig,
+      execution,
+    });
+    expect(
+      (await axios.get<{ spec: Spec }[]>(H.agents)).data.find(
+        (agent) => agent.spec.gitConfig != null
+      )?.spec.execution
+    ).toEqual(execution);
+
+    // The Hub replaces the spec: a PUT without them loses them.
+    const {
+      image: _image,
+      gitConfig: _gitConfig,
+      execution: _execution,
+      ...rest
+    } = seeded;
+    await axios.put(`${H.agents}/1`, { spec: rest });
+    const replaced = await read("1");
+    expect(replaced).not.toHaveProperty("image");
+    expect(replaced).not.toHaveProperty("gitConfig");
+    expect(replaced).not.toHaveProperty("execution");
+    expect(replaced.prompt).toEqual(seeded.prompt);
+
+    // A delete forgets them: a new Agent of that name starts from its body.
+    await axios.delete(`${H.agents}/1`);
+    await axios.post(H.agents, {
+      metadata: { name: "1" },
+      spec: { ...rest, image: "quay.io/example/agent:1" },
+    });
+    expect(await read("1")).toMatchObject({ image: "quay.io/example/agent:1" });
+    expect(await read("1")).not.toHaveProperty("gitConfig");
+  });
+
   it("marks every Model as verifying in partialConfiguration", async () => {
     setMockWorld({ scenario: "partialConfiguration", stage: 1 });
     const { data } = await axios.get<

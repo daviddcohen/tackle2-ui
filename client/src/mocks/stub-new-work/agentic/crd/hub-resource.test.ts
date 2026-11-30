@@ -20,14 +20,20 @@ import {
 const PATH = "/hub/agentic/widgets";
 
 interface Widget extends CrdObject {
-  spec: { size?: number; colour?: string; shade?: string };
+  spec: {
+    size?: number;
+    colour?: string;
+    shade?: string;
+    parts?: { size?: number; label?: string }[];
+  };
 }
 
 const KIND: HubResourceKind = {
   kind: "Widget",
   plural: "widgets",
-  specFields: ["size", "colour"],
+  specFields: ["size", "colour", "parts"],
   proposedSpecFields: ["shade"],
+  specItemFields: { parts: { fields: ["size"], proposed: ["label"] } },
   managedFilter: true,
   createLabels: { "konveyor.io/managed": "true" },
 };
@@ -189,6 +195,30 @@ describe("create", () => {
       spec: { shade: "dark" },
     });
     expect(store.get("y")?.spec).toEqual({ shade: "dark" });
+  });
+
+  it("decodes the items of a listed spec list strictly, with their proposed fields only when served", async () => {
+    const post = (name: string, part: object) =>
+      axios.post(PATH, { metadata: { name }, spec: { parts: [part] } });
+    expect(await failure(post("x", { label: "left" }))).toEqual({
+      status: 400,
+      error: 'json: unknown field "label"',
+    });
+    expect(await failure(post("x", { weight: 3 }))).toEqual({
+      status: 400,
+      error: 'json: unknown field "weight"',
+    });
+    await post("x", { Size: 2 });
+    expect(store.get("x")?.spec).toEqual({ parts: [{ size: 2 }] });
+
+    use(true);
+    await post("y", { size: 1, label: "left" });
+    expect(store.get("y")?.spec).toEqual({
+      parts: [{ size: 1, label: "left" }],
+    });
+    expect(await failure(post("z", { weight: 3 }))).toMatchObject({
+      status: 400,
+    });
   });
 });
 

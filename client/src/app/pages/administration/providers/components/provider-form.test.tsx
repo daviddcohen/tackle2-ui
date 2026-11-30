@@ -140,6 +140,44 @@ describe("ProviderForm", () => {
     expect(nameInput()).toHaveValue("QA Provider");
   });
 
+  it("refuses a new name with no Latin letters or digits, such as a Japanese one", async () => {
+    const user = userEvent.setup();
+    render(<ProviderForm provider={null} onClose={jest.fn()} />);
+    await user.click(nameInput());
+    await user.paste("社内プロバイダー");
+    await user.click(endpointInput());
+    await user.paste("https://qa.example.com/v1");
+    await user.tab();
+    expect(
+      await screen.findByText("agentic.common.nameNoLetters")
+    ).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+  });
+
+  it("shows an endpoint the Hub refuses on the endpoint field, not as a notification", async () => {
+    recordAgenticWrites(server, "providers", {
+      create: agenticError(
+        500,
+        'providers.agentic.konveyor.io "qa-provider" is invalid: spec.endpoint: Invalid value: "https://qa.example.com/v1": must use https on port 443'
+      ),
+    });
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(<ProviderForm provider={null} onClose={onClose} />);
+    await user.click(nameInput());
+    await user.paste("QA Provider");
+    await user.click(endpointInput());
+    await user.paste("https://qa.example.com/v1");
+    await waitFor(() => expect(submit()).toBeEnabled());
+    fireEvent.click(submit());
+
+    expect(
+      await screen.findByText("must use https on port 443")
+    ).toBeInTheDocument();
+    expect(endpointInput()).toHaveAttribute("aria-invalid", "true");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   // The Hub answers a taken resource name with 500 and the Kubernetes message.
   it("shows a name the Hub already has on the Name field and keeps the form open", async () => {
     recordAgenticWrites(server, "providers", {

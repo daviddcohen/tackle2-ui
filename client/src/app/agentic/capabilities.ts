@@ -147,7 +147,7 @@ export interface ProposedCapabilities {
    * The migration plans that use a skill ("Used in migration plans" on the
    * skill Usage tab).
    *
-   * Off: that section shows its existing "unavailable" state.
+   * Off: that section is hidden and the route is not requested.
    *
    * Waits on: a route keyed by skill (proposed
    * `GET /hub/agentic/skills/:name/workflows`), or the resolve route of
@@ -182,7 +182,8 @@ export interface ProposedCapabilities {
    *
    * Waits on: a decision on durable approvals (hand-off design question A):
    * the harness parking a permission ask durably (proposed
-   * `status.awaitingDecision`, or a Hub record the UI can list and answer).
+   * `status.stages[].awaitingDecision` on the AgentWorkflowRun, or a Hub
+   * record the UI can list and answer).
    * Today an unanswered ask is denied after `HARNESS_HITL_TIMEOUT_SECONDS`
    * or when no viewer is attached (controller `harness/internal/tee/tee.go`).
    * Controller PR #348 (attended workflow) points at attended-only.
@@ -244,28 +245,18 @@ export interface ProposedCapabilities {
    * Waits on: a `capabilities` field on `AgentSpec`, which has `image`,
    * `prompt`, `gateways`, `skillCards`, `skillCollections`, `params`,
    * `gitConfig` and `execution` only (controller
-   * `api/v1alpha1/agent_types.go`); the adapter drops the value on save
-   * (`agentic/adapters/agents.ts`).
+   * `api/v1alpha1/agent_types.go`); the adapter writes
+   * `spec.capabilities` only while this is on (`agentic/adapters/agents.ts`).
    */
   agentCapabilities: boolean;
-
-  /**
-   * Typed run usage (turns, context, cost) per stage and per run, including
-   * while a run is live.
-   *
-   * Off: usage comes only from `status.terminationData.usage` once a stage's
-   * pod has ended; until then it reads "Unavailable".
-   *
-   * Waits on: usage telemetry on AgentRun and AgentWorkflowRun (controller
-   * ADR 0021, PR #282, issue #192); cost enforcement is controller PR #352.
-   */
-  runUsage: boolean;
 
   /**
    * What a run produced: its commits and pushed branch on the Migration tab,
    * plan runs and stage runs.
    *
-   * Off: commits and results read "Unavailable".
+   * Off: the stage page has no Commits section and a plan run's Commits
+   * fact reads "Unavailable". The Migration tab shows commits only when a
+   * run reports them, so it needs no switch.
    *
    * Waits on: the push record in the harness termination data (controller
    * PR #349, issue #129).
@@ -326,7 +317,6 @@ export const capabilities: Capabilities = {
   agentRunTranscript: servedByMock,
   entityDescriptions: servedByMock,
   agentCapabilities: servedByMock,
-  runUsage: servedByMock,
   runResults: servedByMock,
   runSkills: servedByMock,
   get liveApprovals() {

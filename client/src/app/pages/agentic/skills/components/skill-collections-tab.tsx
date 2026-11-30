@@ -233,7 +233,12 @@ export const SkillCollectionsTab: React.FC = () => {
           >
             <Thead>
               <Tr>
-                <TableHeaderContentWithControls {...tableControls}>
+                {/* The row actions header is the named one below, so the
+                    helper adds no unnamed header of its own after it. */}
+                <TableHeaderContentWithControls
+                  {...tableControls}
+                  numColumnsAfterData={0}
+                >
                   <Th {...getThProps({ columnKey: "name" })} width={20} />
                   {hasDescriptions && (
                     <Th
@@ -249,6 +254,9 @@ export const SkillCollectionsTab: React.FC = () => {
                     {...getThProps({ columnKey: "agents" })}
                     modifier="fitContent"
                   />
+                  {canManageCollections && (
+                    <Th screenReaderText={t("actions.rowActions")} />
+                  )}
                 </TableHeaderContentWithControls>
               </Tr>
             </Thead>

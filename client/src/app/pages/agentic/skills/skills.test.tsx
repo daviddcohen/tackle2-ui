@@ -296,6 +296,28 @@ describe("SkillsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    { tab: "skills", search: "", name: "API compatibility checklist" },
+    {
+      tab: "collections",
+      search: "?tab=collections",
+      name: "Java modernization foundation",
+    },
+  ])(
+    "names the $tab row actions header, with one header per cell",
+    async ({ search, name }) => {
+      useEndpoints();
+      renderAt(search);
+      const row = await rowOf(name);
+      const headers = screen.getAllByRole("columnheader");
+      expect(headers[headers.length - 1]).toHaveAccessibleName("Row actions");
+      expect(
+        screen.queryByLabelText("extra column after table data")
+      ).toBeNull();
+      expect(within(row).getAllByRole("cell")).toHaveLength(headers.length);
+    }
+  );
+
   it("lists skill collections on their tab", async () => {
     useEndpoints();
     renderAt("?tab=collections");

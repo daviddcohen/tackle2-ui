@@ -2,6 +2,7 @@ import userEvent from "@testing-library/user-event";
 
 import { Skill, SkillRequest } from "@app/agentic";
 import {
+  agenticError,
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
@@ -68,6 +69,63 @@ describe("ImportSkillModal", () => {
     await user.clear(name);
     await user.type(name, "Corporate coding standards v2");
     await waitFor(() => expect(importButton).toBeEnabled());
+  });
+
+  it("refuses a name with no Latin letters or digits when the file does not name the skill", async () => {
+    render(<ImportSkillModal isOpen onClose={jest.fn()} />);
+    await upload("japanese.md", "# 移行スキル\nBody");
+    expect(
+      await screen.findByText("agentic.common.nameNoLetters")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "agentic.skill.importConfirm" })
+    ).toBeDisabled();
+  });
+
+  it("takes a Japanese name when the frontmatter names the skill", async () => {
+    const onClose = jest.fn();
+    render(<ImportSkillModal isOpen onClose={onClose} />);
+    const user = await upload(
+      "japanese.md",
+      "---\nname: migration-skill\ndescription: Migrates.\n---\n# 移行スキル\nBody"
+    );
+    expect(await screen.findByDisplayValue("移行スキル")).toBeInTheDocument();
+    const importButton = screen.getByRole("button", {
+      name: "agentic.skill.importConfirm",
+    });
+    await waitFor(() => expect(importButton).toBeEnabled());
+    expect(screen.queryByText("agentic.common.nameNoLetters")).toBeNull();
+    await user.click(importButton);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(created[0]).toEqual(expect.objectContaining({ name: "移行スキル" }));
+  });
+
+  it("shows a frontmatter name the Hub already has on the file, not as a notification", async () => {
+    recordAgenticWrites(server, "skills", {
+      create: agenticError(
+        500,
+        'skillcards.agentic.konveyor.io "taken-skill" already exists'
+      ),
+    });
+    const onClose = jest.fn();
+    render(<ImportSkillModal isOpen onClose={onClose} />);
+    const user = await upload(
+      "taken.md",
+      "---\nname: taken-skill\ndescription: Taken.\n---\nBody"
+    );
+    const importButton = screen.getByRole("button", {
+      name: "agentic.skill.importConfirm",
+    });
+    await waitFor(() => expect(importButton).toBeEnabled());
+    await user.click(importButton);
+
+    expect(
+      await screen.findByText(
+        "agentic.skill.validation.frontmatterNameDuplicate"
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText("agentic.skill.createFailed")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("creates the Skill without using the help text as its description", async () => {

@@ -189,6 +189,33 @@ describe("ModelForm", () => {
     ).toBeDisabled();
   });
 
+  it("says a too long description is too long in the app's own words", async () => {
+    const user = userEvent.setup();
+    renderForm({ model: null, onClose: jest.fn() });
+    const description = screen.getByRole("textbox", {
+      name: "terms.description",
+    });
+    await user.click(description);
+    await user.paste("x".repeat(501));
+    await user.tab();
+    expect(
+      await screen.findByText("agentic.model.validation.descriptionMaximum")
+    ).toBeInTheDocument();
+  });
+
+  it("refuses a name with no Latin letters or digits, such as a Japanese one", async () => {
+    const user = userEvent.setup();
+    renderForm({ model: null, onClose: jest.fn() });
+    await user.type(nameInput(), "日本語");
+    await user.tab();
+    expect(
+      await screen.findByText("agentic.common.nameNoLetters")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "actions.create" })
+    ).toBeDisabled();
+  });
+
   it("clears the Model ID only when the user picks a different provider", async () => {
     const user = userEvent.setup();
     renderForm({ model, onClose: jest.fn() });
@@ -342,6 +369,27 @@ describe("ModelForm", () => {
     expect(
       screen.queryByRole("combobox", { name: "Type to filter" })
     ).toBeNull();
+  });
+
+  it("names each picker menu after its field, not its form value", async () => {
+    const user = userEvent.setup();
+    renderForm({ model, onClose: jest.fn() });
+    for (const [input, name, formName] of [
+      [providerInput, "agentic.model.provider", "providerId"],
+      [credentialInput, "agentic.model.credential", "credentialId"],
+    ] as const) {
+      await waitFor(() => expect(input()).toBeEnabled());
+      await user.click(input());
+      await screen.findByRole("listbox");
+      // The menu around the options carries the select's label.
+      expect(
+        screen
+          .getAllByLabelText(name)
+          .some((element) => element.classList.contains("pf-v6-c-menu"))
+      ).toBe(true);
+      expect(screen.queryByLabelText(formName)).toBeNull();
+      await user.keyboard("{Escape}");
+    }
   });
 
   it("warns that changes apply to the agents using the model", async () => {
