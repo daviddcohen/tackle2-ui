@@ -142,7 +142,7 @@ describe("PlanWizard", () => {
     render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
     await waitFor(() => expect(nameInput()).toHaveValue(plan.name));
     expect(nameInput()).toBeDisabled();
-    expect(screen.getByText("agentic.plan.nameReadOnly")).toBeInTheDocument();
+    expect(screen.getByText("agentic.common.nameReadOnly")).toBeInTheDocument();
     await waitFor(() => expect(nextButton()).toBeEnabled());
   });
 
