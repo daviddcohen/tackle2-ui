@@ -20,6 +20,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { DevPaths } from "@app/Paths";
 import { Agent, SkillCollection } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
@@ -31,6 +32,7 @@ import {
 } from "@app/components/entity-detail/entity-detail";
 import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { useFormModalState } from "@app/hooks/useFormModalState";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteSkillCollectionMutation,
@@ -50,7 +52,7 @@ import { SkillCollectionModal } from "../components/skill-collection-form";
 import {
   USED_BY_AGENTS_ID,
   getAgentsUsingCollection,
-  getCollectionDeleteBlockedReason,
+  useCollectionDeleteBlockedReason,
 } from "../skill-usage";
 
 /** The Skill collections tab of the Skills page: the list a collection lives on. */
@@ -61,6 +63,7 @@ const SkillCollectionDetail: React.FC = () => {
   const { collectionId = "" } = useParams<"collectionId">();
   const navigate = useNavigate();
   const { hash } = useLocation();
+  const collectionDeleteBlockedReason = useCollectionDeleteBlockedReason();
   const canManageCollections = useHasSomeScopes(
     agenticSkillCollectionsWriteScopes
   );
@@ -79,7 +82,7 @@ const SkillCollectionDetail: React.FC = () => {
   } = useFetchSkills();
   const { models } = useFetchModels();
 
-  const [isEditOpen, setIsEditOpen] = React.useState(false);
+  const [editModal, setEditModal, editFormKey] = useFormModalState<"edit">();
   const { requestDelete, deleteDialog } = useDeleteWithConfirm<SkillCollection>(
     {
       useDeleteMutation: useDeleteSkillCollectionMutation,
@@ -167,7 +170,8 @@ const SkillCollectionDetail: React.FC = () => {
         <PageHeader
           title={skillCollection.name}
           description={
-            skillCollection.description ? (
+            // Shown only where the server stores descriptions.
+            capabilities.entityDescriptions && skillCollection.description ? (
               <Content component="p">{skillCollection.description}</Content>
             ) : undefined
           }
@@ -175,11 +179,10 @@ const SkillCollectionDetail: React.FC = () => {
           btnActions={
             canManageCollections && (
               <EntityDetailActions
-                onEdit={() => setIsEditOpen(true)}
+                onEdit={() => setEditModal("edit")}
                 onDelete={() => requestDelete(skillCollection)}
                 managedReason={managedReason}
-                deleteDisabledReason={getCollectionDeleteBlockedReason(
-                  t,
+                deleteDisabledReason={collectionDeleteBlockedReason(
                   skillCollection.id,
                   knownAgents
                 )}
@@ -286,9 +289,13 @@ const SkillCollectionDetail: React.FC = () => {
                     })
                   : t("agentic.skillCollectionDetail.usedByAgents")
               }
-              description={t(
-                "agentic.skillCollectionDetail.usedByAgentsDescription"
-              )}
+              description={
+                capabilities.skillExclusions
+                  ? t("agentic.skillCollectionDetail.usedByAgentsDescription")
+                  : t(
+                      "agentic.skillCollectionDetail.usedByAgentsDescriptionNoExclusions"
+                    )
+              }
             >
               {knownAgents != null && agentCount === 0 ? (
                 <SectionEmpty>
@@ -354,9 +361,10 @@ const SkillCollectionDetail: React.FC = () => {
       </PageSection>
 
       <SkillCollectionModal
-        isOpen={isEditOpen}
+        isOpen={editModal != null}
+        formKey={editFormKey}
         collection={skillCollection}
-        onClose={() => setIsEditOpen(false)}
+        onClose={() => setEditModal(null)}
       />
 
       {deleteDialog}

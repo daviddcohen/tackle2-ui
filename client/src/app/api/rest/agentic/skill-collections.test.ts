@@ -265,6 +265,101 @@ describe("Skill collections on the Hub", () => {
       ]);
     });
 
+    it("adds a new collection only to the Agents selected, checked before the create", async () => {
+      withCapabilities({ entityDescriptions: false });
+      // A deleted "java-ee" is still named by the operator's plan Agent and
+      // by a user's own Agent.
+      const naming = { skillCollections: [{ ref: "java-ee" }] };
+      const agents = [
+        exampleAgent,
+        { ...planAgent, spec: { ...planAgent.spec, ...naming } },
+        {
+          metadata: { name: "own-agent" },
+          spec: { ...exampleAgent.spec, ...naming },
+        },
+      ];
+      const javaEe = {
+        name: "Java EE",
+        description: "",
+        skills: [{ id: "plan" }],
+      };
+      let requests = serveHub({
+        ...routes,
+        [`GET ${HUB}/agents`]: agents,
+        [`GET ${HUB}/skillcollections/java-ee`]: {
+          metadata: { name: "java-ee" },
+          spec: { skills: [{ name: "plan", skillCardRef: "plan" }] },
+        },
+      });
+      const selected = [{ id: "migration-agent" }];
+      const created = await createSkillCollection({
+        ...javaEe,
+        agents: selected,
+      });
+      await updateSkillCollectionAgents({
+        collectionId: created.id,
+        agents: selected,
+        isNew: true,
+      });
+      expect(writesOf(requests)).toEqual([
+        `POST ${HUB}/skillcollections`,
+        `PUT ${HUB}/agents/migration-agent`,
+      ]);
+
+      // A selected operator-managed or unknown Agent is refused before the
+      // collection is created.
+      requests = serveHub(routes);
+      await expect(
+        createSkillCollection({
+          ...javaEe,
+          agents: [{ id: "migration-plan-agent" }],
+        })
+      ).rejects.toThrow(
+        "migration-plan-agent is managed by Konveyor and cannot be changed here."
+      );
+      await expect(
+        createSkillCollection({ ...javaEe, agents: [{ id: "missing" }] })
+      ).rejects.toThrow("Agents not found: missing.");
+      expect(writesOf(requests)).toEqual([]);
+    });
+
+    it("leaves every Agent as it is when none are given, and removes the collection from all for none", async () => {
+      const usingJava = {
+        metadata: { name: "own-agent" },
+        spec: { ...exampleAgent.spec, skillCollections: [{ ref: "java" }] },
+      };
+      const agentRequests = (requests: { path: string }[]) =>
+        requests.filter(({ path }) => path.startsWith(`${HUB}/agents`));
+      // Not known (the Agents could not be read): nothing is read or written.
+      let requests = serveHub({
+        ...routes,
+        [`GET ${HUB}/agents`]: [exampleAgent, usingJava],
+      });
+      await updateSkillCollectionAgents({
+        collectionId: "java",
+        agents: undefined,
+      });
+      await createSkillCollection({
+        name: "Java EE",
+        description: "",
+        skills: [{ id: "plan" }],
+        agents: undefined,
+      });
+      expect(agentRequests(requests)).toEqual([]);
+      expect(writesOf(requests)).toEqual([`POST ${HUB}/skillcollections`]);
+
+      // None: the collection leaves the Agent that uses it.
+      requests = serveHub({
+        ...routes,
+        [`GET ${HUB}/agents`]: [exampleAgent, usingJava],
+      });
+      await updateSkillCollectionAgents({ collectionId: "java", agents: [] });
+      expect(writesOf(requests)).toEqual([`PUT ${HUB}/agents/own-agent`]);
+      expect(requests.at(-1)?.body).toMatchObject({
+        spec: { skillCollections: [] },
+      });
+    });
+
     it("refuses an unknown collection and operator-managed Agents, before any write", async () => {
       const requests = serveHub(routes);
       await expect(
