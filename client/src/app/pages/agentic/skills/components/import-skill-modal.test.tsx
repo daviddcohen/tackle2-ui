@@ -1,8 +1,10 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 
 import { Skill, SkillRequest } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  recordAgenticWrites,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -32,17 +34,10 @@ describe("ImportSkillModal", () => {
   let created: SkillRequest[];
 
   beforeEach(() => {
-    created = [];
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.skills, (_req, res, ctx) =>
-        res(ctx.json(skills))
-      ),
-      rest.post(AGENTIC_ENDPOINTS.skills, async (req, res, ctx) => {
-        const body = await req.json();
-        created.push(body);
-        return res(ctx.status(201), ctx.json({ ...body, id: "9" }));
-      })
-    );
+    stubAgentic(server, { skills });
+    created = recordAgenticWrites(server, "skills", {
+      create: (request) => ({ ...request, id: "9" }) as Skill,
+    }).create;
   });
 
   const upload = async (name: string, text: string) => {

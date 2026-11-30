@@ -1,9 +1,12 @@
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { MigrationPlan } from "@app/agentic";
 import { Archetype } from "@app/api/models";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  stubAgentic,
+  stubAgenticError,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
 import { render, screen, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -55,8 +58,7 @@ const plan = (
   })),
 });
 
-const servePlans = (resolver: Parameters<typeof rest.get>[1]) =>
-  server.use(rest.get(AGENTIC_ENDPOINTS.plans, resolver));
+const servePlans = (plans: MigrationPlan[]) => stubAgentic(server, { plans });
 
 const renderTab = (value: Archetype = archetype) =>
   render(
@@ -72,15 +74,11 @@ beforeEach(() => {
 
 describe("TabTargetProfiles", () => {
   it("lists each profile with the plan it uses", async () => {
-    servePlans((_req, res, ctx) =>
-      res(
-        ctx.json([
-          plan("1", "Java EE to Quarkus", [{ archetypeId: 1, profileId: 11 }]),
-          // Another archetype's profile uses it, not this archetype's.
-          plan("2", "Java lift and shift", [{ archetypeId: 3, profileId: 32 }]),
-        ])
-      )
-    );
+    servePlans([
+      plan("1", "Java EE to Quarkus", [{ archetypeId: 1, profileId: 11 }]),
+      // Another archetype's profile uses it, not this archetype's.
+      plan("2", "Java lift and shift", [{ archetypeId: 3, profileId: 32 }]),
+    ]);
     renderTab();
 
     expect(
@@ -112,16 +110,12 @@ describe("TabTargetProfiles", () => {
   });
 
   it("names a plan shared with another archetype's profile", async () => {
-    servePlans((_req, res, ctx) =>
-      res(
-        ctx.json([
-          plan("3", "Java lift and shift", [
-            { archetypeId: 1, profileId: 12 },
-            { archetypeId: 3, profileId: 32 },
-          ]),
-        ])
-      )
-    );
+    servePlans([
+      plan("3", "Java lift and shift", [
+        { archetypeId: 1, profileId: 12 },
+        { archetypeId: 3, profileId: 32 },
+      ]),
+    ]);
     renderTab();
 
     const table = screen.getByRole("grid", { name: "Target profiles" });
@@ -134,7 +128,7 @@ describe("TabTargetProfiles", () => {
   });
 
   it("never reads a failed plans query as not assigned", async () => {
-    servePlans((_req, res, ctx) => res(ctx.status(403)));
+    stubAgenticError(server, "plans", 403);
     renderTab();
 
     expect(await screen.findAllByText("Unavailable")).toHaveLength(2);
@@ -143,13 +137,9 @@ describe("TabTargetProfiles", () => {
 
   it("never reads plans that do not report their paths as not assigned", async () => {
     // The real Hub today: plans come without `migrationPaths`.
-    servePlans((_req, res, ctx) =>
-      res(
-        ctx.json([
-          { ...plan("1", "Java EE to Quarkus", []), migrationPaths: undefined },
-        ])
-      )
-    );
+    servePlans([
+      { ...plan("1", "Java EE to Quarkus", []), migrationPaths: undefined },
+    ]);
     renderTab();
 
     expect(await screen.findAllByText("Unavailable")).toHaveLength(2);
@@ -157,7 +147,7 @@ describe("TabTargetProfiles", () => {
   });
 
   it("shows a skeleton, not 'Not assigned', while plans load", () => {
-    servePlans((_req, res, ctx) => res(ctx.delay(2000), ctx.json([])));
+    stubAgenticPending(server, "plans");
     renderTab();
 
     expect(screen.getAllByText("Loading")).toHaveLength(2);
@@ -166,7 +156,7 @@ describe("TabTargetProfiles", () => {
 
   it("has no manage link without the archetype write scope", async () => {
     mockGrantedScopes.all = false;
-    servePlans((_req, res, ctx) => res(ctx.json([])));
+    servePlans([]);
     renderTab();
 
     expect(await screen.findAllByText("Not assigned")).toHaveLength(2);
@@ -176,7 +166,7 @@ describe("TabTargetProfiles", () => {
   });
 
   it("explains where profiles come from when there are none", () => {
-    servePlans((_req, res, ctx) => res(ctx.json([])));
+    servePlans([]);
     renderTab({ ...archetype, profiles: [] });
 
     expect(

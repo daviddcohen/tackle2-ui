@@ -4,8 +4,13 @@ import { rest } from "msw";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
-import { Skill, SkillCollection, SkillPlan } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { Agent, Skill, SkillCollection, SkillPlan } from "@app/agentic";
+import {
+  AgenticFixtures,
+  agenticError,
+  recordAgenticWrites,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
 import { render, screen, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -129,11 +134,8 @@ const agents = [
     name: "Java Code Migrator",
     skillCollections: [{ id: "1", name: "Java modernization foundation" }],
   },
-];
+] as Agent[];
 
-const skillPlansUrl = `${AGENTIC_ENDPOINTS.skills}/:id/plans`;
-
-type Resolver = Parameters<typeof rest.get>[1];
 type MemoryRouterEntry = NonNullable<
   React.ComponentProps<typeof MemoryRouter>["initialEntries"]
 >[number];
@@ -141,30 +143,21 @@ type MemoryRouterEntry = NonNullable<
 const useEndpoints = (
   overrides: {
     skill?: Skill;
-    plans?: Resolver;
-    collections?: Resolver;
-    agents?: Resolver;
+    plans?: AgenticFixtures["skillPlans"];
+    collections?: AgenticFixtures["skillCollections"];
+    agents?: AgenticFixtures["agents"];
   } = {}
-) =>
+) => {
+  stubAgentic(server, {
+    agents: overrides.agents ?? agents,
+    skills: [overrides.skill ?? inlineSkill],
+    skillCollections: overrides.collections ?? collections,
+    skillPlans: overrides.plans ?? { plans: skillPlans },
+  });
   server.use(
-    rest.get(
-      AGENTIC_ENDPOINTS.agents,
-      overrides.agents ?? ((_req, res, ctx) => res(ctx.json(agents)))
-    ),
-    rest.get(`${AGENTIC_ENDPOINTS.skills}/:id`, (_req, res, ctx) =>
-      res(ctx.json(overrides.skill ?? inlineSkill))
-    ),
-    rest.get(
-      AGENTIC_ENDPOINTS.skillCollections,
-      overrides.collections ?? ((_req, res, ctx) => res(ctx.json(collections)))
-    ),
-    rest.get(
-      skillPlansUrl,
-      overrides.plans ??
-        ((_req, res, ctx) => res(ctx.json({ plans: skillPlans })))
-    ),
     rest.get("/hub/archetypes", (_req, res, ctx) => res(ctx.json(archetypes)))
   );
+};
 
 const renderPage = (path: MemoryRouterEntry = "/skills/1") =>
   render(
@@ -290,7 +283,7 @@ describe("SkillDetail, Details tab", () => {
   it("says None without usage and Unavailable when the server leaves it out", async () => {
     useEndpoints({
       skill: { ...inlineSkill, associations: [] },
-      collections: (_req, res, ctx) => res(ctx.json([])),
+      collections: [],
     });
     const { unmount } = renderPage();
     await findTitle();
@@ -308,9 +301,9 @@ describe("SkillDetail, Details tab", () => {
     const pending = new Promise<void>((resolve) => (release = resolve));
     useEndpoints({
       skill: { ...inlineSkill, associations: [] },
-      collections: async (_req, res, ctx) => {
+      collections: async () => {
         await pending;
-        return res(ctx.json([]));
+        return [];
       },
     });
     const { unmount } = renderPage();
@@ -323,7 +316,7 @@ describe("SkillDetail, Details tab", () => {
 
     useEndpoints({
       skill: { ...inlineSkill, associations: [] },
-      collections: (_req, res, ctx) => res(ctx.status(403)),
+      collections: agenticError(403),
     });
     renderPage();
     await findTitle();
@@ -372,20 +365,22 @@ describe("SkillDetail, Details tab", () => {
     const deletable = { ...inlineSkill, associations: [] };
     let isDeleted = false;
     let readsAfterDelete = 0;
-    server.use(
-      rest.get(`${AGENTIC_ENDPOINTS.skills}/:id`, (_req, res, ctx) => {
-        if (!isDeleted) return res(ctx.json(deletable));
+    stubAgentic(server, {
+      skills: ({ id }) => {
+        if (id == null) return isDeleted ? [] : [deletable];
+        if (!isDeleted) return [deletable];
         readsAfterDelete++;
-        return res(ctx.status(404));
-      }),
-      rest.delete(`${AGENTIC_ENDPOINTS.skills}/:id`, (_req, res, ctx) => {
+        return agenticError(404);
+      },
+      skillCollections: [],
+      skillPlans: { plans: [] },
+    });
+    recordAgenticWrites(server, "skills", {
+      delete: () => {
         isDeleted = true;
-        return res(ctx.status(204));
-      }),
-      rest.get(AGENTIC_ENDPOINTS.skillCollections, (_req, res, ctx) =>
-        res(ctx.json([]))
-      ),
-      rest.get(skillPlansUrl, (_req, res, ctx) => res(ctx.json({ plans: [] }))),
+      },
+    });
+    server.use(
       rest.get("/hub/archetypes", (_req, res, ctx) => res(ctx.json([])))
     );
     render(
@@ -426,14 +421,12 @@ describe("SkillDetail, Details tab", () => {
 
   it("opens the test modal with the skill preselected", async () => {
     useEndpoints();
+    stubAgentic(server, {
+      skills: [inlineSkill],
+      agents: agents.map((agent) => ({ ...agent, skills: [] })),
+    });
     server.use(
-      rest.get(AGENTIC_ENDPOINTS.skills, (_req, res, ctx) =>
-        res(ctx.json([inlineSkill]))
-      ),
-      rest.get("/hub/applications", (_req, res, ctx) => res(ctx.json([]))),
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.json(agents.map((agent) => ({ ...agent, skills: [] }))))
-      )
+      rest.get("/hub/applications", (_req, res, ctx) => res(ctx.json([])))
     );
     renderPage();
     const user = userEvent.setup();
@@ -586,35 +579,29 @@ describe("SkillDetail, Usage tab", () => {
 
   it("lists the skill collections with the agents that use each", async () => {
     useEndpoints({
-      collections: (_req, res, ctx) =>
-        res(
-          ctx.json([
-            ...collections,
-            {
-              id: "3",
-              name: "Single agent collection",
-              description: "",
-              skills: [{ id: "1", name: inlineSkill.name }],
-            },
-            {
-              id: "4",
-              name: "Unused collection",
-              description: "",
-              skills: [{ id: "1", name: inlineSkill.name }],
-            },
-          ])
-        ),
-      agents: (_req, res, ctx) =>
-        res(
-          ctx.json([
-            ...agents,
-            {
-              id: "9",
-              name: "Deployment Agent",
-              skillCollections: [{ id: "3", name: "Single agent collection" }],
-            },
-          ])
-        ),
+      collections: [
+        ...collections,
+        {
+          id: "3",
+          name: "Single agent collection",
+          description: "",
+          skills: [{ id: "1", name: inlineSkill.name }],
+        },
+        {
+          id: "4",
+          name: "Unused collection",
+          description: "",
+          skills: [{ id: "1", name: inlineSkill.name }],
+        },
+      ],
+      agents: [
+        ...agents,
+        {
+          id: "9",
+          name: "Deployment Agent",
+          skillCollections: [{ id: "3", name: "Single agent collection" }],
+        } as unknown as Agent,
+      ],
     });
     renderPage("/skills/1?tab=usage");
 
@@ -642,7 +629,7 @@ describe("SkillDetail, Usage tab", () => {
   });
 
   it("says Unavailable for the agents of a collection when agents cannot be read", async () => {
-    useEndpoints({ agents: (_req, res, ctx) => res(ctx.status(403)) });
+    useEndpoints({ agents: agenticError(403) });
     renderPage("/skills/1?tab=usage");
 
     const grid = await screen.findByRole("grid", {
@@ -731,7 +718,7 @@ describe("SkillDetail, Usage tab", () => {
       ],
     };
     useEndpoints({
-      plans: (_req, res, ctx) => res(ctx.json({ plans: [plan] })),
+      plans: { plans: [plan] },
     });
     renderPage("/skills/1?tab=usage");
 
@@ -760,7 +747,7 @@ describe("SkillDetail, Usage tab", () => {
       ],
     };
     useEndpoints({
-      plans: (_req, res, ctx) => res(ctx.json({ plans: [plan] })),
+      plans: { plans: [plan] },
     });
     renderPage("/skills/1?tab=usage");
 
@@ -773,7 +760,7 @@ describe("SkillDetail, Usage tab", () => {
   it("keeps the server's order of the plans", async () => {
     const reversed = [...skillPlans].reverse();
     useEndpoints({
-      plans: (_req, res, ctx) => res(ctx.json({ plans: reversed })),
+      plans: { plans: reversed },
     });
     renderPage("/skills/1?tab=usage");
 
@@ -797,9 +784,9 @@ describe("SkillDetail, Usage tab", () => {
     let release = () => {};
     const pending = new Promise<void>((resolve) => (release = resolve));
     useEndpoints({
-      plans: async (_req, res, ctx) => {
+      plans: async () => {
         await pending;
-        return res(ctx.json({ plans: [] }));
+        return { plans: [] };
       },
     });
     renderPage("/skills/1?tab=usage");
@@ -822,8 +809,8 @@ describe("SkillDetail, Usage tab", () => {
   it("shows the empty sections without a count", async () => {
     useEndpoints({
       skill: { ...inlineSkill, associations: [] },
-      plans: (_req, res, ctx) => res(ctx.json({ plans: [] })),
-      collections: (_req, res, ctx) => res(ctx.json([])),
+      plans: { plans: [] },
+      collections: [],
     });
     renderPage("/skills/1?tab=usage");
 
@@ -865,7 +852,7 @@ describe("SkillDetail, Usage tab", () => {
           { scope: "application", resource: { id: 4, name: "Claims" } },
         ],
       },
-      plans: (_req, res, ctx) => res(ctx.json({ plans: [] })),
+      plans: { plans: [] },
     });
     renderPage("/skills/1?tab=usage");
 
@@ -889,7 +876,7 @@ describe("SkillDetail, Usage tab", () => {
 
   it("says the plans are not available when the server has no endpoint for them", async () => {
     // A backend without the endpoint answers 404 (hand-off doc, step 8).
-    useEndpoints({ plans: (_req, res, ctx) => res(ctx.status(404)) });
+    useEndpoints({ plans: agenticError(404) });
     renderPage("/skills/1?tab=usage");
 
     await findTitle();
@@ -909,7 +896,7 @@ describe("SkillDetail, Usage tab", () => {
   });
 
   it("says Unavailable, not unused, when the plans fail to load", async () => {
-    useEndpoints({ plans: (_req, res, ctx) => res(ctx.status(500)) });
+    useEndpoints({ plans: agenticError(500) });
     renderPage("/skills/1?tab=usage");
 
     await findTitle();

@@ -3,7 +3,7 @@ import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { Agent, MigrationPlan, ModelProjection } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { agenticError, stubAgentic } from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -73,20 +73,17 @@ const useEndpoints = ({
 }: {
   plans?: MigrationPlan[];
   models?: ModelProjection[];
-}) =>
+}) => {
+  stubAgentic(server, {
+    plans,
+    agents: [agent],
+    models,
+    applicationMigrations: {},
+  });
   server.use(
-    rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) => res(ctx.json(plans))),
-    rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-      res(ctx.json([agent]))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-      res(ctx.json(models))
-    ),
-    rest.get("/hub/archetypes", (_req, res, ctx) => res(ctx.json([]))),
-    rest.get(AGENTIC_ENDPOINTS.applicationMigrations, (_req, res, ctx) =>
-      res(ctx.json({}))
-    )
+    rest.get("/hub/archetypes", (_req, res, ctx) => res(ctx.json([])))
   );
+};
 
 const renderList = () =>
   render(
@@ -237,14 +234,14 @@ describe("MigrationPlansPage", () => {
     const modelsReleased = new Promise<void>((resolve) => {
       releaseModels = resolve;
     });
-    const unverified = { ...model, verificationStatus: "pending" };
+    const unverified = { ...model, verificationStatus: "pending" as const };
     useEndpoints({});
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.models, async (_req, res, ctx) => {
+    stubAgentic(server, {
+      models: async () => {
         await modelsReleased;
-        return res(ctx.json([unverified]));
-      })
-    );
+        return [unverified];
+      },
+    });
     const marker = "agentic.plan.configurationCheck.models.unavailable";
     const { unmount } = renderList();
     const plan = await row("Java EE to Quarkus");
@@ -257,12 +254,12 @@ describe("MigrationPlansPage", () => {
     // is shown while the agents query has failed.
     let agentRequests = 0;
     useEndpoints({ plans: [{ ...basePlan, stages: [] }] });
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) => {
+    stubAgentic(server, {
+      agents: () => {
         agentRequests += 1;
-        return res(ctx.status(500));
-      })
-    );
+        return agenticError(500);
+      },
+    });
     renderList();
     const failed = await row("Java EE to Quarkus");
     // The request and its one retry have both failed.

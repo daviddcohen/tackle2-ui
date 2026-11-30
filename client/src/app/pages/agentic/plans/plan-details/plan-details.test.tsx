@@ -8,11 +8,18 @@ import {
   EntityRef,
   MigrationPlan,
   ModelProjection,
+  PlanRun,
   SkillsByStage,
 } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { adminScopes, architectScopes } from "@app/auth/roles-to-scopes";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import {
+  agenticError,
+  defaultReply,
+  recordAgenticWrites,
+  stubAgentic,
+  stubAgenticError,
+} from "@app/test-config/agentic-stubs";
 import { createLocationProbe } from "@app/test-config/location-probe";
 import {
   createMockNotifications,
@@ -131,30 +138,20 @@ const useEndpoints = (
     models = [verifiedModel],
     profileSkills = PROFILE_SKILLS,
   }: { models?: ModelProjection[]; profileSkills?: EntityRef[] | null } = {}
-) =>
+) => {
+  stubAgentic(server, {
+    planSkillsResolve: () =>
+      resolvedSkills(detail, profileSkills) ?? agenticError(404),
+    plans: [detail],
+    agents: [agent],
+    models,
+    planRuns: [],
+    applicationMigrations: {},
+  });
   server.use(
-    rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) => {
-      const skills = resolvedSkills(detail, profileSkills);
-      return skills == null ? res(ctx.status(404)) : res(ctx.json(skills));
-    }),
-    rest.get(`${AGENTIC_ENDPOINTS.plans}/:id`, (_req, res, ctx) =>
-      res(ctx.json(detail))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-      res(ctx.json([detail]))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-      res(ctx.json([agent]))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-      res(ctx.json(models))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.planRuns, (_req, res, ctx) => res(ctx.json([]))),
-    rest.get("/hub/archetypes", (_req, res, ctx) => res(ctx.json([]))),
-    rest.get(AGENTIC_ENDPOINTS.applicationMigrations, (_req, res, ctx) =>
-      res(ctx.json({}))
-    )
+    rest.get("/hub/archetypes", (_req, res, ctx) => res(ctx.json([])))
   );
+};
 
 const renderAt = (url = "/migration-plans/1") => {
   const notifications = createMockNotifications();
@@ -333,11 +330,7 @@ describe("PlanDetailsPage", () => {
     const user = userEvent.setup();
     useEndpoints(plan);
     // A client error is not retried: the models check cannot run at once.
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-        res(ctx.status(403))
-      )
-    );
+    stubAgenticError(server, "models", 403);
     renderAt();
     const status = await within(
       await waitFor(() => fact("agentic.plan.configuration"))
@@ -454,7 +447,6 @@ describe("PlanDetailsPage", () => {
 
   it("deletes an unused plan and returns to the list", async () => {
     const user = userEvent.setup();
-    const deleted: string[] = [];
     let detailFetches = 0;
     const unused: MigrationPlan = {
       ...plan,
@@ -462,18 +454,16 @@ describe("PlanDetailsPage", () => {
       migrationPaths: [],
     };
     useEndpoints(unused);
-    server.use(
-      rest.delete(`${AGENTIC_ENDPOINTS.plans}/:id`, (req, res, ctx) => {
-        deleted.push(String(req.params.id));
-        return res(ctx.status(204));
-      }),
-      rest.get(`${AGENTIC_ENDPOINTS.plans}/:id`, (_req, res, ctx) => {
+    const writes = recordAgenticWrites(server, "plans", {
+      delete: defaultReply,
+    });
+    stubAgentic(server, {
+      plans: ({ id }) => {
+        if (id == null) return [unused];
         detailFetches += 1;
-        return deleted.length > 0
-          ? res(ctx.status(404))
-          : res(ctx.json(unused));
-      })
-    );
+        return writes.delete.length > 0 ? agenticError(404) : [unused];
+      },
+    });
     const { notifications, location } = renderAt();
     await screen.findByRole("heading", { level: 1 });
     await user.click(
@@ -484,7 +474,7 @@ describe("PlanDetailsPage", () => {
       screen.getByText("agentic.plan.deleteDescription")
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "actions.delete" }));
-    await waitFor(() => expect(deleted).toEqual(["1"]));
+    await waitFor(() => expect(writes.delete).toEqual(["1"]));
     await waitFor(() => expect(location()).toBe("/migration-plans"));
     // The page left before it could refetch the deleted plan.
     expect(detailFetches).toBe(1);
@@ -498,23 +488,19 @@ describe("PlanDetailsPage", () => {
     mockGrantedScopes.all = false;
     mockGrantedScopes.scopes = ["agentic.workflows:get"];
     useEndpoints({ ...plan, runCount: 1 });
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.planRuns, (_req, res, ctx) =>
-        res(
-          ctx.json([
-            {
-              id: "1",
-              name: "Run #1",
-              planId: "1",
-              planName: plan.name,
-              status: "Running",
-              applications: [],
-              stageRuns: [],
-            },
-          ])
-        )
-      )
-    );
+    stubAgentic(server, {
+      planRuns: [
+        {
+          id: "1",
+          name: "Run #1",
+          planId: "1",
+          planName: plan.name,
+          status: "Running",
+          applications: [],
+          stageRuns: [],
+        } as unknown as PlanRun,
+      ],
+    });
     renderAt("/migration-plans/1?tab=runs");
     await waitFor(() =>
       expect(
@@ -672,12 +658,17 @@ describe("PlanDetailsPage", () => {
 
   it("shows the runs table spinner, then its error row when runs fail to load", async () => {
     useEndpoints(plan);
-    server.use(
-      // A 4xx is not retried, so the error shows at once.
-      rest.get(AGENTIC_ENDPOINTS.planRuns, (_req, res, ctx) =>
-        res(ctx.delay(100), ctx.status(403))
-      )
-    );
+    let releaseRuns = () => {};
+    const runsReleased = new Promise<void>((resolve) => {
+      releaseRuns = resolve;
+    });
+    stubAgentic(server, {
+      // A 4xx is not retried, so the error shows once it is answered.
+      planRuns: async () => {
+        await runsReleased;
+        return agenticError(403);
+      },
+    });
     // useUrlParams writes back with document.location's pathname: keep it on the page.
     window.history.replaceState(null, "", "/migration-plans/1?tab=runs");
     renderAt("/migration-plans/1?tab=runs");
@@ -687,6 +678,7 @@ describe("PlanDetailsPage", () => {
       })
     ).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    releaseRuns();
     expect(
       await screen.findByText("message.unableToConnect")
     ).toBeInTheDocument();

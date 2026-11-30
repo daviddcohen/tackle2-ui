@@ -1,12 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { rest } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { AgentTestRun } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { agenticKeys } from "@app/queries/agentic";
-import { act, render, screen, within } from "@app/test-config/test-utils";
+import {
+  agenticError,
+  recordedUpdate,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import TestRunDetail from "./test-run-detail";
@@ -35,50 +44,39 @@ const testRun = (overrides: Partial<AgentTestRun> = {}): AgentTestRun => ({
   ...overrides,
 });
 
+/** Refreshes held by a test, answered after it. */
+const heldRefreshes: (() => void)[] = [];
+afterEach(() => heldRefreshes.splice(0).forEach((answer) => answer()));
+
 /** The agent's test runs, or a failure (403: not retried). */
 const useTestRuns = (runs: AgentTestRun[] | "error") =>
-  server.use(
-    rest.get(AGENTIC_ENDPOINTS.agentRuns, (_req, res, ctx) =>
-      runs === "error" ? res(ctx.status(403)) : res(ctx.json(runs))
-    )
-  );
+  stubAgentic(server, {
+    agentTestRuns: runs === "error" ? agenticError(403) : runs,
+  });
 
 /**
- * A complete transcript of each AgentRun, as the hub serves it (the status
- * in a header, one NDJSON line per recorded update), recording which names
- * were read.
+ * A complete transcript of each AgentRun (one recorded update), recording
+ * which names were read.
  */
 const transcriptNames: string[] = [];
 const useTranscript = (agentMessage: string) =>
-  server.use(
-    rest.get(
-      `${AGENTIC_ENDPOINTS.agentRuns}/:name/transcript`,
-      (req, res, ctx) => {
-        transcriptNames.push(String(req.params.name));
-        const line = JSON.stringify({
-          t: "2026-09-19T11:01:00Z",
-          frame: {
-            jsonrpc: "2.0",
-            method: "session/update",
-            params: {
-              update: {
-                sessionUpdate: "agent_message_chunk",
-                content: { type: "text", text: agentMessage },
-              },
+  stubAgentic(server, {
+    agentRunTranscripts: ({ name }) => {
+      transcriptNames.push(name);
+      return {
+        status: "complete",
+        lines: [
+          recordedUpdate(
+            {
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: agentMessage },
             },
-          },
-        });
-        const offset = Number(req.url.searchParams.get("offset") ?? 0);
-        return res(
-          ctx.set({
-            "Content-Type": "application/x-ndjson",
-            "X-Transcript-Status": "complete",
-          }),
-          ctx.body(offset > 0 ? "" : `${line}\n`)
-        );
-      }
-    )
-  );
+            "2026-09-19T11:01:00Z"
+          ),
+        ],
+      };
+    },
+  });
 
 const renderPage = (runId = "9003", search = "", queryClient?: QueryClient) => {
   const page = (
@@ -211,16 +209,20 @@ describe("TestRunDetail", () => {
     expect(
       await screen.findByRole("heading", { name: "Test run not found" })
     ).toBeInTheDocument();
-    // A slow refresh, seen while it is still on its way.
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agentRuns, (_req, res, ctx) =>
-        res(ctx.delay(300), ctx.json([testRun()]))
-      )
-    );
-    await act(async () => {
-      void queryClient.invalidateQueries();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+    // A slow refresh, seen once the server has it and while it is still on
+    // its way (it is answered after the test).
+    let refreshes = 0;
+    stubAgentic(server, {
+      agentTestRuns: async () => {
+        refreshes += 1;
+        await new Promise<void>((resolve) => heldRefreshes.push(resolve));
+        return [testRun()];
+      },
     });
+    act(() => {
+      void queryClient.invalidateQueries();
+    });
+    await waitFor(() => expect(refreshes).toBeGreaterThan(0));
     expect(queryClient.isFetching()).toBeGreaterThan(0);
     expect(screen.queryByText("Loading")).toBeNull();
     expect(

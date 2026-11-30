@@ -5,8 +5,8 @@ import { BrowserRouter, MemoryRouter } from "react-router-dom";
 
 import { PlanRun } from "@app/agentic";
 import { Archetype } from "@app/api/models";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { ARCHETYPES_QUERY_KEY } from "@app/queries/archetypes";
+import { stubAgentic } from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -43,12 +43,7 @@ const run = (
   stageRuns: [],
 });
 
-const useRuns = (runs: PlanRun[]) =>
-  server.use(
-    rest.get(AGENTIC_ENDPOINTS.planRuns, (_req, res, ctx) =>
-      res(ctx.json(runs))
-    )
-  );
+const useRuns = (runs: PlanRun[]) => stubAgentic(server, { planRuns: runs });
 
 // Hub computes membership; Document Preview Service is in no archetype.
 const archetypes: Partial<Archetype>[] = [

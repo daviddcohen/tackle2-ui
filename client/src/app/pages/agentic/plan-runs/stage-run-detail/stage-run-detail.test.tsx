@@ -1,51 +1,27 @@
 import { useEffect } from "react";
 import userEvent from "@testing-library/user-event";
-import { RestContext, RestRequest, rest } from "msw";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
-import {
-  AgentRunTranscript,
-  PlanRun,
-  SkillsByStage,
-  StageAgentRun,
-  StageRun,
-} from "@app/agentic";
+import { PlanRun, SkillsByStage, StageAgentRun, StageRun } from "@app/agentic";
 import type { AgentRun } from "@app/api/agentic/contract";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  TranscriptFixture,
+  agenticError,
+  recordedUpdate,
+  stubAgentic,
+  stubAgenticError,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
 import { fakeLogViewer } from "@app/test-config/fake-log-viewer";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import StageRunDetail from "./stage-run-detail";
 
-// English strings, plus a Trans that renders `<tag>text</tag>` with the
-// component given for that tag (the shared stand-in has no Trans).
-jest.mock("react-i18next", () => {
-  const english = jest.requireActual("@app/test-config/english-i18n");
-  const { cloneElement } = jest.requireActual("react");
-  return {
-    ...english,
-    Trans: ({
-      i18nKey,
-      values,
-      components,
-    }: {
-      i18nKey: string;
-      values: Record<string, unknown>;
-      components: Record<string, React.ReactElement>;
-    }) =>
-      english
-        .englishT(i18nKey, values)
-        .split(/(<\w+>.*?<\/\w+>)/)
-        .map((part: string, index: number) => {
-          const tag = /^<(\w+)>(.*)<\/\1>$/.exec(part);
-          return tag
-            ? cloneElement(components[tag[1]], { key: index }, tag[2])
-            : part;
-        }),
-  };
-});
+jest.mock("react-i18next", () =>
+  jest.requireActual("@app/test-config/english-i18n")
+);
 jest.mock("react-router-dom", () => jest.requireActual("react-router-dom"));
 jest.mock("@monaco-editor/react", () =>
   jest.requireActual("@app/test-config/fake-monaco-editor")
@@ -96,76 +72,28 @@ const run = (stageRuns: StageRun[], status: PlanRun["status"]): PlanRun => ({
 });
 
 const useRun = (planRun: PlanRun) =>
-  server.use(
-    rest.get(`${AGENTIC_ENDPOINTS.planRuns}/:id`, (_req, res, ctx) =>
-      res(ctx.json(planRun))
-    )
-  );
+  stubAgentic(server, { planRuns: [planRun] });
+
+/** An empty log for any container asked for. */
+const emptyLog = ({ container }: { container: string }) => ({
+  [container]: { text: "" },
+});
 
 /** The agent runs of run 1 (and their resources), or a failure (403: not retried). */
 const useAgentRuns = (agentRuns: StageAgentRun[] | "error") =>
-  server.use(
-    rest.get(
-      `${AGENTIC_ENDPOINTS.planRuns}/:id/agent-runs`,
-      (_req, res, ctx) =>
-        agentRuns === "error" ? res(ctx.status(403)) : res(ctx.json(agentRuns))
-    ),
-    rest.get(`${AGENTIC_ENDPOINTS.agentRuns}/:name`, (req, res, ctx) =>
-      res(ctx.json(resourceOf(String(req.params.name))))
-    ),
-    rest.get(
-      `${AGENTIC_ENDPOINTS.agentRuns}/:name/transcript`,
-      (req, res, ctx) => res(...transcriptReply(req, ctx, mockTranscript))
-    ),
-    rest.get(`${AGENTIC_ENDPOINTS.agentRuns}/:name/logs`, (req, res, ctx) =>
-      res(
-        ctx.json({
-          container: req.url.searchParams.get("container"),
-          source: "live",
-          offset: 0,
-          nextOffset: 0,
-          text: "",
-          complete: false,
-        })
-      )
-    )
-  );
+  stubAgentic(server, {
+    stageAgentRuns: agentRuns === "error" ? agenticError(403) : agentRuns,
+    agentRunResources: ({ name }) => resourceOf(name),
+    agentRunTranscripts: () => mockTranscript,
+    agentRunLogs: emptyLog,
+  });
 
-let mockTranscript: AgentRunTranscript = { status: "recording", entries: [] };
+/** The transcript every agent run serves: its recording status, no lines. */
+let mockTranscript: TranscriptFixture = { status: "recording" };
 
-/**
- * The hub's transcript answer: the recording status in headers and the
- * recorded ACP updates as NDJSON lines from the line offset asked for
- * (`entries` is not served: the UI folds the lines).
- */
-const transcriptReply = (
-  req: RestRequest,
-  ctx: RestContext,
-  { status, skipReason }: Pick<AgentRunTranscript, "status" | "skipReason">,
-  updates: Record<string, unknown>[] = []
-) => [
-  ctx.set({
-    "Content-Type": "application/x-ndjson",
-    "X-Transcript-Status": status,
-    ...(skipReason != null ? { "X-Transcript-Skip-Reason": skipReason } : {}),
-  }),
-  ctx.body(
-    updates
-      .slice(Number(req.url.searchParams.get("offset") ?? 0))
-      .map(
-        (update) =>
-          `${JSON.stringify({
-            t: "2026-11-10T10:07:00Z",
-            frame: {
-              jsonrpc: "2.0",
-              method: "session/update",
-              params: { update },
-            },
-          })}\n`
-      )
-      .join("")
-  ),
-];
+/** A recorded transcript line of an ACP update. */
+const recorded = (update: Record<string, unknown>) =>
+  recordedUpdate(update, "2026-11-10T10:07:00Z");
 
 const resourceOf = (name: string): AgentRun => ({
   apiVersion: "konveyor.io/v1alpha1",
@@ -268,9 +196,15 @@ const awaiting = run(
   "AwaitingApproval"
 );
 
+// jsdom has no scrollIntoView; tests that stub it get the original back.
+const { scrollIntoView: originalScrollIntoView } = Element.prototype;
+afterEach(() => {
+  Element.prototype.scrollIntoView = originalScrollIntoView;
+});
+
 beforeEach(() => {
   mockGrantedScopes.all = true;
-  mockTranscript = { status: "recording", entries: [] };
+  mockTranscript = { status: "recording" };
   useAgentRuns([]);
 });
 
@@ -711,7 +645,6 @@ describe("StageRunDetail", () => {
       mockTranscript = {
         status: "skipped",
         skipReason: "approve mode",
-        entries: [],
       };
       useRun(running);
       useAgentRuns([agentRunOf("1")]);
@@ -735,7 +668,6 @@ describe("StageRunDetail", () => {
       mockTranscript = {
         status: "skipped",
         skipReason: "approve mode",
-        entries: [],
       };
       useRun(awaiting);
       useAgentRuns([agentRunOf("1", { phase: "AwaitingApproval" })]);
@@ -936,11 +868,7 @@ describe("StageRunDetail", () => {
     it("offers a retry when the resource cannot be read", async () => {
       useRun(running);
       useAgentRuns([agentRunOf("1")]);
-      server.use(
-        rest.get(`${AGENTIC_ENDPOINTS.agentRuns}/:name`, (_req, res, ctx) =>
-          res(ctx.status(403))
-        )
-      );
+      stubAgenticError(server, "agentRunResources", 403);
       renderStage("1", "?tab=yaml");
       expect(
         await screen.findByText("The YAML could not be loaded.")
@@ -959,11 +887,7 @@ describe("StageRunDetail", () => {
       await waitFor(() =>
         expect(editor).toHaveTextContent("name: run-1-stage-1")
       );
-      server.use(
-        rest.get(`${AGENTIC_ENDPOINTS.agentRuns}/:name`, (_req, res, ctx) =>
-          res(ctx.status(403))
-        )
-      );
+      stubAgenticError(server, "agentRunResources", 403);
       await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
       expect(
         await screen.findByText("The YAML could not be loaded.")
@@ -990,20 +914,9 @@ describe("StageRunDetail", () => {
       const editor = await screen.findByTestId("code-editor");
       expect(editor).toHaveAttribute("data-height", "480px");
       unmount();
-      server.use(
-        rest.get(`${AGENTIC_ENDPOINTS.agentRuns}/:name/logs`, (req, res, ctx) =>
-          res(
-            ctx.json({
-              container: req.url.searchParams.get("container"),
-              source: "live",
-              offset: 0,
-              nextOffset: 4,
-              text: "one\n",
-              complete: false,
-            })
-          )
-        )
-      );
+      stubAgentic(server, {
+        agentRunLogs: ({ container }) => ({ [container]: { text: "one\n" } }),
+      });
       renderStage("1", "?tab=logs");
       await screen.findByRole("region", { name: "Agent log" });
       await waitFor(() => expect(fakeLogViewer.props?.height).toBe(480));
@@ -1331,39 +1244,24 @@ describe("StageRunDetail", () => {
     ];
     /** Each agent run's transcript and log name it. */
     const useNamedViews = () =>
-      server.use(
-        rest.get(
-          `${AGENTIC_ENDPOINTS.agentRuns}/:name/transcript`,
-          (req, res, ctx) =>
-            res(
-              ...transcriptReply(req, ctx, { status: "complete" }, [
-                {
-                  sessionUpdate: "agent_message_chunk",
-                  content: {
-                    type: "text",
-                    text: `Working on ${req.params.name}`,
-                  },
-                },
-              ])
-            )
-        ),
-        rest.get(
-          `${AGENTIC_ENDPOINTS.agentRuns}/:name/logs`,
-          (req, res, ctx) => {
-            const text = `log of ${req.params.name}\n`;
-            return res(
-              ctx.json({
-                container: req.url.searchParams.get("container"),
-                source: "saved",
-                offset: 0,
-                nextOffset: text.length,
-                text,
-                complete: true,
-              })
-            );
-          }
-        )
-      );
+      stubAgentic(server, {
+        agentRunTranscripts: ({ name }) => ({
+          status: "complete",
+          lines: [
+            recorded({
+              sessionUpdate: "agent_message_chunk",
+              content: { type: "text", text: `Working on ${name}` },
+            }),
+          ],
+        }),
+        agentRunLogs: ({ name, container }) => ({
+          [container]: {
+            text: `log of ${name}\n`,
+            source: "saved",
+            complete: true,
+          },
+        }),
+      });
     const useSeveralAgentRuns = (
       customerPhase: StageAgentRun["phase"],
       inventoryPhase: StageAgentRun["phase"]
@@ -1619,12 +1517,7 @@ describe("StageRunDetail", () => {
       "keeps Skills and Commits loading, and shows no alert, until the application is chosen (%s)",
       async (status) => {
         useRun(severalRun(status));
-        server.use(
-          rest.get(
-            `${AGENTIC_ENDPOINTS.planRuns}/:id/agent-runs`,
-            (_req, res, ctx) => res(ctx.delay(5000), ctx.json([]))
-          )
-        );
+        stubAgenticPending(server, "stageAgentRuns");
         renderStage("1");
         const head = await header();
         // A disabled toggle holds the Select's place, never the links.
@@ -1705,24 +1598,21 @@ describe("StageRunDetail", () => {
       // namesake.
       useRun(severalRun("Failed"));
       useSeveralAgentRuns("Succeeded", "Failed");
-      server.use(
-        rest.get(
-          `${AGENTIC_ENDPOINTS.agentRuns}/:name/transcript`,
-          (req, res, ctx) =>
-            res(
-              ...transcriptReply(req, ctx, { status: "complete" }, [
-                {
-                  sessionUpdate: "tool_call",
-                  title: `Build ${req.params.name}`,
-                  status: "completed",
-                  content: [
-                    { type: "content", content: { type: "text", text: "ok" } },
-                  ],
-                },
-              ])
-            )
-        )
-      );
+      stubAgentic(server, {
+        agentRunTranscripts: ({ name }) => ({
+          status: "complete",
+          lines: [
+            recorded({
+              sessionUpdate: "tool_call",
+              title: `Build ${name}`,
+              status: "completed",
+              content: [
+                { type: "content", content: { type: "text", text: "ok" } },
+              ],
+            }),
+          ],
+        }),
+      });
       // Inventory Service first, so its transcript is cached and shows at
       // once when the reader comes back to it (no loading in between).
       renderStage("1", "?tab=transcript&application=2");

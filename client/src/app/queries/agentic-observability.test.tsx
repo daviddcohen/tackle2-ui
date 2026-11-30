@@ -1,11 +1,15 @@
-import { ResponseTransformer, rest } from "msw";
-
 import {
   AgentRunLogChunk,
   AgentRunRecordingStatus,
   ControllerRunPhase,
+  StageAgentRun,
 } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import type { AgentRun } from "@app/api/agentic/contract";
+import {
+  agenticError,
+  recordedUpdate,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
 import { act, renderHook, waitFor } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -29,66 +33,26 @@ const useAgentRunLog = (
   phase: Parameters<typeof useAgentRunLogs>[2]
 ) => useAgentRunLogs(name, [container], phase)[0];
 
-const logsUrl = (name: string) => `${AGENTIC_ENDPOINTS.agentRuns}/${name}/logs`;
-
 /** A recorded transcript line: an ACP `session/update` at `t`. */
 const recorded = (
   update: Record<string, unknown>,
   t = "2026-11-17T09:00:00Z"
-) =>
-  JSON.stringify({
-    t,
-    frame: { jsonrpc: "2.0", method: "session/update", params: { update } },
-  });
-
-/** The hub's transcript answer: NDJSON and the recording status headers. */
-const ndjsonReply = (
-  ctx: Parameters<Parameters<typeof rest.get>[1]>[2],
-  status: AgentRunRecordingStatus,
-  ndjson = "",
-  skipReason?: string
-): ResponseTransformer[] => [
-  ctx.set({
-    "Content-Type": "application/x-ndjson",
-    "X-Transcript-Status": status,
-    ...(skipReason != null ? { "X-Transcript-Skip-Reason": skipReason } : {}),
-  }),
-  ctx.body(ndjson),
-];
-
-/** The text of `ndjson` from line `offset` on. */
-const fromLine = (ndjson: string, offset: number) => {
-  let start = 0;
-  for (let line = 0; line < offset; line++) {
-    const end = ndjson.indexOf("\n", start);
-    if (end === -1) return "";
-    start = end + 1;
-  }
-  return ndjson.slice(start);
-};
+) => recordedUpdate(update, t);
 
 /** A log server over `logs` (by container) that records the offsets asked for. */
 const serveLogs = (logs: Record<string, string>, complete = false) => {
   const requests: { container: string; offset: number }[] = [];
-  server.use(
-    rest.get(logsUrl(":name"), (req, res, ctx) => {
-      const container = req.url.searchParams.get("container") ?? "";
-      const offset = Number(req.url.searchParams.get("offset") ?? 0);
+  stubAgentic(server, {
+    agentRunLogs: ({ container, offset }) => {
       requests.push({ container, offset });
       const text = logs[container];
-      if (text == null) return res(ctx.status(404), ctx.json({}));
-      // ASCII test logs: characters are bytes. Past the end: no text.
-      const chunk: AgentRunLogChunk = {
-        container,
-        source: complete ? "saved" : "live",
-        offset,
-        nextOffset: Math.max(offset, text.length),
-        text: text.slice(offset),
-        complete,
+      // A container without a log answers 404.
+      if (text == null) return {};
+      return {
+        [container]: { text, source: complete ? "saved" : "live", complete },
       };
-      return res(ctx.json(chunk));
-    })
-  );
+    },
+  });
   return requests;
 };
 
@@ -264,22 +228,17 @@ describe("useAgentRunLog", () => {
   it("appends a chunk once when Try again overlaps a read in flight", async () => {
     const logs = { agent: "one\ntwo\n" };
     const requests: number[] = [];
-    server.use(
-      rest.get(logsUrl(":name"), async (req, res, ctx) => {
-        const offset = Number(req.url.searchParams.get("offset") ?? 0);
+    stubAgentic(server, {
+      agentRunLogs: async ({ offset }) => {
         requests.push(offset);
-        const chunk: AgentRunLogChunk = {
-          container: "agent",
-          source: "live",
-          offset,
-          nextOffset: Math.max(offset, logs.agent.length),
-          text: logs.agent.slice(offset),
-          complete: false,
-        };
+        const text = logs.agent;
         // The second read is slow, so Try again starts while it is in flight.
-        return res(ctx.delay(requests.length === 2 ? 200 : 0), ctx.json(chunk));
-      })
-    );
+        if (requests.length === 2) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        return { agent: { text } };
+      },
+    });
     const { result } = renderHook(() =>
       useAgentRunLog("run-1-migrate", "agent", "Running")
     );
@@ -370,35 +329,30 @@ describe("useAgentRunLog", () => {
 
 describe("summary and transcript hooks", () => {
   it("fetch the plan run's agent runs and a transcript", async () => {
-    server.use(
-      rest.get(`${AGENTIC_ENDPOINTS.planRuns}/1/agent-runs`, (_req, res, ctx) =>
-        res(
-          ctx.json([
-            {
-              name: "run-1-migrate",
-              runId: "1",
-              stageId: "2",
-              phase: "Running",
-              containers: ["skill-loader", "agent"],
+    stubAgentic(server, {
+      stageAgentRuns: [
+        {
+          name: "run-1-migrate",
+          runId: "1",
+          stageId: "2",
+          phase: "Running",
+          containers: ["skill-loader", "agent"],
+        },
+      ],
+      // Only the agent run asked for has a transcript.
+      agentRunTranscripts: ({ name }) =>
+        name !== "run-1-migrate"
+          ? agenticError(404)
+          : {
+              status: "recording",
+              lines: [
+                recorded({
+                  sessionUpdate: "status_message",
+                  status: { type: "notice", message: "Hi" },
+                }),
+              ],
             },
-          ])
-        )
-      ),
-      rest.get(
-        `${AGENTIC_ENDPOINTS.agentRuns}/run-1-migrate/transcript`,
-        (_req, res, ctx) =>
-          res(
-            ...ndjsonReply(
-              ctx,
-              "recording",
-              `${recorded({
-                sessionUpdate: "status_message",
-                status: { type: "notice", message: "Hi" },
-              })}\n`
-            )
-          )
-      )
-    );
+    });
     const runs = renderHook(() => useFetchPlanRunAgentRuns("1", "Running"));
     await waitFor(() => expect(runs.result.current.agentRuns).toHaveLength(1));
     const transcript = renderHook(() =>
@@ -415,7 +369,7 @@ describe("summary and transcript hooks", () => {
       stageId: string,
       id: number,
       phase: ControllerRunPhase
-    ) => ({
+    ): StageAgentRun => ({
       name: `run-1-${stageId}-app-${id}`,
       runId: "1",
       stageId,
@@ -423,18 +377,14 @@ describe("summary and transcript hooks", () => {
       phase,
       containers: ["skill-loader", "agent"],
     });
-    server.use(
-      rest.get(`${AGENTIC_ENDPOINTS.planRuns}/1/agent-runs`, (_req, res, ctx) =>
-        res(
-          ctx.json([
-            agentRun("1", 3, "Succeeded"),
-            agentRun("1", 8, "Succeeded"),
-            agentRun("2", 3, "Failed"),
-            agentRun("2", 8, "Succeeded"),
-          ])
-        )
-      )
-    );
+    stubAgentic(server, {
+      stageAgentRuns: [
+        agentRun("1", 3, "Succeeded"),
+        agentRun("1", 8, "Succeeded"),
+        agentRun("2", 3, "Failed"),
+        agentRun("2", 8, "Succeeded"),
+      ],
+    });
     const { result } = renderHook(() =>
       useFetchStageAgentRuns("1", "2", "Failed")
     );
@@ -458,11 +408,11 @@ describe("summary and transcript hooks", () => {
   });
 
   it("tells a missing plan run apart", async () => {
-    server.use(
-      rest.get(`${AGENTIC_ENDPOINTS.planRuns}/9/agent-runs`, (_req, res, ctx) =>
-        res(ctx.status(404), ctx.json({ message: "Plan run not found." }))
-      )
-    );
+    stubAgentic(server, {
+      // Only the plan run asked for is missing.
+      stageAgentRuns: ({ runId }) =>
+        runId === "9" ? agenticError(404, "Plan run not found.") : [],
+    });
     const { result } = renderHook(() =>
       useFetchPlanRunAgentRuns("9", "Running")
     );
@@ -480,7 +430,7 @@ const advance = async (ms: number) => {
   }
 };
 
-const agentRun = (phase: string) => ({
+const agentRun = (phase: StageAgentRun["phase"]): StageAgentRun => ({
   name: "run-1-migrate",
   runId: "1",
   stageId: "2",
@@ -497,21 +447,21 @@ describe("polling", () => {
   });
 
   /** A transcript server answering with each status in turn (the last one stays). */
-  const serveTranscript = (statuses: string[], failFrom?: number) => {
+  const serveTranscript = (
+    statuses: AgentRunRecordingStatus[],
+    failFrom?: number
+  ) => {
     let requests = 0;
-    server.use(
-      rest.get(
-        `${AGENTIC_ENDPOINTS.agentRuns}/run-1-migrate/transcript`,
-        (_req, res, ctx) => {
-          requests += 1;
-          if (failFrom != null && requests >= failFrom) {
-            return res(ctx.status(403), ctx.json({ message: "Forbidden" }));
-          }
-          const status = statuses[Math.min(requests, statuses.length) - 1];
-          return res(...ndjsonReply(ctx, status as AgentRunRecordingStatus));
+    stubAgentic(server, {
+      agentRunTranscripts: () => {
+        requests += 1;
+        if (failFrom != null && requests >= failFrom) {
+          return agenticError(403, "Forbidden");
         }
-      )
-    );
+        const status = statuses[Math.min(requests, statuses.length) - 1];
+        return { status };
+      },
+    });
     return () => requests;
   };
 
@@ -562,7 +512,7 @@ describe("polling", () => {
     expect(result.current.transcript?.status).toBe("recording");
   });
 
-  it.each(["complete", "incomplete"])(
+  it.each(["complete", "incomplete"] as const)(
     "polls a %s transcript while the stage runs, and reads it once after it ends",
     async (status) => {
       const requests = serveTranscript([status]);
@@ -613,17 +563,14 @@ describe("polling", () => {
   });
 
   it("fetches the agent runs once more after the run turns terminal, then stops", async () => {
-    let phase = "Running";
+    let phase: StageAgentRun["phase"] = "Running";
     let requests = 0;
-    server.use(
-      rest.get(
-        `${AGENTIC_ENDPOINTS.planRuns}/1/agent-runs`,
-        (_req, res, ctx) => {
-          requests += 1;
-          return res(ctx.json([agentRun(phase)]));
-        }
-      )
-    );
+    stubAgentic(server, {
+      stageAgentRuns: () => {
+        requests += 1;
+        return [agentRun(phase)];
+      },
+    });
     const { result, rerender } = renderHook(
       ({ runPhase }) => useFetchPlanRunAgentRuns("1", runPhase),
       { initialProps: { runPhase: "Running" as "Running" | "Succeeded" } }
@@ -644,17 +591,14 @@ describe("polling", () => {
   });
 
   it("reads the agent runs at once when the run stops for approval", async () => {
-    let phase = "Running";
+    let phase: StageAgentRun["phase"] = "Running";
     let requests = 0;
-    server.use(
-      rest.get(
-        `${AGENTIC_ENDPOINTS.planRuns}/1/agent-runs`,
-        (_req, res, ctx) => {
-          requests += 1;
-          return res(ctx.json([agentRun(phase)]));
-        }
-      )
-    );
+    stubAgentic(server, {
+      stageAgentRuns: () => {
+        requests += 1;
+        return [agentRun(phase)];
+      },
+    });
     const { result, rerender } = renderHook(
       ({ runPhase }) => useFetchPlanRunAgentRuns("1", runPhase),
       {
@@ -679,15 +623,12 @@ describe("polling", () => {
 
   it("reads the agent runs of a finished run once, even before its phase is known", async () => {
     let requests = 0;
-    server.use(
-      rest.get(
-        `${AGENTIC_ENDPOINTS.planRuns}/1/agent-runs`,
-        (_req, res, ctx) => {
-          requests += 1;
-          return res(ctx.json([agentRun("Succeeded")]));
-        }
-      )
-    );
+    stubAgentic(server, {
+      stageAgentRuns: () => {
+        requests += 1;
+        return [agentRun("Succeeded")];
+      },
+    });
     // The plan run is still loading: its phase is not known yet.
     const { result, rerender } = renderHook(
       ({ runPhase }) => useFetchPlanRunAgentRuns("1", runPhase),
@@ -718,11 +659,7 @@ describe("useAgentRunLog errors", () => {
     const consoleError = jest
       .spyOn(console, "error")
       .mockImplementation(() => {});
-    server.use(
-      rest.get(logsUrl(":name"), (_req, res, ctx) =>
-        res(ctx.status(400), ctx.json({ message: "bad offset" }))
-      )
-    );
+    stubAgentic(server, { agentRunLogs: agenticError(400, "bad offset") });
     const { result } = renderHook(() =>
       useAgentRunLog("run-1-migrate", "agent", "Running")
     );
@@ -741,27 +678,16 @@ describe("polling around a stage's start and end", () => {
     jest.useRealTimers();
   });
 
-  const transcriptUrl = `${AGENTIC_ENDPOINTS.agentRuns}/run-1-migrate/transcript`;
-
   it("reads a 404 log of a live stage as not written yet and keeps polling", async () => {
     let written = false;
     const requests: number[] = [];
-    server.use(
-      rest.get(logsUrl(":name"), (req, res, ctx) => {
-        requests.push(Number(req.url.searchParams.get("offset")));
-        if (!written) return res(ctx.status(404), ctx.json({}));
-        return res(
-          ctx.json({
-            container: "agent",
-            source: "live",
-            offset: 0,
-            nextOffset: 6,
-            text: "first\n",
-            complete: false,
-          })
-        );
-      })
-    );
+    stubAgentic(server, {
+      agentRunLogs: ({ offset }) => {
+        requests.push(offset);
+        // Not written yet: a 404.
+        return written ? { agent: { text: "first\n" } } : agenticError(404);
+      },
+    });
     const { result } = renderHook(() =>
       useAgentRunLog("run-1-migrate", "agent", "Running")
     );
@@ -782,24 +708,23 @@ describe("polling around a stage's start and end", () => {
     let recording = false;
     let requests = 0;
     const offsets: number[] = [];
-    server.use(
-      rest.get(transcriptUrl, (req, res, ctx) => {
+    stubAgentic(server, {
+      agentRunTranscripts: ({ offset }) => {
         requests += 1;
-        offsets.push(Number(req.url.searchParams.get("offset")));
+        offsets.push(offset);
         return recording
-          ? res(
-              ...ndjsonReply(
-                ctx,
-                "recording",
-                `${recorded({
+          ? {
+              status: "recording",
+              lines: [
+                recorded({
                   sessionUpdate: "status_message",
                   status: { type: "notice", message: "Started" },
-                })}\n`
-              )
-            )
-          : res(ctx.status(404), ...ndjsonReply(ctx, "none"));
-      })
-    );
+                }),
+              ],
+            }
+          : { status: "none" };
+      },
+    });
     const { result } = renderHook(() =>
       useFetchAgentRunTranscript("run-1-migrate", "Running")
     );
@@ -818,12 +743,12 @@ describe("polling around a stage's start and end", () => {
 
   it("reads a 404 transcript of a finished stage once, as no recording", async () => {
     let requests = 0;
-    server.use(
-      rest.get(transcriptUrl, (_req, res, ctx) => {
+    stubAgentic(server, {
+      agentRunTranscripts: () => {
         requests += 1;
-        return res(ctx.status(404), ctx.json({}));
-      })
-    );
+        return agenticError(404);
+      },
+    });
     const { result } = renderHook(() =>
       useFetchAgentRunTranscript("run-1-migrate", "Failed")
     );
@@ -852,12 +777,12 @@ describe("polling around a stage's start and end", () => {
 
   it("reads a transcript still marked recording once more after the stage ends, then stops", async () => {
     let requests = 0;
-    server.use(
-      rest.get(transcriptUrl, (_req, res, ctx) => {
+    stubAgentic(server, {
+      agentRunTranscripts: () => {
         requests += 1;
-        return res(...ndjsonReply(ctx, "recording"));
-      })
-    );
+        return { status: "recording" };
+      },
+    });
     const { rerender } = renderHook(
       ({ phase }) => useFetchAgentRunTranscript("run-1-migrate", phase),
       { initialProps: { phase: "Running" as "Running" | "Failed" } }
@@ -872,24 +797,20 @@ describe("polling around a stage's start and end", () => {
 
   it("reads the resource once more after the stage ends, then stops", async () => {
     let requests = 0;
-    server.use(
-      rest.get(
-        `${AGENTIC_ENDPOINTS.agentRuns}/run-1-migrate`,
-        (_req, res, ctx) => {
-          requests += 1;
-          // The CR still says Running (the controller lags the stage).
-          return res(
-            ctx.json({
-              apiVersion: "konveyor.io/v1alpha1",
-              kind: "AgentRun",
-              metadata: { name: "run-1-migrate" },
-              spec: {},
-              status: { phase: "Running" },
-            })
-          );
-        }
-      )
-    );
+    stubAgentic(server, {
+      agentRunResources: ({ name }) => {
+        if (name !== "run-1-migrate") return agenticError(404);
+        requests += 1;
+        // The CR still says Running (the controller lags the stage).
+        return {
+          apiVersion: "konveyor.io/v1alpha1",
+          kind: "AgentRun",
+          metadata: { name: "run-1-migrate" },
+          spec: {},
+          status: { phase: "Running" },
+        } as AgentRun;
+      },
+    });
     const { rerender } = renderHook(
       ({ phase }) => useFetchAgentRunResource("run-1-migrate", phase),
       { initialProps: { phase: "Running" as "Running" | "Succeeded" } }
@@ -921,7 +842,6 @@ describe("useFetchAgentRunTranscript reads incrementally", () => {
     jest.useRealTimers();
   });
 
-  const transcriptUrl = `${AGENTIC_ENDPOINTS.agentRuns}/run-1-migrate/transcript`;
   const lines = [
     recorded({
       sessionUpdate: "status_message",
@@ -944,23 +864,22 @@ describe("useFetchAgentRunTranscript reads incrementally", () => {
     }),
   ];
 
-  /** A hub serving `text()` from the line offset asked for. */
-  const serve = (text: () => string) => {
+  /** A hub serving the recording `held()` from the line offset asked for. */
+  const serve = (held: () => { lines: string[]; partial?: string }) => {
     const offsets: number[] = [];
-    server.use(
-      rest.get(transcriptUrl, (req, res, ctx) => {
-        const offset = Number(req.url.searchParams.get("offset"));
+    stubAgentic(server, {
+      agentRunTranscripts: ({ offset }) => {
         offsets.push(offset);
-        return res(...ndjsonReply(ctx, "recording", fromLine(text(), offset)));
-      })
-    );
+        return { status: "recording", ...held() };
+      },
+    });
     return offsets;
   };
 
   it("reads on from the complete lines held, rereads a half line, and keeps unchanged entries", async () => {
     // The last line is still being written.
-    let text = `${lines[0]}\n${lines[1]}\n${lines[2].slice(0, 20)}`;
-    const offsets = serve(() => text);
+    let held = { lines: lines.slice(0, 2), partial: lines[2].slice(0, 20) };
+    const offsets = serve(() => held);
     const { result } = renderHook(() =>
       useFetchAgentRunTranscript("run-1-migrate", "Running")
     );
@@ -974,7 +893,7 @@ describe("useFetchAgentRunTranscript reads incrementally", () => {
     });
 
     // The half line is now whole: read again from line 2.
-    text = `${lines.slice(0, 3).join("\n")}\n`;
+    held = { lines: lines.slice(0, 3), partial: "" };
     await advance(3000);
     expect(offsets).toEqual([0, 2]);
     const second = result.current.transcript;
@@ -989,7 +908,7 @@ describe("useFetchAgentRunTranscript reads incrementally", () => {
     expect(offsets).toEqual([0, 2, 3]);
     expect(result.current.transcript).toBe(second);
 
-    text = `${lines.join("\n")}\n`;
+    held = { lines, partial: "" };
     await advance(3000);
     expect(offsets).toEqual([0, 2, 3, 3]);
     const third = result.current.transcript;
@@ -1005,20 +924,14 @@ describe("useFetchAgentRunTranscript reads incrementally", () => {
   it("starts over at line 0 after a 404, and reads the data that follows", async () => {
     let found = false;
     const offsets: number[] = [];
-    server.use(
-      rest.get(transcriptUrl, (req, res, ctx) => {
-        const offset = Number(req.url.searchParams.get("offset"));
+    stubAgentic(server, {
+      agentRunTranscripts: ({ offset }) => {
         offsets.push(offset);
-        if (!found) return res(ctx.status(404), ...ndjsonReply(ctx, "none"));
-        return res(
-          ...ndjsonReply(
-            ctx,
-            "recording",
-            fromLine(`${lines.slice(0, 2).join("\n")}\n`, offset)
-          )
-        );
-      })
-    );
+        return found
+          ? { status: "recording", lines: lines.slice(0, 2) }
+          : { status: "none" };
+      },
+    });
     const { result } = renderHook(() =>
       useFetchAgentRunTranscript("run-1-migrate", "Running")
     );
@@ -1032,7 +945,7 @@ describe("useFetchAgentRunTranscript reads incrementally", () => {
   });
 
   it("reads another agent run from its own start", async () => {
-    const offsets = serve(() => `${lines[0]}\n`);
+    const offsets = serve(() => ({ lines: lines.slice(0, 1) }));
     const { result, rerender } = renderHook(
       ({ name }) => useFetchAgentRunTranscript(name, "Running"),
       { initialProps: { name: "run-1-migrate" } }
@@ -1040,15 +953,14 @@ describe("useFetchAgentRunTranscript reads incrementally", () => {
     await waitFor(() =>
       expect(result.current.transcript?.entries).toHaveLength(1)
     );
-    server.use(
-      rest.get(
-        `${AGENTIC_ENDPOINTS.agentRuns}/run-1-validate/transcript`,
-        (req, res, ctx) => {
-          offsets.push(Number(req.url.searchParams.get("offset")));
-          return res(...ndjsonReply(ctx, "complete", `${lines[3]}\n`));
-        }
-      )
-    );
+    stubAgentic(server, {
+      agentRunTranscripts: ({ name, offset }) => {
+        offsets.push(offset);
+        return name === "run-1-validate"
+          ? { status: "complete", lines: [lines[3]] }
+          : { status: "recording", lines: lines.slice(0, 1) };
+      },
+    });
     rerender({ name: "run-1-validate" });
     await waitFor(() =>
       expect(result.current.transcript?.status).toBe("complete")

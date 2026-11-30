@@ -1,7 +1,8 @@
-import { rest } from "msw";
-
 import { StageRun } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  agenticError,
+  recordAgenticWrites,
+} from "@app/test-config/agentic-stubs";
 import {
   act,
   createMockNotifications,
@@ -25,15 +26,11 @@ const stageRun: StageRun = {
   status: "AwaitingApproval",
 };
 
-const approveUrl = `${AGENTIC_ENDPOINTS.planRuns}/2/stages/4/approve`;
-
 describe("useApproveStage", () => {
   it("approves the stage and says so by its name", async () => {
-    server.use(
-      rest.post(approveUrl, (_req, res, ctx) =>
-        res(ctx.json({ id: "2", stageRuns: [] }))
-      )
-    );
+    const writes = recordAgenticWrites(server, "planRuns", {
+      approve: ({ runId }) => ({ id: runId, stageRuns: [] }) as never,
+    });
     const notifications = createMockNotifications();
     const { result } = renderHook(() => useApproveStage("2"), {
       notifications,
@@ -41,6 +38,7 @@ describe("useApproveStage", () => {
 
     await act(() => result.current.approve(stageRun));
 
+    expect(writes.approve).toEqual([{ runId: "2", stageId: "4" }]);
     expect(notifications.pushNotification).toHaveBeenCalledWith({
       title: "Analyze approved",
       variant: "success",
@@ -48,11 +46,9 @@ describe("useApproveStage", () => {
   });
 
   it("reports the server's message and rejects when approval fails", async () => {
-    server.use(
-      rest.post(approveUrl, (_req, res, ctx) =>
-        res(ctx.status(409), ctx.json({ message: "Stage is not waiting" }))
-      )
-    );
+    recordAgenticWrites(server, "planRuns", {
+      approve: agenticError(409, "Stage is not waiting"),
+    });
     const notifications = createMockNotifications();
     const { result } = renderHook(() => useApproveStage("2"), {
       notifications,

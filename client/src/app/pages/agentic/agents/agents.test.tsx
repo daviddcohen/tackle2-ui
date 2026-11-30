@@ -1,9 +1,14 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { Agent, MigrationPlan, ModelProjection } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  AgenticFixtures,
+  agenticError,
+  stubAgentic,
+  stubAgenticError,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -79,20 +84,8 @@ const useEndpoints = ({
   plans,
 }: {
   list?: Agent[];
-  plans: Parameters<typeof rest.get>[1];
-}) =>
-  server.use(
-    rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) => res(ctx.json(list))),
-    rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-      res(ctx.json(models))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.plans, plans)
-  );
-
-const plansOk =
-  (plans: MigrationPlan[]): Parameters<typeof rest.get>[1] =>
-  (_req, res, ctx) =>
-    res(ctx.json(plans));
+  plans: AgenticFixtures["plans"];
+}) => stubAgentic(server, { agents: list, models, plans });
 
 const renderPage = () =>
   render(
@@ -112,11 +105,11 @@ describe("AgentsPage", () => {
 
   it("renders the header, the model with its provider and the plans count", async () => {
     useEndpoints({
-      plans: plansOk([
+      plans: [
         plan("1", "Plan A", "1"),
         plan("2", "Plan B", "1"),
         plan("3", "Plan C", "2"),
-      ]),
+      ],
     });
     renderPage();
     expect(
@@ -154,7 +147,7 @@ describe("AgentsPage", () => {
   });
 
   it("says None only once the plans are known", async () => {
-    useEndpoints({ plans: plansOk([]) });
+    useEndpoints({ plans: [] });
     renderPage();
     await screen.findByRole("link", { name: "Code Migrator" });
     expect(
@@ -165,7 +158,7 @@ describe("AgentsPage", () => {
   it("says None for an empty description and no skills", async () => {
     useEndpoints({
       list: [makeAgent("3", "Bare agent", { description: "" })],
-      plans: plansOk([plan("1", "Plan A", "3")]),
+      plans: [plan("1", "Plan A", "3")],
     });
     renderPage();
     await screen.findByRole("link", { name: "Bare agent" });
@@ -179,7 +172,7 @@ describe("AgentsPage", () => {
 
   it("shows Unavailable, not None, when the plans fail to load", async () => {
     useEndpoints({
-      plans: (_req, res, ctx) => res(ctx.status(500)),
+      plans: agenticError(500),
     });
     renderPage();
     await screen.findByRole("link", { name: "Code Migrator" });
@@ -192,12 +185,8 @@ describe("AgentsPage", () => {
   });
 
   it("does not look verified when the models fail to load", async () => {
-    useEndpoints({ plans: plansOk([]) });
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-        res(ctx.status(500))
-      )
-    );
+    useEndpoints({ plans: [] });
+    stubAgenticError(server, "models", 500);
     renderPage();
     await screen.findByRole("link", { name: "Code Migrator" });
     expect(
@@ -210,12 +199,8 @@ describe("AgentsPage", () => {
   });
 
   it("holds the provider's place while the models load", async () => {
-    useEndpoints({ plans: plansOk([]) });
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-        res(ctx.delay("infinite"))
-      )
-    );
+    useEndpoints({ plans: [] });
+    stubAgenticPending(server, "models");
     renderPage();
     await screen.findByRole("link", { name: "Code Migrator" });
     const codeMigrator = row("Code Migrator");
@@ -229,7 +214,7 @@ describe("AgentsPage", () => {
   });
 
   it("offers Create agent in the empty state", async () => {
-    useEndpoints({ list: [], plans: plansOk([]) });
+    useEndpoints({ list: [], plans: [] });
     renderPage();
     expect(await screen.findByText("No agents yet")).toBeInTheDocument();
     expect(
@@ -243,7 +228,7 @@ describe("AgentsPage", () => {
   it("is read-only without the agent write scopes", async () => {
     mockGrantedScopes.all = false;
     mockGrantedScopes.scopes = ["agentic.agents:get"];
-    useEndpoints({ list: [], plans: plansOk([]) });
+    useEndpoints({ list: [], plans: [] });
     renderPage();
     expect(await screen.findByText("No agents yet")).toBeInTheDocument();
     expect(
@@ -265,7 +250,7 @@ describe("AgentsPage", () => {
       screen.getAllByRole("menuitem").map((item) => item.textContent);
 
     it("lists Edit, Test agent, then Delete, blocked while a plan uses the agent", async () => {
-      useEndpoints({ plans: plansOk([plan("1", "Plan A", "1")]) });
+      useEndpoints({ plans: [plan("1", "Plan A", "1")] });
       renderPage();
       await screen.findByRole("link", { name: "Plan A" });
       const user = await openMenu("Code Migrator");
@@ -287,7 +272,7 @@ describe("AgentsPage", () => {
     });
 
     it("enables Delete only once the plans show the agent is unused", async () => {
-      useEndpoints({ plans: plansOk([]) });
+      useEndpoints({ plans: [] });
       renderPage();
       await within(await waitFor(() => row("Test Runner"))).findByText("None");
       await openMenu("Test Runner");
@@ -297,7 +282,7 @@ describe("AgentsPage", () => {
     });
 
     it("confirms a delete by naming the agent and the consequence", async () => {
-      useEndpoints({ plans: plansOk([]) });
+      useEndpoints({ plans: [] });
       renderPage();
       await within(await waitFor(() => row("Test Runner"))).findByText("None");
       const user = await openMenu("Test Runner");
@@ -312,7 +297,7 @@ describe("AgentsPage", () => {
     });
 
     it("blocks Delete when usage could not be checked", async () => {
-      useEndpoints({ plans: (_req, res, ctx) => res(ctx.status(500)) });
+      useEndpoints({ plans: agenticError(500) });
       renderPage();
       await within(await waitFor(() => row("Test Runner"))).findByText(
         "Unavailable",
@@ -337,7 +322,7 @@ describe("AgentsPage", () => {
     it("disables Edit and Delete of an operator-managed agent", async () => {
       useEndpoints({
         list: [makeAgent("9", "Built-in Agent", { operatorManaged: true })],
-        plans: plansOk([]),
+        plans: [],
       });
       renderPage();
       await openMenu("Built-in Agent");
@@ -357,7 +342,7 @@ describe("AgentsPage", () => {
     it("offers only Test agent with the agent run scope alone", async () => {
       mockGrantedScopes.all = false;
       mockGrantedScopes.scopes = ["agentic.agentruns:post"];
-      useEndpoints({ plans: plansOk([]) });
+      useEndpoints({ plans: [] });
       renderPage();
       await openMenu("Code Migrator");
       expect(menuItems()).toEqual(["Test agent"]);
@@ -366,7 +351,7 @@ describe("AgentsPage", () => {
     it("has no actions column without any write scope", async () => {
       mockGrantedScopes.all = false;
       mockGrantedScopes.scopes = ["agentic.agents:get"];
-      useEndpoints({ plans: plansOk([]) });
+      useEndpoints({ plans: [] });
       renderPage();
       await screen.findByRole("link", { name: "Code Migrator" });
       expect(screen.queryByRole("button", { name: "Kebab toggle" })).toBeNull();
