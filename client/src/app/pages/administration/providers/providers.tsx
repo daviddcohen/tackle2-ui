@@ -4,11 +4,7 @@ import {
   Button,
   ButtonVariant,
   Content,
-  List,
-  ListItem,
   PageSection,
-  Popover,
-  Skeleton,
   Toolbar,
   ToolbarContent,
   ToolbarGroup,
@@ -28,7 +24,6 @@ import { ModelProjection, Provider } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
-import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { FilterToolbar, FilterType } from "@app/components/FilterToolbar";
 import { NoDataEmptyState } from "@app/components/NoDataEmptyState";
 import { PageHeader } from "@app/components/PageHeader";
@@ -48,6 +43,8 @@ import {
 import { FormModal } from "@app/pages/agentic/components/form-modal";
 import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
+import { verificationStatusText } from "@app/pages/agentic/models/components/status-text";
+import { UsedByPopover } from "@app/pages/agentic/models/components/used-by-popover";
 import {
   useDeleteProviderMutation,
   useFetchModels,
@@ -89,6 +86,8 @@ const ProvidersPage: React.FC = () => {
   });
 
   const tableControls = useLocalTableControls({
+    persistTo: "urlParams",
+    persistenceKeyPrefix: "providers",
     tableName: "providers-table",
     idProperty: "id",
     dataNameProperty: "name",
@@ -150,49 +149,6 @@ const ProvidersPage: React.FC = () => {
       getTdProps,
     },
   } = tableControls;
-
-  /** A provider's status does not block its models, so only the reason and what to check. */
-  const getStatusText = (provider: Provider) =>
-    [
-      provider.statusReason,
-      provider.verificationStatus === "unreachable"
-        ? t("agentic.provider.unreachableEffect")
-        : undefined,
-    ]
-      .filter(Boolean)
-      .join(" ");
-
-  /** One model is its name (models have no page); more open a popover of names. */
-  const renderUsedBy = (users: ModelProjection[]) => {
-    if (modelsError) {
-      return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
-    }
-    if (!isModelsLoaded) {
-      return <Skeleton screenreaderText={t("terms.loading")} />;
-    }
-    if (users.length === 0) {
-      return <EmptyTextMessage message={t("agentic.provider.notUsed")} />;
-    }
-    if (users.length === 1) return users[0].name;
-    return (
-      <Popover
-        headerContent={t("agentic.provider.usedByTitle", {
-          count: users.length,
-        })}
-        bodyContent={
-          <List isPlain>
-            {users.map((model) => (
-              <ListItem key={model.id}>{model.name}</ListItem>
-            ))}
-          </List>
-        }
-      >
-        <Button variant="link" isInline>
-          {t("agentic.provider.usedByModels", { count: users.length })}
-        </Button>
-      </Popover>
-    );
-  };
 
   const getDeleteBlocker = (users: ModelProjection[]) => {
     if (!isModelsLoaded) return t("agentic.common.usageUnchecked");
@@ -344,14 +300,33 @@ const ProvidersPage: React.FC = () => {
                           <Td {...getTdProps({ columnKey: "status" })}>
                             <VerificationStatusText
                               status={provider.verificationStatus}
-                              supportingText={getStatusText(provider)}
+                              // A provider's status does not block its
+                              // models: only the reason and what to check.
+                              supportingText={verificationStatusText(provider, {
+                                unreachable: t(
+                                  "agentic.provider.unreachableEffect"
+                                ),
+                              })}
                             />
                           </Td>
                           <Td
                             modifier="nowrap"
                             {...getTdProps({ columnKey: "usedBy" })}
                           >
-                            {renderUsedBy(users)}
+                            {/* One model is its name (models have no page). */}
+                            <UsedByPopover
+                              users={users}
+                              isLoaded={isModelsLoaded}
+                              isError={modelsError != null}
+                              notUsed={t("agentic.provider.notUsed")}
+                              title={t("agentic.provider.usedByTitle", {
+                                count: users.length,
+                              })}
+                              toggleText={t("agentic.provider.usedByModels", {
+                                count: users.length,
+                              })}
+                              showSingleUser
+                            />
                           </Td>
                           {canManageProviders && (
                             <Td isActionCell>
