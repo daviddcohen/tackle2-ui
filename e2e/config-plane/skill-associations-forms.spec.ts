@@ -105,12 +105,10 @@ test.describe("Skill collection form: Agents", () => {
     await dialog(page).getByRole("button", { name: "Save" }).click();
     await expect(toast(page, "Skill collection updated")).toBeVisible();
 
-    // An old Associations link opens the Usage tab and is rewritten.
-    await spaNavigate(page, "/skills/1?tab=associations");
+    await spaNavigate(page, "/skills/1?tab=usage");
     await expect(
       page.getByRole("tab", { name: "Usage", selected: true })
     ).toBeVisible();
-    await expect(page).toHaveURL(/tab=usage/);
     await expect(
       main(page).getByRole("link", {
         name: "Quarkus 3.x (Spring Boot Application)",

@@ -10,6 +10,7 @@ import {
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
@@ -154,6 +155,40 @@ describe("SkillCollectionDetail", () => {
     expect(
       within(agentsGrid).queryByText("Unrelated Agent")
     ).not.toBeInTheDocument();
+  });
+
+  it("says what agents get without plan exclusions where a plan cannot exclude a skill", async () => {
+    withCapabilities({ skillExclusions: false });
+    useEndpoints();
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", { name: "Used by agents (1)" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Agents that use this skill collection use all of its skills in every stage they run."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/unless a migration plan excludes/)).toBeNull();
+  });
+
+  it("has no header description without stored descriptions", async () => {
+    withCapabilities({ entityDescriptions: false });
+    useEndpoints();
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Java modernization foundation",
+      })
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Focused skills for Java.")).toBeNull();
+    // Skill descriptions are stored, so the skills keep theirs.
+    expect(
+      await screen.findByText("Guidance for Quarkus.")
+    ).toBeInTheDocument();
   });
 
   it("disables Delete while agents use the collection", async () => {

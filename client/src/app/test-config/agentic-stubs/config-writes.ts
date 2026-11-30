@@ -8,7 +8,9 @@
  * graph's served objects):
  * - `skills.setCollections`: one SkillCollection PUT per changed
  *   collection, each adding or removing the card;
- * - `skillCollections.setAgents`: one Agent PUT per changed Agent;
+ * - `skillCollections.setAgents`: one Agent PUT per changed Agent (the
+ *   `agents` of `skillCollections.create` are only checked before the POST,
+ *   then written this way);
  * - the `associations` of `skills.create` and `skills.update`: Agent PUTs
  *   (the `agent` scope) and one PUT of the card's attachments (the Hub
  *   scopes), filled into the create or update payload already logged.

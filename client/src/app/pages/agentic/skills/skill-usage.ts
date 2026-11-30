@@ -1,4 +1,5 @@
 import { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
 
 import {
   Agent,
@@ -8,6 +9,7 @@ import {
   SkillAssociationScope,
   SkillCollection,
 } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { Archetype } from "@app/api/models";
 
 /** "Attached to" order: agent, archetype, target profile, application. */
@@ -18,19 +20,20 @@ const associationScopeOrder: SkillAssociationScope[] = [
   "application",
 ];
 
+/**
+ * The scopes a skill can be attached to on this Hub, in "Attached to" order:
+ * agents only without `hubScopeSkills`.
+ */
+export const servedAssociationScopes = (): SkillAssociationScope[] =>
+  capabilities.hubScopeSkills ? associationScopeOrder : ["agent"];
+
 export interface SkillAssociationRow {
   association: SkillAssociation;
   /** The name shown: a target profile adds its archetype to tell profiles apart. */
   name: string;
 }
 
-/**
- * The attachments of a skill: ordered by type, then by
- * name. A target profile reads "{profile} ({archetype})"; its
- * archetype is found by profile id, and the name stays bare when the
- * archetypes are not known.
- */
-export const getSkillAssociationRows = (
+const associationRows = (
   t: TFunction,
   associations: SkillAssociation[],
   archetypes: Archetype[]
@@ -62,6 +65,18 @@ export const getSkillAssociationRows = (
         a.name.localeCompare(b.name)
     );
 
+/**
+ * The attachments of a skill: ordered by type, then by
+ * name. A target profile reads "{profile} ({archetype})"; its
+ * archetype is found by profile id, and the name stays bare when the
+ * archetypes are not known.
+ */
+export const useSkillAssociationRows = () => {
+  const { t } = useTranslation();
+  return (associations: SkillAssociation[], archetypes: Archetype[]) =>
+    associationRows(t, associations, archetypes);
+};
+
 export const getCollectionsContainingSkill = (
   skill: Pick<Skill, "id">,
   collections: SkillCollection[]
@@ -90,18 +105,30 @@ const usageScopeKeys: [SkillAssociationScope, string][] = [
   ["application", "applications"],
 ];
 
-/**
- * What a skill is attached to, one count per type, zero types left out:
- * ["2 agents", "1 archetype"]. Collections are not attachments.
- */
-export const getSkillAttachmentParts = (
+/** The count keys of the scopes this Hub serves. */
+const servedUsageScopeKeys = () => {
+  const served = servedAssociationScopes();
+  return usageScopeKeys.filter(([scope]) => served.includes(scope));
+};
+
+const attachmentParts = (
   t: TFunction,
   associations: SkillAssociation[]
 ): string[] =>
-  usageScopeKeys.flatMap(([scope, key]) => {
+  servedUsageScopeKeys().flatMap(([scope, key]) => {
     const count = associations.filter((a) => a.scope === scope).length;
     return count > 0 ? [t(`agentic.skill.usageSummary.${key}`, { count })] : [];
   });
+
+/**
+ * What a skill is attached to, one count per type, zero types left out:
+ * ["2 agents", "1 archetype"]. Collections are not attachments. Only the
+ * scopes this Hub serves count.
+ */
+export const useSkillAttachmentParts = () => {
+  const { t } = useTranslation();
+  return (associations: SkillAssociation[]) => attachmentParts(t, associations);
+};
 
 /**
  * The usage summary of a skill: its attachments and its skill
@@ -110,86 +137,97 @@ export const getSkillAttachmentParts = (
  * attachments are unknown; without `collectionCount` (not loaded) the
  * collections are left out.
  */
-export const getSkillUsageParts = (
-  t: TFunction,
-  skill: Pick<Skill, "associations">,
-  collectionCount: number | undefined
-): string[] | undefined => {
-  if (skill.associations == null) return undefined;
-  const [agents, ...others] = usageScopeKeys.map(([scope, key]) => {
-    const count = skill.associations!.filter((a) => a.scope === scope).length;
-    return count > 0 ? t(`agentic.skill.usageSummary.${key}`, { count }) : "";
-  });
-  const collections =
-    collectionCount != null && collectionCount > 0
-      ? t("agentic.skill.usageSummary.collections", { count: collectionCount })
-      : "";
-  return [agents, collections, ...others].filter((part) => part !== "");
+export const useSkillUsageParts = () => {
+  const { t } = useTranslation();
+  return (
+    { associations }: Pick<Skill, "associations">,
+    collectionCount: number | undefined
+  ): string[] | undefined => {
+    if (associations == null) return undefined;
+    const [agents, ...others] = servedUsageScopeKeys().map(([scope, key]) => {
+      const count = associations.filter((a) => a.scope === scope).length;
+      return count > 0 ? t(`agentic.skill.usageSummary.${key}`, { count }) : "";
+    });
+    const collections =
+      collectionCount != null && collectionCount > 0
+        ? t("agentic.skill.usageSummary.collections", {
+            count: collectionCount,
+          })
+        : "";
+    return [agents, collections, ...others].filter((part) => part !== "");
+  };
 };
 
 /**
  * Why the Skill cannot be deleted yet, or `undefined` when it can. A Skill
- * attached to something or in a skill collection is in use; the server
- * refuses those deletes with 409. The attachments are the server's
- * `skill.associations`: when they are missing, usage is
+ * attached to something or in a skill collection is in use. The Hub does not
+ * check references on delete, so this is the only guard. The attachments are
+ * the server's `skill.associations`: when they are missing, usage is
  * unknown. `collections` is undefined while the collections query has not
  * succeeded. Either unknown blocks the delete.
  */
-export const getSkillDeleteBlockedReason = (
-  t: TFunction,
-  skill: Skill,
-  collections: SkillCollection[] | undefined
-): string | undefined => {
-  if (skill.associations == null || collections == null) {
-    return t("agentic.common.usageUnchecked");
-  }
-  const attachments = getSkillAttachmentParts(t, skill.associations);
-  const collectionCount = getCollectionsContainingSkill(
-    skill,
-    collections
-  ).length;
-  if (attachments.length > 0 && collectionCount > 0) {
-    return t("agentic.skill.deleteBlockedBoth", {
-      attachments,
-      collections: t("agentic.skill.collectionCount", {
+export const useSkillDeleteBlockedReason = () => {
+  const { t } = useTranslation();
+  return (
+    skill: Skill,
+    collections: SkillCollection[] | undefined
+  ): string | undefined => {
+    const { associations } = skill;
+    if (associations == null || collections == null) {
+      return t("agentic.common.usageUnchecked");
+    }
+    const attachments = attachmentParts(t, associations);
+    const collectionCount = getCollectionsContainingSkill(
+      skill,
+      collections
+    ).length;
+    if (attachments.length > 0 && collectionCount > 0) {
+      return t("agentic.skill.deleteBlockedBoth", {
+        attachments,
+        collections: t("agentic.skill.collectionCount", {
+          count: collectionCount,
+        }),
+      });
+    }
+    if (attachments.length > 0) {
+      // One attachment names the thing to remove it from; several are "them".
+      const served = servedAssociationScopes();
+      const attached = associations.filter((association) =>
+        served.includes(association.scope)
+      );
+      return attached.length === 1
+        ? t(`agentic.skill.deleteBlockedAttachedOne.${attached[0].scope}`, {
+            attachments,
+          })
+        : t("agentic.skill.deleteBlockedAttached", { attachments });
+    }
+    if (collectionCount > 0) {
+      return t("agentic.skill.deleteBlockedCollections", {
         count: collectionCount,
-      }),
-    });
-  }
-  if (attachments.length > 0) {
-    // One attachment names the thing to remove it from; several are "them".
-    const attached = skill.associations.filter((association) =>
-      usageScopeKeys.some(([scope]) => scope === association.scope)
-    );
-    return attached.length === 1
-      ? t(`agentic.skill.deleteBlockedAttachedOne.${attached[0].scope}`, {
-          attachments,
-        })
-      : t("agentic.skill.deleteBlockedAttached", { attachments });
-  }
-  if (collectionCount > 0) {
-    return t("agentic.skill.deleteBlockedCollections", {
-      count: collectionCount,
-    });
-  }
-  return undefined;
+      });
+    }
+    return undefined;
+  };
 };
 
 /**
  * Why the skill collection cannot be deleted yet, or `undefined` when it can:
- * agents still use it. `agents` is undefined while the agents query has not
+ * agents still use it. The Hub does not check references on delete, so this
+ * is the only guard. `agents` is undefined while the agents query has not
  * succeeded.
  */
-export const getCollectionDeleteBlockedReason = (
-  t: TFunction,
-  collectionId: EntityId,
-  agents: Agent[] | undefined
-): string | undefined => {
-  if (agents == null) {
-    return t("agentic.common.usageUnchecked");
-  }
-  const count = getAgentsUsingCollection(collectionId, agents).length;
-  return count > 0
-    ? t("agentic.skillCollection.deleteBlocked", { count })
-    : undefined;
+export const useCollectionDeleteBlockedReason = () => {
+  const { t } = useTranslation();
+  return (
+    collectionId: EntityId,
+    agents: Agent[] | undefined
+  ): string | undefined => {
+    if (agents == null) {
+      return t("agentic.common.usageUnchecked");
+    }
+    const count = getAgentsUsingCollection(collectionId, agents).length;
+    return count > 0
+      ? t("agentic.skillCollection.deleteBlocked", { count })
+      : undefined;
+  };
 };

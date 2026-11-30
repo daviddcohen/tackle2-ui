@@ -274,6 +274,89 @@ describe("Skills on the Hub", () => {
     ).rejects.toMatchObject({ agenticReason: "AlreadyExists", field: "name" });
   });
 
+  it("creates a card without changing the Agents that already name it", async () => {
+    withCapabilities({ hubScopeSkills: false });
+    // The operator's plan Agent and a user's own both name "plan".
+    const agents = [planAgent, customPlanAgent, exampleAgent];
+    const plan = {
+      name: "Plan",
+      description: "",
+      sourceType: "git" as const,
+      repoUrl: "https://example.com/skills.git",
+    };
+    // The card exists: the POST goes out and the Hub's AlreadyExists comes
+    // back on the field the name came from.
+    let requests = serveHub({
+      ...routes,
+      [`GET ${HUB}/agents`]: agents,
+      [`POST ${HUB}/skills`]: hubReply(500, {
+        error: 'skillcards.konveyor.io "plan" already exists',
+      }),
+    });
+    await expect(
+      createSkill({ ...plan, associations: [] })
+    ).rejects.toMatchObject({ agenticReason: "AlreadyExists", field: "name" });
+    expect(writesOf(requests)).toEqual([`POST ${HUB}/skills`]);
+
+    // The card was deleted and the Agents still name it: the new card joins
+    // only the Agents selected.
+    requests = serveHub({ ...routes, [`GET ${HUB}/agents`]: agents });
+    await createSkill({
+      ...plan,
+      associations: [{ scope: "agent", resource: { id: "migration-agent" } }],
+    });
+    expect(writesOf(requests)).toEqual([
+      `POST ${HUB}/skills`,
+      `PUT ${HUB}/agents/migration-agent`,
+    ]);
+
+    // Selecting an operator-managed Agent is still refused before any write.
+    requests = serveHub({ ...routes, [`GET ${HUB}/agents`]: agents });
+    await expect(
+      createSkill({
+        ...plan,
+        name: "Spring Boot 3",
+        associations: [
+          { scope: "agent", resource: { id: "migration-plan-agent" } },
+        ],
+      })
+    ).rejects.toThrow(
+      "migration-plan-agent is managed by Konveyor and cannot be changed here."
+    );
+    expect(writesOf(requests)).toEqual([]);
+  });
+
+  it("leaves every association as it is when none are given, and removes them all for none", async () => {
+    const own = [customPlanAgent, exampleAgent];
+    const agentRequests = (requests: { path: string }[]) =>
+      requests.filter(({ path }) => path.startsWith(`${HUB}/agents`));
+    // Not known (the Agents could not be read): nothing is read or written
+    // but the card.
+    let requests = serveHub({ ...routes, [`GET ${HUB}/agents`]: own });
+    await updateSkill({ ...planUpdate, associations: undefined });
+    await createSkill({
+      name: "Spring Boot 3",
+      description: "",
+      sourceType: "git",
+      repoUrl: "https://example.com/skills.git",
+    });
+    expect(agentRequests(requests)).toEqual([]);
+    expect(writesOf(requests)).toEqual([
+      `PUT ${HUB}/skills/plan`,
+      `POST ${HUB}/skills`,
+    ]);
+
+    // None: the card leaves its Agent and its Hub scopes.
+    requests = serveHub({ ...routes, [`GET ${HUB}/agents`]: own });
+    await updateSkill({ ...planUpdate, associations: [] });
+    expect(writesOf(requests)).toEqual([
+      `PUT ${HUB}/skills/plan`,
+      `PUT ${HUB}/agents/custom-plan-agent`,
+      `PUT ${HUB}/skills/plan/attachments`,
+    ]);
+    expect(requests.at(-1)?.body).toEqual({ attachments: [] });
+  });
+
   it("names the request field of a Hub validation error", async () => {
     serveHub({
       ...routes,

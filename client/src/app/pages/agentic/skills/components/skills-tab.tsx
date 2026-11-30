@@ -9,13 +9,11 @@ import {
   FlexItem,
   Label,
   PageSection,
-  Skeleton,
   Toolbar,
   ToolbarContent,
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
-import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import {
   ActionsColumn,
   Table,
@@ -31,7 +29,6 @@ import { Skill, SkillSourceType } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
-import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { FilterToolbar, FilterType } from "@app/components/FilterToolbar";
 import { KebabDropdown } from "@app/components/KebabDropdown";
 import { NoDataEmptyState } from "@app/components/NoDataEmptyState";
@@ -57,15 +54,11 @@ import {
 } from "@app/queries/agentic";
 import { agenticSkillsWriteScopes } from "@app/scopes";
 
-import { CountLink } from "../../components/count-link";
-import {
-  getCollectionsContainingSkill,
-  getSkillDeleteBlockedReason,
-  getSkillUsageParts,
-} from "../skill-usage";
+import { useSkillDeleteBlockedReason } from "../skill-usage";
+import { SkillUsageSummary } from "../skill-usage-summary";
 
 import { ImportSkillModal } from "./import-skill-modal";
-import { SkillModal } from "./skill-form";
+import { SkillModal } from "./skill-modal";
 
 const SOURCE_TYPES: SkillSourceType[] = ["inline", "git", "oci"];
 
@@ -74,6 +67,7 @@ export const SkillsTab: React.FC = () => {
   const { t } = useTranslation();
   const { to } = useBreadcrumbs(t("sidebar.skills"), []);
   const canManageSkills = useHasSomeScopes(agenticSkillsWriteScopes);
+  const skillDeleteBlockedReason = useSkillDeleteBlockedReason();
 
   const { skills, isFetching, fetchError } = useFetchSkills();
   const {
@@ -87,7 +81,7 @@ export const SkillsTab: React.FC = () => {
       ? undefined
       : skillCollections;
 
-  const [formModalState, setFormModalState] = useFormModalState<
+  const [formModalState, setFormModalState, formKey] = useFormModalState<
     "create" | Skill
   >();
   const skillToUpdate = formModalState !== "create" ? formModalState : null;
@@ -287,15 +281,7 @@ export const SkillsTab: React.FC = () => {
             >
               <Tbody>
                 {currentPageItems.map((skill, rowIndex) => {
-                  const usageParts = getSkillUsageParts(
-                    t,
-                    skill,
-                    knownCollections &&
-                      getCollectionsContainingSkill(skill, knownCollections)
-                        .length
-                  );
-                  const deleteBlockedReason = getSkillDeleteBlockedReason(
-                    t,
+                  const deleteBlockedReason = skillDeleteBlockedReason(
                     skill,
                     knownCollections
                   );
@@ -345,46 +331,17 @@ export const SkillsTab: React.FC = () => {
                           {sourceLabel(skill.sourceType)}
                         </Td>
                         <Td {...getTdProps({ columnKey: "usage" })}>
-                          {usageParts == null ? (
-                            <EmptyTextMessage
-                              message={t("agentic.common.unavailable")}
-                            />
-                          ) : usageParts.length === 0 &&
-                            isLoadingCollections ? (
-                            <Skeleton
-                              width="6rem"
-                              screenreaderText={t("terms.loading")}
-                            />
-                          ) : usageParts.length === 0 ? (
-                            // Not "None" while the collections are unknown.
-                            <EmptyTextMessage
-                              message={
-                                knownCollections == null
-                                  ? t("agentic.common.unavailable")
-                                  : t("terms.none")
-                              }
-                            />
-                          ) : (
-                            <CountLink
-                              canWrap
-                              to={to(
-                                generatePath(DevPaths.skillDetails, {
-                                  skillId: String(skill.id),
-                                }),
-                                "?tab=usage"
-                              )}
-                            >
-                              {/* Wraps between counts, never inside one. */}
-                              {usageParts.map((part, index) => (
-                                <React.Fragment key={part}>
-                                  {index > 0 && ", "}
-                                  <span className={textStyles.textNowrap}>
-                                    {part}
-                                  </span>
-                                </React.Fragment>
-                              ))}
-                            </CountLink>
-                          )}
+                          <SkillUsageSummary
+                            skill={skill}
+                            collections={knownCollections}
+                            isLoadingCollections={isLoadingCollections}
+                            to={to(
+                              generatePath(DevPaths.skillDetails, {
+                                skillId: String(skill.id),
+                              }),
+                              "?tab=usage"
+                            )}
+                          />
                         </Td>
                         {canManageSkills && (
                           <Td isActionCell>
@@ -433,6 +390,7 @@ export const SkillsTab: React.FC = () => {
 
       <SkillModal
         isOpen={formModalState !== null}
+        formKey={formKey}
         skill={skillToUpdate}
         onClose={() => setFormModalState(null)}
       />

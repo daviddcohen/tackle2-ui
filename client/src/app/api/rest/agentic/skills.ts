@@ -150,11 +150,18 @@ type Associations = ReturnType<typeof splitAssociations>;
 
 /**
  * The Agent writes that give the card the request's `agent`-scope
- * associations: one spec per Agent whose `spec.skillCards` changes. Checked
- * before any write, the card's included: an unknown Agent and
- * operator-managed Agents (the operator reverts their spec) are refused.
+ * associations: one spec per Agent whose `spec.skillCards` changes. A new
+ * card (`isNew`) only joins the Agents selected: an Agent that already
+ * names it holds a reference from before this skill (to a deleted card, or
+ * to the one the POST will find already exists). Checked before any write,
+ * the card's included: an unknown Agent and operator-managed Agents (the
+ * operator reverts their spec) are refused.
  */
-const agentWrites = async (cardName: string, split: Associations) => {
+const agentWrites = async (
+  cardName: string,
+  split: Associations,
+  isNew: boolean
+) => {
   if (split == null) return [];
   const agents = await hubCall(hub.getAgents);
   assertAllExist(
@@ -166,7 +173,8 @@ const agentWrites = async (cardName: string, split: Associations) => {
     const name = agent.metadata.name ?? "";
     const cards = agent.spec.skillCards ?? [];
     const has = cards.some(({ ref }) => ref === cardName);
-    if (has === split.agents.has(name)) return [];
+    const wanted = split.agents.has(name);
+    if (has === wanted || (isNew && !wanted)) return [];
     if (isOperatorManaged(agent)) {
       throw new Error(
         `${toDisplayName(agent.metadata, agent.spec)} is managed by Konveyor and cannot be changed here.`
@@ -204,7 +212,7 @@ const writeAssociations = async (
 export const createSkill = async (request: SkillRequest) => {
   const split = splitAssociations(request.associations);
   const { name, fields } = newSkillCardName(request);
-  const writes = await agentWrites(name, split);
+  const writes = await agentWrites(name, split, true);
   const card = await hubCall(
     () => hub.createSkillCard(name, toSkillCardSpec(request)),
     fields
@@ -223,7 +231,7 @@ export const updateSkill = async ({
 }: WithId<SkillRequest>) => {
   const split = splitAssociations(request.associations);
   const current = await hubCall(() => hub.getSkillCard(skillId));
-  const writes = await agentWrites(skillId, split);
+  const writes = await agentWrites(skillId, split, false);
   await hubCall(
     () => hub.updateSkillCard(skillId, toSkillCardSpec(request, current.spec)),
     SKILL_FIELDS
