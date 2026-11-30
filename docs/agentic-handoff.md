@@ -235,7 +235,7 @@ utils/skills.ts           SkillCard conditions, source kind, SKILL.md frontmatte
 
 Rules that hold today:
 
-- Pages call hooks only. One exception: `pages/agentic/useEntityBreadcrumbs.ts` calls the `get*ById` REST functions directly, but with `agenticKeys.detail(...)` and `agenticRetry`, so cache and invalidation are shared.
+- Pages call hooks only.
 - `api/rest.ts` does not re-export agentic REST: names collide with `api/rest/agent-runs.ts`. Import from `@app/api/rest/agentic`.
 - REST functions return data, never the `AxiosResponse`. Creates resolve to the entity; updates and deletes resolve to `void` (the Hub answers 204).
 - Ids are opaque strings (`EntityId`). Requests carry id-only refs (`IdRef`); the server owns names. Hub entities (applications, archetypes, target profiles, identities) keep numeric `HubRef`s.

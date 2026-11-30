@@ -53,7 +53,7 @@ import {
   reviewsWriteScopes,
 } from "@app/scopes";
 import { addSeparatorForOverflow } from "@app/utils/grouping";
-import { formatPath, openModalAfterMenuClose } from "@app/utils/utils";
+import { formatPath } from "@app/utils/utils";
 
 import ArchetypeDetailDrawer from "./components/archetype-detail-drawer";
 import { ArchetypeForm } from "./components/archetype-form";
@@ -424,6 +424,7 @@ const Archetypes: React.FC = () => {
                             <OverflowActionMenu
                               toggleId="row-actions"
                               toggleAriaLabel={t("actions.rowActions")}
+                              shouldFocusToggleOnSelect
                               items={addSeparatorForOverflow(
                                 (index, isShared) => ({
                                   isSeparator: true,
@@ -478,13 +479,11 @@ const Archetypes: React.FC = () => {
                                       ),
                                       itemKey: "manageSkills",
                                       onClick: () =>
-                                        openModalAfterMenuClose(() =>
-                                          setSkillsTarget({
-                                            scope: "archetype",
-                                            id: archetype.id,
-                                            name: archetype.name,
-                                          })
-                                        ),
+                                        setSkillsTarget({
+                                          scope: "archetype",
+                                          id: archetype.id,
+                                          name: archetype.name,
+                                        }),
                                     },
                                     archetypeWriteAccess && {
                                       title: t("actions.duplicate"),

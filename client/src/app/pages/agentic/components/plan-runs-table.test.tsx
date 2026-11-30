@@ -86,7 +86,7 @@ const cells = (row: HTMLElement) =>
 
 describe("PlanRunsTable", () => {
   it("shows the columns, newest first, with verbatim run names", () => {
-    renderTable({ origin: "?from=app-1" });
+    renderTable({});
 
     expect(
       screen.getAllByRole("columnheader").map((header) => header.textContent)
@@ -122,16 +122,16 @@ describe("PlanRunsTable", () => {
     expect(cells(succeeded)[4]).toBe("2026-09-20 08:00");
     expect(cells(succeeded)[5]).toBe("2h 15m");
 
-    // Every link carries the caller's origin; several applications open the run.
+    // Every link goes through the caller's linkTo; several applications open the run.
     expect(
       within(actionRequired).getByRole("link", { name: "3 applications" })
-    ).toHaveAttribute("href", "/plan-runs/1?from=app-1");
+    ).toHaveAttribute("href", "/plan-runs/1");
     expect(
       within(succeeded).getByRole("link", { name: "Customer Management" })
-    ).toHaveAttribute("href", "/applications/1?from=app-1");
+    ).toHaveAttribute("href", "/applications/1");
     expect(
       within(succeeded).getByRole("link", { name: "Java EE to Quarkus" })
-    ).toHaveAttribute("href", "/migration-plans/1?from=app-1");
+    ).toHaveAttribute("href", "/migration-plans/1");
   });
 
   it("does not link the page's own application to itself", () => {

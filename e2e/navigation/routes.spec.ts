@@ -6,7 +6,6 @@ import {
   expectNavCurrent,
   gotoWorld,
   mainHeading,
-  searchParam,
   test,
 } from "../support";
 
@@ -277,17 +276,15 @@ test.describe("unknown and retired routes", () => {
     });
   }
 
-  test("/skills/collections (Paths.skillCollections) opens the Skill collections tab", async ({
+  test("/skills/collections is the page of a skill whose id is collections", async ({
     page,
   }) => {
+    // No redirect to the Skill collections tab: the mock has no such skill.
     await gotoWorld(page, "/skills/collections");
-    await expect(mainHeading(page)).toHaveText("Skills", { timeout: 15_000 });
-    expect(new URL(page.url()).pathname).toBe("/skills");
-    expect(searchParam(page, "tab")).toBe("collections");
-    expect(searchParam(page, "skills:filters")).toBeNull();
-    await expect(
-      page.getByRole("tab", { name: "Skill collections" })
-    ).toHaveAttribute("aria-selected", "true");
+    await expect(mainHeading(page)).toHaveText("Skill not found", {
+      timeout: 15_000,
+    });
+    expect(new URL(page.url()).pathname).toBe("/skills/collections");
   });
 
   for (const path of [

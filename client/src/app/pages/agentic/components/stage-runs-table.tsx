@@ -82,8 +82,6 @@ interface PlanRunStagesProps {
   runId: EntityId;
   /** Builds a link with the caller's breadcrumb trail. */
   linkTo: (pathname: string, search?: string) => LinkTarget;
-  /** `?from=` origin added to the agent links (stages are children of the run). */
-  origin?: string;
   /** The stages' agent runs: with them, the table adds the Context column. */
   agentRuns?: StageAgentRunsState;
   stages?: never;
@@ -175,7 +173,7 @@ export const StageRunsTable: React.FC<StageRunsTableProps> = (props) => {
     );
   }
 
-  const { stageRuns, runId, linkTo, origin = "", agentRuns } = props;
+  const { stageRuns, runId, linkTo, agentRuns } = props;
   const several = (agentRuns?.applicationCount ?? 1) > 1;
   return (
     <Table aria-label={t("agentic.stageRunsTable.label")} variant="compact">
@@ -240,8 +238,7 @@ export const StageRunsTable: React.FC<StageRunsTableProps> = (props) => {
                   {...linkTo(
                     generatePath(DevPaths.agentDetails, {
                       agentId: stageRun.agent.id,
-                    }),
-                    origin
+                    })
                   )}
                 >
                   {stageRun.agent.name}

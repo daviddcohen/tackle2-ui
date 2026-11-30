@@ -45,6 +45,17 @@ export const durationFallbackKey = (phase: RunStatus) =>
       : "agentic.stageRunsTable.notFinished";
 
 /**
+ * A run's Started sort value: its start time, with a pending run (not
+ * started yet) as the newest and a run without a start time as the oldest.
+ */
+export const startedSortValue = (status: string, startedAt?: string): number =>
+  status === "Pending"
+    ? Number.MAX_SAFE_INTEGER
+    : startedAt
+      ? Date.parse(startedAt)
+      : 0;
+
+/**
  * True while a run, stage or agent run waits for a human decision: nothing
  * changes on its own until somebody approves or rejects.
  */

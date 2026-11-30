@@ -104,15 +104,21 @@ test("tabs, table filters, reloads and sidebar navigation have explicit context 
   await page.getByRole("tab", { name: "Runs", exact: true }).click();
   await expect(page).toHaveURL(/tab=runs/);
   await page.locator('main a[href*="/stages/"]').first().click();
+  // The stage's own trail (Plan runs > run > stage) has three crumbs too:
+  // the agent crumb tells the two apart.
+  const agentCrumb = breadcrumb(page).getByRole("link", {
+    name: "Code Migrator",
+    exact: true,
+  });
   await expect(crumbItems(page)).toHaveCount(3);
+  await expect(agentCrumb).toBeVisible();
   // The trail lives in history state, so a reload (here into another mock
   // world) keeps it.
   await setWorld(page, { ...state, scenario: "failed" });
   await page.reload();
   await expect(crumbItems(page)).toHaveCount(3);
-  await breadcrumb(page)
-    .getByRole("link", { name: "Code Migrator", exact: true })
-    .click();
+  await expect(agentCrumb).toBeVisible();
+  await agentCrumb.click();
   await expect(
     page.getByRole("tab", { name: "Runs", exact: true })
   ).toHaveAttribute("aria-selected", "true");
@@ -145,10 +151,11 @@ test("returning through an Agent association restores the saved runs tab and tru
   await page.locator(`main a[href^="/plan-runs/1/stages/2"]`).click();
   // The stage page reaches skills through its run (the run's Skills section).
   await page.locator(`main a[href="/plan-runs/1"]`).click();
-  await page.locator(`main a[href^="/skills/14?"]`).first().click();
+  await page.locator(`main a[href="/skills/14"]`).first().click();
   await usageTab(page).click();
   await page
-    .locator(`main a[href^="/agents/9"]:not(.pf-v6-c-breadcrumb__link)`)
+    .getByRole("tabpanel")
+    .locator(`a[href^="/agents/9"]`)
     // The "Attached to" label; the plans table links the agent too.
     .first()
     .click();
@@ -200,9 +207,31 @@ test("every Agents list Skills link preserves the list context", async ({
 test("selected Archetype drawers survive pagination and filtering without losing the originating Skill", async ({
   page,
 }) => {
-  await openView(
-    page,
-    "/archetypes?ar:activeItem=1&ar:itemsPerPage=2&ar:pageNumber=1&from=skill-2"
+  // The trail comes from in-app navigation: the skill's Usage tab links the
+  // archetype it is attached to.
+  await openView(page, "/skills/11?tab=usage");
+  await main(page)
+    .locator(`a[href^="/archetypes?"]`)
+    .filter({ hasText: "Java EE Application" })
+    .first()
+    .click();
+  // The table writes its view to the URL once it has loaded.
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("ar:activeItem") === "1" &&
+      url.searchParams.get("ar:itemsPerPage") != null
+  );
+  // The trail belongs to the history entry: show two archetypes per page in
+  // this entry and reload, keeping its state.
+  await page.evaluate(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("ar:itemsPerPage", "2");
+    url.searchParams.set("ar:pageNumber", "1");
+    window.history.replaceState(window.history.state, "", url);
+  });
+  await page.reload();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("ar:itemsPerPage") === "2"
   );
   const drawerHeading = page
     .locator("#page-drawer-content")
@@ -228,7 +257,7 @@ test("selected Archetype drawers survive pagination and filtering without losing
   await expect(drawerHeading).toBeVisible();
   await expect(
     breadcrumb(page).getByRole("link", {
-      name: "EJB to CDI conversion patterns",
+      name: "Platform security baseline",
       exact: true,
     })
   ).toBeVisible();
@@ -419,20 +448,27 @@ test("cold links use the canonical hierarchy and a new tab has its own history",
   page,
   context,
 }) => {
+  // A pasted URL with a legacy origin parameter shows the canonical trail.
   await openView(page, "/plan-runs/1/stages/2?fromAgent=2");
   await expect(
-    breadcrumb(page).getByRole("link", { name: "Code Migrator", exact: true })
+    breadcrumb(page).getByRole("link", { name: /Run #1/ })
   ).toBeVisible();
-  // The stage page reaches skills through its run.
-  await page.locator(`main a[href="/plan-runs/1"]`).click();
+  await expect(
+    breadcrumb(page).getByRole("link", { name: "Code Migrator", exact: true })
+  ).toHaveCount(0);
+  // The stage page reaches skills through its run (its status line's link).
+  await main(page)
+    .getByText(/^Stage \d+ of \d+ in /)
+    .getByRole("link", { name: /^Run #1/ })
+    .click();
   await page.locator(`main a[href^="/skills/"]`).first().click();
-  await expect(crumbItems(page)).toHaveCount(5);
+  await expect(crumbItems(page)).toHaveCount(3);
   const href = page.url();
   const newTab = await context.newPage();
   await newTab.goto(href);
-  await expect(crumbItems(newTab)).toHaveCount(3);
+  await expect(crumbItems(newTab)).toHaveCount(2);
   await expect(
-    breadcrumb(newTab).getByRole("link", { name: /Run #1/ })
+    breadcrumb(newTab).getByRole("link", { name: "Skills", exact: true })
   ).toBeVisible();
   await openView(newTab, "/archetypes/1/target-profiles#target-profile-11");
   await expect(crumbItems(newTab)).toHaveCount(3);

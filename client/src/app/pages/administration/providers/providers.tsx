@@ -1,5 +1,4 @@
 import * as React from "react";
-import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -7,7 +6,6 @@ import {
   Content,
   List,
   ListItem,
-  Modal,
   PageSection,
   Popover,
   Skeleton,
@@ -30,11 +28,9 @@ import { ModelProjection, Provider } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
-import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { FilterToolbar, FilterType } from "@app/components/FilterToolbar";
 import { NoDataEmptyState } from "@app/components/NoDataEmptyState";
-import { NotificationsContext } from "@app/components/NotificationsContext";
 import { PageHeader } from "@app/components/PageHeader";
 import { SimplePagination } from "@app/components/SimplePagination";
 import {
@@ -49,26 +45,20 @@ import {
   VerificationStatusText,
   statusPresentation,
 } from "@app/pages/agentic/components/agentic-status";
+import { FormModal } from "@app/pages/agentic/components/form-modal";
+import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
+import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteProviderMutation,
   useFetchModels,
   useFetchProviders,
 } from "@app/queries/agentic";
 import { agenticGatewaysWriteScopes } from "@app/scopes";
-import {
-  getAxiosErrorMessage,
-  openModalAfterMenuClose,
-} from "@app/utils/utils";
 
-import {
-  PROVIDER_FORM_DESCRIPTION_ID,
-  PROVIDER_FORM_TITLE_ID,
-  ProviderForm,
-} from "./components/provider-form";
+import { ProviderForm } from "./components/provider-form";
 
 const ProvidersPage: React.FC = () => {
   const { t } = useTranslation();
-  const { pushNotification } = React.useContext(NotificationsContext);
   const canManageProviders = useHasSomeScopes(agenticGatewaysWriteScopes);
 
   const { providers, isFetching, isLoading, fetchError } = useFetchProviders();
@@ -88,21 +78,15 @@ const ProvidersPage: React.FC = () => {
   const providerToEdit =
     createUpdateModalState !== "create" ? createUpdateModalState : null;
 
-  const [providerToDelete, setProviderToDelete] =
-    React.useState<Provider | null>(null);
-
-  const { mutate: deleteProvider } = useDeleteProviderMutation(
-    () =>
-      pushNotification({
-        title: t("agentic.provider.deleted"),
-        variant: "success",
-      }),
-    (error: AxiosError) =>
-      pushNotification({
-        title: getAxiosErrorMessage(error),
-        variant: "danger",
-      })
-  );
+  const createButtonRef = React.useRef<HTMLButtonElement>(null);
+  const { requestDelete, deleteDialog } = useDeleteWithConfirm<Provider>({
+    useDeleteMutation: useDeleteProviderMutation,
+    title: t("agentic.provider.deleteTitle"),
+    message: (provider) =>
+      t("agentic.provider.deleteBody", { provider: provider.name }),
+    deletedMessage: t("agentic.provider.deleted"),
+    focusAfterDelete: createButtonRef,
+  });
 
   const tableControls = useLocalTableControls({
     tableName: "providers-table",
@@ -220,10 +204,14 @@ const ProvidersPage: React.FC = () => {
 
   const closeModal = () => setCreateUpdateModalState(null);
   // The toolbar and the empty state each render their own button: an element id must stay unique.
-  const renderCreateButton = (id?: string) => (
+  const renderCreateButton = (
+    id?: string,
+    ref?: React.Ref<HTMLButtonElement>
+  ) => (
     <Button
       type="button"
       id={id}
+      ref={ref}
       variant={ButtonVariant.primary}
       onClick={() => setCreateUpdateModalState("create")}
     >
@@ -260,7 +248,7 @@ const ProvidersPage: React.FC = () => {
                 {canManageProviders && (
                   <ToolbarGroup variant="action-group">
                     <ToolbarItem>
-                      {renderCreateButton("create-provider")}
+                      {renderCreateButton("create-provider", createButtonRef)}
                     </ToolbarItem>
                   </ToolbarGroup>
                 )}
@@ -372,23 +360,19 @@ const ProvidersPage: React.FC = () => {
                                   {
                                     title: t("actions.edit"),
                                     onClick: () =>
-                                      openModalAfterMenuClose(() =>
-                                        setCreateUpdateModalState(provider)
-                                      ),
+                                      setCreateUpdateModalState(provider),
                                   },
                                   { isSeparator: true },
                                   {
                                     title: t("actions.delete"),
-                                    onClick: () =>
-                                      openModalAfterMenuClose(() =>
-                                        setProviderToDelete(provider)
-                                      ),
+                                    onClick: () => requestDelete(provider),
                                     ...deleteActionProps(
                                       deleteBlocker,
                                       `providers-table-row-${provider.id}-delete`
                                     ),
                                   },
                                 ]}
+                                {...rowActionsFocusProps}
                               />
                             </Td>
                           )}
@@ -408,41 +392,29 @@ const ProvidersPage: React.FC = () => {
         </ConditionalRender>
       </PageSection>
 
-      <Modal
+      <FormModal
         id="create-edit-provider-modal"
-        variant="medium"
-        aria-labelledby={PROVIDER_FORM_TITLE_ID}
-        aria-describedby={PROVIDER_FORM_DESCRIPTION_ID}
         isOpen={isModalOpen}
+        formKey={formKey}
+        title={
+          providerToEdit != null
+            ? t("agentic.provider.edit")
+            : t("agentic.provider.create")
+        }
+        description={
+          providerToEdit == null
+            ? t("agentic.provider.createDescription")
+            : providerToEdit.verificationStatus === "verified"
+              ? t("agentic.provider.editVerifiedDescription")
+              : // the status alert already says to save to verify it again
+                t("agentic.provider.editDescription")
+        }
         onClose={closeModal}
       >
-        {isModalOpen && (
-          <ProviderForm
-            key={formKey}
-            provider={providerToEdit}
-            onClose={closeModal}
-          />
-        )}
-      </Modal>
+        <ProviderForm provider={providerToEdit} onClose={closeModal} />
+      </FormModal>
 
-      {providerToDelete && (
-        <ConfirmDialog
-          title={t("agentic.provider.deleteTitle")}
-          message={t("agentic.provider.deleteBody", {
-            provider: providerToDelete.name,
-          })}
-          isOpen
-          confirmBtnVariant={ButtonVariant.danger}
-          confirmBtnLabel={t("actions.delete")}
-          cancelBtnLabel={t("actions.cancel")}
-          onCancel={() => setProviderToDelete(null)}
-          onClose={() => setProviderToDelete(null)}
-          onConfirm={() => {
-            deleteProvider(providerToDelete.id);
-            setProviderToDelete(null);
-          }}
-        />
-      )}
+      {deleteDialog}
     </>
   );
 };

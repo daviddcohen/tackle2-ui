@@ -32,6 +32,10 @@ import { PageHeader } from "@app/components/PageHeader";
 import { ConditionalTableBody } from "@app/components/TableControls";
 import { EntityDetailUnavailable } from "@app/components/entity-detail/entity-detail";
 import { LabelsFromItems } from "@app/components/labels/labels-from-items/labels-from-items";
+import {
+  rowActionsFocusProps,
+  useModalReturnFocus,
+} from "@app/pages/agentic/components/menu-return-focus";
 import { useFetchArchetypeById } from "@app/queries/archetypes";
 import { archetypesWriteScopes } from "@app/scopes";
 
@@ -47,11 +51,9 @@ import {
   EMPTY_STATE_CREATE_BUTTON_ID,
   TargetProfileRowAction,
   rowActionsCellId,
-  rowKebabSelector,
   targetProfileRowActions,
 } from "./target-profiles/target-profile-row-actions";
 import { useAgenticTargetProfiles } from "./target-profiles/use-agentic-target-profiles";
-import { useRowModal } from "./target-profiles/use-row-modal";
 import { useTargetProfilesBreadcrumbs } from "./target-profiles/use-target-profiles-breadcrumbs";
 
 /** The row a `#target-profile-{id}` link selects, scrolled to and focused. */
@@ -80,14 +82,26 @@ const TargetProfilesPage: React.FC = () => {
   const canWriteProfiles = useHasSomeScopes(archetypesWriteScopes);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const rowModal = useRowModal<TargetProfileRowAction, TargetProfile>(
-    rowKebabSelector,
-    CREATE_BUTTON_ID
-  );
-  const profileToEdit = rowModal.itemFor("edit");
-  const profileForGenerators = rowModal.itemFor("generators");
-  const profileForAnalysis = rowModal.itemFor("analysisProfile");
-  const profileToDelete = rowModal.itemFor("delete");
+  // The modal a row's kebab opened, and for which profile.
+  const [rowModal, setRowModal] = useState<{
+    action: TargetProfileRowAction;
+    profile: TargetProfile;
+  } | null>(null);
+  // Rows stay in place while the archetype refetches, so a row's kebab that
+  // is gone when its modal closes (or goes after a delete) went with its row:
+  // focus goes to Create target profile instead.
+  useModalReturnFocus(rowModal != null, CREATE_BUTTON_ID);
+  const openRowModal = (
+    action: TargetProfileRowAction,
+    profile: TargetProfile
+  ) => setRowModal({ action, profile });
+  const closeRowModal = () => setRowModal(null);
+  const profileFor = (action: TargetProfileRowAction) =>
+    rowModal?.action === action ? rowModal.profile : null;
+  const profileToEdit = profileFor("edit");
+  const profileForGenerators = profileFor("generators");
+  const profileForAnalysis = profileFor("analysisProfile");
+  const profileToDelete = profileFor("delete");
 
   // Polling stops by itself once the archetype cannot be read at all.
   const {
@@ -216,11 +230,12 @@ const TargetProfilesPage: React.FC = () => {
                   {hasRowActions && (
                     <Td isActionCell id={rowActionsCellId(profile.id)}>
                       <ActionsColumn
+                        {...rowActionsFocusProps}
                         items={targetProfileRowActions({
                           t,
                           profile,
                           canWriteProfiles,
-                          open: rowModal.open,
+                          open: openRowModal,
                           extraActions: agentic?.rowActions(profile),
                           deleteBlocker: agentic?.deleteBlocker,
                         })}
@@ -248,7 +263,7 @@ const TargetProfilesPage: React.FC = () => {
               key={profileToEdit.id}
               archetype={archetype}
               profile={profileToEdit}
-              onClose={rowModal.close}
+              onClose={closeRowModal}
             />
           )}
           {profileForGenerators && (
@@ -257,7 +272,7 @@ const TargetProfilesPage: React.FC = () => {
               archetype={archetype}
               profile={profileForGenerators}
               linkTo={linkTo}
-              onClose={rowModal.close}
+              onClose={closeRowModal}
             />
           )}
           {profileForAnalysis && (
@@ -266,7 +281,7 @@ const TargetProfilesPage: React.FC = () => {
               archetype={archetype}
               profile={profileForAnalysis}
               linkTo={linkTo}
-              onClose={rowModal.close}
+              onClose={closeRowModal}
             />
           )}
           {agentic?.modals}
@@ -283,12 +298,12 @@ const TargetProfilesPage: React.FC = () => {
             confirmBtnLabel={t("actions.delete")}
             confirmBtnVariant={ButtonVariant.danger}
             cancelBtnLabel={t("actions.cancel")}
-            onCancel={rowModal.close}
-            onClose={rowModal.close}
+            onCancel={closeRowModal}
+            onClose={closeRowModal}
             onConfirm={() => {
               if (!archetype || !profileToDelete) return;
               deleteTargetProfile(archetype, profileToDelete);
-              rowModal.closeAfterDelete();
+              closeRowModal();
             }}
           />
         </>

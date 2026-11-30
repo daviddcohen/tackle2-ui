@@ -11,7 +11,6 @@ import {
   Label,
   List,
   ListItem,
-  Modal,
   PageSection,
   Popover,
   Skeleton,
@@ -59,6 +58,9 @@ import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { VerificationStatusText } from "@app/pages/agentic/components/agentic-status";
+import { FormModal } from "@app/pages/agentic/components/form-modal";
+import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
+import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteModelMutation,
   useFetchAgents,
@@ -67,23 +69,15 @@ import {
   useSetDefaultModelMutation,
 } from "@app/queries/agentic";
 import { agenticGatewaysWriteScopes } from "@app/scopes";
-import {
-  getAxiosErrorMessage,
-  openModalAfterMenuClose,
-} from "@app/utils/utils";
+import { getAxiosErrorMessage } from "@app/utils/utils";
 
-import {
-  MODEL_FORM_DESCRIPTION_ID,
-  MODEL_FORM_TITLE_ID,
-  ModelForm,
-} from "./components/model-form";
+import { ModelForm } from "./components/model-form";
 
 const ModelsPage: React.FC = () => {
   const { t } = useTranslation();
   const canManageModels = useHasSomeScopes(agenticGatewaysWriteScopes);
   const { pushNotification } = React.useContext(NotificationsContext);
-  const { models, isFetching, isLoading, fetchError, refetch } =
-    useFetchModels();
+  const { models, isFetching, isLoading, fetchError } = useFetchModels();
   // Usage comes from the agents query: never "Not used" or an enabled Delete before it succeeded.
   const {
     agents,
@@ -110,10 +104,9 @@ const ModelsPage: React.FC = () => {
   const [modalState, setModalState, formKey] = useFormModalState<
     "create" | ModelProjection
   >();
-  const [modelToDelete, setModelToDelete] =
-    React.useState<ModelProjection | null>(null);
   const [modelToSetDefault, setModelToSetDefault] =
     React.useState<ModelProjection | null>(null);
+  const modelToEdit = modalState === "create" ? null : modalState;
   const currentDefault = models.find((model) => model.isOrganizationDefault);
 
   const handleError = (error: AxiosError) => {
@@ -122,12 +115,16 @@ const ModelsPage: React.FC = () => {
       variant: "danger",
     });
   };
-  const { mutate: deleteModel } = useDeleteModelMutation(() => {
-    pushNotification({
-      title: t("agentic.model.deleted"),
-      variant: "success",
-    });
-  }, handleError);
+  const createButtonRef = React.useRef<HTMLButtonElement>(null);
+  const { requestDelete, deleteDialog } = useDeleteWithConfirm<ModelProjection>(
+    {
+      useDeleteMutation: useDeleteModelMutation,
+      title: t("agentic.model.deleteTitle"),
+      message: (model) => t("agentic.model.deleteBody", { model: model.name }),
+      deletedMessage: t("agentic.model.deleted"),
+      focusAfterDelete: createButtonRef,
+    }
+  );
   const { mutate: setDefault } = useSetDefaultModelMutation(() => {
     pushNotification({
       title: t("agentic.model.defaultUpdated"),
@@ -302,6 +299,7 @@ const ModelsPage: React.FC = () => {
                         </Tooltip>
                       ) : (
                         <Button
+                          ref={createButtonRef}
                           variant={ButtonVariant.primary}
                           onClick={() => setModalState("create")}
                         >
@@ -453,17 +451,11 @@ const ModelsPage: React.FC = () => {
                                 items={[
                                   {
                                     title: t("actions.edit"),
-                                    onClick: () =>
-                                      openModalAfterMenuClose(() =>
-                                        setModalState(model)
-                                      ),
+                                    onClick: () => setModalState(model),
                                   },
                                   {
                                     title: t("agentic.model.setDefault"),
-                                    onClick: () =>
-                                      openModalAfterMenuClose(() =>
-                                        setModelToSetDefault(model)
-                                      ),
+                                    onClick: () => setModelToSetDefault(model),
                                     ...disabledActionProps(
                                       getSetDefaultBlocker(model),
                                       "left",
@@ -473,16 +465,14 @@ const ModelsPage: React.FC = () => {
                                   { isSeparator: true },
                                   {
                                     title: t("actions.delete"),
-                                    onClick: () =>
-                                      openModalAfterMenuClose(() =>
-                                        setModelToDelete(model)
-                                      ),
+                                    onClick: () => requestDelete(model),
                                     ...deleteActionProps(
                                       deleteBlocker,
                                       `models-table-row-${model.id}-delete`
                                     ),
                                   },
                                 ]}
+                                {...rowActionsFocusProps}
                               />
                             </Td>
                           )}
@@ -502,43 +492,26 @@ const ModelsPage: React.FC = () => {
         </ConditionalRender>
       </PageSection>
 
-      <Modal
-        variant="medium"
-        aria-labelledby={MODEL_FORM_TITLE_ID}
-        aria-describedby={MODEL_FORM_DESCRIPTION_ID}
+      <FormModal
+        id="model-form-modal"
         isOpen={modalState != null}
+        formKey={formKey}
+        title={
+          modelToEdit != null
+            ? t("agentic.model.edit")
+            : t("agentic.model.create")
+        }
+        description={
+          modelToEdit != null
+            ? t("agentic.model.editDescription")
+            : t("agentic.model.createDescription")
+        }
         onClose={() => setModalState(null)}
       >
-        {modalState != null && (
-          <ModelForm
-            key={formKey}
-            model={modalState === "create" ? null : modalState}
-            onClose={() => {
-              setModalState(null);
-              refetch();
-            }}
-          />
-        )}
-      </Modal>
+        <ModelForm model={modelToEdit} onClose={() => setModalState(null)} />
+      </FormModal>
 
-      {modelToDelete && (
-        <ConfirmDialog
-          title={t("agentic.model.deleteTitle")}
-          message={t("agentic.model.deleteBody", {
-            model: modelToDelete.name,
-          })}
-          isOpen
-          confirmBtnVariant={ButtonVariant.danger}
-          confirmBtnLabel={t("actions.delete")}
-          cancelBtnLabel={t("actions.cancel")}
-          onCancel={() => setModelToDelete(null)}
-          onClose={() => setModelToDelete(null)}
-          onConfirm={() => {
-            deleteModel(modelToDelete.id);
-            setModelToDelete(null);
-          }}
-        />
-      )}
+      {deleteDialog}
       {modelToSetDefault && (
         <ConfirmDialog
           title={t("agentic.model.setDefaultTitle")}

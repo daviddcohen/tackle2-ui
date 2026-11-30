@@ -42,6 +42,7 @@ import {
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
+import { useModalReturnFocus } from "@app/pages/agentic/components/menu-return-focus";
 import {
   planSkillsState,
   useCreateMigrationPlanMutation,
@@ -178,6 +179,7 @@ export const PlanWizard: React.FC<PlanWizardProps> = ({
 }) => {
   const { t } = useTranslation();
   const { pushNotification } = React.useContext(NotificationsContext);
+  useModalReturnFocus(isOpen);
   const {
     agents,
     isLoading: isLoadingAgents,

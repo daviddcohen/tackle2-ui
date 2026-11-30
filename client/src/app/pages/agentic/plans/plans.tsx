@@ -53,13 +53,14 @@ import {
 } from "@app/components/action-props";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { LinkTarget, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
+import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
 import {
   useFetchAgents,
   useFetchMigrationPlans,
   useFetchModels,
 } from "@app/queries/agentic";
 import { agenticWorkflowsWriteScopes } from "@app/scopes";
-import { openModalAfterMenuClose, universalComparator } from "@app/utils/utils";
+import { universalComparator } from "@app/utils/utils";
 
 import { useRunMigrationPlanLauncher } from "../components/run-migration-plan-launcher";
 
@@ -138,7 +139,11 @@ const MigrationPlansPage: React.FC = () => {
   const canRunPlans = launcher.open != null;
   const hasRowActions = canManagePlans || canRunPlans;
 
-  const { requestDelete, dialog: deleteDialog } = useDeletePlanDialog();
+  const createButtonRef = React.useRef<HTMLButtonElement>(null);
+  const { requestDelete, dialog: deleteDialog } = useDeletePlanDialog(
+    undefined,
+    createButtonRef
+  );
 
   const [isWizardOpen, setIsWizardOpen] = React.useState(false);
   const [planToEdit, setPlanToEdit] = React.useState<MigrationPlan | null>(
@@ -263,10 +268,8 @@ const MigrationPlansPage: React.FC = () => {
           {
             title: t("actions.edit"),
             onClick: () => {
-              openModalAfterMenuClose(() => {
-                setPlanToEdit(plan);
-                setIsWizardOpen(true);
-              });
+              setPlanToEdit(plan);
+              setIsWizardOpen(true);
             },
             ...managedActionProps(
               plan.operatorManaged,
@@ -282,11 +285,9 @@ const MigrationPlansPage: React.FC = () => {
           {
             title: t("agentic.execution.startMigration"),
             onClick: () =>
-              openModalAfterMenuClose(() =>
-                launcher.open?.(
-                  plan.applicationImpact?.applications ?? [],
-                  preflightPlanOf(plan)
-                )
+              launcher.open?.(
+                plan.applicationImpact?.applications ?? [],
+                preflightPlanOf(plan)
               ),
             ...disabledActionProps(
               getRunBlocker(plan, canManagePlans, t),
@@ -301,7 +302,7 @@ const MigrationPlansPage: React.FC = () => {
           { isSeparator: true },
           {
             title: t("actions.delete"),
-            onClick: () => openModalAfterMenuClose(() => requestDelete(plan)),
+            onClick: () => requestDelete(plan),
             ...deleteActionProps(
               plan.operatorManaged
                 ? t("agentic.common.managedByKonveyor")
@@ -350,6 +351,7 @@ const MigrationPlansPage: React.FC = () => {
                   {canManagePlans && (
                     <ToolbarItem>
                       <Button
+                        ref={createButtonRef}
                         type="button"
                         id="create-migration-plan"
                         variant={ButtonVariant.primary}
@@ -461,7 +463,10 @@ const MigrationPlansPage: React.FC = () => {
                         </Td>
                         {hasRowActions && (
                           <Td isActionCell>
-                            <ActionsColumn items={rowActions(plan)} />
+                            <ActionsColumn
+                              items={rowActions(plan)}
+                              {...rowActionsFocusProps}
+                            />
                           </Td>
                         )}
                       </TableRowContentWithControls>

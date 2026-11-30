@@ -40,7 +40,6 @@ import {
   MAX_LABELS,
 } from "../../components/detail-section";
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
-import { searchWithFrom } from "../../components/skill-origin";
 import { StageAttentionAlert } from "../../components/stage-attention-alert";
 import { StageRunsTable } from "../../components/stage-runs-table";
 import {
@@ -263,8 +262,7 @@ const PlanRunDetail: React.FC = () => {
         {...runLink(
           generatePath(DevPaths.migrationPlanDetails, {
             planId: planRun.planId,
-          }),
-          `?from=run-${runId}`
+          })
         )}
       >
         {planRun.planName}
@@ -313,8 +311,7 @@ const PlanRunDetail: React.FC = () => {
                   to: runLink(
                     generatePath(DevPaths.skillDetails, {
                       skillId: skill.id,
-                    }),
-                    `?from=run-${runId}`
+                    })
                   ),
                 }))}
               />
@@ -394,7 +391,6 @@ const PlanRunDetail: React.FC = () => {
             stageRuns={planRun.stageRuns}
             runId={planRun.id}
             linkTo={runLink}
-            origin={`?from=run-${runId}`}
             agentRuns={{
               agentRuns,
               isLoading: isLoadingAgentRuns,
@@ -422,9 +418,7 @@ const PlanRunDetail: React.FC = () => {
           <StageSkillsTable
             skills={planRun.skills}
             context="run"
-            linkTo={(pathname, search) =>
-              runLink(pathname, searchWithFrom(search, `run-${runId}`))
-            }
+            linkTo={runLink}
             // Many applications: their Every stage groups start collapsed,
             // the stages stay open.
             defaultExpanded={

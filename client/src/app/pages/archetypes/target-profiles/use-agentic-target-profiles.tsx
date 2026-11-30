@@ -17,19 +17,15 @@ import {
   ManageSkillsTarget,
   useCanManageSkills,
 } from "@app/pages/agentic/components/manage-skills-modal";
+import { useModalReturnFocus } from "@app/pages/agentic/components/menu-return-focus";
 import { useFetchSkills } from "@app/queries/agentic";
 import { agenticWorkflowsReadScopes, archetypesWriteScopes } from "@app/scopes";
-import { openModalAfterMenuClose } from "@app/utils/utils";
 
 import { AssignMigrationPlanModal } from "../components/assign-migration-plan-modal";
 import { AssignedMigrationPlan } from "../components/assigned-migration-plan";
 import { useTargetProfilePlans } from "../hooks/useTargetProfilePlans";
 
-import {
-  CREATE_BUTTON_ID,
-  rowKebabSelector,
-} from "./target-profile-row-actions";
-import { useRowModal } from "./use-row-modal";
+import { CREATE_BUTTON_ID } from "./target-profile-row-actions";
 
 export interface AgenticTargetProfilesOptions {
   archetype: Archetype | undefined;
@@ -76,12 +72,13 @@ export const useAgenticTargetProfiles = ({
   const profileSkills = (profile: TargetProfile) =>
     attachedSkillsFor(skills, "targetProfile", profile.id);
 
-  const planModal = useRowModal<"plan", TargetProfile>(
-    rowKebabSelector,
-    CREATE_BUTTON_ID
+  const [planProfile, setPlanProfile] = React.useState<TargetProfile | null>(
+    null
   );
-  const planProfile = planModal.itemFor("plan");
-  // Not a row modal: ManageSkillsModal returns focus to the kebab itself.
+  // Back to the row's kebab, or to Create once the row is gone (as the page's
+  // own row modals do).
+  useModalReturnFocus(planProfile != null, CREATE_BUTTON_ID);
+  // ManageSkillsModal returns focus to the kebab itself.
   const [skillsTarget, setSkillsTarget] =
     React.useState<ManageSkillsTarget | null>(null);
 
@@ -94,7 +91,7 @@ export const useAgenticTargetProfiles = ({
             title: plans.getAssignedPlan(profile.id)
               ? t("agentic.archetype.changePlan")
               : t("agentic.archetype.assignPlan"),
-            onClick: () => planModal.open("plan", profile),
+            onClick: () => setPlanProfile(profile),
             ...disabledActionProps(
               isPlansError ? t("agentic.archetype.plansNotLoaded") : undefined,
               "left",
@@ -109,14 +106,12 @@ export const useAgenticTargetProfiles = ({
             title: t("agentic.skill.manageSkills.title"),
             // When skills cannot be read, the modal says so.
             onClick: () =>
-              openModalAfterMenuClose(() =>
-                setSkillsTarget({
-                  scope: "targetProfile",
-                  id: profile.id,
-                  name: profile.name,
-                  archetype: { id: archetype.id, name: archetype.name },
-                })
-              ),
+              setSkillsTarget({
+                scope: "targetProfile",
+                id: profile.id,
+                name: profile.name,
+                archetype: { id: archetype.id, name: archetype.name },
+              }),
           },
         ]
       : []),
@@ -223,7 +218,7 @@ export const useAgenticTargetProfiles = ({
             plans={plans.migrationPlans}
             isPlansError={isPlansError}
             linkTo={linkTo}
-            onClose={planModal.close}
+            onClose={() => setPlanProfile(null)}
           />
         )}
         {canManageSkills && (

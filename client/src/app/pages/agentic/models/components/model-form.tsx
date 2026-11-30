@@ -12,7 +12,6 @@ import {
   Form,
   ModalBody,
   ModalFooter,
-  ModalHeader,
   Skeleton,
   Stack,
 } from "@patternfly/react-core";
@@ -40,10 +39,6 @@ import {
 } from "@app/queries/agentic";
 import { useFetchIdentities } from "@app/queries/identities";
 import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
-
-/** Ids of the form's modal title and description, for the Modal that hosts the form. */
-export const MODEL_FORM_TITLE_ID = "model-form-title";
-export const MODEL_FORM_DESCRIPTION_ID = "model-form-description";
 
 /** Hub identity kinds that can hold a model provider's API key. */
 export const MODEL_CREDENTIAL_KINDS: readonly IdentityKind[] = ["bearer"];
@@ -391,16 +386,6 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
 
   return (
     <>
-      <ModalHeader
-        labelId={MODEL_FORM_TITLE_ID}
-        descriptorId={MODEL_FORM_DESCRIPTION_ID}
-        title={model ? t("agentic.model.edit") : t("agentic.model.create")}
-        description={
-          model
-            ? t("agentic.model.editDescription")
-            : t("agentic.model.createDescription")
-        }
-      />
       <ModalBody>
         {statusAlert ? (
           <Stack hasGutter>
