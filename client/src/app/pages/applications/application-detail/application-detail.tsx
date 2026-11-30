@@ -26,7 +26,7 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import { useFetchApplicationById } from "@app/queries/applications";
 import { isNotFoundError } from "@app/queries/retry";
@@ -109,7 +109,7 @@ const ApplicationDetail: React.FC<{ applicationId: number }> = ({
   );
   const { applications } = useDecoratedApplications(baseApplications, tasks);
   const application = applications.find((a) => a.id === applicationId);
-  const { breadcrumbs, linkCrumbs } = useEntityBreadcrumbs(
+  const { breadcrumbs, linkCrumbs } = useBreadcrumbs(
     application?.name ?? t("terms.application"),
     [{ title: t("sidebar.applicationInventory"), path: DevPaths.applications }]
   );

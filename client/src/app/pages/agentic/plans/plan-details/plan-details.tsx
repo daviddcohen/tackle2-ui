@@ -21,7 +21,7 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import {
   useFetchMigrationPlanById,
@@ -115,7 +115,7 @@ const PlanDetailsPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useUrlTab(PLAN_DETAIL_TABS, "details");
 
-  const { breadcrumbs, linkCrumbs: planChildCrumbs } = useEntityBreadcrumbs(
+  const { breadcrumbs, linkCrumbs: planChildCrumbs } = useBreadcrumbs(
     migrationPlan?.name ?? t("agentic.entity.migrationPlan"),
     [
       {

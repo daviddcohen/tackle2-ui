@@ -19,8 +19,7 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { breadcrumbTo, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import {
   useFetchPlanRun,
   useFetchPlanRunAgentRuns,
@@ -64,7 +63,7 @@ const PlanRunDetail: React.FC = () => {
   // After a decision the alert goes: focus moves to the new status.
   const statusLineRef = React.useRef<HTMLDivElement>(null);
 
-  const { breadcrumbs, linkCrumbs: runChildCrumbs } = useEntityBreadcrumbs(
+  const { breadcrumbs, linkCrumbs: runChildCrumbs } = useBreadcrumbs(
     planRun?.name ?? t("agentic.entity.planRun"),
     [{ title: t("sidebar.planRuns"), path: DevPaths.planRuns }]
   );
