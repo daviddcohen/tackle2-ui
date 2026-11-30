@@ -173,6 +173,31 @@ describe("TaskDetailsBase auto-refresh", () => {
     consoleError.mockRestore();
   });
 
+  it("resumes polling after an error once a refresh succeeds", async () => {
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    fetchTask
+      .mockResolvedValueOnce(task("Running"))
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValue(task("Running"));
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    renderDetails();
+    await screen.findByText("state: Running");
+
+    await advance(POLL * 3);
+    expect(fetchTask).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole("button", { name: "terms.refresh" }));
+    await waitFor(() => expect(fetchTask).toHaveBeenCalledTimes(3));
+
+    await advance(POLL);
+    expect(fetchTask).toHaveBeenCalledTimes(4);
+    await advance(POLL);
+    expect(fetchTask).toHaveBeenCalledTimes(5);
+    consoleError.mockRestore();
+  });
+
   it("shows new attachments without re-creating the viewer", async () => {
     const { mountedEditors, resetFakeEditors } = jest.requireMock(
       "@monaco-editor/react"
@@ -212,7 +237,7 @@ describe("TaskDetailsBase auto-refresh", () => {
     renderDetails();
     await screen.findByText("state: Running");
 
-    await user.click(screen.getByRole("button", { name: "refresh-task" }));
+    await user.click(screen.getByRole("button", { name: "terms.refresh" }));
 
     await waitFor(() => expect(fetchTask).toHaveBeenCalledTimes(2));
     expect(fetchTaskDocument).toHaveBeenCalledTimes(2);

@@ -279,6 +279,14 @@ export const useFetchTaskAttachmentById = ({
   };
 };
 
+/** True when the task can no longer change (it succeeded, failed or was canceled). */
+export const isTaskTerminal = (task: Pick<Task<object>, "state">) =>
+  TaskStates.Terminal.includes(task.state ?? "");
+
+/**
+ * Fetch one task. With a `refetchInterval`, the task is polled until it reaches
+ * a terminal state; polling pauses while the query is errored.
+ */
 export const useFetchTaskByID = (
   taskId?: number,
   refetchInterval: number | false = false
@@ -289,7 +297,10 @@ export const useFetchTaskByID = (
     select: (task: Task<object> | null) =>
       !task ? null : calculateSyntheticTaskState(task),
     enabled: !!taskId,
-    refetchInterval,
+    refetchInterval: (task, query) =>
+      task != null && isTaskTerminal(task)
+        ? false
+        : pollUnlessErrored(query, refetchInterval),
   });
 
   return {
