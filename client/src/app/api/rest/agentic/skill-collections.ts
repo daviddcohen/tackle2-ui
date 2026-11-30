@@ -15,7 +15,7 @@ import {
   toSkillCollection,
   toSkillCollectionSpec,
 } from "../../../agentic/adapters";
-import type { SkillCard } from "../../agentic/contract";
+import type * as Crd from "../../agentic/contract";
 import * as hub from "../agent-runs";
 
 import { FieldPaths, assertAllExist, hubCall } from "./errors";
@@ -36,7 +36,9 @@ const COLLECTION_FIELDS: FieldPaths = {
   "spec.skills": "skills",
 };
 
-const skillNames = (cards: SkillCard[] | undefined): NameIndex | undefined =>
+const skillNames = (
+  cards: Crd.SkillCard[] | undefined
+): NameIndex | undefined =>
   cards != null
     ? new Map(
         cards.map((card) => [card.metadata.name ?? "", toSkill(card).name])
@@ -60,17 +62,73 @@ export const getSkillCollectionById = async (collectionId: EntityId) => {
   return toSkillCollection(collection, skillNames(cards));
 };
 
-export const createSkillCollection = async (request: SkillCollectionRequest) =>
-  toSkillCollection(
+/**
+ * The Agent writes that make `wanted` exactly the Agents that use the
+ * collection: one spec per Agent whose `spec.skillCollections` changes. A
+ * new collection (`isNew`) only joins the Agents selected: an Agent that
+ * already names it holds a reference from before it (to a deleted
+ * collection of the same name). An unknown Agent and operator-managed
+ * Agents (the operator reverts their spec) are refused.
+ */
+const collectionAgentWrites = (
+  collectionId: EntityId,
+  wanted: Set<string>,
+  all: Crd.AgentResource[],
+  isNew: boolean
+) => {
+  assertAllExist(
+    wanted,
+    all.map(({ metadata }) => metadata.name ?? ""),
+    "Agents"
+  );
+  return all.flatMap((agent) => {
+    const name = agent.metadata.name ?? "";
+    const refs = agent.spec.skillCollections ?? [];
+    const has = refs.some(({ ref }) => ref === collectionId);
+    const isWanted = wanted.has(name);
+    if (has === isWanted || (isNew && !isWanted)) return [];
+    if (isOperatorManaged(agent)) {
+      throw new Error(
+        `${toDisplayName(agent.metadata, agent.spec)} is managed by Konveyor and cannot be changed here.`
+      );
+    }
+    const skillCollections = has
+      ? refs.filter(({ ref }) => ref !== collectionId)
+      : [...refs, { ref: collectionId }];
+    return [{ name, spec: { ...agent.spec, skillCollections } }];
+  });
+};
+
+/**
+ * Creates the collection. `agents` are the Agents the caller adds it to
+ * next (`updateSkillCollectionAgents` with `isNew`): they are checked before
+ * the POST, so a refused Agent leaves no collection behind. Undefined: no
+ * Agent is read.
+ */
+export const createSkillCollection = async ({
+  agents,
+  ...request
+}: SkillCollectionRequest & { agents?: IdRef[] }) => {
+  const metadata = toCreateMetadata(request.name);
+  if (agents != null && agents.length > 0) {
+    collectionAgentWrites(
+      metadata.name ?? "",
+      new Set(agents.map(({ id }) => id)),
+      await hubCall(hub.getAgents),
+      true
+    );
+  }
+  return toSkillCollection(
     await hubCall(
       () =>
         hub.createSkillCollection(
-          toCreateMetadata(request.name),
+          metadata,
           toSkillCollectionSpec(request, {}, [], proposedFields())
         ),
       COLLECTION_FIELDS
     )
   );
+};
 
 /**
  * Replaces the collection's spec over its current one. Without
@@ -174,42 +232,29 @@ export const updateSkillCollectionMemberships = async ({
 /**
  * Makes `agents` exactly the Agents that use the SkillCollection: one PUT per
  * Agent whose `spec.skillCollections` changes (not atomic, last write wins).
- * Every change is checked before the first write; an unknown collection or
- * Agent and operator-managed Agents are refused.
+ * Undefined `agents` (not known) leaves every Agent as it is, with nothing
+ * read or written; `[]` removes the collection from all. A collection just
+ * created (`isNew`) is only added to Agents. Every change is checked before
+ * the first write; an unknown collection or Agent and operator-managed
+ * Agents are refused.
  */
 export const updateSkillCollectionAgents = async ({
   collectionId,
   agents,
+  isNew = false,
 }: {
   collectionId: EntityId;
-  agents: IdRef[];
+  agents?: IdRef[];
+  isNew?: boolean;
 }) => {
+  if (agents == null) return;
   const wanted = new Set(agents.map(({ id }) => id));
   // The collection must exist: an unknown one is a 404 before any write.
   const [, all] = await Promise.all([
     hubCall(() => hub.getSkillCollection(collectionId)),
     hubCall(hub.getAgents),
   ]);
-  assertAllExist(
-    wanted,
-    all.map(({ metadata }) => metadata.name ?? ""),
-    "Agents"
-  );
-  const changes = all.flatMap((agent) => {
-    const name = agent.metadata.name ?? "";
-    const refs = agent.spec.skillCollections ?? [];
-    const has = refs.some(({ ref }) => ref === collectionId);
-    if (has === wanted.has(name)) return [];
-    if (isOperatorManaged(agent)) {
-      throw new Error(
-        `${toDisplayName(agent.metadata, agent.spec)} is managed by Konveyor and cannot be changed here.`
-      );
-    }
-    const skillCollections = has
-      ? refs.filter(({ ref }) => ref !== collectionId)
-      : [...refs, { ref: collectionId }];
-    return [{ name, spec: { ...agent.spec, skillCollections } }];
-  });
+  const changes = collectionAgentWrites(collectionId, wanted, all, isNew);
   for (const { name, spec } of changes) {
     await hubCall(() => hub.updateAgent(name, spec));
   }

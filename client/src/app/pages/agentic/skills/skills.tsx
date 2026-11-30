@@ -8,6 +8,7 @@ import {
   Tabs,
 } from "@patternfly/react-core";
 
+import { capabilities } from "@app/agentic/capabilities";
 import { PageHeader } from "@app/components/PageHeader";
 import { DetailTabPanel } from "@app/components/entity-detail/entity-detail";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
@@ -34,7 +35,11 @@ const SkillsPage: React.FC = () => {
         <PageHeader
           title={t("agentic.skill.title")}
           description={
-            <Content component="p">{t("agentic.skill.description")}</Content>
+            <Content component="p">
+              {capabilities.hubScopeSkills
+                ? t("agentic.skill.description")
+                : t("agentic.skill.descriptionAgentsOnly")}
+            </Content>
           }
           breadcrumbs={[]}
         />
@@ -43,7 +48,7 @@ const SkillsPage: React.FC = () => {
         <Tabs
           activeKey={activeTab}
           onSelect={(_e, key) => setActiveTab(key)}
-          tabListAriaLabel={t("agentic.skills.tabsLabel")}
+          tabListAriaLabel={t("agentic.skill.tabsLabel")}
         >
           <Tab
             eventKey="skills"

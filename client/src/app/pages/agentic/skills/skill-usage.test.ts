@@ -1,16 +1,38 @@
-import { TFunction } from "i18next";
-
 import { Agent, Skill, SkillCollection } from "@app/agentic";
-import { englishT } from "@app/test-config/english-i18n";
+import { withCapabilities } from "@app/test-config/capabilities";
+import { renderHook } from "@app/test-config/test-utils";
 
 import {
-  getCollectionDeleteBlockedReason,
-  getSkillAttachmentParts,
-  getSkillDeleteBlockedReason,
-  getSkillUsageParts,
+  useCollectionDeleteBlockedReason,
+  useSkillAttachmentParts,
+  useSkillDeleteBlockedReason,
+  useSkillUsageParts,
 } from "./skill-usage";
 
-const t = englishT as unknown as TFunction;
+jest.mock("react-i18next", () =>
+  jest.requireActual("@app/test-config/english-i18n")
+);
+
+// The functions the usage hooks return, rendered before each test.
+let getSkillUsageParts: ReturnType<typeof useSkillUsageParts>;
+let getSkillAttachmentParts: ReturnType<typeof useSkillAttachmentParts>;
+let getSkillDeleteBlockedReason: ReturnType<typeof useSkillDeleteBlockedReason>;
+let getCollectionDeleteBlockedReason: ReturnType<
+  typeof useCollectionDeleteBlockedReason
+>;
+beforeEach(() => {
+  const { result } = renderHook(() => ({
+    usageParts: useSkillUsageParts(),
+    attachmentParts: useSkillAttachmentParts(),
+    skillDeleteBlockedReason: useSkillDeleteBlockedReason(),
+    collectionDeleteBlockedReason: useCollectionDeleteBlockedReason(),
+  }));
+  getSkillUsageParts = result.current.usageParts;
+  getSkillAttachmentParts = result.current.attachmentParts;
+  getSkillDeleteBlockedReason = result.current.skillDeleteBlockedReason;
+  getCollectionDeleteBlockedReason =
+    result.current.collectionDeleteBlockedReason;
+});
 
 const skill = (associations?: number): Skill => ({
   id: "7",
@@ -49,11 +71,10 @@ const application = {
   resource: { id: 3, name: "Customer Management" },
 };
 
-describe("getSkillUsageParts", () => {
+describe("useSkillUsageParts", () => {
   it("counts each type in origin order, collections after agents", () => {
     expect(
       getSkillUsageParts(
-        t,
         {
           associations: [
             application,
@@ -68,33 +89,32 @@ describe("getSkillUsageParts", () => {
   });
 
   it("leaves out zero types, and collections that are not loaded", () => {
-    expect(getSkillUsageParts(t, skill(0), 0)).toEqual([]);
+    expect(getSkillUsageParts(skill(0), 0)).toEqual([]);
     expect(
-      getSkillUsageParts(t, { associations: [archetype] }, undefined)
+      getSkillUsageParts({ associations: [archetype] }, undefined)
     ).toEqual(["1 archetype"]);
   });
 
   it("is unknown when the attachments are unknown", () => {
-    expect(getSkillUsageParts(t, skill(), 2)).toBeUndefined();
+    expect(getSkillUsageParts(skill(), 2)).toBeUndefined();
   });
 
   it("names attachments without collections", () => {
     expect(
-      getSkillAttachmentParts(t, [archetype, ...skill(1).associations!])
+      getSkillAttachmentParts([archetype, ...skill(1).associations!])
     ).toEqual(["1 agent", "1 archetype"]);
   });
 });
 
-describe("getSkillDeleteBlockedReason", () => {
+describe("useSkillDeleteBlockedReason", () => {
   it("names what it is attached to and its collections", () => {
     expect(
-      getSkillDeleteBlockedReason(t, skill(6), [collection("1", ["7"])])
+      getSkillDeleteBlockedReason(skill(6), [collection("1", ["7"])])
     ).toBe(
       "This skill is attached to 6 agents, and is in 1 skill collection. Remove it from them before deleting it."
     );
     expect(
       getSkillDeleteBlockedReason(
-        t,
         { ...skill(1), associations: [...skill(1).associations!, archetype] },
         []
       )
@@ -104,12 +124,11 @@ describe("getSkillDeleteBlockedReason", () => {
   });
 
   it("names only the count that blocks", () => {
-    expect(getSkillDeleteBlockedReason(t, skill(1), [])).toBe(
+    expect(getSkillDeleteBlockedReason(skill(1), [])).toBe(
       "This skill is attached to 1 agent. Remove it from that agent before deleting it."
     );
     expect(
       getSkillDeleteBlockedReason(
-        t,
         { ...skill(0), associations: [application] },
         []
       )
@@ -117,11 +136,11 @@ describe("getSkillDeleteBlockedReason", () => {
       "This skill is attached to 1 application. Remove it from that application before deleting it."
     );
     // Counts things, not types: two agents are "them".
-    expect(getSkillDeleteBlockedReason(t, skill(2), [])).toBe(
+    expect(getSkillDeleteBlockedReason(skill(2), [])).toBe(
       "This skill is attached to 2 agents. Remove it from them before deleting it."
     );
     expect(
-      getSkillDeleteBlockedReason(t, skill(0), [
+      getSkillDeleteBlockedReason(skill(0), [
         collection("1", ["7"]),
         collection("2", ["7"]),
       ])
@@ -132,33 +151,57 @@ describe("getSkillDeleteBlockedReason", () => {
 
   it("allows the delete of an unused skill", () => {
     expect(
-      getSkillDeleteBlockedReason(t, skill(0), [collection("1", ["8"])])
+      getSkillDeleteBlockedReason(skill(0), [collection("1", ["8"])])
     ).toBeUndefined();
   });
 
   it("blocks while usage is unknown", () => {
     const unchecked = "Usage could not be checked. Try again later.";
-    expect(getSkillDeleteBlockedReason(t, skill(), [])).toBe(unchecked);
-    expect(getSkillDeleteBlockedReason(t, skill(0), undefined)).toBe(unchecked);
+    expect(getSkillDeleteBlockedReason(skill(), [])).toBe(unchecked);
+    expect(getSkillDeleteBlockedReason(skill(0), undefined)).toBe(unchecked);
+  });
+
+  it("counts only the agents without Hub-scope skills", () => {
+    withCapabilities({ hubScopeSkills: false });
+    expect(
+      getSkillUsageParts(
+        { associations: [application, ...skill(2).associations!, archetype] },
+        1
+      )
+    ).toEqual(["2 agents", "1 collection"]);
+    expect(
+      getSkillDeleteBlockedReason(
+        { ...skill(1), associations: [...skill(1).associations!, archetype] },
+        []
+      )
+    ).toBe(
+      "This skill is attached to 1 agent. Remove it from that agent before deleting it."
+    );
+    expect(
+      getSkillDeleteBlockedReason(
+        { ...skill(0), associations: [application] },
+        []
+      )
+    ).toBeUndefined();
   });
 });
 
-describe("getCollectionDeleteBlockedReason", () => {
+describe("useCollectionDeleteBlockedReason", () => {
   it("counts the agents that use the collection", () => {
     expect(
-      getCollectionDeleteBlockedReason(t, "1", [
+      getCollectionDeleteBlockedReason("1", [
         agent("1", ["1"]),
         agent("2", ["1", "2"]),
         agent("3", ["2"]),
       ])
     ).toBe("Used by 2 agents. Remove it from those agents before deleting it.");
-    expect(getCollectionDeleteBlockedReason(t, "3", [agent("1", ["1"])])).toBe(
+    expect(getCollectionDeleteBlockedReason("3", [agent("1", ["1"])])).toBe(
       undefined
     );
   });
 
   it("blocks while the agents are unknown", () => {
-    expect(getCollectionDeleteBlockedReason(t, "1", undefined)).toBe(
+    expect(getCollectionDeleteBlockedReason("1", undefined)).toBe(
       "Usage could not be checked. Try again later."
     );
   });

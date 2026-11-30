@@ -9,18 +9,15 @@ import {
   Button,
   ButtonVariant,
   Form,
-  FormHelperText,
-  HelperText,
-  HelperTextItem,
-  Modal,
   ModalBody,
   ModalFooter,
-  ModalHeader,
   Skeleton,
 } from "@patternfly/react-core";
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
 import { SkillCollection, SkillCollectionRequest } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
+import { agenticErrorReason } from "@app/agentic/errors";
 import { useHasSomeScopes } from "@app/auth";
 import { FilterSelectOptionProps } from "@app/components/FilterToolbar/FilterToolbar";
 import { MultiSelect } from "@app/components/FilterToolbar/components/MultiSelect";
@@ -30,7 +27,7 @@ import {
   HookFormPFTextInput,
 } from "@app/components/HookFormPFFields";
 import { NotificationsContext } from "@app/components/NotificationsContext";
-import { useModalReturnFocus } from "@app/pages/agentic/components/menu-return-focus";
+import { FormModal } from "@app/pages/agentic/components/form-modal";
 import {
   PICKER_MENU_HEIGHT,
   PICKER_MENU_POPPER,
@@ -44,19 +41,25 @@ import {
   useUpdateSkillCollectionMutation,
 } from "@app/queries/agentic";
 import { agenticAgentsWriteScopes } from "@app/scopes";
-import {
-  duplicateNameCheck,
-  getAxiosErrorMessage,
-  isSameSet,
-} from "@app/utils/utils";
+import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
 
 import { getAgentsUsingCollection } from "../skill-usage";
 
+import {
+  MembershipMultiSelect,
+  useReverseMembershipField,
+} from "./membership-field";
+import { saveFieldError } from "./save-field-error";
+
 const FORM_ID = "skill-collection-form";
-const TITLE_ID = "skill-collection-modal-title";
-const SUBMIT_ID = "skill-collection-form-submit";
 const AGENTS_TOGGLE_ID = "skill-collection-agents";
-const AGENTS_HELPER_ID = `${AGENTS_TOGGLE_ID}-input-helper`;
+
+/**
+ * The fields a refused save can name. An error on Skills shows under the
+ * picker but cannot take focus (the shared MultiSelect takes no ref), so
+ * focus stays where the save started.
+ */
+const SERVER_CHECKED_FIELDS = ["name", "description", "skills"] as const;
 
 interface FormValues {
   name: string;
@@ -66,59 +69,115 @@ interface FormValues {
 }
 
 export interface SkillCollectionFormProps {
+  /** The collection to edit; create when null. */
   collection: SkillCollection | null;
   onClose: () => void;
+  /** Shown above the form: what an edit changes. */
+  notice?: React.ReactNode;
   /** Told when a save starts and ends, so the modal can stay open. */
   onSavingChange?: (isSaving: boolean) => void;
 }
 
 export interface SkillCollectionModalProps {
   isOpen: boolean;
+  /** Changes on every opening, so each one mounts a fresh form (`useFormModalState`). */
+  formKey: React.Key;
   /** The collection to edit; create when null. */
   collection: SkillCollection | null;
   onClose: () => void;
 }
 
-/** Create or edit a skill collection. */
+/**
+ * How many agents an edit reaches. Until the agents are known it never looks
+ * like "not used": a skeleton while they load, a usage-unchecked warning if
+ * they fail. The count is the one the delete reason uses.
+ */
+const UsageNotice: React.FC<{ collection: SkillCollection }> = ({
+  collection,
+}) => {
+  const { t } = useTranslation();
+  const { agents, isLoading, fetchError } = useFetchAgents();
+  if (isLoading) {
+    return (
+      <Skeleton
+        width="50%"
+        className={spacing.mbLg}
+        screenreaderText={t("terms.loading")}
+      />
+    );
+  }
+  const count =
+    fetchError != null
+      ? undefined
+      : getAgentsUsingCollection(collection.id, agents).length;
+  if (count === 0) return null;
+  return (
+    <Alert
+      variant="warning"
+      isInline
+      isPlain
+      // Below the modal title (h1) in the heading order.
+      component="h2"
+      title={
+        count == null
+          ? t("agentic.skillCollection.editUsageUnchecked")
+          : t("agentic.skillCollection.editWarning", { count })
+      }
+      className={spacing.mbLg}
+    />
+  );
+};
+
+/** Create or edit a skill collection, from the list and the collection page. */
 export const SkillCollectionModal: React.FC<SkillCollectionModalProps> = ({
   isOpen,
+  formKey,
   collection,
   onClose,
 }) => {
-  useModalReturnFocus(isOpen);
+  const { t } = useTranslation();
   // Escape and the close button wait for the save: the collection and its
   // agents are two writes, and the second must not run out of sight.
   const [isSaving, setIsSaving] = React.useState(false);
   return (
-    <Modal
+    <FormModal
       id="skill-collection-modal"
-      variant="medium"
       isOpen={isOpen}
+      formKey={formKey}
+      title={
+        collection
+          ? t("agentic.skillCollection.edit")
+          : t("agentic.skillCollection.create")
+      }
+      description={
+        capabilities.skillExclusions
+          ? t("agentic.skillCollection.formDescription")
+          : t("agentic.skillCollection.formDescriptionNoExclusions")
+      }
       onClose={() => {
         if (!isSaving) onClose();
       }}
-      aria-labelledby={TITLE_ID}
     >
-      {/* mounted only while open, so every opening starts from the collection */}
-      {isOpen && (
-        <SkillCollectionForm
-          collection={collection}
-          onClose={onClose}
-          onSavingChange={setIsSaving}
-        />
-      )}
-    </Modal>
+      <SkillCollectionForm
+        collection={collection}
+        onClose={onClose}
+        onSavingChange={setIsSaving}
+        notice={collection != null && <UsageNotice collection={collection} />}
+      />
+    </FormModal>
   );
 };
 
-/** The modal's header, body and footer. */
+/** The skill collection modal's body and footer. */
 export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
   collection,
   onClose,
+  notice,
   onSavingChange,
 }) => {
   const { t } = useTranslation();
   const { pushNotification } = React.useContext(NotificationsContext);
+  const submitRef = React.useRef<HTMLButtonElement>(null);
   const { skills } = useFetchSkills();
   const { skillCollections } = useFetchSkillCollections();
   const {
@@ -127,54 +186,11 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
     isFetching: isFetchingAgents,
     fetchError: agentsError,
   } = useFetchAgents();
-  // The edit warning counts the agents the same way as the delete reason.
-  // Until the agents are known it never looks like "not used": a
-  // skeleton while they load, a usage-unchecked warning if they fail.
-  const agentsUsingCollection =
-    collection == null || isLoadingAgents || agentsError != null
-      ? 0
-      : getAgentsUsingCollection(collection.id, agents).length;
-  const isUsageUnchecked =
-    collection != null && !isLoadingAgents && agentsError != null;
-
   // Using a collection is stored on each agent, so the Agents field needs
   // agent write access. Without it nothing is sent.
   const canManageAgents = useHasSomeScopes(agenticAgentsWriteScopes);
-  // Known after a fresh read, not from the cache alone: the save replaces
-  // the whole set, so a stale start could undo someone else's change.
-  const isAgentsKnown =
-    !isLoadingAgents && !isFetchingAgents && agentsError == null;
-  const agentsOfCollection = React.useMemo(
-    () =>
-      collection == null
-        ? []
-        : getAgentsUsingCollection(collection.id, agents).map(
-            (agent) => agent.id
-          ),
-    [agents, collection]
-  );
-  // Captured once, after the first fresh read, so a background refetch never
-  // resets the user's selection; the save compares against it.
-  const [initialAgents, setInitialAgents] = React.useState<
-    string[] | undefined
-  >(() => (isAgentsKnown ? agentsOfCollection : undefined));
-  const isAgentsDisabled = !canManageAgents || initialAgents == null;
-  // The operator reconciles managed agents, so they cannot be changed here.
-  const lockedAgents = (initialAgents ?? []).filter(
-    (id) => agents.find((agent) => agent.id === id)?.operatorManaged
-  );
-  const agentOptions: FilterSelectOptionProps[] = [...agents]
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((agent) => ({
-      value: agent.id,
-      label: agent.name,
-      optionProps: agent.operatorManaged
-        ? {
-            isAriaDisabled: true,
-            description: t("agentic.common.managedByKonveyor"),
-          }
-        : undefined,
-    }));
+  // Names the Hub refused as taken: they fail the duplicate check from now on.
+  const [takenNames, setTakenNames] = React.useState<string[]>([]);
 
   const options: FilterSelectOptionProps[] = skills.map((skill) => ({
     value: skill.id,
@@ -189,9 +205,11 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
       .test(
         "duplicate-name",
         t("agentic.skillCollection.validation.nameDuplicate"),
-        (value) => duplicateNameCheck(skillCollections, collection, value ?? "")
+        (value = "") =>
+          duplicateNameCheck(skillCollections, collection, value) &&
+          !takenNames.includes(value.trim())
       ),
-    // Optional: the SkillCollection CRD has no description field.
+    // Optional: shown and sent only with `entityDescriptions`.
     description: string()
       .trim()
       .max(500, t("agentic.skillCollection.validation.descriptionMaximum")),
@@ -206,6 +224,7 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
     control,
     handleSubmit,
     setValue,
+    setError,
     getFieldState,
     resetField,
     formState: { dirtyFields, isValid, isSubmitting },
@@ -214,10 +233,37 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
       name: collection?.name ?? "",
       description: collection?.description ?? "",
       skills: collection?.skills.map((s) => s.id) ?? [],
-      agents: initialAgents ?? [],
+      // The agents that use the collection, once read (`onKnown`).
+      agents: [],
     },
     mode: "all",
     resolver: yupResolver(schema),
+  });
+
+  // The operator reconciles managed agents, so they cannot be changed here.
+  const agentsField = useReverseMembershipField({
+    holders: agents,
+    isLoading: isLoadingAgents,
+    isFetching: isFetchingAgents,
+    error: agentsError,
+    holds: (agent) =>
+      collection != null &&
+      (agent.skillCollections ?? []).some(({ id }) => id === collection.id),
+    canManage: canManageAgents,
+    lockOf: (agent) =>
+      agent.operatorManaged ? "managedByKonveyor" : undefined,
+    locks: [
+      {
+        id: "managedByKonveyor",
+        description: t("agentic.common.managedByKonveyor"),
+        helper: (names) =>
+          t("agentic.skillCollection.agentsLocked", {
+            count: names.length,
+            names,
+          }),
+      },
+    ],
+    onKnown: (initial) => resetField("agents", { defaultValue: initial }),
   });
 
   const selectedSkills = useWatch({ control, name: "skills" });
@@ -226,30 +272,21 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
   // starting set in another order is no change.
   const hasChanges =
     Object.keys(dirtyFields).some((name) => name !== "agents") ||
-    (!isAgentsDisabled &&
-      initialAgents != null &&
-      !isSameSet(selectedAgents, initialAgents));
+    agentsField.isChanged(selectedAgents);
 
-  // The agents may load after the form opens: then they become the field's
-  // starting value, unless the user already changed it.
-  React.useEffect(() => {
-    if (initialAgents != null || !isAgentsKnown) {
-      return;
-    }
-    setInitialAgents(agentsOfCollection);
-    if (!getFieldState("agents").isDirty) {
-      resetField("agents", { defaultValue: agentsOfCollection });
-    }
-  }, [
-    agentsOfCollection,
-    getFieldState,
-    initialAgents,
-    isAgentsKnown,
-    resetField,
-  ]);
-
-  const notifyError = (error: AxiosError) =>
+  const fieldErrorOf = (error: unknown) =>
+    saveFieldError(
+      error,
+      capabilities.entityDescriptions
+        ? SERVER_CHECKED_FIELDS
+        : SERVER_CHECKED_FIELDS.filter((name) => name !== "description"),
+      { name: t("agentic.skillCollection.validation.nameDuplicate") }
+    );
+  const notifyError = (error: AxiosError) => {
+    // A failure about one field is shown on that field instead.
+    if (fieldErrorOf(error) != null) return;
     pushNotification({ title: getAxiosErrorMessage(error), variant: "danger" });
+  };
   // The submit handler sequences the writes and shows the success toast once
   // every write is done; the hooks only report their own failure.
   const onWritten = () => undefined;
@@ -272,15 +309,23 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
       })
     );
 
-  const onSubmit = async (values: FormValues) => {
+  const save = async (values: FormValues) => {
     const payload: SkillCollectionRequest = {
       name: values.name.trim(),
-      description: values.description.trim(),
+      // Without `entityDescriptions` the field is hidden: the collection
+      // keeps what it has.
+      description: capabilities.entityDescriptions
+        ? values.description.trim()
+        : (collection?.description ?? ""),
       skills: values.skills.map((id) => ({ id })),
     };
     // The collection must exist before agents can use it: write it first,
-    // then the agents if they changed.
+    // then the agents if they changed. A new collection is checked against
+    // its agents before it is created.
     // When only the agents changed, the collection is not rewritten.
+    const agentsToWrite = agentsField.isChanged(values.agents)
+      ? values.agents.map((id) => ({ id }))
+      : undefined;
     const isCollectionChanged = (
       ["name", "description", "skills"] as const
     ).some((name) => getFieldState(name).isDirty);
@@ -292,23 +337,34 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
         }
         collectionId = collection.id;
       } else {
-        collectionId = (await createCollection(payload)).id;
+        collectionId = (
+          await createCollection({ ...payload, agents: agentsToWrite })
+        ).id;
       }
-    } catch {
-      // The hook showed the failure; the modal stays open to retry.
-      document.getElementById(SUBMIT_ID)?.focus();
+    } catch (error) {
+      // The modal stays open to retry; the hook showed any other failure.
+      const fieldError = fieldErrorOf(error);
+      if (fieldError == null) {
+        submitRef.current?.focus();
+        return;
+      }
+      if (agenticErrorReason(error) === "AlreadyExists") {
+        setTakenNames((names) => [...names, payload.name]);
+      }
+      setError(
+        fieldError.field,
+        { type: "server", message: fieldError.message },
+        { shouldFocus: true }
+      );
       return;
     }
 
-    if (
-      !isAgentsDisabled &&
-      initialAgents != null &&
-      !isSameSet(values.agents, initialAgents)
-    ) {
+    if (agentsToWrite != null) {
       try {
         await updateAgents({
           collectionId,
-          agents: values.agents.map((id) => ({ id })),
+          agents: agentsToWrite,
+          isNew: collection == null,
         });
       } catch {
         // The collection is saved and the hook showed a warning. Close
@@ -329,46 +385,21 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
     onClose();
   };
 
+  const onSubmit = async (values: FormValues) => {
+    onSavingChange?.(true);
+    try {
+      await save(values);
+    } finally {
+      onSavingChange?.(false);
+    }
+  };
+
   const isSaving = isSubmitting || isCreating || isUpdating || isUpdatingAgents;
-  // isSubmitting covers the whole handler, both writes included.
-  React.useEffect(() => {
-    onSavingChange?.(isSubmitting);
-  }, [isSubmitting, onSavingChange]);
-  React.useEffect(() => () => onSavingChange?.(false), [onSavingChange]);
 
   return (
     <>
-      <ModalHeader
-        title={
-          collection
-            ? t("agentic.skillCollection.edit")
-            : t("agentic.skillCollection.create")
-        }
-        description={t("agentic.skillCollection.formDescription")}
-        labelId={TITLE_ID}
-      />
       <ModalBody>
-        {collection != null && isLoadingAgents ? (
-          <Skeleton
-            width="50%"
-            className={spacing.mbLg}
-            screenreaderText={t("terms.loading")}
-          />
-        ) : isUsageUnchecked || agentsUsingCollection > 0 ? (
-          <Alert
-            variant="warning"
-            isInline
-            isPlain
-            title={
-              isUsageUnchecked
-                ? t("agentic.skillCollection.editUsageUnchecked")
-                : t("agentic.skillCollection.editWarning", {
-                    count: agentsUsingCollection,
-                  })
-            }
-            className={spacing.mbLg}
-          />
-        ) : null}
+        {notice}
         <Form id={FORM_ID} onSubmit={handleSubmit(onSubmit)}>
           <HookFormPFTextInput
             control={control}
@@ -376,15 +407,24 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
             label={t("terms.name")}
             fieldId="skill-collection-name"
             isRequired
+            // The Hub keeps a resource's name: it is set at create.
+            isDisabled={collection != null}
+            helperText={
+              collection != null
+                ? t("agentic.skillCollection.nameReadOnly")
+                : undefined
+            }
           />
-          <HookFormPFTextArea
-            control={control}
-            name="description"
-            label={t("terms.description")}
-            fieldId="skill-collection-description"
-            rows={2}
-            resizeOrientation="vertical"
-          />
+          {capabilities.entityDescriptions && (
+            <HookFormPFTextArea
+              control={control}
+              name="description"
+              label={t("terms.description")}
+              fieldId="skill-collection-description"
+              rows={2}
+              resizeOrientation="vertical"
+            />
+          )}
           <HookFormPFGroupController
             control={control}
             name="skills"
@@ -432,95 +472,30 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
             name="agents"
             label={t("agentic.skillCollection.agents")}
             fieldId={`${AGENTS_TOGGLE_ID}-input`}
-            renderInput={({ field: { value } }) => (
-              <>
-                <MultiSelect
-                  toggleId={AGENTS_TOGGLE_ID}
-                  toggleAriaLabel={t("agentic.skillCollection.selectAgents")}
-                  ariaLabel={t("agentic.skillCollection.agents")}
-                  inputAriaLabel={t("agentic.skillCollection.agents")}
-                  inputAriaDescribedBy={AGENTS_HELPER_ID}
-                  maxMenuHeight={PICKER_MENU_HEIGHT}
-                  popperProps={PICKER_MENU_POPPER}
-                  values={value}
-                  options={agentOptions}
-                  lockedValues={lockedAgents}
-                  isDisabled={isAgentsDisabled}
-                  hasCheckbox
-                  hasBadge
-                  hasChips
-                  onSelect={(selection) => {
-                    if (
-                      !selection ||
-                      isAgentsDisabled ||
-                      lockedAgents.includes(selection)
-                    ) {
-                      return;
-                    }
-                    setValue(
-                      "agents",
-                      value.includes(selection)
-                        ? value.filter((id) => id !== selection)
-                        : [...value, selection],
-                      { shouldDirty: true, shouldValidate: true }
-                    );
-                  }}
-                  onClear={() => {
-                    if (isAgentsDisabled) return;
-                    setValue(
-                      "agents",
-                      value.filter((id) => lockedAgents.includes(id)),
-                      { shouldDirty: true, shouldValidate: true }
-                    );
-                  }}
-                  placeholderText={t("agentic.skillCollection.selectAgents")}
-                />
-                {/* Own helper: it has a warning variant and a second line. */}
-                <FormHelperText id={AGENTS_HELPER_ID}>
-                  <HelperText>
-                    {/* Only a failed first read leaves the field disabled
-                        and unsent; after that, a failed refetch changes
-                        nothing the save does. */}
-                    {initialAgents == null && agentsError != null ? (
-                      <HelperTextItem variant="warning">
-                        {t("agentic.skillCollection.agentsUnavailable")}
-                      </HelperTextItem>
-                    ) : initialAgents == null ? (
-                      // Never an empty field that reads as "used by no
-                      // agent" while they load.
-                      <HelperTextItem>
-                        {t("agentic.skillCollection.agentsLoading")}
-                      </HelperTextItem>
-                    ) : (
-                      <HelperTextItem>
-                        {canManageAgents
-                          ? t("agentic.skillCollection.agentsHelper")
-                          : t("agentic.skill.agentsReadOnly")}
-                      </HelperTextItem>
-                    )}
-                    {canManageAgents && lockedAgents.length > 0 && (
-                      // A locked chip has no remove button to explain it.
-                      <HelperTextItem>
-                        {t("agentic.skillCollection.agentsLocked", {
-                          count: lockedAgents.length,
-                          names: lockedAgents.map(
-                            (id) =>
-                              agents.find((agent) => agent.id === id)?.name ??
-                              id
-                          ),
-                        })}
-                      </HelperTextItem>
-                    )}
-                  </HelperText>
-                </FormHelperText>
-              </>
+            renderInput={({ field: { value, onChange } }) => (
+              <MembershipMultiSelect
+                membership={agentsField}
+                toggleId={AGENTS_TOGGLE_ID}
+                label={t("agentic.skillCollection.agents")}
+                placeholder={t("agentic.skillCollection.selectAgents")}
+                value={value}
+                onChange={onChange}
+                helperText={{
+                  loading: t("agentic.skillCollection.agentsLoading"),
+                  unavailable: t("agentic.skillCollection.agentsUnavailable"),
+                  editable: capabilities.skillExclusions
+                    ? t("agentic.skillCollection.agentsHelper")
+                    : t("agentic.skillCollection.agentsHelperNoExclusions"),
+                  readOnly: t("agentic.skill.agentsReadOnly"),
+                }}
+              />
             )}
           />
         </Form>
       </ModalBody>
       <ModalFooter>
         <Button
-          id={SUBMIT_ID}
+          ref={submitRef}
           type="submit"
           form={FORM_ID}
           variant={ButtonVariant.primary}

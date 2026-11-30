@@ -115,6 +115,10 @@ export interface SkillRequest {
   imageRef?: string;
   /** Absent means `skill` (the CRD default). */
   loadPolicy?: SkillLoadPolicy;
+  /**
+   * Every association of the skill. Absent (not known) leaves them all as
+   * they are, with nothing read or written; `[]` removes them all.
+   */
   associations?: SkillAssociationRequest[];
 }
 

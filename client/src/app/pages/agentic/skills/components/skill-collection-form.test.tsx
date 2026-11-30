@@ -18,6 +18,7 @@ import {
   stubAgentic,
   stubAgenticError,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   act,
   createMockNotifications,
@@ -25,6 +26,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -32,6 +34,10 @@ import {
   SkillCollectionForm,
   SkillCollectionModal,
 } from "./skill-collection-form";
+
+jest.mock("react-i18next", () =>
+  jest.requireActual("@app/test-config/english-i18n")
+);
 
 const mockGrantedScopes = { agents: true };
 jest.mock("@app/auth", () => {
@@ -63,6 +69,41 @@ const collection: SkillCollection = {
   skills: [{ id: "1", name: "Corporate coding standards" }],
 };
 
+const AGENTS_HELPER =
+  "These agents can use every skill in this skill collection in every stage they run, unless a migration plan excludes it. This also updates each agent's skill collections.";
+const MANAGED_BY_KONVEYOR =
+  "Managed by Konveyor. Changes are reverted automatically.";
+
+const nameInput = () => screen.getByRole("textbox", { name: "Name" });
+const descriptionInput = () =>
+  screen.getByRole("textbox", { name: "Description" });
+const skillsInput = () => screen.getByRole("combobox", { name: "Skills" });
+const agentsInput = () => screen.getByRole("combobox", { name: "Agents" });
+/**
+ * The Agents picker. Skills and Agents each have a "Current selections" list
+ * and a "Clear input value" button, so queries are scoped to the picker: the
+ * parent of its "Select agents" toggle button.
+ */
+const agentsPicker = () =>
+  within(screen.getByRole("button", { name: "Select agents" }).parentElement!);
+const agentChips = () =>
+  agentsPicker().getByRole("list", { name: "Current selections" });
+const chipRemoveButton = (name: string) =>
+  agentsPicker().queryByRole("button", { name: `Remove ${name}` });
+
+/** The edit notice: a warning Alert whose title is an h2. */
+const usageWarning = (text: string) =>
+  screen.findByRole("heading", { level: 2, name: new RegExp(text) });
+
+const pickSkill = async (
+  user: ReturnType<typeof userEvent.setup>,
+  name: string
+) => {
+  await user.click(skillsInput());
+  await user.click(await screen.findByText(name));
+  await user.keyboard("{Escape}");
+};
+
 describe("SkillCollectionForm", () => {
   beforeEach(() => {
     stubAgentic(server, {
@@ -76,21 +117,11 @@ describe("SkillCollectionForm", () => {
     recordAgenticWrites(server, "skillCollections", {});
   });
 
-  const nameInput = () => screen.getByRole("textbox", { name: /terms.name/ });
-  const descriptionInput = () =>
-    screen.getByRole("textbox", { name: /terms.description/ });
-
   it("rejects a duplicate name and an over-long name", async () => {
     const user = userEvent.setup();
     render(<SkillCollectionForm collection={null} onClose={jest.fn()} />);
     // A valid skill selection, so only the name keeps Create disabled.
-    await user.click(
-      document.querySelector<HTMLInputElement>(
-        "#skill-collection-skills-select-input"
-      )!
-    );
-    await user.click(await screen.findByText("Quarkus"));
-    await user.keyboard("{Escape}");
+    await pickSkill(user, "Quarkus");
     await user.type(nameInput(), "security AND compliance");
     await user.type(descriptionInput(), "dup");
     // duplicateNameCheck is case-sensitive (upstream behaviour): exact match only
@@ -98,62 +129,188 @@ describe("SkillCollectionForm", () => {
     await user.type(nameInput(), "Security and compliance");
     expect(
       await screen.findByText(
-        "agentic.skillCollection.validation.nameDuplicate"
+        "A skill collection with this name already exists."
       )
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "actions.create" })
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
 
     await user.clear(nameInput());
     await user.type(nameInput(), "x".repeat(121));
     expect(
-      await screen.findByText("agentic.skillCollection.validation.nameMaximum")
+      await screen.findByText("Name must be at most 120 characters.")
     ).toBeInTheDocument();
   });
 
-  it("warns on edit how many agents use the collection", async () => {
-    render(<SkillCollectionForm collection={collection} onClose={jest.fn()} />);
+  it("keeps the name on edit and asks for one on create", async () => {
+    const { unmount } = render(
+      <SkillCollectionForm collection={collection} onClose={jest.fn()} />
+    );
+    expect(nameInput()).toBeDisabled();
+    expect(nameInput()).toHaveValue("Security and compliance");
+    expect(nameInput()).toHaveAccessibleDescription(
+      "Names cannot be changed after creation."
+    );
+    unmount();
+
+    render(<SkillCollectionForm collection={null} onClose={jest.fn()} />);
+    expect(nameInput()).toBeEnabled();
+    expect(nameInput()).toHaveAccessibleDescription("");
     expect(
-      await screen.findByText("agentic.skillCollection.editWarning")
+      screen.queryByText("Names cannot be changed after creation.")
+    ).not.toBeInTheDocument();
+  });
+
+  it("titles the modal and warns on edit how many agents use the collection", async () => {
+    render(
+      <SkillCollectionModal
+        isOpen
+        formKey={1}
+        collection={collection}
+        onClose={jest.fn()}
+      />
+    );
+    expect(
+      screen.getByRole("heading", { name: "Edit skill collection" })
     ).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      "Agents that use this skill collection use all of its skills in every stage they run, unless a migration plan excludes them."
+    );
+    expect(
+      await usageWarning("Used by 1 agent. Changes apply to it.")
+    ).toBeInTheDocument();
+  });
+
+  it("says what agents get, unless a plan excludes it, with skill exclusions", async () => {
+    render(
+      <SkillCollectionModal
+        isOpen
+        formKey={1}
+        collection={collection}
+        onClose={jest.fn()}
+      />
+    );
+    await waitFor(() => expect(agentsInput()).toBeEnabled());
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      "Agents that use this skill collection use all of its skills in every stage they run, unless a migration plan excludes them."
+    );
+    expect(agentsInput()).toHaveAccessibleDescription(AGENTS_HELPER);
+  });
+
+  it("says what agents get without plan exclusions where a plan cannot exclude a skill", async () => {
+    withCapabilities({ skillExclusions: false });
+    render(
+      <SkillCollectionModal
+        isOpen
+        formKey={1}
+        collection={collection}
+        onClose={jest.fn()}
+      />
+    );
+    await waitFor(() => expect(agentsInput()).toBeEnabled());
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      "Agents that use this skill collection use all of its skills in every stage they run."
+    );
+    expect(agentsInput()).toHaveAccessibleDescription(
+      "These agents can use every skill in this skill collection in every stage they run. This also updates each agent's skill collections."
+    );
+  });
+
+  it("has no warning on edit when no agent uses the collection", async () => {
+    stubAgentic(server, {
+      agents: [{ id: "2", name: "Test Runner" }] as Agent[],
+    });
+    render(
+      <SkillCollectionModal
+        isOpen
+        formKey={1}
+        collection={collection}
+        onClose={jest.fn()}
+      />
+    );
+    await waitFor(() => expect(agentsInput()).toBeEnabled());
+    expect(screen.queryByText("Loading")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Used by/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Usage could not be checked/)).toBeNull();
   });
 
   it("never looks unused while the agents load or after they fail", async () => {
     stubAgenticError(server, "agents", 500);
-    render(<SkillCollectionForm collection={collection} onClose={jest.fn()} />);
-    expect(await screen.findByText("terms.loading")).toBeInTheDocument();
+    render(
+      <SkillCollectionModal
+        isOpen
+        formKey={1}
+        collection={collection}
+        onClose={jest.fn()}
+      />
+    );
+    expect(await screen.findByText("Loading")).toBeInTheDocument();
     expect(
-      await screen.findByText(
-        "agentic.skillCollection.editUsageUnchecked",
-        undefined,
+      await screen.findByRole(
+        "heading",
+        {
+          level: 2,
+          name: /Usage could not be checked\. Changes apply to every agent that uses this collection\./,
+        },
         { timeout: 5000 }
       )
     ).toBeInTheDocument();
-    expect(screen.queryByText("terms.loading")).toBeNull();
-    expect(
-      screen.queryByText("agentic.skillCollection.editWarning")
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading")).toBeNull();
+    expect(screen.queryByText(/Used by/)).not.toBeInTheDocument();
   });
 
-  it("has no warning when creating", async () => {
-    render(<SkillCollectionForm collection={null} onClose={jest.fn()} />);
-    await screen.findByRole("button", { name: "actions.create" });
-    await waitFor(() =>
-      expect(
-        screen.queryByText("agentic.skillCollection.editWarning")
-      ).not.toBeInTheDocument()
+  it("titles the modal and has no warning when creating", async () => {
+    render(
+      <SkillCollectionModal
+        isOpen
+        formKey={1}
+        collection={null}
+        onClose={jest.fn()}
+      />
     );
+    expect(
+      screen.getByRole("heading", { name: "Create skill collection" })
+    ).toBeInTheDocument();
+    await screen.findByRole("button", { name: "Create" });
+    await waitFor(() => expect(agentsInput()).toBeEnabled());
+    expect(screen.queryByText(/Used by/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Usage could not be checked/)).toBeNull();
+    expect(screen.queryByText("Loading")).not.toBeInTheDocument();
   });
 
   it("keeps Save disabled until something changes", async () => {
     const user = userEvent.setup();
     render(<SkillCollectionForm collection={collection} onClose={jest.fn()} />);
-    const save = screen.getByRole("button", { name: "actions.save" });
+    const save = screen.getByRole("button", { name: "Save" });
     // valid but untouched
     await waitFor(() => expect(save).toBeDisabled());
     await user.type(descriptionInput(), " More.");
     await waitFor(() => expect(save).toBeEnabled());
+  });
+
+  it("hides the description and creates without one when descriptions are off", async () => {
+    withCapabilities({ entityDescriptions: false });
+    const writes = recordAgenticWrites(server, "skillCollections", {
+      create: defaultReply,
+    });
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(<SkillCollectionForm collection={null} onClose={onClose} />);
+
+    expect(
+      screen.queryByRole("textbox", { name: "Description" })
+    ).not.toBeInTheDocument();
+    await user.type(nameInput(), "New collection");
+    await pickSkill(user, "Quarkus");
+    await user.tab();
+    const create = screen.getByRole("button", { name: "Create" });
+    await waitFor(() => expect(create).toBeEnabled());
+    // jsdom does not submit through the footer button's `form` attribute.
+    fireEvent.submit(document.getElementById("skill-collection-form")!);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.create).toEqual([
+      { name: "New collection", description: "", skills: [{ id: "2" }] },
+    ]);
   });
 });
 
@@ -197,21 +354,6 @@ describe("SkillCollectionForm agents", () => {
     recordWrites({});
   });
 
-  const nameInput = () => screen.getByRole("textbox", { name: /terms.name/ });
-  const descriptionInput = () =>
-    screen.getByRole("textbox", { name: /terms.description/ });
-  const agentsInput = () =>
-    document.querySelector<HTMLInputElement>("#skill-collection-agents-input")!;
-  const agentChips = () =>
-    document.querySelector<HTMLElement>(
-      '[data-ouia-component-id="skill-collection-agents-chip-group"]'
-    );
-  const chipRemoveButton = (name: string) =>
-    agentChips()
-      ?.querySelector(`span[aria-label="${name}"]`)
-      ?.closest(".pf-v6-c-label")
-      ?.querySelector("button");
-
   const renderForm = (
     current: SkillCollection | null,
     notifications = createMockNotifications(),
@@ -227,9 +369,7 @@ describe("SkillCollectionForm agents", () => {
 
   const submit = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.tab();
-    const button = screen.getByRole("button", {
-      name: /^actions\.(save|create)$/,
-    });
+    const button = screen.getByRole("button", { name: /^(Save|Create)$/ });
     await waitFor(() => expect(button).toBeEnabled());
     // jsdom does not submit through the footer button's `form` attribute.
     fireEvent.submit(document.getElementById("skill-collection-form")!);
@@ -245,28 +385,29 @@ describe("SkillCollectionForm agents", () => {
   };
 
   it("has one Agents field, no sections, and starts from the agents that use it", async () => {
-    renderForm(collection);
+    render(
+      <SkillCollectionModal
+        isOpen
+        formKey={1}
+        collection={collection}
+        onClose={jest.fn()}
+      />
+    );
 
     // Four fields: no FormSection groups.
-    expect(screen.queryByText("terms.general")).not.toBeInTheDocument();
-    expect(screen.queryByText("agentic.skill.usage")).not.toBeInTheDocument();
+    expect(screen.queryByText("General")).not.toBeInTheDocument();
+    expect(screen.queryByText("Usage")).not.toBeInTheDocument();
     await waitFor(() => expect(agentsInput()).toBeEnabled());
-    expect(
-      screen.getByRole("combobox", {
-        name: "agentic.skillCollection.agents",
-      })
-    ).toHaveAccessibleDescription(
-      "agentic.skillCollection.agentsHelper agentic.skillCollection.agentsLocked"
+    expect(agentsInput()).toHaveAccessibleDescription(
+      `${AGENTS_HELPER} Platform agent is managed by Konveyor and cannot be removed here.`
     );
     expect(agentChips()).toHaveTextContent("Code Migrator");
     expect(agentChips()).toHaveTextContent("Platform agent");
     expect(agentChips()).not.toHaveTextContent("Test Runner");
+    expect(screen.getByText(AGENTS_HELPER)).toBeInTheDocument();
+    // The edit warning counts the saved agents, the managed one too.
     expect(
-      screen.getByText("agentic.skillCollection.agentsHelper")
-    ).toBeInTheDocument();
-    // The edit warning still counts the saved agents.
-    expect(
-      screen.getByText("agentic.skillCollection.editWarning")
+      await usageWarning("Used by 2 agents. Changes apply to them.")
     ).toBeInTheDocument();
   });
 
@@ -276,19 +417,80 @@ describe("SkillCollectionForm agents", () => {
     await waitFor(() => expect(agentsInput()).toBeEnabled());
 
     expect(
-      screen.getByText("agentic.skillCollection.agentsLocked")
+      screen.getByText(
+        "Platform agent is managed by Konveyor and cannot be removed here."
+      )
     ).toBeInTheDocument();
     expect(chipRemoveButton("Platform agent")).toBeNull();
     expect(chipRemoveButton("Code Migrator")).not.toBeNull();
 
     await user.click(agentsInput());
+    // PatternFly renders checkbox options as menu items: no "option" role.
     const managed = await screen.findByRole("menuitem", {
       name: /Operator agent/,
     });
-    expect(managed).toHaveClass("pf-m-aria-disabled");
-    expect(managed).toHaveTextContent("agentic.common.managedByKonveyor");
-    await user.click(screen.getByText("Operator agent"));
+    expect(within(managed).getByRole("checkbox")).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+    expect(managed).toHaveTextContent(MANAGED_BY_KONVEYOR);
+    await user.click(within(managed).getByText("Operator agent"));
     expect(agentChips()).not.toHaveTextContent("Operator agent");
+  });
+
+  it("names the managed agent and why it stays", async () => {
+    stubAgentic(server, {
+      agents: [agents[0], agents[2], agents[3]],
+    });
+    renderForm(collection);
+    await waitFor(() => expect(agentsInput()).toBeEnabled());
+
+    expect(
+      screen.getByText(
+        "Platform agent is managed by Konveyor and cannot be removed here."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("names every managed agent in one sentence", async () => {
+    stubAgentic(server, {
+      agents: [
+        agents[2],
+        {
+          id: "5",
+          name: "Release agent",
+          skillCollections: [{ id: "1" }],
+          operatorManaged: true,
+        },
+      ] as Agent[],
+    });
+    renderForm(collection);
+    await waitFor(() => expect(agentsInput()).toBeEnabled());
+
+    expect(
+      screen.getByText(
+        "Platform agent and Release agent are managed by Konveyor and cannot be removed here."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("keeps managed agents when the selection is cleared", async () => {
+    recordWrites({ setAgents: defaultReply });
+    const user = userEvent.setup();
+    const { onClose } = renderForm(collection);
+    await waitFor(() => expect(agentsInput()).toBeEnabled());
+
+    await user.click(
+      agentsPicker().getByRole("button", { name: "Clear input value" })
+    );
+    expect(agentChips()).toHaveTextContent("Platform agent");
+    expect(agentChips()).not.toHaveTextContent("Code Migrator");
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.setAgents).toEqual([
+      { collectionId: "1", agents: [{ id: "3" }] },
+    ]);
   });
 
   it("sends nothing to the agents when they did not change", async () => {
@@ -303,7 +505,7 @@ describe("SkillCollectionForm agents", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(writes.setAgents).toEqual([]);
     expect(notifications.pushNotification).toHaveBeenCalledWith({
-      title: "agentic.skillCollection.updated",
+      title: "Skill collection updated",
       variant: "success",
     });
   });
@@ -312,7 +514,7 @@ describe("SkillCollectionForm agents", () => {
     const user = userEvent.setup();
     renderForm(collection);
     await waitFor(() => expect(agentsInput()).toBeEnabled());
-    const save = screen.getByRole("button", { name: "actions.save" });
+    const save = screen.getByRole("button", { name: "Save" });
     expect(save).toBeDisabled();
 
     await user.click(chipRemoveButton("Code Migrator")!);
@@ -359,6 +561,37 @@ describe("SkillCollectionForm agents", () => {
     await waitFor(() => expect(agentsInput()).toBeEnabled());
 
     await user.type(nameInput(), "New collection");
+    await pickSkill(user, "Quarkus");
+    await pickAgent(user, "Test Runner");
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.setAgents).toEqual([
+      { collectionId: "77", agents: [{ id: "2" }] },
+    ]);
+    expect(notifications.pushNotification).toHaveBeenCalledWith({
+      title: "Skill collection created",
+      variant: "success",
+    });
+  });
+
+  it("leaves an agent that already names the new collection as it is", async () => {
+    // The operator's Platform agent still names a deleted collection "77".
+    stubAgentic(server, {
+      skills,
+      skillCollections: [collection],
+      agents: agents.map((agent) =>
+        agent.id === "3"
+          ? { ...agent, skillCollections: [{ id: "77" }] }
+          : agent
+      ) as Agent[],
+    });
+    recordWrites({ create: createdAs77, setAgents: defaultReply });
+    const user = userEvent.setup();
+    const { onClose } = renderForm(null);
+    await waitFor(() => expect(agentsInput()).toBeEnabled());
+
+    await user.type(nameInput(), "New collection");
     await user.click(
       document.querySelector<HTMLInputElement>(
         "#skill-collection-skills-select-input"
@@ -370,13 +603,10 @@ describe("SkillCollectionForm agents", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+    // Only Test Runner is written: the Platform agent keeps its reference.
     expect(writes.setAgents).toEqual([
-      { collectionId: "77", agents: [{ id: "2" }] },
+      { collectionId: "77", agents: [{ id: "3" }, { id: "2" }] },
     ]);
-    expect(notifications.pushNotification).toHaveBeenCalledWith({
-      title: "agentic.skillCollection.created",
-      variant: "success",
-    });
   });
 
   it("keeps the chips and sends nothing without agent write access", async () => {
@@ -386,14 +616,14 @@ describe("SkillCollectionForm agents", () => {
     const { onClose } = renderForm(collection);
 
     expect(
-      await screen.findByText("agentic.skill.agentsReadOnly")
+      await screen.findByText(
+        "You need permission to edit agents to change this field."
+      )
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(agentChips()).toHaveTextContent("Code Migrator")
     );
-    expect(agentsInput().closest(".pf-v6-c-menu-toggle")).toHaveClass(
-      "pf-m-disabled"
-    );
+    expect(agentsInput()).toBeDisabled();
 
     await user.type(descriptionInput(), " More.");
     await submit(user);
@@ -408,16 +638,92 @@ describe("SkillCollectionForm agents", () => {
 
     // While loading the field never reads as "used by no agent".
     expect(agentsInput()).toBeDisabled();
+    expect(screen.getByText("Loading agents.")).toBeInTheDocument();
     expect(
-      screen.getByText("agentic.skillCollection.agentsLoading")
+      await screen.findByText(
+        "Agents could not be loaded. Saving leaves them unchanged."
+      )
     ).toBeInTheDocument();
-    expect(
-      await screen.findByText("agentic.skillCollection.agentsUnavailable")
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText("agentic.skillCollection.agentsLoading")
-    ).toBeNull();
+    expect(screen.queryByText("Loading agents.")).toBeNull();
     expect(agentsInput()).toBeDisabled();
+  });
+
+  describe("when the agents cannot be read", () => {
+    const AGENTS_UNAVAILABLE =
+      "Agents could not be loaded. Saving leaves them unchanged.";
+    // What a screen reader hears: the helper's error status.
+    const AGENTS_ERROR = `${AGENTS_UNAVAILABLE} : error status;`;
+
+    /** The picker's error state: a danger toggle and an error helper. */
+    const expectErrorState = () => {
+      expect(
+        document
+          .querySelector('[data-ouia-component-id="skill-collection-agents"]')
+          ?.closest(".pf-v6-c-menu-toggle")
+      ).toHaveClass("pf-m-danger");
+      expect(
+        screen
+          .getByText(AGENTS_UNAVAILABLE)
+          .closest(".pf-v6-c-helper-text__item")
+      ).toHaveClass("pf-m-error");
+    };
+
+    it("shows the picker's error state and saves the other fields with no Agent write", async () => {
+      // A 403 is not retried.
+      stubAgenticError(server, "agents", 403);
+      recordWrites({ update: defaultReply });
+      const user = userEvent.setup();
+      const { onClose } = renderForm(collection);
+
+      await waitFor(() =>
+        expect(agentsInput()).toHaveAccessibleDescription(AGENTS_ERROR)
+      );
+      expectErrorState();
+      expect(agentsInput()).toBeDisabled();
+
+      await user.type(descriptionInput(), " More.");
+      // The Hub answers again by Save: a save that sent no agents would now
+      // take the collection off Code Migrator.
+      stubAgentic(server, { agents: [agents[0], agents[1]] });
+      expect(agentsInput()).toHaveAccessibleDescription(AGENTS_ERROR);
+      await submit(user);
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(writes.update).toEqual([
+        {
+          id: "1",
+          name: "Security and compliance",
+          description: "Security skills. More.",
+          skills: [{ id: "1" }],
+        },
+      ]);
+      expect(writes.setAgents).toEqual([]);
+    });
+
+    it("creates with no Agent read or write", async () => {
+      // It stays: a create that read the Agents would fail or warn.
+      stubAgenticError(server, "agents", 403);
+      recordWrites({ create: createdAs77 });
+      const user = userEvent.setup();
+      const { onClose, notifications } = renderForm(null);
+      await waitFor(() =>
+        expect(agentsInput()).toHaveAccessibleDescription(AGENTS_ERROR)
+      );
+      expectErrorState();
+
+      await user.type(nameInput(), "New collection");
+      await pickSkill(user, "Quarkus");
+      await submit(user);
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(writes.create).toHaveLength(1);
+      expect(writes.setAgents).toEqual([]);
+      expect(notifications.pushNotification).toHaveBeenCalledTimes(1);
+      expect(notifications.pushNotification).toHaveBeenCalledWith({
+        title: "Skill collection created",
+        variant: "success",
+      });
+    });
   });
 
   /** A response that waits until the test releases it. */
@@ -450,9 +756,7 @@ describe("SkillCollectionForm agents", () => {
     );
 
     expect(agentsInput()).toBeDisabled();
-    expect(
-      screen.getByText("agentic.skillCollection.agentsLoading")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Loading agents.")).toBeInTheDocument();
     answer.release();
     await waitFor(() => expect(agentsInput()).toBeEnabled());
     expect(agentChips()).toHaveTextContent("Code Migrator");
@@ -483,11 +787,11 @@ describe("SkillCollectionForm agents", () => {
       ).toBe("error")
     );
     expect(
-      screen.queryByText("agentic.skillCollection.agentsUnavailable")
+      screen.queryByText(
+        "Agents could not be loaded. Saving leaves them unchanged."
+      )
     ).toBeNull();
-    expect(
-      screen.getByText("agentic.skillCollection.agentsHelper")
-    ).toBeInTheDocument();
+    expect(screen.getByText(AGENTS_HELPER)).toBeInTheDocument();
 
     await pickAgent(user, "Test Runner");
     // On the Hub the write reads the Agents first (one PUT per changed
@@ -504,7 +808,7 @@ describe("SkillCollectionForm agents", () => {
     );
   });
 
-  it("stays open on Escape while the two writes run", async () => {
+  it("stays open on Escape and the close button while the two writes run", async () => {
     const answer = held();
     recordWrites({
       setAgents: async () => {
@@ -514,7 +818,12 @@ describe("SkillCollectionForm agents", () => {
     const onClose = jest.fn();
     const user = userEvent.setup();
     render(
-      <SkillCollectionModal isOpen collection={collection} onClose={onClose} />
+      <SkillCollectionModal
+        isOpen
+        formKey={1}
+        collection={collection}
+        onClose={onClose}
+      />
     );
     await waitFor(() => expect(agentsInput()).toBeEnabled());
 
@@ -522,11 +831,10 @@ describe("SkillCollectionForm agents", () => {
     await submit(user);
 
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "actions.cancel" })
-      ).toBeDisabled()
+      expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled()
     );
     await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     answer.release();
@@ -548,13 +856,12 @@ describe("SkillCollectionForm agents", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(notifications.pushNotification).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: "agentic.skillCollection.agentsSaveFailed",
-        message: "agentic.skillCollection.agentsSaveFailedUpdated",
-        variant: "warning",
-      })
-    );
+    expect(notifications.pushNotification).toHaveBeenCalledWith({
+      title: "Some agent changes could not be saved",
+      message:
+        "The skill collection was saved. Test Runner is managed by Konveyor and cannot be changed here.",
+      variant: "warning",
+    });
     expect(notifications.pushNotification).not.toHaveBeenCalledWith(
       expect.objectContaining({ variant: "success" })
     );
@@ -578,7 +885,71 @@ describe("SkillCollectionForm agents", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(writes.setAgents).toEqual([]);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "actions.save" })).toHaveFocus()
+      expect(screen.getByRole("button", { name: "Save" })).toHaveFocus()
+    );
+  });
+
+  it("shows a taken name on the name field and keeps refusing it", async () => {
+    recordWrites({
+      create: agenticError(
+        500,
+        'skillcollections.agentic.konveyor.io "taken" already exists'
+      ),
+    });
+    const user = userEvent.setup();
+    const { onClose, notifications } = renderForm(null);
+    await waitFor(() => expect(agentsInput()).toBeEnabled());
+
+    await user.type(nameInput(), "taken");
+    await pickSkill(user, "Quarkus");
+    await pickAgent(user, "Test Runner");
+    await submit(user);
+
+    const duplicate = "A skill collection with this name already exists.";
+    expect(await screen.findByText(duplicate)).toBeInTheDocument();
+    expect(nameInput()).toHaveFocus();
+    expect(nameInput()).toHaveAttribute("aria-invalid", "true");
+    expect(notifications.pushNotification).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(writes.create).toHaveLength(1);
+    expect(writes.setAgents).toEqual([]);
+
+    // The Hub has the name: typing it again is refused before any request.
+    await user.clear(nameInput());
+    await user.type(nameInput(), "taken");
+    expect(await screen.findByText(duplicate)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+
+    await user.type(nameInput(), " too");
+    await waitFor(() =>
+      expect(screen.queryByText(duplicate)).not.toBeInTheDocument()
+    );
+  });
+
+  it("stays open with a danger toast and focus on Create when a create fails", async () => {
+    recordWrites({ create: agenticError(500, "Failed.") });
+    const user = userEvent.setup();
+    const { onClose, notifications } = renderForm(null);
+    await waitFor(() => expect(agentsInput()).toBeEnabled());
+
+    await user.type(nameInput(), "New collection");
+    await pickSkill(user, "Quarkus");
+    await pickAgent(user, "Test Runner");
+    await submit(user);
+
+    await waitFor(() =>
+      expect(notifications.pushNotification).toHaveBeenCalledWith({
+        title: "Failed.",
+        variant: "danger",
+      })
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(writes.setAgents).toEqual([]);
+    expect(
+      screen.queryByText("A skill collection with this name already exists.")
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create" })).toHaveFocus()
     );
   });
 });

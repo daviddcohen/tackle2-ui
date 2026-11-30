@@ -21,6 +21,7 @@ import {
   SkillPlacement,
   SkillPlan,
 } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { Archetype } from "@app/api/models";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ConditionalTableBody } from "@app/components/TableControls";
@@ -32,7 +33,6 @@ import {
 import { skillAssociationPath } from "@app/pages/agentic/paths";
 import { isResolveEndpointMissing } from "@app/queries/agentic";
 
-import { CountLink } from "../../components/count-link";
 import {
   DetailFacts,
   DetailSection,
@@ -40,16 +40,19 @@ import {
   LinkLabelItem,
   LinkLabels,
 } from "../../components/detail-section";
+import { CollectionAgentsCell } from "../components/collection-agents-cell";
 import {
-  USED_BY_AGENTS_ID,
-  getAgentsUsingCollection,
-  getSkillAssociationRows,
+  servedAssociationScopes,
+  useSkillAssociationRows,
 } from "../skill-usage";
 
 /** Names the "Attached to" section (a region), for links and tests. */
 const ATTACHED_TO_HEADING_ID = "skill-attached-to-heading";
 
-/** The facts of "Attached to", one per type, always all four (stable layout). */
+/**
+ * The facts of "Attached to", one per type this Hub serves, each shown even
+ * when empty (stable layout).
+ */
 const ATTACHED_TO_FACTS: [SkillAssociationScope, string][] = [
   ["agent", "agentic.skillDetail.attachedAgents"],
   ["archetype", "agentic.skillDetail.attachedArchetypes"],
@@ -67,6 +70,7 @@ export interface SkillUsageTabProps {
   isCollectionsError: boolean;
   /** Undefined while loading or after a failure. */
   agents: Agent[] | undefined;
+  isLoadingAgents: boolean;
   plans: SkillPlan[] | undefined;
   isLoadingPlans: boolean;
   plansError: unknown;
@@ -80,7 +84,7 @@ export interface SkillUsageTabProps {
 /**
  * The skill page's Usage tab: what the skill is attached to (a
  * facts list), the skill collections it is in, and the migration plans whose
- * stages get it, one row per plan and stage.
+ * stages get it, one row per plan and stage (with `skillPlans`).
  */
 export const SkillUsageTab: React.FC<SkillUsageTabProps> = (props) => (
   <DetailSections>
@@ -95,15 +99,18 @@ export const SkillUsageTab: React.FC<SkillUsageTabProps> = (props) => (
       isLoading={props.isLoadingCollections}
       isError={props.isCollectionsError}
       agents={props.agents}
+      isLoadingAgents={props.isLoadingAgents}
       linkTo={props.linkTo}
     />
-    <UsedInPlansSection
-      skill={props.skill}
-      plans={props.plans}
-      isLoading={props.isLoadingPlans}
-      error={props.plansError}
-      linkTo={props.linkTo}
-    />
+    {capabilities.skillPlans && (
+      <UsedInPlansSection
+        skill={props.skill}
+        plans={props.plans}
+        isLoading={props.isLoadingPlans}
+        error={props.plansError}
+        linkTo={props.linkTo}
+      />
+    )}
   </DetailSections>
 );
 
@@ -114,7 +121,11 @@ const AttachedToSection: React.FC<{
   linkTo: SkillLinkTo;
 }> = ({ skill, archetypes, isLoadingArchetypes, linkTo }) => {
   const { t } = useTranslation();
-  const associations = skill.associations;
+  const associationRows = useSkillAssociationRows();
+  const served = servedAssociationScopes();
+  const associations = skill.associations?.filter((association) =>
+    served.includes(association.scope)
+  );
   const count = associations?.length ?? 0;
 
   let content: React.ReactNode;
@@ -123,13 +134,19 @@ const AttachedToSection: React.FC<{
   } else if (count === 0) {
     content = (
       // Left-aligned like the tab's other empty sentences.
-      <Content component="p">{t("agentic.skillDetail.notAttached")}</Content>
+      <Content component="p">
+        {capabilities.hubScopeSkills
+          ? t("agentic.skillDetail.notAttached")
+          : t("agentic.skillDetail.notAttachedToAgent")}
+      </Content>
     );
   } else {
-    const rows = getSkillAssociationRows(t, associations, archetypes);
+    const rows = associationRows(associations, archetypes);
     content = (
       <DetailFacts
-        facts={ATTACHED_TO_FACTS.map(([scope, term]) => {
+        facts={ATTACHED_TO_FACTS.filter(([scope]) =>
+          served.includes(scope)
+        ).map(([scope, term]) => {
           const items: LinkLabelItem[] = rows
             .filter((row) => row.association.scope === scope)
             .map(({ association, name }) => {
@@ -170,7 +187,13 @@ const AttachedToSection: React.FC<{
           ? t("agentic.skillDetail.attachedToTitle", { count })
           : t("agentic.skillDetail.attachedTo")
       }
-      description={t("agentic.skillDetail.attachedToDescription")}
+      description={
+        capabilities.hubScopeSkills
+          ? t("agentic.skillDetail.attachedToDescription")
+          : capabilities.skillExclusions
+            ? t("agentic.skillDetail.attachedToAgentsDescription")
+            : t("agentic.skillDetail.attachedToAgentsDescriptionNoExclusions")
+      }
     >
       {content}
     </DetailSection>
@@ -182,38 +205,13 @@ const InCollectionsSection: React.FC<{
   isLoading: boolean;
   isError: boolean;
   agents: Agent[] | undefined;
+  isLoadingAgents: boolean;
   linkTo: SkillLinkTo;
-}> = ({ collections, isLoading, isError, agents, linkTo }) => {
+}> = ({ collections, isLoading, isError, agents, isLoadingAgents, linkTo }) => {
   const { t } = useTranslation();
   const hasRows = collections != null && collections.length > 0;
   const collectionPath = (id: string) =>
     generatePath(DevPaths.skillCollectionDetails, { collectionId: id });
-
-  const agentsCell = (collection: SkillCollection) => {
-    if (agents == null)
-      return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
-    const using = getAgentsUsingCollection(collection.id, agents);
-    if (using.length === 0)
-      return <EmptyTextMessage message={t("terms.none")} />;
-    if (using.length === 1)
-      return (
-        <Link
-          {...linkTo(
-            generatePath(DevPaths.agentDetails, { agentId: using[0].id }),
-            ""
-          )}
-        >
-          {using[0].name}
-        </Link>
-      );
-    return (
-      <CountLink
-        to={linkTo(collectionPath(collection.id), `#${USED_BY_AGENTS_ID}`)}
-      >
-        {t("agentic.skillCollection.agentCount", { count: using.length })}
-      </CountLink>
-    );
-  };
 
   return (
     <DetailSection
@@ -226,7 +224,11 @@ const InCollectionsSection: React.FC<{
       }
       // Only above rows: an empty section is its heading and empty state.
       description={
-        hasRows ? t("agentic.skillDetail.inCollectionsDescription") : undefined
+        !hasRows
+          ? undefined
+          : capabilities.skillExclusions
+            ? t("agentic.skillDetail.inCollectionsDescription")
+            : t("agentic.skillDetail.inCollectionsDescriptionNoExclusions")
       }
     >
       {collections != null && collections.length === 0 ? (
@@ -258,7 +260,12 @@ const InCollectionsSection: React.FC<{
                     </Link>
                   </Td>
                   <Td dataLabel={t("agentic.skillDetail.collectionAgents")}>
-                    {agentsCell(collection)}
+                    <CollectionAgentsCell
+                      collectionId={collection.id}
+                      agents={agents}
+                      isLoading={isLoadingAgents}
+                      linkTo={linkTo}
+                    />
                   </Td>
                 </Tr>
               ))}
@@ -399,7 +406,7 @@ const UsedInPlansSection: React.FC<{
                         {placement.excluded && (
                           <FlexItem>
                             <Label variant="outline" isCompact>
-                              {t("agentic.skillsTable.excluded")}
+                              {t("agentic.stageSkills.excluded")}
                             </Label>
                           </FlexItem>
                         )}

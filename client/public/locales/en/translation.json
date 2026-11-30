@@ -1601,6 +1601,7 @@
       "deleteDescription": "{{name}} will be deleted. This action cannot be undone.",
       "deleteTitle": "Delete skill?",
       "description": "Skills give agents migration knowledge. Attach a skill to an agent, archetype, target profile or application, or add it to a skill collection, so agents can use it.",
+      "descriptionAgentsOnly": "Skills give agents migration knowledge. Attach a skill to an agent, or add it to a skill collection, so agents can use it.",
       "edit": "Edit skill",
       "emptyDescription": "Create a skill, or import one from a Markdown file.",
       "emptyDescriptionReadOnly": "Skills appear here once they are created.",
@@ -1624,6 +1625,7 @@
       "validation": {
         "contentRequired": "Content is required for inline skills.",
         "descriptionMaximum": "Description must be at most 500 characters.",
+        "frontmatterNameDuplicate": "A skill with this frontmatter name already exists. Change the name in the frontmatter.",
         "imageRequired": "Image reference is required for OCI image skills.",
         "nameDuplicate": "A skill with this name already exists.",
         "nameMaximum": "Name must be at most 120 characters.",
@@ -1681,6 +1683,7 @@
         "agents": {
           "label": "Agents",
           "helper": "These agents can use this skill in every stage they run, unless a migration plan excludes it. This also updates each agent's skills.",
+          "helperNoExclusions": "These agents can use this skill in every stage they run. This also updates each agent's skills.",
           "placeholder": "Select agents"
         },
         "archetypes": {
@@ -1701,10 +1704,14 @@
         "skillCollections": {
           "label": "Skill collections",
           "helper": "Agents that use these skill collections use this skill in every stage they run, unless a migration plan excludes it. This also updates each skill collection's skills.",
+          "helperNoExclusions": "Agents that use these skill collections use this skill in every stage they run. This also updates each skill collection's skills.",
           "placeholder": "Select skill collections"
         }
       },
+      "agentsLocked_one": "{{names, list}} is managed by Konveyor and cannot be removed here.",
+      "agentsLocked_other": "{{names, list}} are managed by Konveyor and cannot be removed here.",
       "agentsReadOnly": "You need permission to edit agents to change this field.",
+      "agentsUnavailable": "Agents could not be loaded. Saving leaves them unchanged.",
       "editWarning": {
         "both": "This skill is attached to {{attachments, list}}, and is in {{collections}}. Changes apply everywhere it is attached.",
         "attachedOnly": "This skill is attached to {{attachments, list}}. Changes apply everywhere it is attached.",
@@ -1756,10 +1763,12 @@
         "application": "Agents can use these skills in every stage when they migrate this application.",
         "archetype": "Agents can use these skills in every stage when they migrate applications in this archetype, whichever target profile the run uses.",
         "targetProfile": "Agents can use these skills in every stage when a migration plan runs on this target profile."
-      }
+      },
+      "tabsLabel": "Skills and skill collections",
+      "attachmentsUnavailable": "Attachments could not be loaded. Saving leaves them unchanged.",
+      "attachmentsSavedWithAgents": "Attachments are saved with the agents, which could not be loaded. Saving leaves them unchanged."
     },
     "skills": {
-      "tabsLabel": "Skills and skill collections",
       "validation": {
         "noFrontmatter": "Content must start with a YAML frontmatter block (a line containing only ---).",
         "unterminatedFrontmatter": "Frontmatter is not closed: add a line containing only --- after the YAML header.",
@@ -1786,7 +1795,10 @@
       "attachedToTitle_one": "Attached to ({{count}})",
       "attachedToTitle_other": "Attached to ({{count}})",
       "attachedToDescription": "An agent can use this skill in every stage it runs. An archetype, target profile or application adds it to every stage when a matching application is migrated. A migration plan can exclude it, except where it is attached to the application itself.",
+      "attachedToAgentsDescription": "An agent can use this skill in every stage it runs, unless a migration plan excludes it.",
+      "attachedToAgentsDescriptionNoExclusions": "An agent can use this skill in every stage it runs.",
       "notAttached": "This skill is not attached to an agent, archetype, target profile or application.",
+      "notAttachedToAgent": "This skill is not attached to an agent.",
       "attachedAgents": "Agents",
       "attachedArchetypes": "Archetypes",
       "attachedTargetProfiles": "Target profiles",
@@ -1803,6 +1815,7 @@
       "inCollectionsTitle_one": "In skill collections ({{count}})",
       "inCollectionsTitle_other": "In skill collections ({{count}})",
       "inCollectionsDescription": "Agents that use these skill collections also use this skill in every stage they run, unless a migration plan excludes it.",
+      "inCollectionsDescriptionNoExclusions": "Agents that use these skill collections also use this skill in every stage they run.",
       "collectionAgents": "Agents",
       "notInAnyCollection": "This skill is not in any skill collection."
     },
@@ -1812,6 +1825,7 @@
       "usedByAgentsTitle_one": "Used by agents ({{count}})",
       "usedByAgentsTitle_other": "Used by agents ({{count}})",
       "usedByAgentsDescription": "Agents that use this skill collection use all of its skills in every stage they run, unless a migration plan excludes them.",
+      "usedByAgentsDescriptionNoExclusions": "Agents that use this skill collection use all of its skills in every stage they run.",
       "skillsTitle_one": "Skills ({{count}})",
       "skillsTitle_other": "Skills ({{count}})",
       "noSkills": "This skill collection has no skills.",
@@ -1930,6 +1944,7 @@
       "emptyDescription": "Group skills that agents use together.",
       "emptyDescriptionReadOnly": "Skill collections appear here once they are created.",
       "formDescription": "Agents that use this skill collection use all of its skills in every stage they run, unless a migration plan excludes them.",
+      "formDescriptionNoExclusions": "Agents that use this skill collection use all of its skills in every stage they run.",
       "skillsHelper": "Select at least one skill.",
       "editUsageUnchecked": "Usage could not be checked. Changes apply to every agent that uses this collection.",
       "editWarning_one": "Used by {{count}} agent. Changes apply to it.",
@@ -1943,13 +1958,16 @@
       },
       "selectAgents": "Select agents",
       "agentsHelper": "These agents can use every skill in this skill collection in every stage they run, unless a migration plan excludes it. This also updates each agent's skill collections.",
+      "agentsHelperNoExclusions": "These agents can use every skill in this skill collection in every stage they run. This also updates each agent's skill collections.",
       "agentsLocked_one": "{{names, list}} is managed by Konveyor and cannot be removed here.",
       "agentsLocked_other": "{{names, list}} are managed by Konveyor and cannot be removed here.",
       "agentsLoading": "Loading agents.",
       "agentsUnavailable": "Agents could not be loaded. Saving leaves them unchanged.",
       "agentsSaveFailed": "Some agent changes could not be saved",
       "agentsSaveFailedUpdated": "The skill collection was saved. {{reason}}",
-      "agentsSaveFailedCreated": "The skill collection was created. {{reason}}"
+      "agentsSaveFailedCreated": "The skill collection was created. {{reason}}",
+      "nameReadOnly": "Names cannot be changed after creation.",
+      "filterByName": "Filter by name"
     },
     "runStatus": {
       "pending": "Pending",

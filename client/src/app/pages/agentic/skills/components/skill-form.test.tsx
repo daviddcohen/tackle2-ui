@@ -15,6 +15,7 @@ import {
   stubAgentic,
   stubAgenticError,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   act,
   createMockNotifications,
@@ -26,7 +27,8 @@ import {
 } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
-import { SkillForm, SkillModal } from "./skill-form";
+import { SkillForm } from "./skill-form";
+import { SkillModal } from "./skill-modal";
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
@@ -80,6 +82,10 @@ const archetypes = [
   },
 ];
 
+const HUB_SCOPE_PICKERS = ["Archetypes", "Target profiles", "Applications"];
+const ATTACHMENTS_UNAVAILABLE =
+  "Attachments could not be loaded. Saving leaves them unchanged.";
+
 let writes: AgenticWriteLog<"skills">;
 /** Records the skill writes; only the `expected` operations succeed. */
 const recordWrites = (expected: AgenticWriteReplies<"skills">) => {
@@ -88,6 +94,53 @@ const recordWrites = (expected: AgenticWriteReplies<"skills">) => {
 /** The created skill, as the API answers it: id 99. */
 const createdAs99 = (request: SkillRequest) =>
   ({ ...request, id: "99" }) as Skill;
+
+/** A picker's typeahead input, named by its field label. */
+const picker = (label: string) => screen.getByRole("combobox", { name: label });
+
+/**
+ * A picker's chips. Every picker's chip list is named "Current selections",
+ * so the app's ouia id on the list tells them apart.
+ */
+const chipsOf = (toggleId: string) =>
+  screen
+    .getAllByRole("list", { name: "Current selections" })
+    .find(
+      (list) =>
+        list.getAttribute("data-ouia-component-id") === `${toggleId}-chip-group`
+    );
+
+/** Fills the fields a new inline skill needs. */
+const fillNewSkill = async (
+  user: ReturnType<typeof userEvent.setup>,
+  name = "New migration skill"
+) => {
+  await user.type(screen.getByRole("textbox", { name: /^Name/ }), name);
+  await user.type(screen.getByRole("textbox", { name: /^Content/ }), "# Do");
+};
+
+const submit = async (user: ReturnType<typeof userEvent.setup>) => {
+  // Blur first: validation on blur briefly disables Save.
+  await user.tab();
+  const button = screen.getByRole("button", { name: /^(Save|Create)$/ });
+  await waitFor(() => expect(button).toBeEnabled());
+  // jsdom does not submit through the footer button's `form` attribute.
+  expect(button).toHaveAttribute("form", "skill-form");
+  fireEvent.submit(document.getElementById("skill-form")!);
+};
+
+const renderForm = (
+  current: Skill | null,
+  notifications = createMockNotifications(),
+  onClose = jest.fn()
+) => {
+  render(
+    <NotificationsContext.Provider value={notifications}>
+      <SkillForm skill={current} onClose={onClose} />
+    </NotificationsContext.Provider>
+  );
+  return { notifications, onClose };
+};
 
 beforeEach(() => {
   mockGrantedScopes.agents = true;
@@ -108,30 +161,72 @@ beforeEach(() => {
   );
 });
 
-describe("SkillForm", () => {
+describe("SkillModal", () => {
   it("creates with a description and the usage fields visible", async () => {
-    render(<SkillForm skill={null} onClose={jest.fn()} />);
+    render(<SkillModal isOpen formKey={1} skill={null} onClose={jest.fn()} />);
 
-    expect(screen.getByText("Create skill")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "A skill gives agents migration knowledge from inline Markdown, a Git repository or an OCI image."
-      )
-    ).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Create skill" });
+    expect(dialog).toHaveAccessibleDescription(
+      "A skill gives agents migration knowledge from inline Markdown, a Git repository or an OCI image."
+    );
     expect(screen.getByText("General")).toBeInTheDocument();
     expect(screen.getByText("Usage")).toBeInTheDocument();
-    for (const id of [
-      "skill-agents",
-      "skill-archetypes",
-      "skill-target-profiles",
-      "skill-applications",
-    ]) {
-      expect(document.querySelector(`#${id}-input`)).toBeVisible();
+    for (const label of ["Agents", "Skill collections", ...HUB_SCOPE_PICKERS]) {
+      expect(picker(label)).toBeVisible();
     }
-    expect(
-      screen.queryByText(/Changes apply everywhere it is attached/)
-    ).not.toBeInTheDocument();
+    // Nothing to warn about on create.
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+  });
+
+  it("warns on edit and shows the associations with one chip per value", async () => {
+    render(<SkillModal isOpen formKey={1} skill={skill} onClose={jest.fn()} />);
+
+    expect(
+      screen.getByRole("dialog", { name: "Edit skill" })
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: /This skill is attached to 1 agent and 1 target profile, and is in 1 skill collection\. Changes apply everywhere it is attached\.$/,
+      })
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText("Quarkus 3.x (Spring Boot Application)")
+    ).toBeInTheDocument();
+    expect(
+      within(chipsOf("skill-agents")!).getByText("Code Migrator")
+    ).toBeInTheDocument();
+  });
+
+  it("does not warn on edit while the attachments are unknown", async () => {
+    render(
+      <SkillModal
+        isOpen
+        formKey={1}
+        skill={{ ...skill, associations: undefined }}
+        onClose={jest.fn()}
+      />
+    );
+
+    await waitFor(() => expect(picker("Skill collections")).toBeEnabled());
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+  });
+});
+
+describe("SkillForm", () => {
+  it("names the source type group by its label, with one toggle per type", () => {
+    render(<SkillForm skill={null} onClose={jest.fn()} />);
+
+    const group = screen.getByRole("group", { name: "Source type" });
+    expect(
+      within(group)
+        .getAllByRole("button")
+        .map((button) => button.textContent)
+    ).toEqual(["Inline", "Git", "OCI image"]);
+    expect(
+      within(group).getByRole("button", { name: "Inline" })
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("asks how agents use it, Available when needed by default", async () => {
@@ -187,31 +282,39 @@ describe("SkillForm", () => {
   it("says each attachment reaches every stage, with the exclusion only where it applies", () => {
     render(<SkillForm skill={null} onClose={jest.fn()} />);
 
-    expect(
-      screen.getByText(
-        "Agents can use this skill in every stage when they migrate applications in these archetypes, unless a migration plan excludes it."
-      )
-    ).toBeInTheDocument();
+    expect(picker("Archetypes")).toHaveAccessibleDescription(
+      "Agents can use this skill in every stage when they migrate applications in these archetypes, unless a migration plan excludes it."
+    );
     // A plan cannot exclude an application's own skill.
-    expect(
-      screen.getByText(
-        "Agents can use this skill in every stage when they migrate these applications."
-      )
-    ).toBeInTheDocument();
+    expect(picker("Applications")).toHaveAccessibleDescription(
+      "Agents can use this skill in every stage when they migrate these applications."
+    );
   });
 
-  it("warns on edit and shows the associations with one chip per value", async () => {
-    render(<SkillForm skill={skill} onClose={jest.fn()} />);
+  it("says agents and skill collections reach every stage unless a plan excludes the skill", async () => {
+    // On create: no collection is locked, so the helpers stand alone.
+    render(<SkillForm skill={null} onClose={jest.fn()} />);
 
-    expect(
-      await screen.findByText(
-        "This skill is attached to 1 agent and 1 target profile, and is in 1 skill collection. Changes apply everywhere it is attached."
-      )
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByText("Quarkus 3.x (Spring Boot Application)")
-    ).toBeInTheDocument();
-    expect(screen.getByText("Code Migrator")).toBeInTheDocument();
+    await waitFor(() => expect(picker("Skill collections")).toBeEnabled());
+    expect(picker("Agents")).toHaveAccessibleDescription(
+      "These agents can use this skill in every stage they run, unless a migration plan excludes it. This also updates each agent's skills."
+    );
+    expect(picker("Skill collections")).toHaveAccessibleDescription(
+      "Agents that use these skill collections use this skill in every stage they run, unless a migration plan excludes it. This also updates each skill collection's skills."
+    );
+  });
+
+  it("names no plan exclusion for agents and skill collections where a plan cannot exclude a skill", async () => {
+    withCapabilities({ skillExclusions: false });
+    render(<SkillForm skill={null} onClose={jest.fn()} />);
+
+    await waitFor(() => expect(picker("Skill collections")).toBeEnabled());
+    expect(picker("Agents")).toHaveAccessibleDescription(
+      "These agents can use this skill in every stage they run. This also updates each agent's skills."
+    );
+    expect(picker("Skill collections")).toHaveAccessibleDescription(
+      "Agents that use these skill collections use this skill in every stage they run. This also updates each skill collection's skills."
+    );
   });
 
   it("offers every target profile of every archetype", async () => {
@@ -219,11 +322,11 @@ describe("SkillForm", () => {
     render(<SkillForm skill={skill} onClose={jest.fn()} />);
 
     await screen.findByText("Quarkus 3.x (Spring Boot Application)");
-    await user.click(
-      document.querySelector<HTMLInputElement>("#skill-target-profiles-input")!
-    );
+    await user.click(picker("Target profiles"));
     expect(
-      await screen.findByText("Java 17 on RHEL (Legacy Java Application)")
+      await screen.findByRole("menuitem", {
+        name: /Java 17 on RHEL \(Legacy Java Application\)/,
+      })
     ).toBeInTheDocument();
   });
 
@@ -234,36 +337,533 @@ describe("SkillForm", () => {
     const onClose = jest.fn();
     render(<SkillForm skill={skill} onClose={onClose} />);
 
+    expect(picker("Agents")).toHaveAccessibleDescription(
+      "You need permission to edit agents to change this field."
+    );
+    // Disabled, and its chips stay visible.
+    expect(picker("Agents")).toBeDisabled();
     expect(
-      screen.getByText(
-        "You need permission to edit agents to change this field."
-      )
+      within(chipsOf("skill-agents")!).getByText("Code Migrator")
     ).toBeInTheDocument();
-    expect(screen.getByText("Code Migrator")).toBeInTheDocument();
-    // PF marks the disabled typeahead toggle; its chips stay visible.
-    expect(
-      document
-        .querySelector("#skill-agents-input")
-        ?.closest(".pf-v6-c-menu-toggle")
-    ).toHaveClass("pf-m-disabled");
 
     await user.type(
       screen.getByRole("textbox", { name: "Description" }),
       " More."
     );
-    // Blur first: validation on blur briefly disables Save.
-    await user.tab();
-    const save = screen.getByRole("button", { name: "Save" });
-    await waitFor(() => expect(save).toBeEnabled());
-    // jsdom does not submit through the footer button's `form` attribute.
-    expect(save).toHaveAttribute("form", "skill-form");
-    fireEvent.submit(document.getElementById("skill-form")!);
+    await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(writes.update[0].associations).toEqual([
       { scope: "agent", resource: { id: "2" } },
       { scope: "targetProfile", resource: { id: 11 } },
     ]);
+  });
+
+  describe("managed agents", () => {
+    // Platform agent is operator-managed and has the skill (locked); Operator
+    // agent is managed and does not (cannot be added).
+    const withManagedAgent: Skill = {
+      ...skill,
+      associations: [
+        { scope: "agent", resource: { id: "2", name: "Code Migrator" } },
+        { scope: "agent", resource: { id: "4", name: "Platform agent" } },
+      ],
+    };
+    const MANAGED_LOCKED =
+      "Platform agent is managed by Konveyor and cannot be removed here.";
+
+    beforeEach(() => {
+      stubAgentic(server, {
+        skills: [withManagedAgent],
+        skillCollections: collections,
+        agents: [
+          { id: "2", name: "Code Migrator", skills: [{ id: "1" }] },
+          {
+            id: "4",
+            name: "Platform agent",
+            skills: [{ id: "1" }],
+            operatorManaged: true,
+          },
+          {
+            id: "5",
+            name: "Operator agent",
+            skills: [],
+            operatorManaged: true,
+          },
+        ] as Agent[],
+      });
+    });
+
+    const agentChips = () => chipsOf("skill-agents")!;
+    const chipRemoveButton = (name: string) =>
+      within(agentChips()).queryByRole("button", { name: `Remove ${name}` });
+
+    it("locks the managed agents it is attached to and cannot add other managed agents", async () => {
+      const user = userEvent.setup();
+      render(<SkillForm skill={withManagedAgent} onClose={jest.fn()} />);
+
+      await waitFor(() =>
+        expect(picker("Agents")).toHaveAccessibleDescription(
+          `These agents can use this skill in every stage they run, unless a migration plan excludes it. This also updates each agent's skills. ${MANAGED_LOCKED}`
+        )
+      );
+      expect(chipRemoveButton("Platform agent")).toBeNull();
+      expect(chipRemoveButton("Code Migrator")).not.toBeNull();
+
+      await user.click(picker("Agents"));
+      // PatternFly renders checkbox options as menu items: no "option" role.
+      const managed = await screen.findByRole("menuitem", {
+        name: /Operator agent/,
+      });
+      expect(within(managed).getByRole("checkbox")).toHaveAttribute(
+        "aria-disabled",
+        "true"
+      );
+      expect(managed).toHaveTextContent(
+        "Managed by Konveyor. Changes are reverted automatically."
+      );
+      await user.click(within(managed).getByText("Operator agent"));
+      expect(agentChips()).not.toHaveTextContent("Operator agent");
+
+      // Nor does choosing the attached one again remove it.
+      const attached = screen.getByRole("menuitem", {
+        name: /Platform agent/,
+      });
+      await user.click(within(attached).getByText("Platform agent"));
+      expect(agentChips()).toHaveTextContent("Platform agent");
+    });
+
+    it("keeps the managed agents when the selection is cleared", async () => {
+      recordWrites({ update: defaultReply });
+      const user = userEvent.setup();
+      const { onClose, notifications } = renderForm(withManagedAgent);
+      await waitFor(() =>
+        expect(picker("Agents")).toHaveAccessibleDescription(
+          expect.stringContaining(MANAGED_LOCKED)
+        )
+      );
+
+      // Every picker with chips has a "Clear input value" button: the app's
+      // ouia id names the agents one.
+      const clear = screen
+        .getAllByRole("button", { name: "Clear input value" })
+        .find(
+          (button) =>
+            button.getAttribute("data-ouia-component-id") ===
+            "skill-agents-clear-button"
+        );
+      await user.click(clear!);
+      expect(agentChips()).toHaveTextContent("Platform agent");
+      expect(agentChips()).not.toHaveTextContent("Code Migrator");
+      await submit(user);
+
+      // Only Code Migrator's skills change: the managed agent is not written.
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(writes.update[0].associations).toEqual([
+        { scope: "agent", resource: { id: "4" } },
+      ]);
+      expect(notifications.pushNotification).not.toHaveBeenCalledWith(
+        expect.objectContaining({ variant: "danger" })
+      );
+    });
+  });
+
+  it("shows only the agent and collection pickers and sends only agents without Hub-scope skills", async () => {
+    withCapabilities({ hubScopeSkills: false });
+    recordWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    // The skill has a target profile attachment the Hub would not store.
+    render(<SkillForm skill={skill} onClose={onClose} />);
+
+    expect(picker("Agents")).toBeInTheDocument();
+    expect(picker("Skill collections")).toBeInTheDocument();
+    for (const label of HUB_SCOPE_PICKERS) {
+      expect(
+        screen.queryByRole("combobox", { name: label })
+      ).not.toBeInTheDocument();
+    }
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Description" }),
+      " More."
+    );
+    // An agent change, so the save writes the associations (Agent PUTs).
+    await user.click(picker("Agents"));
+    await user.click(
+      within(
+        await screen.findByRole("menuitem", { name: /Test Runner/ })
+      ).getByRole("checkbox")
+    );
+    await user.keyboard("{Escape}");
+    await submit(user);
+
+    // The target profile is not sent: a Hub without Hub-scope skills
+    // refuses the save when the request carries one.
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.update[0].associations).toEqual([
+      { scope: "agent", resource: { id: "2" } },
+      { scope: "agent", resource: { id: "3" } },
+    ]);
+  });
+
+  it("creates with only agent attachments without Hub-scope skills", async () => {
+    withCapabilities({ hubScopeSkills: false });
+    // The default reply keeps the name the save gives the skill, which the
+    // Agent PUTs name.
+    recordWrites({ create: defaultReply });
+    const user = userEvent.setup();
+    const { onClose } = renderForm(null);
+
+    await fillNewSkill(user);
+    await user.click(picker("Agents"));
+    await user.click(
+      within(
+        await screen.findByRole("menuitem", { name: /Test Runner/ })
+      ).getByRole("checkbox")
+    );
+    await user.keyboard("{Escape}");
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.create[0].associations).toEqual([
+      { scope: "agent", resource: { id: "3" } },
+    ]);
+  });
+
+  it("leaves unknown attachments unchanged: the pickers are disabled and the update omits them", async () => {
+    recordWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(
+      <SkillForm
+        skill={{ ...skill, associations: undefined }}
+        onClose={onClose}
+      />
+    );
+
+    for (const label of ["Agents", ...HUB_SCOPE_PICKERS]) {
+      expect(picker(label)).toBeDisabled();
+      expect(picker(label)).toHaveAccessibleDescription(
+        ATTACHMENTS_UNAVAILABLE
+      );
+    }
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Description" }),
+      " More."
+    );
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.update).toHaveLength(1);
+    expect(writes.update[0].description).toBe("Guidance. More.");
+    expect(writes.update[0]).not.toHaveProperty("associations");
+  });
+
+  describe("when the agents cannot be read", () => {
+    const AGENTS_UNAVAILABLE =
+      "Agents could not be loaded. Saving leaves them unchanged.";
+    // What a screen reader hears: the helper's error status.
+    const AGENTS_ERROR = `${AGENTS_UNAVAILABLE} : error status;`;
+    const SAVED_WITH_AGENTS =
+      "Attachments are saved with the agents, which could not be loaded. Saving leaves them unchanged.";
+
+    /** The picker's error state: a danger toggle and an error helper. */
+    const expectErrorState = (toggleId: string, message: string) => {
+      expect(
+        document
+          .querySelector(`[data-ouia-component-id="${toggleId}"]`)
+          ?.closest(".pf-v6-c-menu-toggle")
+      ).toHaveClass("pf-m-danger");
+      expect(
+        screen.getByText(message).closest(".pf-v6-c-helper-text__item")
+      ).toHaveClass("pf-m-error");
+    };
+
+    it("shows the picker's error state and saves the other fields with no Agent write", async () => {
+      // A 403 is not retried.
+      stubAgenticError(server, "agents", 403);
+      recordWrites({ update: defaultReply });
+      const user = userEvent.setup();
+      const { onClose } = renderForm(skill);
+
+      await waitFor(() =>
+        expect(picker("Agents")).toHaveAccessibleDescription(AGENTS_ERROR)
+      );
+      expectErrorState("skill-agents", AGENTS_UNAVAILABLE);
+      expect(picker("Agents")).toBeDisabled();
+      expect(
+        within(chipsOf("skill-agents")!).getByText("Code Migrator")
+      ).toBeInTheDocument();
+      // The Hub-scope attachments are saved with the agents.
+      for (const label of HUB_SCOPE_PICKERS) {
+        expect(picker(label)).toBeDisabled();
+        expect(picker(label)).toHaveAccessibleDescription(SAVED_WITH_AGENTS);
+      }
+
+      await user.type(
+        screen.getByRole("textbox", { name: "Description" }),
+        " More."
+      );
+      // The Hub answers again by Save: a save that sent any agents would now
+      // write them (Agent PUTs) and the attachments.
+      stubAgentic(server, {
+        agents: [
+          { id: "2", name: "Code Migrator", skills: [{ id: "1" }] },
+          { id: "3", name: "Test Runner", skills: [] },
+        ] as Agent[],
+      });
+      expect(picker("Agents")).toHaveAccessibleDescription(AGENTS_ERROR);
+      await submit(user);
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(writes.update).toHaveLength(1);
+      expect(writes.update[0].description).toBe("Guidance. More.");
+      expect(writes.update[0]).not.toHaveProperty("associations");
+    });
+
+    it("creates with no Agent read or write", async () => {
+      // It stays: a create that read the Agents would fail.
+      stubAgenticError(server, "agents", 403);
+      recordWrites({ create: defaultReply });
+      const user = userEvent.setup();
+      const { onClose } = renderForm(null);
+      await waitFor(() =>
+        expect(picker("Agents")).toHaveAccessibleDescription(AGENTS_ERROR)
+      );
+
+      await fillNewSkill(user);
+      await submit(user);
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(writes.create).toHaveLength(1);
+      expect(writes.create[0]).not.toHaveProperty("associations");
+    });
+
+    it("sends the agents with the other fields once they are read", async () => {
+      stubAgentic(server, {
+        skills: [skill],
+        skillCollections: collections,
+        agents: [
+          { id: "2", name: "Code Migrator", skills: [{ id: "1" }] },
+          { id: "3", name: "Test Runner", skills: [] },
+        ] as Agent[],
+      });
+      recordWrites({ update: defaultReply });
+      const user = userEvent.setup();
+      const { onClose } = renderForm(skill);
+      await waitFor(() =>
+        expect(picker("Agents")).toHaveAccessibleDescription(
+          "These agents can use this skill in every stage they run, unless a migration plan excludes it. This also updates each agent's skills."
+        )
+      );
+      expect(picker("Agents")).toBeEnabled();
+
+      await user.type(
+        screen.getByRole("textbox", { name: "Description" }),
+        " More."
+      );
+      await submit(user);
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(writes.update[0].associations).toEqual([
+        { scope: "agent", resource: { id: "2" } },
+        { scope: "targetProfile", resource: { id: 11 } },
+      ]);
+    });
+
+    it("keeps the picker and sends the agents when a later refetch fails", async () => {
+      recordWrites({ update: defaultReply });
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const user = userEvent.setup();
+      const onClose = jest.fn();
+      render(
+        <QueryClientProvider client={queryClient}>
+          <SkillForm skill={skill} onClose={onClose} />
+        </QueryClientProvider>
+      );
+      await waitFor(() =>
+        expect(
+          queryClient.getQueryState(agenticKeys.list("agents"))?.status
+        ).toBe("success")
+      );
+
+      stubAgenticError(server, "agents", 403);
+      await act(() =>
+        queryClient.invalidateQueries({ queryKey: agenticKeys.list("agents") })
+      );
+      await waitFor(() =>
+        expect(
+          queryClient.getQueryState(agenticKeys.list("agents"))?.status
+        ).toBe("error")
+      );
+      expect(screen.queryByText(AGENTS_UNAVAILABLE)).toBeNull();
+      expect(picker("Agents")).toBeEnabled();
+
+      await user.click(picker("Agents"));
+      await user.click(
+        within(
+          await screen.findByRole("menuitem", { name: /Test Runner/ })
+        ).getByRole("checkbox")
+      );
+      await user.keyboard("{Escape}");
+      // The save reads the Agents (one PUT per changed Agent), so it needs
+      // them back.
+      stubAgentic(server, {
+        agents: [
+          { id: "2", name: "Code Migrator", skills: [{ id: "1" }] },
+          { id: "3", name: "Test Runner", skills: [] },
+        ] as Agent[],
+      });
+      await submit(user);
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(writes.update[0].associations).toEqual([
+        { scope: "agent", resource: { id: "2" } },
+        { scope: "agent", resource: { id: "3" } },
+        { scope: "targetProfile", resource: { id: 11 } },
+      ]);
+    });
+  });
+
+  it("shows a taken name on the name field and keeps refusing it", async () => {
+    recordWrites({
+      create: agenticError(
+        500,
+        'skillcards.agentic.konveyor.io "x" already exists'
+      ),
+    });
+    const user = userEvent.setup();
+    const { notifications, onClose } = renderForm(null);
+
+    // Content without frontmatter: the Hub names the skill after the name.
+    await fillNewSkill(user, "Taken skill");
+    await submit(user);
+
+    const name = screen.getByRole("textbox", { name: /^Name/ });
+    expect(
+      await screen.findByText("A skill with this name already exists.")
+    ).toBeInTheDocument();
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(writes.create).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(notifications.pushNotification).not.toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "danger" })
+    );
+
+    // Typed again, the name is still refused.
+    await user.clear(name);
+    await user.type(name, "Taken skill");
+    await user.tab();
+    expect(
+      await screen.findByText("A skill with this name already exists.")
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create" })).toBeDisabled()
+    );
+  });
+
+  it("shows a taken frontmatter name on the content field, not on the name", async () => {
+    recordWrites({
+      create: agenticError(
+        500,
+        'skillcards.agentic.konveyor.io "taken-skill" already exists'
+      ),
+    });
+    const user = userEvent.setup();
+    const { notifications, onClose } = renderForm(null);
+
+    const name = screen.getByRole("textbox", { name: /^Name/ });
+    const content = screen.getByRole("textbox", { name: /^Content/ });
+    await user.type(name, "New migration skill");
+    await user.click(content);
+    // The Hub names the skill after this frontmatter name.
+    await user.paste(
+      "---\nname: taken-skill\ndescription: Migrates.\n---\n# Do"
+    );
+    await submit(user);
+
+    await waitFor(() =>
+      expect(content).toHaveAccessibleDescription(
+        expect.stringContaining(
+          "A skill with this frontmatter name already exists."
+        )
+      )
+    );
+    await waitFor(() => expect(content).toHaveFocus());
+    expect(writes.create).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(notifications.pushNotification).not.toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "danger" })
+    );
+
+    // The name is not the taken one: typed again, it is accepted.
+    await user.clear(name);
+    await user.type(name, "New migration skill");
+    await user.tab();
+    await waitFor(() =>
+      expect(name).not.toHaveAccessibleDescription(
+        expect.stringContaining("already exists")
+      )
+    );
+    expect(
+      screen.queryByText("A skill with this name already exists.")
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a field the Hub refused on that field, with the Hub's explanation", async () => {
+    recordWrites({
+      create: agenticError(
+        500,
+        'skillcards.agentic.konveyor.io "new-migration-skill" is invalid: spec.inline: Too long: may not be more than 65536 bytes'
+      ),
+    });
+    const user = userEvent.setup();
+    const { notifications, onClose } = renderForm(null);
+
+    await fillNewSkill(user);
+    await submit(user);
+
+    const content = screen.getByRole("textbox", { name: /^Content/ });
+    await waitFor(() =>
+      expect(content).toHaveAccessibleDescription(
+        expect.stringContaining("may not be more than 65536 bytes")
+      )
+    );
+    await waitFor(() => expect(content).toHaveFocus());
+    expect(writes.create).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(notifications.pushNotification).not.toHaveBeenCalledWith(
+      expect.objectContaining({ variant: "danger" })
+    );
+  });
+
+  it("shows any other create failure as a toast and focuses Create", async () => {
+    recordWrites({ create: agenticError(500) });
+    const user = userEvent.setup();
+    const { notifications, onClose } = renderForm(null);
+
+    await fillNewSkill(user);
+    await submit(user);
+
+    await waitFor(() =>
+      expect(notifications.pushNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Skill could not be created",
+          variant: "danger",
+        })
+      )
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("A skill with this name already exists.")
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create" })).toHaveFocus()
+    );
   });
 });
 
@@ -304,33 +904,23 @@ describe("SkillForm skill collections", () => {
     stubAgentic(server, { skillCollections: memberships });
   });
 
-  const collectionsInput = () =>
-    document.querySelector<HTMLInputElement>("#skill-skill-collections-input")!;
-  const collectionChips = () =>
-    document.querySelector<HTMLElement>(
-      '[data-ouia-component-id="skill-skill-collections-chip-group"]'
-    );
-
-  const renderForm = (
-    current: Skill | null,
-    notifications = createMockNotifications(),
-    onClose = jest.fn()
+  const collectionsInput = () => picker("Skill collections");
+  const collectionChips = () => chipsOf("skill-skill-collections");
+  // A checkbox select's options are menu items, each with its checkbox.
+  const collectionOption = (name: string) =>
+    screen.findByRole("menuitem", { name: new RegExp(name) });
+  const checkboxOf = (option: HTMLElement) =>
+    within(option).getByRole("checkbox");
+  /** Opens the collections menu, toggles each named option and closes it. */
+  const toggleCollections = async (
+    user: ReturnType<typeof userEvent.setup>,
+    ...names: string[]
   ) => {
-    render(
-      <NotificationsContext.Provider value={notifications}>
-        <SkillForm skill={current} onClose={onClose} />
-      </NotificationsContext.Provider>
-    );
-    return { notifications, onClose };
-  };
-
-  const submit = async (user: ReturnType<typeof userEvent.setup>) => {
-    // Blur first: validation on blur briefly disables Save.
-    await user.tab();
-    const button = screen.getByRole("button", { name: /^(Save|Create)$/ });
-    await waitFor(() => expect(button).toBeEnabled());
-    // jsdom does not submit through the footer button's `form` attribute.
-    fireEvent.submit(document.getElementById("skill-form")!);
+    await user.click(collectionsInput());
+    for (const name of names) {
+      await user.click(checkboxOf(await collectionOption(name)));
+    }
+    await user.keyboard("{Escape}");
   };
 
   it("starts from the collections that contain the skill, after the agents", async () => {
@@ -343,22 +933,19 @@ describe("SkillForm skill collections", () => {
     expect(collectionChips()).toHaveTextContent("OpenShift delivery checks");
     expect(collectionChips()).not.toHaveTextContent("Platform deployment pack");
     // Named by its label (not "Type to filter") and described by its helper.
-    expect(
-      screen.getByRole("combobox", { name: "Skill collections" })
-    ).toHaveAccessibleDescription(
+    expect(collectionsInput()).toHaveAccessibleDescription(
       "Agents that use these skill collections use this skill in every stage they run, unless a migration plan excludes it. This also updates each skill collection's skills. Java modernization foundation keeps this skill: a skill collection needs at least one skill."
     );
-    const pickers = [
-      ...document.querySelectorAll<HTMLInputElement>(
-        "#skill-form .pf-v6-c-menu-toggle input"
-      ),
-    ].map((input) => input.id);
-    expect(pickers).toEqual([
-      "skill-agents-input",
-      "skill-skill-collections-input",
-      "skill-archetypes-input",
-      "skill-target-profiles-input",
-      "skill-applications-input",
+    expect(
+      screen
+        .getAllByRole("combobox")
+        .map((input) => input.getAttribute("aria-label"))
+    ).toEqual([
+      "Agents",
+      "Skill collections",
+      "Archetypes",
+      "Target profiles",
+      "Applications",
     ]);
   });
 
@@ -378,6 +965,9 @@ describe("SkillForm skill collections", () => {
     // One remove button: OpenShift delivery checks. The only-member chip has none.
     const chips = within(collectionChips()!);
     expect(
+      chips.getByText("Java modernization foundation")
+    ).toBeInTheDocument();
+    expect(
       chips.queryByRole("button", {
         name: "Remove Java modernization foundation",
       })
@@ -387,21 +977,24 @@ describe("SkillForm skill collections", () => {
     ).toBeInTheDocument();
 
     await user.click(collectionsInput());
+    const onlySkill = await collectionOption("Java modernization foundation");
+    expect(checkboxOf(onlySkill)).toHaveAttribute("aria-disabled", "true");
     expect(
-      await screen.findByText(
+      within(onlySkill).getByText(
         "This skill is the only one in this skill collection. A skill collection needs at least one skill."
       )
     ).toBeInTheDocument();
+    const managed = await collectionOption("Managed pack");
+    expect(checkboxOf(managed)).toHaveAttribute("aria-disabled", "true");
     expect(
-      screen.getByText(
+      within(managed).getByText(
         "Managed by Konveyor. Changes are reverted automatically."
       )
     ).toBeInTheDocument();
-    const managed = screen.getByRole("menuitem", { name: /Managed pack/ });
-    expect(within(managed).getByRole("checkbox")).toHaveAttribute(
-      "aria-disabled",
-      "true"
-    );
+    expect(
+      checkboxOf(await collectionOption("Platform deployment pack"))
+    ).not.toHaveAttribute("aria-disabled", "true");
+
     await user.click(within(managed).getByText("Managed pack"));
     expect(collectionChips()).not.toHaveTextContent("Managed pack");
   });
@@ -435,6 +1028,9 @@ describe("SkillForm skill collections", () => {
         "Managed pack is managed by Konveyor and cannot be removed here."
       )
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Remove Managed pack" })
+    ).not.toBeInTheDocument();
   });
 
   it("sends nothing to the collections when they did not change", async () => {
@@ -482,9 +1078,7 @@ describe("SkillForm skill collections", () => {
     );
     await waitFor(() => expect(save).toBeEnabled());
     // Added back, now last: the same set in another order.
-    await user.click(collectionsInput());
-    await user.click(await screen.findByText("OpenShift delivery checks"));
-    await user.keyboard("{Escape}");
+    await toggleCollections(user, "OpenShift delivery checks");
     await waitFor(() => expect(save).toBeDisabled());
   });
 
@@ -499,7 +1093,9 @@ describe("SkillForm skill collections", () => {
       " More."
     );
     await user.click(collectionsInput());
-    await user.click(await screen.findByText("Platform deployment pack"));
+    await user.click(
+      checkboxOf(await collectionOption("Platform deployment pack"))
+    );
     await user.click(
       within(collectionChips()!).getByRole("button", {
         name: "Remove OpenShift delivery checks",
@@ -521,9 +1117,7 @@ describe("SkillForm skill collections", () => {
     const { onClose, notifications } = renderForm(skill);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
 
-    await user.click(collectionsInput());
-    await user.click(await screen.findByText("Platform deployment pack"));
-    await user.keyboard("{Escape}");
+    await toggleCollections(user, "Platform deployment pack");
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -546,14 +1140,21 @@ describe("SkillForm skill collections", () => {
     const { onClose } = renderForm(skill);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
 
-    const clear = collectionsInput()
-      .closest(".pf-v6-c-menu-toggle")!
-      .querySelector<HTMLButtonElement>(
-        'button[aria-label="Clear input value"]'
+    // Every picker with chips has a "Clear input value" button: the app's
+    // ouia id names the collections one.
+    const clear = screen
+      .getAllByRole("button", { name: "Clear input value" })
+      .find(
+        (button) =>
+          button.getAttribute("data-ouia-component-id") ===
+          "skill-skill-collections-clear-button"
       );
     await user.click(clear!);
     expect(collectionChips()).toHaveTextContent(
       "Java modernization foundation"
+    );
+    expect(collectionChips()).not.toHaveTextContent(
+      "OpenShift delivery checks"
     );
     await submit(user);
 
@@ -569,14 +1170,8 @@ describe("SkillForm skill collections", () => {
     const { onClose, notifications } = renderForm(null);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
 
-    await user.type(
-      screen.getByRole("textbox", { name: /^Name/ }),
-      "New migration skill"
-    );
-    await user.type(screen.getByRole("textbox", { name: /^Content/ }), "# Do");
-    await user.click(collectionsInput());
-    await user.click(await screen.findByText("Platform deployment pack"));
-    await user.keyboard("{Escape}");
+    await fillNewSkill(user);
+    await toggleCollections(user, "Platform deployment pack");
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -603,9 +1198,9 @@ describe("SkillForm skill collections", () => {
     await waitFor(() =>
       expect(collectionChips()).toHaveTextContent("OpenShift delivery checks")
     );
-    expect(collectionsInput().closest(".pf-v6-c-menu-toggle")).toHaveClass(
-      "pf-m-disabled"
-    );
+    expect(collectionsInput()).toBeDisabled();
+    // Read-only: no locked lines either.
+    expect(screen.queryByText(/keeps this skill/)).toBeNull();
 
     await user.type(
       screen.getByRole("textbox", { name: "Description" }),
@@ -623,7 +1218,9 @@ describe("SkillForm skill collections", () => {
 
     // While loading the field never reads as "in no collection".
     expect(collectionsInput()).toBeDisabled();
-    expect(screen.getByText("Loading skill collections.")).toBeInTheDocument();
+    expect(collectionsInput()).toHaveAccessibleDescription(
+      "Loading skill collections."
+    );
     expect(
       await screen.findByText(
         "Skill collections could not be loaded. Saving leaves them unchanged."
@@ -704,9 +1301,7 @@ describe("SkillForm skill collections", () => {
       )
     ).toBeInTheDocument();
 
-    await user.click(collectionsInput());
-    await user.click(await screen.findByText("Platform deployment pack"));
-    await user.keyboard("{Escape}");
+    await toggleCollections(user, "Platform deployment pack");
     // On the Hub the write reads the collections first (one PUT per changed
     // collection), so it needs them back.
     stubAgentic(server, { skillCollections: memberships });
@@ -731,21 +1326,20 @@ describe("SkillForm skill collections", () => {
     });
     const onClose = jest.fn();
     const user = userEvent.setup();
-    render(<SkillModal isOpen skill={skill} onClose={onClose} />);
+    render(<SkillModal isOpen formKey={1} skill={skill} onClose={onClose} />);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
 
     await user.type(
       screen.getByRole("textbox", { name: "Description" }),
       " More."
     );
-    await user.click(collectionsInput());
-    await user.click(await screen.findByText("Platform deployment pack"));
-    await user.keyboard("{Escape}");
+    await toggleCollections(user, "Platform deployment pack");
     await submit(user);
 
     await waitFor(() => expect(writes.update).toHaveLength(1));
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     answer.release();
@@ -768,9 +1362,7 @@ describe("SkillForm skill collections", () => {
       screen.getByRole("textbox", { name: "Description" }),
       " More."
     );
-    await user.click(collectionsInput());
-    await user.click(await screen.findByText("Platform deployment pack"));
-    await user.keyboard("{Escape}");
+    await toggleCollections(user, "Platform deployment pack");
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -798,9 +1390,7 @@ describe("SkillForm skill collections", () => {
       screen.getByRole("textbox", { name: "Description" }),
       " More."
     );
-    await user.click(collectionsInput());
-    await user.click(await screen.findByText("Platform deployment pack"));
-    await user.keyboard("{Escape}");
+    await toggleCollections(user, "Platform deployment pack");
     await submit(user);
 
     await waitFor(() =>

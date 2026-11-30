@@ -5,7 +5,6 @@ import {
   Button,
   ButtonVariant,
   PageSection,
-  Skeleton,
   Toolbar,
   ToolbarContent,
   ToolbarGroup,
@@ -23,6 +22,7 @@ import {
 
 import { DevPaths } from "@app/Paths";
 import { SkillCollection } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
@@ -52,12 +52,9 @@ import {
 import { agenticSkillCollectionsWriteScopes } from "@app/scopes";
 
 import { CountLink } from "../../components/count-link";
-import {
-  USED_BY_AGENTS_ID,
-  getAgentsUsingCollection,
-  getCollectionDeleteBlockedReason,
-} from "../skill-usage";
+import { useCollectionDeleteBlockedReason } from "../skill-usage";
 
+import { CollectionAgentsCell } from "./collection-agents-cell";
 import { SkillCollectionModal } from "./skill-collection-form";
 
 /** The Skill collections tab of the Skills page. */
@@ -67,6 +64,7 @@ export const SkillCollectionsTab: React.FC = () => {
   const canManageCollections = useHasSomeScopes(
     agenticSkillCollectionsWriteScopes
   );
+  const collectionDeleteBlockedReason = useCollectionDeleteBlockedReason();
 
   const { skillCollections, isFetching, fetchError } =
     useFetchSkillCollections();
@@ -79,7 +77,7 @@ export const SkillCollectionsTab: React.FC = () => {
   const knownAgents =
     isLoadingAgents || agentsError != null ? undefined : agents;
 
-  const [formModalState, setFormModalState] = useFormModalState<
+  const [formModalState, setFormModalState, formKey] = useFormModalState<
     "create" | SkillCollection
   >();
   const createButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -101,6 +99,8 @@ export const SkillCollectionsTab: React.FC = () => {
       collectionId: String(collection.id),
     });
 
+  // No Description column where the server stores no descriptions.
+  const hasDescriptions = capabilities.entityDescriptions;
   const tableControls = useLocalTableControls({
     persistTo: "urlParams",
     persistenceKeyPrefix: "skill-collections",
@@ -123,7 +123,7 @@ export const SkillCollectionsTab: React.FC = () => {
         categoryKey: "name",
         title: t("terms.name"),
         type: FilterType.search,
-        placeholderText: t("agentic.skill.filterByName"),
+        placeholderText: t("agentic.skillCollection.filterByName"),
         getItemValue: (item) => item?.name || "",
       },
     ],
@@ -192,37 +192,6 @@ export const SkillCollectionsTab: React.FC = () => {
     );
   };
 
-  const agentsCell = (collection: SkillCollection) => {
-    if (isLoadingAgents) {
-      return <Skeleton screenreaderText={t("terms.loading")} />;
-    }
-    if (knownAgents == null) {
-      return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
-    }
-    const using = getAgentsUsingCollection(collection.id, knownAgents);
-    if (using.length === 0) {
-      return <EmptyTextMessage message={t("terms.none")} />;
-    }
-    if (using.length === 1) {
-      return (
-        <Link
-          {...to(
-            generatePath(DevPaths.agentDetails, {
-              agentId: String(using[0].id),
-            })
-          )}
-        >
-          {using[0].name}
-        </Link>
-      );
-    }
-    return (
-      <CountLink to={to(collectionPath(collection), `#${USED_BY_AGENTS_ID}`)}>
-        {t("agentic.skillCollection.agentCount", { count: using.length })}
-      </CountLink>
-    );
-  };
-
   return (
     <PageSection hasBodyWrapper={false}>
       <ConditionalRender
@@ -266,10 +235,12 @@ export const SkillCollectionsTab: React.FC = () => {
               <Tr>
                 <TableHeaderContentWithControls {...tableControls}>
                   <Th {...getThProps({ columnKey: "name" })} width={20} />
-                  <Th
-                    {...getThProps({ columnKey: "description" })}
-                    width={30}
-                  />
+                  {hasDescriptions && (
+                    <Th
+                      {...getThProps({ columnKey: "description" })}
+                      width={30}
+                    />
+                  )}
                   <Th
                     {...getThProps({ columnKey: "skills" })}
                     modifier="fitContent"
@@ -303,12 +274,13 @@ export const SkillCollectionsTab: React.FC = () => {
                   />
                 )
               }
-              numRenderedColumns={numRenderedColumns}
+              numRenderedColumns={
+                hasDescriptions ? numRenderedColumns : numRenderedColumns - 1
+              }
             >
               <Tbody>
                 {currentPageItems.map((collection, rowIndex) => {
-                  const deleteBlockedReason = getCollectionDeleteBlockedReason(
-                    t,
+                  const deleteBlockedReason = collectionDeleteBlockedReason(
                     collection.id,
                     knownAgents
                   );
@@ -327,13 +299,15 @@ export const SkillCollectionsTab: React.FC = () => {
                             {collection.name}
                           </Link>
                         </Td>
-                        <Td
-                          {...getTdProps({ columnKey: "description" })}
-                          modifier="truncate"
-                          tooltip={collection.description || undefined}
-                        >
-                          {collection.description}
-                        </Td>
+                        {hasDescriptions && (
+                          <Td
+                            {...getTdProps({ columnKey: "description" })}
+                            modifier="truncate"
+                            tooltip={collection.description || undefined}
+                          >
+                            {collection.description}
+                          </Td>
+                        )}
                         <Td
                           {...getTdProps({ columnKey: "skills" })}
                           modifier="nowrap"
@@ -344,7 +318,12 @@ export const SkillCollectionsTab: React.FC = () => {
                           {...getTdProps({ columnKey: "agents" })}
                           modifier="nowrap"
                         >
-                          {agentsCell(collection)}
+                          <CollectionAgentsCell
+                            collectionId={collection.id}
+                            agents={knownAgents}
+                            isLoading={isLoadingAgents}
+                            linkTo={to}
+                          />
                         </Td>
                         {canManageCollections && (
                           <Td isActionCell>
@@ -393,6 +372,7 @@ export const SkillCollectionsTab: React.FC = () => {
 
       <SkillCollectionModal
         isOpen={formModalState !== null}
+        formKey={formKey}
         collection={formModalState !== "create" ? formModalState : null}
         onClose={() => setFormModalState(null)}
       />

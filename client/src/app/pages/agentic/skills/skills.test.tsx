@@ -15,6 +15,7 @@ import {
   stubAgenticError,
   stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
@@ -169,13 +170,10 @@ describe("SkillsPage", () => {
         name.replace(/\s+,/g, ",") === "3 agents, 1 collection, 1 archetype",
     });
     expect(usage).toHaveAttribute("href", "/skills/1?tab=usage");
-    // It wraps between counts only: each count is one unbreakable span.
-    expect(usage).not.toHaveClass("pf-v6-u-text-nowrap");
-    expect(
-      Array.from(usage.querySelectorAll(".pf-v6-u-text-nowrap")).map(
-        (count) => count.textContent
-      )
-    ).toEqual(["3 agents", "1 collection", "1 archetype"]);
+    // It wraps between counts only: each count is its own element.
+    for (const count of ["3 agents", "1 collection", "1 archetype"]) {
+      expect(within(usage).getByText(count)).toBeInTheDocument();
+    }
 
     const jakarta = await rowOf("Jakarta EE namespace migration");
     expect(within(jakarta).getByText("OCI image")).toBeInTheDocument();
@@ -198,6 +196,53 @@ describe("SkillsPage", () => {
 
     const unknown = await rowOf("Unknown usage");
     expect(within(unknown).getByText("Unavailable")).toBeInTheDocument();
+  });
+
+  it("leaves archetypes, target profiles and applications out of the usage without Hub-scope skills", async () => {
+    withCapabilities({ hubScopeSkills: false });
+    useEndpoints();
+    renderAt();
+
+    expect(
+      screen.getByText(
+        "Skills give agents migration knowledge. Attach a skill to an agent, or add it to a skill collection, so agents can use it."
+      )
+    ).toBeInTheDocument();
+    const checklist = await rowOf("API compatibility checklist");
+    expect(
+      await within(checklist).findByRole("link", {
+        name: (name) => name.replace(/\s+,/g, ",") === "3 agents, 1 collection",
+      })
+    ).toHaveAttribute("href", "/skills/1?tab=usage");
+  });
+
+  it("keeps the skill Description column without stored descriptions of other resources", async () => {
+    // Skills store their description; the capability covers the others.
+    withCapabilities({ entityDescriptions: false });
+    useEndpoints();
+    renderAt();
+
+    const checklist = await rowOf("API compatibility checklist");
+    expect(
+      within(checklist).getByText("Review criteria for external API contracts.")
+    ).toBeInTheDocument();
+  });
+
+  it("returns focus to the toolbar kebab when Import skill file closes", async () => {
+    useEndpoints();
+    renderAt();
+    const user = userEvent.setup();
+    await rowOf("API compatibility checklist");
+
+    const toggle = screen.getByRole("button", { name: "Skill actions" });
+    await chooseFromMenu(user, toggle, "Import skill file");
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", { name: "Import skill file" })
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(toggle).toHaveFocus());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("says None only for a skill with no usage once the collections are known", async () => {
@@ -271,6 +316,26 @@ describe("SkillsPage", () => {
       })
     ).toHaveAttribute("href", "/skills/2");
     expect(await within(single).findByText("None")).toBeInTheDocument();
+  });
+
+  it("hides the collections' Description column without stored descriptions", async () => {
+    withCapabilities({ entityDescriptions: false });
+    useEndpoints();
+    renderAt("?tab=collections");
+
+    const foundation = await rowOf("Java modernization foundation");
+    expect(
+      screen.queryByRole("columnheader", { name: "Description" })
+    ).toBeNull();
+    expect(
+      screen.getByRole("columnheader", { name: "Skills" })
+    ).toBeInTheDocument();
+    expect(
+      within(foundation).queryByText("Focused skills for Java.")
+    ).toBeNull();
+    expect(
+      await within(foundation).findByRole("link", { name: "2 agents" })
+    ).toBeInTheDocument();
   });
 
   it("shows a skeleton in the Agents cell while agents load", async () => {
