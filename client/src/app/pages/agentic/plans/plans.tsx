@@ -45,7 +45,7 @@ import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-
 import { useFetchMigrationPlans } from "@app/queries/agentic";
 import { agenticWorkflowsWriteScopes } from "@app/scopes";
 
-import { useRunMigrationPlanLauncher } from "../components/run-migration-plan-launcher";
+import { useRunMigrationPlanLauncher } from "../components/run-migration-plan/run-migration-plan-launcher";
 
 import { useDeletePlanDialog } from "./components/plan-delete";
 import {

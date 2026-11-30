@@ -34,7 +34,7 @@ import {
 } from "../../components/detail-section";
 import { DurationValue } from "../../components/duration-value";
 import { PlanRunStagesTable } from "../../components/plan-run-stages-table";
-import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
+import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan/run-migration-plan-launcher";
 import { StageAttentionAlert } from "../../components/stage-attention-alert";
 import {
   EVERY_STAGE_COLLAPSE_AFTER,
@@ -262,7 +262,11 @@ const PlanRunDetail: React.FC = () => {
             onApprove={canManageRun ? approve : undefined}
             isDeciding={isApproving}
             onDecided={() => statusLineRef.current?.focus()}
-            onRunMigrationPlan={runMigrationPlan.open}
+            onRunMigrationPlan={
+              runMigrationPlan.open != null
+                ? () => runMigrationPlan.open?.(undefined)
+                : undefined
+            }
           />
         )}
 

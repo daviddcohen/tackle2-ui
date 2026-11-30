@@ -12,7 +12,7 @@ import {
   SectionEmpty,
 } from "@app/pages/agentic/components/detail-section";
 import { PlanRunsTable } from "@app/pages/agentic/components/plan-runs-table";
-import { useRunMigrationPlanLauncher } from "@app/pages/agentic/components/run-migration-plan-launcher";
+import { useRunMigrationPlanLauncher } from "@app/pages/agentic/components/run-migration-plan/run-migration-plan-launcher";
 import {
   useFetchApplicationMigrations,
   useFetchPlanRuns,
@@ -37,7 +37,11 @@ export const PlanRunsTab: React.FC<PlanRunsTabProps> = ({
   linkCrumbs,
 }) => {
   const { t } = useTranslation();
-  const { planRuns, isLoading, fetchError } = useFetchPlanRuns();
+  const {
+    planRuns: appRuns,
+    isLoading,
+    fetchError,
+  } = useFetchPlanRuns(undefined, { applicationId });
   const runMigrationPlan = useRunMigrationPlanLauncher({
     applications: [{ id: applicationId, name: applicationName }],
     linkCrumbs,
@@ -53,10 +57,6 @@ export const PlanRunsTab: React.FC<PlanRunsTabProps> = ({
     (migration != null
       ? getMigrationDisplayStatus(migration) === "preflightReady"
       : migrationsQuery.fetchError != null);
-
-  const appRuns = planRuns.filter((run) =>
-    run.applications.some((app) => app.id === applicationId)
-  );
 
   // The empty section's offer depends on the status: wait for it too, so the
   // link never appears after the section has drawn.
@@ -79,7 +79,7 @@ export const PlanRunsTab: React.FC<PlanRunsTabProps> = ({
                   <Button
                     variant="link"
                     isInline
-                    onClick={() => runMigrationPlan.open?.()}
+                    onClick={() => runMigrationPlan.open?.(undefined)}
                   >
                     {t("agentic.execution.startMigration")}
                   </Button>

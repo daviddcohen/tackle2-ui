@@ -10,21 +10,11 @@ import {
 import a11yStyles from "@patternfly/react-styles/css/utilities/Accessibility/accessibility";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import {
-  ApplicationMigrationView,
-  EntityId,
-  EntityRef,
-  ResolvePlanSkillsRequest,
-  SkillsByStage,
-  planStagesInOrder,
-} from "@app/agentic";
+import { EntityId, EntityRef } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { runDialogSkillsOffset } from "@app/pages/agentic/components/expand-row-ranges";
 import { skillStagesText } from "@app/pages/agentic/components/stage-skills-groups";
 import { StageSkillsTable } from "@app/pages/agentic/components/stage-skills-table";
-import {
-  isResolveEndpointMissing,
-  useResolvePlanSkillsList,
-} from "@app/queries/agentic";
 
 import {
   isPlanExcludedRow,
@@ -33,116 +23,8 @@ import {
   withRunExclusions,
 } from "./run-exclusions";
 import { StartGroup } from "./start-groups";
-
-/** One plan run's skills, as the dialog previews them. */
-export interface RunGroupSkills {
-  /**
-   * What each stage gets, marked excluded by the plan only. Undefined while
-   * loading, on an error, or when the server does not report it.
-   */
-  skills?: SkillsByStage;
-  isLoading: boolean;
-  isError: boolean;
-  /** Absent when retrying cannot help (the plan is gone). */
-  onRetry?: () => void;
-}
-
-/** The plans list the dialog's groups take their stages from. */
-export interface RunPlansStatus {
-  isLoading: boolean;
-  /** The list failed to load: no group can say its plan is gone. */
-  isError: boolean;
-  refetch: () => void;
-}
-
-/**
- * The skills of each plan run Run starts, in group order. One application
- * on its own plan and its default target profile reads the skills its
- * migration view already has; any other group asks the resolver for the
- * plan's stages (with the plan's exclusions) and these applications, each
- * with its target profile pick. A group still waiting for a target profile
- * asks nothing. Nothing is fetched unless `enabled`.
- */
-export const useRunGroupSkills = (
-  groups: StartGroup[],
-  migrations: Record<number, ApplicationMigrationView | undefined>,
-  plansStatus: RunPlansStatus,
-  enabled: boolean
-): RunGroupSkills[] => {
-  const inputs = groups.map((group) => {
-    const [first] = group.applications;
-    const own =
-      group.applications.length === 1 ? migrations[first.id] : undefined;
-    const pick = group.targetProfiles.get(first?.id);
-    const ownSkills =
-      own?.plan?.id === group.plan.id &&
-      (pick === undefined || pick === (own.targetProfile?.id ?? null))
-        ? own.skills
-        : undefined;
-    const { migrationPlan } = group;
-    const request: ResolvePlanSkillsRequest | undefined =
-      ownSkills != null || migrationPlan == null || group.isTargetProfileMissing
-        ? undefined
-        : {
-            stages: planStagesInOrder(migrationPlan).map((stage) => ({
-              agent: { id: stage.agent.id },
-              name: stage.name,
-            })),
-            excludedSkills: (migrationPlan.excludedSkills ?? []).map(
-              (skill) => ({ id: skill.id })
-            ),
-            applications: group.applications.map(({ id }) => {
-              const targetProfile = group.targetProfiles.get(id);
-              return {
-                id,
-                ...(targetProfile !== undefined
-                  ? {
-                      targetProfile:
-                        targetProfile === null ? null : { id: targetProfile },
-                    }
-                  : {}),
-              };
-            }),
-          };
-    return { group, ownSkills, request };
-  });
-  const queries = useResolvePlanSkillsList(
-    inputs.map(({ request }) => request),
-    { enabled }
-  );
-  return inputs.map(({ group, ownSkills, request }, index) => {
-    const { skillsByStage, isFetching, fetchError, refetch } = queries[index];
-    const isMissing =
-      fetchError != null && isResolveEndpointMissing(fetchError);
-    const isLoading =
-      ownSkills == null &&
-      ((request == null && plansStatus.isLoading) ||
-        (request != null &&
-          isFetching &&
-          (skillsByStage == null || fetchError != null)));
-    // Without its plan nothing can be resolved for the group, which is an
-    // error, not a server that does not report skills. When the plans list
-    // failed, retrying it can help; when it loaded without this plan
-    // (deleted meanwhile), nothing can.
-    const isPlanMissing =
-      ownSkills == null &&
-      group.migrationPlan == null &&
-      !plansStatus.isLoading;
-    const isPlanGone = isPlanMissing && !plansStatus.isError;
-    return {
-      skills: ownSkills ?? (isMissing ? undefined : skillsByStage),
-      isLoading,
-      isError:
-        isPlanMissing ||
-        (ownSkills == null && fetchError != null && !isMissing && !isLoading),
-      onRetry: isPlanGone
-        ? undefined
-        : isPlanMissing
-          ? plansStatus.refetch
-          : () => void refetch(),
-    };
-  });
-};
+import { RunGroupSkills } from "./use-run-group-skills";
+import { useScrollIntoViewWhenExpanded } from "./use-scroll-into-view-when-expanded";
 
 export interface RunSkillsPreviewProps {
   /** The runs Run starts (`groupReadyApplicationsByPlan`), in order. */
@@ -200,40 +82,15 @@ export const RunSkillsPreview: React.FC<RunSkillsPreviewProps> = ({
   const { t } = useTranslation();
   const isSeveral = groups.length > 1;
 
-  // Opened by the user (not by default): once the content is there, bring
-  // the section to the top of the modal body. Below the run options it
-  // would otherwise open under the footer, as if nothing happened. While
-  // a table loads the body may be too short to bring it all the way, so
-  // it scrolls again when the tables are in, unless the user has moved on
-  // meanwhile (scrolled, touched, typed or clicked). Not when it only asks
-  // for a plan or a target profile: the selects it points to are above.
-  // Focus stays on the toggle.
-  const sectionRef = React.useRef<HTMLDivElement>(null);
-  const isScrollPending = React.useRef(false);
-  const isAnyLoading = skills.some((group) => group.isLoading);
-  React.useEffect(() => {
-    if (!isExpanded || !isScrollPending.current) return;
-    if (!isAnyLoading) isScrollPending.current = false;
-    const reducedMotion = window.matchMedia?.(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    sectionRef.current?.scrollIntoView?.({
-      block: "start",
-      behavior: reducedMotion ? "auto" : "smooth",
-    });
-    if (!isScrollPending.current) return;
-    const cancel = () => {
-      isScrollPending.current = false;
-    };
-    const events = ["wheel", "touchstart", "keydown", "pointerdown"];
-    events.forEach((event) =>
-      document.addEventListener(event, cancel, { capture: true, passive: true })
+  // Opened by the user (not by default): bring the section to the top of
+  // the modal body. Below the run options it would otherwise open under the
+  // footer, as if nothing happened. Not when it only asks for a plan or a
+  // target profile: the selects it points to are above.
+  const { ref: sectionRef, requestScroll } =
+    useScrollIntoViewWhenExpanded<HTMLDivElement>(
+      isExpanded,
+      skills.some((group) => group.isLoading)
     );
-    return () =>
-      events.forEach((event) =>
-        document.removeEventListener(event, cancel, { capture: true })
-      );
-  }, [isExpanded, isAnyLoading]);
 
   // One paragraph, like the wizard's Skills step. The "Every stage:
   // {application}" titles say which skills go to one application only.
@@ -257,8 +114,7 @@ export const RunSkillsPreview: React.FC<RunSkillsPreviewProps> = ({
         }
         isExpanded={isExpanded}
         onToggle={(_event, expanded) => {
-          isScrollPending.current =
-            expanded && !isPlanMissing && !isTargetProfileMissing;
+          requestScroll(expanded && !isPlanMissing && !isTargetProfileMissing);
           onExpandedChange(expanded);
         }}
       >
@@ -324,25 +180,28 @@ const RunGroupPreview: React.FC<{
 }) => {
   const { t } = useTranslation();
   const { skills, isLoading, isError, onRetry } = resolution;
-  // The last change, for the live line; cleared when the run resolves anew.
+  // The last change, for the live line, with the skills it was made on:
+  // once the run resolves anew it is no longer said.
   const [lastChange, setLastChange] = React.useState<{
     skill: EntityRef;
     included: boolean;
+    on: typeof skills;
   }>();
-  React.useEffect(() => setLastChange(undefined), [skills]);
 
   const title = t("agentic.execution.previewRunTitle", {
     plan: group.plan.name,
     count: group.applications.length,
   });
-  const canInclude = skills != null && !isLoading && !isError;
+  // Without run exclusions the table only shows what each stage gets.
+  const canInclude =
+    capabilities.skillExclusions && skills != null && !isLoading && !isError;
   const isPlanExcluded = isPlanExcludedRow(
     skills != null ? planExcludedSkillIds(skills) : new Set()
   );
   const shown =
     skills != null ? withRunExclusions(skills, excludedIds) : undefined;
   const changeText =
-    lastChange != null && shown != null
+    lastChange != null && lastChange.on === skills && shown != null
       ? t(
           lastChange.included
             ? "agentic.plan.skillChangeIncluded"
@@ -389,7 +248,7 @@ const RunGroupPreview: React.FC<{
             canInclude
               ? {
                   onChange: (skill, included) => {
-                    setLastChange({ skill, included });
+                    setLastChange({ skill, included, on: skills });
                     onIncludeChange(skill, included);
                   },
                   isLocked: isPlanExcluded,

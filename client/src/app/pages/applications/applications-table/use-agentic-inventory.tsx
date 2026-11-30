@@ -11,6 +11,7 @@ import {
   getMigrationDisplayStatus,
   isPreflightReady,
 } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import {
   FilterCategory,
@@ -20,7 +21,7 @@ import {
 import { disabledActionProps } from "@app/components/action-props";
 import { BreadcrumbEntry, LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { statusPresentation } from "@app/pages/agentic/components/agentic-status";
-import { useRunMigrationPlanLauncher } from "@app/pages/agentic/components/run-migration-plan-launcher";
+import { useRunMigrationPlanLauncher } from "@app/pages/agentic/components/run-migration-plan/run-migration-plan-launcher";
 import { useFetchApplicationMigrations } from "@app/queries/agentic";
 import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
 import { universalComparator } from "@app/utils/utils";
@@ -46,6 +47,27 @@ const agenticMigrationStatuses: ApplicationMigrationDisplayStatus[] = [
   "notConfigured",
   "succeeded",
 ];
+
+/**
+ * Whether the migration views can report `status`. Without the server's
+ * aggregate (`applicationMigrations`) the views are composed from the runs:
+ * no review before a start, and "not configured" only while target profiles
+ * name plans. A decision exists only with stage approvals.
+ */
+const canReportStatus = (status: ApplicationMigrationDisplayStatus) => {
+  switch (status) {
+    case "actionRequired":
+      return capabilities.stageApproval;
+    case "reviewRequired":
+      return capabilities.applicationMigrations;
+    case "notConfigured":
+      return (
+        capabilities.applicationMigrations || capabilities.targetProfilePlans
+      );
+    default:
+      return true;
+  }
+};
 
 interface AgenticInventoryOptions {
   applications: DecoratedApplication[];
@@ -121,58 +143,61 @@ export const useAgenticInventory = ({
     );
   };
 
-  const filterCategories: FilterCategory<DecoratedApplication, string>[] =
-    isAgenticEnabled
-      ? [
-          {
-            categoryKey: MIGRATION_COLUMN,
-            title: t("agentic.execution.statusFilter"),
-            type: FilterType.multiselect,
-            placeholderText:
-              t("actions.filterBy", {
-                what: t("agentic.execution.statusFilter").toLowerCase(),
-              }) + "...",
-            // Without the statuses there is nothing to filter: no options
-            // disables the control.
-            selectOptions:
-              migrationsFetchError != null
-                ? []
-                : agenticMigrationStatuses.map((status) => ({
-                    value: status,
-                    label: t(statusPresentation.migration[status].labelKey),
-                  })),
-            maxMenuHeight: "24rem",
-            getItemValue: getStatus,
-          },
-          {
-            categoryKey: "migrationPlan",
-            title: t("agentic.execution.planFilter"),
-            type: FilterType.multiselect,
-            placeholderText:
-              t("actions.filterBy", {
-                what: t("agentic.execution.planFilter").toLowerCase(),
-              }) + "...",
-            // Every plan an application can run, and an application
-            // matches each of them, like the plan's application count.
-            selectOptions: Object.values(migrations)
-              .flatMap(getApplicationPlans)
-              .filter(
-                (plan, index, plans) =>
-                  plans.findIndex(({ id }) => id === plan.id) === index
-              )
-              .map((plan) => ({ value: plan.id, label: plan.name }))
-              .sort((a, b) => universalComparator(a.label, b.label)),
-            matcher: (filter: string, item: DecoratedApplication) =>
-              getApplicationPlans(getMigration(item)).some(
-                (plan) => String(plan.id) === filter
-              ),
-          },
-        ]
-      : [];
+  const statusFilter: FilterCategory<DecoratedApplication, string> = {
+    categoryKey: MIGRATION_COLUMN,
+    title: t("agentic.execution.statusFilter"),
+    type: FilterType.multiselect,
+    placeholderText:
+      t("actions.filterBy", {
+        what: t("agentic.execution.statusFilter").toLowerCase(),
+      }) + "...",
+    // Without the statuses there is nothing to filter: no options
+    // disables the control.
+    selectOptions:
+      migrationsFetchError != null
+        ? []
+        : agenticMigrationStatuses.filter(canReportStatus).map((status) => ({
+            value: status,
+            label: t(statusPresentation.migration[status].labelKey),
+          })),
+    maxMenuHeight: "24rem",
+    getItemValue: getStatus,
+  };
+  const planFilter: FilterCategory<DecoratedApplication, string> = {
+    categoryKey: "migrationPlan",
+    title: t("agentic.execution.planFilter"),
+    type: FilterType.multiselect,
+    placeholderText:
+      t("actions.filterBy", {
+        what: t("agentic.execution.planFilter").toLowerCase(),
+      }) + "...",
+    // Every plan an application can run, and an application
+    // matches each of them, like the plan's application count.
+    selectOptions: Object.values(migrations)
+      .flatMap(getApplicationPlans)
+      .filter(
+        (plan, index, plans) =>
+          plans.findIndex(({ id }) => id === plan.id) === index
+      )
+      .map((plan) => ({ value: plan.id, label: plan.name }))
+      .sort((a, b) => universalComparator(a.label, b.label)),
+    matcher: (filter: string, item: DecoratedApplication) =>
+      getApplicationPlans(getMigration(item)).some(
+        (plan) => String(plan.id) === filter
+      ),
+  };
+  // Plans come from target profiles: without them no application names
+  // one, so there is no plan filter.
+  const filterCategories = !isAgenticEnabled
+    ? []
+    : capabilities.targetProfilePlans
+      ? [statusFilter, planFilter]
+      : [statusFilter];
 
-  // Every application, not only the current page or filter.
+  // Every application, not only the current page or filter. A decision
+  // exists only with stage approvals.
   const actionRequiredCount =
-    isAgenticEnabled && areMigrationsAvailable
+    isAgenticEnabled && capabilities.stageApproval && areMigrationsAvailable
       ? applications.filter(
           (application) => getStatus(application) === "actionRequired"
         ).length

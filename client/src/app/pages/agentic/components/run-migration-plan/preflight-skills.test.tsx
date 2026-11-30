@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import a11yStyles from "@patternfly/react-styles/css/utilities/Accessibility/accessibility";
 
 import {
+  Agent,
   ApplicationMigrationMap,
   ApplicationMigrationView,
   MigrationPlan,
@@ -17,6 +18,7 @@ import {
   stubAgentic,
   stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   act,
   fireEvent,
@@ -27,16 +29,28 @@ import {
 } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
-import { MigrationPreflightModal } from "./migration-preflight-modal";
+import { MigrationPreflightModal } from "./preflight-modal";
 import { RunSkillsPreview } from "./run-skills-preview";
 
 // The Skills by stage preview of the Run migration plan dialog, in English
-// (migration-preflight-modal.test.tsx covers the rest of the dialog).
+// (preflight-modal.test.tsx covers the rest of the dialog).
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
 );
 
 const agent = { id: "a1", name: "Code Migrator" };
+// The plans' stage Agent, with a Model: a plan whose stage Agent has none
+// cannot run (`MigrationPlan.runBlocker`).
+const stageAgent: Agent = {
+  id: "a1",
+  name: "Code Migrator",
+  description: "",
+  model: { id: "1", name: "Claude" },
+  skills: [],
+  prompt: "",
+  capabilities: [],
+  parameters: [],
+};
 const plan5: MigrationPlan = {
   id: "5",
   name: "Legacy Java to RHEL",
@@ -158,6 +172,7 @@ describe("MigrationPreflightModal, skills by stage", () => {
     resolveStatus = 200;
     stubAgentic(server, {
       plans: [plan5, plan6],
+      agents: [stageAgent],
       planSkillsResolve: (request) => {
         resolveRequests.push(request);
         if (resolveStatus !== 200) return agenticError(resolveStatus);
@@ -469,7 +484,10 @@ describe("MigrationPreflightModal, skills by stage", () => {
 
   it("says a rerun resolves the skills again", async () => {
     const user = userEvent.setup();
-    renderModal({ 13: view() }, { rerunPlanId: "5" });
+    renderModal(
+      { 13: view() },
+      { rerunPlan: { id: "5", name: "Legacy Java to RHEL" } }
+    );
     await openPreview(user);
     expect(screen.getByText(`${INTRO} ${RERUN}`)).toBeInTheDocument();
   });
@@ -485,6 +503,17 @@ describe("MigrationPreflightModal, skills by stage", () => {
         "This server does not report skills by stage before a run yet. You can still run the migration plan."
       )
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Run on / })).toBeEnabled();
+  });
+
+  it("asks the server for nothing without plan skill resolution", async () => {
+    withCapabilities({ planSkillResolve: false });
+    const user = userEvent.setup();
+    renderModal({ 13: view({ skills: undefined }) });
+    await openPreview(user);
+    // Not reported, as with a server without the resolver, and never asked.
+    expect(await screen.findByText("Unavailable")).toBeInTheDocument();
+    expect(resolveRequests).toHaveLength(0);
     expect(screen.getByRole("button", { name: /^Run on / })).toBeEnabled();
   });
 
@@ -528,6 +557,7 @@ describe("MigrationPreflightModal, skills by stage", () => {
     stubAgentic(server, {
       plans: () =>
         plansStatus === 200 ? [plan5, plan6] : agenticError(plansStatus),
+      agents: [stageAgent],
     });
     renderModal({ 13: view({ skills: undefined }) });
     await openPreview(user);
@@ -612,6 +642,7 @@ describe("MigrationPreflightModal, run exclusions and target profiles", () => {
     resolveRequests.length = 0;
     stubAgentic(server, {
       plans: [plan5, plan6],
+      agents: [stageAgent],
       planSkillsResolve: (request) => {
         resolveRequests.push(request);
         return resolved([branch]);
@@ -733,7 +764,7 @@ describe("MigrationPreflightModal, run exclusions and target profiles", () => {
     const { onStartReady } = renderModal(
       { 13: view({ skills: withPlanExclusion }) },
       {
-        rerunPlanId: "5",
+        rerunPlan: { id: "5", name: "Legacy Java to RHEL" },
         initialExcludedSkills: { "5": ["1", "gone"] },
       }
     );
@@ -759,7 +790,10 @@ describe("MigrationPreflightModal, run exclusions and target profiles", () => {
     const user = userEvent.setup();
     const { onStartReady } = renderModal(
       { 13: view({ skills: withPlanExclusion }) },
-      { rerunPlanId: "5", initialExcludedSkills: { "5": ["gone"] } }
+      {
+        rerunPlan: { id: "5", name: "Legacy Java to RHEL" },
+        initialExcludedSkills: { "5": ["gone"] },
+      }
     );
     const toggle = await screen.findByRole("button", {
       name: "Review skills by stage",

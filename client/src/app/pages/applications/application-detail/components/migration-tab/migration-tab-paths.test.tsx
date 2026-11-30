@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { ApplicationMigrationView } from "@app/agentic";
 import { render, screen, within } from "@app/test-config/test-utils";
 
-import { DecoratedApplication } from "../../useDecoratedApplications";
+import { DecoratedApplication } from "../../../useDecoratedApplications";
 
 import { MigrationTab } from "./migration-tab";
 
@@ -57,9 +57,12 @@ jest.mock("@app/queries/agentic", () => ({
   }),
 }));
 
-jest.mock("@app/pages/agentic/components/run-migration-plan-launcher", () => ({
-  useRunMigrationPlanLauncher: () => ({ open: undefined, modal: null }),
-}));
+jest.mock(
+  "@app/pages/agentic/components/run-migration-plan/run-migration-plan-launcher",
+  () => ({
+    useRunMigrationPlanLauncher: () => ({ open: undefined, modal: null }),
+  })
+);
 
 const javaEEPaths = mockMigration.migrationPaths;
 

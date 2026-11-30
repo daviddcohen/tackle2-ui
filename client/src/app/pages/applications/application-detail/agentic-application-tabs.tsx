@@ -2,6 +2,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 
 import { isAgenticEnabled } from "@app/Constants";
+import { capabilities } from "@app/agentic/capabilities";
 import { BreadcrumbEntry } from "@app/hooks/useBreadcrumbs";
 import { MIGRATION_TAB } from "@app/pages/applications/paths";
 
@@ -13,10 +14,19 @@ import { MigrationTab } from "./components/migration-tab";
 import { PlanRunsTab } from "./components/plan-runs-tab";
 import { SkillsTab } from "./components/skills-tab";
 
-/** The tabs the agentic API adds after the upstream ones; none without it. */
-export const AGENTIC_APPLICATION_TABS: readonly string[] = isAgenticEnabled
-  ? [MIGRATION_TAB, "plan-runs", "skills"]
-  : [];
+/**
+ * The tabs the agentic API adds after the upstream ones; none without it.
+ * Skills only where the server keeps skills on applications. Read at
+ * render, like the capabilities.
+ */
+export const agenticApplicationTabs = (): string[] =>
+  isAgenticEnabled
+    ? [
+        MIGRATION_TAB,
+        "plan-runs",
+        ...(capabilities.hubScopeSkills ? ["skills"] : []),
+      ]
+    : [];
 
 const tabTitleKeys: Record<string, string> = {
   [MIGRATION_TAB]: "agentic.execution.detailsTab",
