@@ -11,6 +11,7 @@ import {
 
 import { DevPaths } from "@app/Paths";
 import { Agent } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { PageHeader } from "@app/components/PageHeader";
 import {
@@ -26,10 +27,8 @@ import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-w
 import {
   useDeleteAgentMutation,
   useFetchAgentById,
-  useFetchAgentTestRuns,
   useFetchMigrationPlans,
   useFetchModels,
-  useFetchPlanRuns,
 } from "@app/queries/agentic";
 import {
   agenticAgentRunsCreateScopes,
@@ -72,16 +71,6 @@ const AgentDetail: React.FC = () => {
     isLoading: isLoadingGateways,
     fetchError: modelsError,
   } = useFetchModels();
-  const {
-    planRuns,
-    isLoading: isLoadingPlanRuns,
-    fetchError: planRunsError,
-  } = useFetchPlanRuns();
-  const {
-    agentTestRuns,
-    isLoading: isLoadingTestRuns,
-    fetchError: testRunsError,
-  } = useFetchAgentTestRuns(agentId);
 
   const [activeTab, setActiveTab] = useUrlTab<AgentDetailTab>(
     AGENT_DETAIL_TABS,
@@ -133,7 +122,7 @@ const AgentDetail: React.FC = () => {
         <PageHeader
           title={agent.name}
           description={
-            agent.description ? (
+            capabilities.entityDescriptions && agent.description ? (
               <Content component="p">{agent.description}</Content>
             ) : undefined
           }
@@ -217,12 +206,6 @@ const AgentDetail: React.FC = () => {
         <PageSection hasBodyWrapper={false}>
           <AgentRunsTab
             agentId={agent.id}
-            planRuns={planRuns}
-            isLoadingPlanRuns={isLoadingPlanRuns}
-            planRunsError={planRuns.length > 0 ? null : planRunsError}
-            testRuns={agentTestRuns}
-            isLoadingTestRuns={isLoadingTestRuns}
-            testRunsError={agentTestRuns.length > 0 ? null : testRunsError}
             canTestAgent={canTestAgents}
             onStartTest={() => setIsTestOpen(true)}
             linkCrumbs={agentChildCrumbs}

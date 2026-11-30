@@ -1,0 +1,12 @@
+/*
+ * The remove button has no label of its own: it starts where the inputs of
+ * its row start, below their labels (one label line and the group gap), so
+ * it stays level with them also when a field of the row shows an error.
+ */
+.agent-parameter-remove {
+  align-self: start;
+  padding-block-start: calc(
+    var(--pf-v6-c-form__label--FontSize) *
+      var(--pf-v6-c-form__label--LineHeight) + var(--pf-v6-c-form__group--Gap)
+  );
+}

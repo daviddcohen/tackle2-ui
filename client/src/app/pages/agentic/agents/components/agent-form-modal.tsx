@@ -56,6 +56,7 @@ export const AgentFormModal: React.FC<AgentFormModalProps> = ({
           variant="warning"
           isInline
           isPlain
+          component="h2"
           className={spacing.mbLg}
           title={
             isSuccess

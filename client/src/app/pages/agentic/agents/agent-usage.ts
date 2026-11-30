@@ -3,9 +3,9 @@ import { useTranslation } from "react-i18next";
 import { EntityId, MigrationPlan } from "@app/agentic";
 
 /**
- * Plans with at least one Stage assigned to the Agent. The server refuses to
- * delete an Agent while this is non-empty (409), so the list and the detail
- * page disable Delete with the same rule.
+ * Plans with at least one Stage assigned to the Agent. The Hub does not
+ * check references and would delete an Agent a plan still uses, so the list
+ * and the detail page disable Delete while this is non-empty.
  */
 export const getPlansUsingAgent = (
   agentId: EntityId,
