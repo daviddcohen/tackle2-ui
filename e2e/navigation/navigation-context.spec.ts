@@ -1,30 +1,30 @@
 /**
  * Navigation context journeys: trails survive reload, Back/Forward, tab and
- * table state changes, scenario switches, viewport sizes and new tabs; they
- * reset on persona change and reset. See docs/navigation-context-handoff.md.
+ * table state changes, reloads into another mock world, viewport sizes and new
+ * tabs. See docs/navigation-context-handoff.md.
  */
 import type { Page } from "@playwright/test";
 
 import {
-  appPath,
+  afterClock,
   breadcrumb,
   currentCrumb,
   expect,
   fixtureGraph,
+  gotoWorld,
   main,
   mainHeading,
-  personaSelect,
   pickRunTargetProfile,
-  protoUrl,
-  scenarioSelect,
+  setMockFlags,
+  setWorld,
   sidebar,
-  switcher,
   test,
-  withBase,
 } from "../support";
 
 const state = { scenario: "completed", stage: 4 } as const;
-const view = (path: string) => protoUrl(path, state);
+
+/** Opens `path` in the world every test here starts in. */
+const openView = (page: Page, path: string) => gotoWorld(page, path, state);
 
 const crumbItems = (page: Page) => breadcrumb(page).getByRole("listitem");
 const crumbTitles = async (page: Page) =>
@@ -39,11 +39,8 @@ const skill = "API compatibility checklist";
 test("deep application, run, skill and association journeys retain tabs, survive reload and truncate cycles", async ({
   page,
 }) => {
-  await page.goto(view("/applications/1?tab=plan-runs"));
-  await page
-    .locator(`main a[href^="${withBase("/plan-runs/")}"]`)
-    .first()
-    .click();
+  await openView(page, "/applications/1?tab=plan-runs");
+  await page.locator(`main a[href^="/plan-runs/"]`).first().click();
   await expect(page).toHaveURL(/\/plan-runs\/\d+/);
   const runURL = page.url();
   // A skill shows in each Skills by stage group that gets it: open the first.
@@ -58,10 +55,7 @@ test("deep application, run, skill and association journeys retain tabs, survive
   await expect(crumbItems(page)).toHaveCount(4);
   const skillTitles = await crumbTitles(page);
   // The archetype drawer's title is the leaf: its trail lists ancestors only.
-  await page
-    .locator(`main a[href^="${withBase("/archetypes?")}"]`)
-    .first()
-    .click();
+  await page.locator(`main a[href^="/archetypes?"]`).first().click();
   await expect(crumbItems(page)).toHaveCount(4);
   await page.reload();
   await expect(crumbItems(page)).toHaveCount(4);
@@ -76,10 +70,7 @@ test("deep application, run, skill and association journeys retain tabs, survive
   await expect(page.locator("tr:focus")).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(skillURL);
-  await page
-    .locator(`main a[href^="${withBase("/migration-plans/")}"]`)
-    .first()
-    .click();
+  await page.locator(`main a[href^="/migration-plans/"]`).first().click();
   await expect(crumbItems(page)).toHaveCount(5);
   await breadcrumb(page)
     .getByRole("link", { name: skillTitles[2], exact: true })
@@ -93,10 +84,10 @@ test("deep application, run, skill and association journeys retain tabs, survive
   await expect(page).toHaveURL(runURL);
 });
 
-test("tabs, table filters, scenario changes and sidebar navigation have explicit context behavior", async ({
+test("tabs, table filters, reloads and sidebar navigation have explicit context behavior", async ({
   page,
 }) => {
-  await page.goto(view("/agents"));
+  await openView(page, "/agents");
   const nameFilter = page.getByRole("searchbox", {
     name: "Name filter",
     exact: true,
@@ -114,7 +105,10 @@ test("tabs, table filters, scenario changes and sidebar navigation have explicit
   await expect(page).toHaveURL(/tab=runs/);
   await page.locator('main a[href*="/stages/"]').first().click();
   await expect(crumbItems(page)).toHaveCount(3);
-  await scenarioSelect(page).selectOption("failed");
+  // The trail lives in history state, so a reload (here into another mock
+  // world) keeps it.
+  await setWorld(page, { ...state, scenario: "failed" });
+  await page.reload();
   await expect(crumbItems(page)).toHaveCount(3);
   await breadcrumb(page)
     .getByRole("link", { name: "Code Migrator", exact: true })
@@ -122,7 +116,6 @@ test("tabs, table filters, scenario changes and sidebar navigation have explicit
   await expect(
     page.getByRole("tab", { name: "Runs", exact: true })
   ).toHaveAttribute("aria-selected", "true");
-  await expect(scenarioSelect(page)).toHaveValue("failed");
   await expect(page).toHaveURL(/tab=runs/);
   await breadcrumb(page)
     .getByRole("link", { name: "Agents", exact: true })
@@ -136,10 +129,7 @@ test("tabs, table filters, scenario changes and sidebar navigation have explicit
   await sidebar(page)
     .getByRole("link", { name: "Skills", exact: true })
     .click();
-  await page
-    .locator(`main a[href^="${withBase("/skills/")}"]`)
-    .first()
-    .click();
+  await page.locator(`main a[href^="/skills/"]`).first().click();
   await expect(crumbItems(page)).toHaveCount(2);
   await expect(
     breadcrumb(page).getByRole("link", { name: "Skills", exact: true })
@@ -151,21 +141,14 @@ test("returning through an Agent association restores the saved runs tab and tru
 }) => {
   // Java Code Migrator runs the Migrate stage of Run #1 and has
   // Incremental transformation workflow (14) attached.
-  await page.goto(view("/agents/9?tab=runs"));
-  await page
-    .locator(`main a[href^="${withBase("/plan-runs/1/stages/2")}"]`)
-    .click();
+  await openView(page, "/agents/9?tab=runs");
+  await page.locator(`main a[href^="/plan-runs/1/stages/2"]`).click();
   // The stage page reaches skills through its run (the run's Skills section).
-  await page.locator(`main a[href="${withBase("/plan-runs/1")}"]`).click();
-  await page
-    .locator(`main a[href^="${withBase("/skills/14?")}"]`)
-    .first()
-    .click();
+  await page.locator(`main a[href="/plan-runs/1"]`).click();
+  await page.locator(`main a[href^="/skills/14?"]`).first().click();
   await usageTab(page).click();
   await page
-    .locator(
-      `main a[href^="${withBase("/agents/9")}"]:not(.pf-v6-c-breadcrumb__link)`
-    )
+    .locator(`main a[href^="/agents/9"]:not(.pf-v6-c-breadcrumb__link)`)
     // The "Attached to" label; the plans table links the agent too.
     .first()
     .click();
@@ -179,7 +162,7 @@ test("returning through an Agent association restores the saved runs tab and tru
 test("every Agents list Skills link preserves the list context", async ({
   page,
 }) => {
-  await page.goto(view("/agents"));
+  await openView(page, "/agents");
   const graph = await fixtureGraph(page);
   let onList = true;
   for (const agent of graph.agents) {
@@ -201,7 +184,7 @@ test("every Agents list Skills link preserves the list context", async ({
     await (
       single
         ? // A plan can share the skill's name: pick the skill's own link.
-          row.locator(`a[href^="${withBase(`/skills/${agent.skills[0].id}`)}"]`)
+          row.locator(`a[href^="/skills/${agent.skills[0].id}"]`)
         : row.getByRole("link", { name: /^\d+ (skill|collection)/ })
     ).click();
     await expect(currentCrumb(page)).toHaveText(
@@ -217,10 +200,9 @@ test("every Agents list Skills link preserves the list context", async ({
 test("selected Archetype drawers survive pagination and filtering without losing the originating Skill", async ({
   page,
 }) => {
-  await page.goto(
-    view(
-      "/archetypes?ar:activeItem=1&ar:itemsPerPage=2&ar:pageNumber=1&from=skill-2"
-    )
+  await openView(
+    page,
+    "/archetypes?ar:activeItem=1&ar:itemsPerPage=2&ar:pageNumber=1&from=skill-2"
   );
   const drawerHeading = page
     .locator("#page-drawer-content")
@@ -252,10 +234,10 @@ test("selected Archetype drawers survive pagination and filtering without losing
   ).toBeVisible();
 });
 
-test("launching a migration keeps the global scenario when returning to Inventory", async ({
+test("launching a migration returns to Inventory from the new run's trail", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/applications", { scenario: "configured" }));
+  await gotoWorld(page, "/applications", { scenario: "configured" });
   const row = page.getByRole("row").filter({
     has: page.getByRole("link", { name: "Customer Management", exact: true }),
   });
@@ -274,42 +256,36 @@ test("launching a migration keeps the global scenario when returning to Inventor
     .getByRole("dialog")
     .getByRole("button", { name: "Run on 1 application", exact: true })
     .click();
-  await expect(page).toHaveURL(
-    (url) =>
-      /^\/plan-runs\/\d+$/.test(appPath(url.pathname)) &&
-      url.searchParams.get("protoScenario") === "configured"
+  await expect(page).toHaveURL((url) =>
+    /^\/plan-runs\/\d+$/.test(url.pathname)
   );
   await breadcrumb(page)
     .getByRole("link", { name: "Application inventory", exact: true })
     .click();
-  // Starting a migration does not switch the global prototype scenario; the
-  // started run itself is Pending/Running.
-  await expect(scenarioSelect(page)).toHaveValue("configured");
-  await expect(page).toHaveURL(
-    (url) => appPath(url.pathname) === "/applications"
-  );
+  await expect(page).toHaveURL((url) => url.pathname === "/applications");
 });
 
 test("an unavailable associated entity retains breadcrumbs back to the originating view", async ({
   page,
 }) => {
-  await page.goto(view("/skills/2?tab=usage"));
+  await openView(page, "/skills/2?tab=usage");
   const applicationLink = page
-    .locator(`main a[href^="${withBase("/applications/")}"]`)
+    .locator(`main a[href^="/applications/"]`)
     .first();
   const applicationName = await applicationLink.innerText();
   await applicationLink.click();
   await expect(
     page.getByRole("heading", { name: applicationName, exact: true })
   ).toBeVisible();
-  await scenarioSelect(page).selectOption("apiError");
-  // React Query retries before it reports the error.
-  await expect(
-    page.getByRole("heading", {
-      name: "Danger alert: Error loading application",
-      exact: true,
-    })
-  ).toBeVisible({ timeout: 20_000 });
+  // Reload with every mocked read failing: the trail lives in history state.
+  await setWorld(page, { ...state, apiError: true });
+  await page.clock.install();
+  await page.reload();
+  // React Query retries before the page says the read failed.
+  const unavailable = page.getByText("Unable to connect");
+  await expect
+    .poll(afterClock(page, 2, () => unavailable.isVisible()))
+    .toBe(true);
   const skillCrumb = breadcrumb(page).getByRole("link", {
     name: "EJB to CDI conversion patterns",
     exact: true,
@@ -318,54 +294,15 @@ test("an unavailable associated entity retains breadcrumbs back to the originati
   await skillCrumb.click();
   await expect(page).toHaveURL(
     (url) =>
-      appPath(url.pathname) === "/skills/2" &&
-      url.searchParams.get("tab") === "usage"
+      url.pathname === "/skills/2" && url.searchParams.get("tab") === "usage"
   );
 });
-
-for (const action of ["persona", "reset"] as const) {
-  test(`${action} changes start a fresh navigation trail even on the same Inventory route`, async ({
-    page,
-  }) => {
-    await page.goto(view("/skills/13?tab=usage"));
-    // The "Attached to" label; the plans table links the archetype too.
-    await page
-      .locator(`main a[href^="${withBase("/archetypes?")}"]`)
-      .first()
-      .click();
-    // Archetype links from a skills surface open the drawer on Details,
-    // whose Skills fact lists the archetype's skills.
-    await expect(
-      page
-        .locator("#page-drawer-content")
-        .getByRole("tab", { name: "Details", exact: true })
-    ).toHaveAttribute("aria-selected", "true");
-    await page
-      .locator(`#page-drawer-content a[href^="${withBase("/applications?")}"]`)
-      .click();
-    await expect(crumbItems(page)).toHaveCount(4);
-    if (action === "persona") {
-      await personaSelect(page).selectOption("hubMigrator");
-      await expect(personaSelect(page)).toHaveValue("hubMigrator");
-    } else {
-      await switcher(page)
-        .getByRole("button", { name: "Reset Prototype", exact: true })
-        .click();
-      await expect(scenarioSelect(page)).toHaveValue("configured");
-    }
-    await expect(page).toHaveURL(
-      (url) => appPath(url.pathname) === "/applications"
-    );
-    await expect(breadcrumb(page)).toHaveCount(0);
-    expect(new URL(page.url()).searchParams.has("filters")).toBe(false);
-  });
-}
 
 test("Archetype application counts apply their filter when Inventory is an ancestor", async ({
   page,
 }) => {
-  await page.goto(view("/applications"));
-  await page.locator(`main a[href="${withBase("/applications/1")}"]`).click();
+  await openView(page, "/applications");
+  await page.locator(`main a[href="/applications/1"]`).click();
   await page.getByRole("tab", { name: "Skills", exact: true }).click();
   // Reach the archetype through one of its attached skills.
   await page
@@ -373,10 +310,7 @@ test("Archetype application counts apply their filter when Inventory is an ances
     .getByRole("link", { name: "Platform security baseline" })
     .click();
   await usageTab(page).click();
-  await page
-    .locator(`main a[href^="${withBase("/archetypes?")}"]`)
-    .first()
-    .click();
+  await page.locator(`main a[href^="/archetypes?"]`).first().click();
   // Archetype links from a skills surface open the drawer on Details.
   await expect(
     page
@@ -390,7 +324,7 @@ test("Archetype application counts apply their filter when Inventory is an ances
     .click();
   await expect(page).toHaveURL(
     (url) =>
-      appPath(url.pathname) === "/applications" &&
+      url.pathname === "/applications" &&
       url.searchParams.get("filters")?.includes("Java EE Application") === true
   );
   await expect(
@@ -402,16 +336,10 @@ test("Archetype application counts apply their filter when Inventory is an ances
 test("The applications count applies the Plan filter when returning to an ancestor inventory", async ({
   page,
 }) => {
-  await page.goto(view("/applications"));
-  await page
-    .locator(`main a[href="${withBase("/applications/1")}"]`)
-    .first()
-    .click();
+  await openView(page, "/applications");
+  await page.locator(`main a[href="/applications/1"]`).first().click();
   await page.getByRole("tab", { name: "Plan runs", exact: true }).click();
-  await page
-    .locator(`main a[href^="${withBase("/migration-plans/1")}"]`)
-    .first()
-    .click();
+  await page.locator(`main a[href^="/migration-plans/1"]`).first().click();
   await main(page)
     .locator("dl")
     .getByRole("link", { name: /^\d+ applications?$/ })
@@ -420,7 +348,7 @@ test("The applications count applies the Plan filter when returning to an ancest
   // Plan, the same set the link counts.
   await expect(page).toHaveURL(
     (url) =>
-      appPath(url.pathname) === "/applications" &&
+      url.pathname === "/applications" &&
       url.searchParams.get("filters")?.includes("migrationPlan") === true
   );
   await expect(
@@ -447,21 +375,15 @@ for (const [name, viewport] of [
       }
     };
     await page.setViewportSize(viewport);
-    await page.goto(view("/applications/1?tab=plan-runs"));
-    await page
-      .locator(`main a[href^="${withBase("/plan-runs/")}"]`)
-      .first()
-      .click();
+    await openView(page, "/applications/1?tab=plan-runs");
+    await page.locator(`main a[href^="/plan-runs/"]`).first().click();
     await page
       .getByRole("grid", { name: "Skills by stage", exact: true })
       .getByRole("link", { name: skill })
       .first()
       .click();
     await usageTab(page).click();
-    await page
-      .locator(`main a[href^="${withBase("/migration-plans/")}"]`)
-      .first()
-      .click();
+    await page.locator(`main a[href^="/migration-plans/"]`).first().click();
     await expect(crumbItems(page)).toHaveCount(5);
     await expect(currentCrumb(page)).toHaveCount(1);
     await expectInViewport();
@@ -474,7 +396,7 @@ for (const [name, viewport] of [
     // The drawer trail lists ancestors only; the target profiles trail adds
     // the owning archetype before its leaf. Both end at the skill.
     for (const [selector, crumbs] of [
-      [`main a[href^="${withBase("/archetypes?")}"]`, 4],
+      [`main a[href^="/archetypes?"]`, 4],
       ['main a[href*="/target-profiles"]', 6],
     ] as const) {
       await page.locator(selector).first().click();
@@ -497,16 +419,13 @@ test("cold links use the canonical hierarchy and a new tab has its own history",
   page,
   context,
 }) => {
-  await page.goto(view("/plan-runs/1/stages/2?fromAgent=2"));
+  await openView(page, "/plan-runs/1/stages/2?fromAgent=2");
   await expect(
     breadcrumb(page).getByRole("link", { name: "Code Migrator", exact: true })
   ).toBeVisible();
   // The stage page reaches skills through its run.
-  await page.locator(`main a[href="${withBase("/plan-runs/1")}"]`).click();
-  await page
-    .locator(`main a[href^="${withBase("/skills/")}"]`)
-    .first()
-    .click();
+  await page.locator(`main a[href="/plan-runs/1"]`).click();
+  await page.locator(`main a[href^="/skills/"]`).first().click();
   await expect(crumbItems(page)).toHaveCount(5);
   const href = page.url();
   const newTab = await context.newPage();
@@ -515,7 +434,7 @@ test("cold links use the canonical hierarchy and a new tab has its own history",
   await expect(
     breadcrumb(newTab).getByRole("link", { name: /Run #1/ })
   ).toBeVisible();
-  await newTab.goto(view("/archetypes/1/target-profiles#target-profile-11"));
+  await openView(newTab, "/archetypes/1/target-profiles#target-profile-11");
   await expect(crumbItems(newTab)).toHaveCount(3);
   await expect(currentCrumb(newTab)).toHaveText("Target profiles");
   await newTab.close();
@@ -524,28 +443,30 @@ test("cold links use the canonical hierarchy and a new tab has its own history",
 test("application details handle delayed, failed and missing entity reads without a broken page", async ({
   page,
 }) => {
-  // Two waits of up to 20s each (apiError retries, loading delay) do not fit
-  // the default 30s test timeout under parallel workers.
-  test.setTimeout(60_000);
-  await page.goto(view("/applications/999999"));
+  // The fake clock moves the apiError retries.
+  await page.clock.install();
+  await openView(page, "/applications/999999");
   // A missing application (404) is "not found", not an API error, with the
   // way back to the inventory (the shared detail states).
   await expect(mainHeading(page)).toHaveText("Application not found");
   await expect(
     page.getByRole("button", { name: "Back to application inventory" })
   ).toBeVisible();
-  await page.goto(protoUrl("/applications/1", { scenario: "apiError" }));
-  await expect(page.getByText("Unable to connect")).toBeVisible({
-    timeout: 20_000,
-  });
+  await gotoWorld(page, "/applications/1", { apiError: true });
+  await expect
+    .poll(
+      afterClock(page, 2, () => page.getByText("Unable to connect").isVisible())
+    )
+    .toBe(true);
   await expect(page.getByText(/not found/i)).toHaveCount(0);
-  await page.goto(protoUrl("/applications/1", { scenario: "loading" }));
+  await gotoWorld(page, "/applications/1", { loading: true });
   // The shared loading page: the trail with the noun, no title yet.
   await expect(currentCrumb(page)).toHaveText("Application");
   await expect(
     page.getByRole("main").getByRole("heading", { level: 1 })
   ).toHaveCount(0);
-  // The loading scenario delays every response.
+  // The loading flag delays every response. The mock service worker waits
+  // it out, so the page's fake clock cannot shorten it.
   await expect(
     page.getByRole("heading", { name: "Customer Management", exact: true })
   ).toBeVisible({ timeout: 20_000 });
@@ -554,30 +475,24 @@ test("application details handle delayed, failed and missing entity reads withou
 test("a failed refresh of a loaded application is said first in the open tab", async ({
   page,
 }) => {
-  // The first poll after the switch to apiError (5 s) is retried before it
-  // fails, so the alert takes up to about 20 s.
-  test.setTimeout(60_000);
-  await page.goto(protoUrl("/applications"));
+  // The fake clock moves the next poll (5 s) and its retries.
+  await page.clock.install();
+  await gotoWorld(page, "/applications");
   const { applications } = await fixtureGraph(page);
   const application = applications[0];
-  await page.goto(
-    protoUrl(`/applications/${application.id}`, {
-      params: { tab: "plan-runs" },
-    })
-  );
-  await expect(mainHeading(page)).toHaveText(application.name);
-  // The mock reads the scenario from the URL on every request.
-  await page.evaluate(() => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("protoScenario", "apiError");
-    window.history.replaceState(window.history.state, "", url);
+  await gotoWorld(page, `/applications/${application.id}`, {
+    params: { tab: "plan-runs" },
   });
+  await expect(mainHeading(page)).toHaveText(application.name);
+  // The mock reads its apiError flag on every request.
+  await setMockFlags(page, { apiError: true });
   const panel = main(page).getByRole("tabpanel");
-  await expect(
-    panel.getByRole("heading", {
-      name: "Danger alert: Error loading application",
-    })
-  ).toBeVisible({ timeout: 25_000 });
+  const panelAlert = panel.getByRole("heading", {
+    name: "Danger alert: Error loading application",
+  });
+  await expect
+    .poll(afterClock(page, 2, () => panelAlert.isVisible()))
+    .toBe(true);
   // The page keeps its header and tabs; the alert is tab content.
   await expect(mainHeading(page)).toHaveText(application.name);
   await expect(main(page).getByRole("tablist")).toBeVisible();

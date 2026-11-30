@@ -1,15 +1,16 @@
 /**
- * Smoke matrix: every configuration-plane page for each persona/scenario
+ * Smoke matrix: every configuration-plane page for each role/scenario
  * renders its heading, logs no console errors/warnings or page errors, and
  * shows no raw i18n keys / undefined / NaN / [object Object].
  */
 import {
-  type Persona,
+  type Role,
   type Scenario,
   expect,
   expectHealthy,
   expectNoBrokenText,
-  gotoProto,
+  expectVisibleAfterClock,
+  gotoWorld,
   test,
 } from "../support";
 
@@ -29,24 +30,24 @@ const PAGES: { path: string; heading: string | RegExp; adminOnly?: boolean }[] =
     { path: "/skills/collections/1", heading: "Java modernization foundation" },
   ];
 
-const MATRIX: { persona: Persona; scenarios: Scenario[] }[] = [
+const MATRIX: { role: Role; scenarios: Scenario[] }[] = [
   {
-    persona: "platformEngineer",
+    role: "admin",
     scenarios: ["initial", "partialConfiguration", "configured", "failed"],
   },
-  { persona: "enterpriseArchitect", scenarios: ["initial", "configured"] },
-  { persona: "hubMigrator", scenarios: ["configured"] },
+  { role: "architect", scenarios: ["initial", "configured"] },
+  { role: "migrator", scenarios: ["configured"] },
 ];
 
-for (const { persona, scenarios } of MATRIX) {
+for (const { role, scenarios } of MATRIX) {
   for (const scenario of scenarios) {
-    test.describe(`${persona} / ${scenario}`, () => {
+    test.describe(`${role} / ${scenario}`, () => {
       for (const { path, heading, adminOnly } of PAGES) {
-        if (adminOnly && persona !== "platformEngineer") continue;
+        if (adminOnly && role !== "admin") continue;
         // detail pages are reached from lists; with an empty list (initial) skip them
         if (scenario === "initial" && /\/\d+/.test(path)) continue;
         test(`${path} renders cleanly`, async ({ page, diagnostics }) => {
-          await gotoProto(page, path, { persona: persona, scenario: scenario });
+          await gotoWorld(page, path, { role: role, scenario: scenario });
           await expect(
             page.getByRole("heading", { level: 1, name: heading })
           ).toBeVisible();
@@ -65,17 +66,17 @@ test.describe("initial scenario consistency", () => {
   test("detail endpoints agree with the empty lists in the initial scenario", async ({
     page,
   }) => {
-    await gotoProto(page, "/agents/1", {
-      persona: "enterpriseArchitect",
+    await page.clock.install();
+    await gotoWorld(page, "/agents/1", {
+      role: "architect",
       scenario: "initial",
     });
     // The detail endpoint now 404s like the empty list implies; the page shows its
     // not-found state (copy is owned by the page) instead of the fixture agent.
-    await expect(
+    await expectVisibleAfterClock(
+      page,
       page.getByText(/No Agents yet|not found/i).first()
-    ).toBeVisible({
-      timeout: 20000,
-    });
+    );
     await expect(
       page.getByRole("heading", { level: 1, name: "Migration Proposal Agent" })
     ).toHaveCount(0);

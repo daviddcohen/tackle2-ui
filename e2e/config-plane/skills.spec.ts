@@ -5,6 +5,7 @@
 import type { Page } from "@playwright/test";
 
 import {
+  type Role,
   agenticGet,
   dataRows,
   dialog,
@@ -12,7 +13,7 @@ import {
   expectHealthy,
   field,
   filterByName,
-  gotoProto,
+  gotoWorld,
   main,
   openRowActions,
   pickMulti,
@@ -23,13 +24,10 @@ import {
   toast,
 } from "../support";
 
-const ARCHITECT = "enterpriseArchitect" as const;
+const ARCHITECT = "architect" as const;
 
-const openSkills = async (
-  page: Page,
-  persona: typeof ARCHITECT | "hubMigrator" = ARCHITECT
-) => {
-  await gotoProto(page, "/skills", { persona: persona });
+const openSkills = async (page: Page, role: Role = ARCHITECT) => {
+  await gotoWorld(page, "/skills", { role });
   await expect(dataRows(page)).toHaveCount(10);
 };
 
@@ -149,8 +147,8 @@ test.describe("Skills list", () => {
     await expect(rowByText(page, "Single Pack")).not.toContainText("1 skills");
   });
 
-  test("hub migrator gets no create/import/edit actions", async ({ page }) => {
-    await openSkills(page, "hubMigrator");
+  test("migrator gets no create/import/edit actions", async ({ page }) => {
+    await openSkills(page, "migrator");
     await expect(
       page.getByRole("button", { name: "Create skill" })
     ).toHaveCount(0);
@@ -174,8 +172,8 @@ test.describe("Skills list", () => {
   });
 
   test("initial scenario shows the empty states", async ({ page }) => {
-    await gotoProto(page, "/skills", {
-      persona: ARCHITECT,
+    await gotoWorld(page, "/skills", {
+      role: ARCHITECT,
       scenario: "initial",
     });
     await expect(page.getByText("No skills yet")).toBeVisible();
@@ -246,6 +244,10 @@ test.describe("Skill form", () => {
   test("created inline skill attached to an agent is offered in the agent form", async ({
     page,
   }) => {
+    // Attaching agents and editing an agent take the agents write scopes.
+    await openSkills(page, "admin");
+    await page.getByRole("button", { name: "Create skill" }).click();
+    await field(dialog(page), "Name").fill("QA Skill");
     await field(dialog(page), "Content").fill("# QA Skill\nGuidance.");
     // The Usage fields are always visible.
     await pickMulti(page, "skill-agents", ["Test Runner"]);
@@ -327,7 +329,7 @@ test.describe("Skill detail", () => {
   test("Test with an agent starts a test run with the skill added", async ({
     page,
   }) => {
-    await gotoProto(page, "/skills/16", { persona: ARCHITECT });
+    await gotoWorld(page, "/skills/16", { role: ARCHITECT });
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await expect(page.getByRole("menuitem")).toHaveText([
       "Edit",
@@ -365,7 +367,7 @@ test.describe("Skill detail", () => {
   });
 
   test("details and usage tabs render", async ({ page, diagnostics }) => {
-    await gotoProto(page, "/skills/1", { persona: ARCHITECT });
+    await gotoWorld(page, "/skills/1", { role: ARCHITECT });
     await expect(
       page.getByRole("heading", {
         level: 1,
@@ -407,7 +409,7 @@ test.describe("Skill detail", () => {
     page,
   }) => {
     // Quarkus best practices: on the Quarkus 3.x profiles of two archetypes.
-    await gotoProto(page, "/skills/4?tab=usage", { persona: ARCHITECT });
+    await gotoWorld(page, "/skills/4?tab=usage", { role: ARCHITECT });
     const grid = main(page).getByRole("region", { name: /^Attached to/ });
     await expect(
       grid.getByRole("link", { name: /^Quarkus 3\.x \(/ })
@@ -425,26 +427,26 @@ test.describe("Skill detail", () => {
   });
 
   // Regression guard: skill-detail.tsx renders Actions without a skillsWriteScopes check
-  test("hub migrator gets no Edit/Delete actions on skill detail", async ({
+  test("migrator gets no Edit/Delete actions on skill detail", async ({
     page,
   }) => {
-    await gotoProto(page, "/skills/1", { persona: "hubMigrator" });
+    await gotoWorld(page, "/skills/1", { role: "migrator" });
     await expect(
       page.getByRole("heading", {
         level: 1,
         name: "Spring Boot to Quarkus migration",
       })
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Actions", exact: true })
-    ).toHaveCount(0);
+    // Migrators start agent test runs (Hub role seed), so only that remains.
+    await page.getByRole("button", { name: "Actions", exact: true }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Test with an agent"]);
   });
 
   // Regression guard: skill-detail.tsx Delete has no in-use guard (list disables it)
   test("skill in use cannot be deleted from the detail page", async ({
     page,
   }) => {
-    await gotoProto(page, "/skills/1", { persona: ARCHITECT });
+    await gotoWorld(page, "/skills/1", { role: ARCHITECT });
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await expect(
       page.getByRole("menuitem", { name: "Delete" })
@@ -456,7 +458,7 @@ test.describe("Skill content headings", () => {
   test("keep their levels under the Content section but are no larger than it", async ({
     page,
   }) => {
-    await gotoProto(page, "/skills", { persona: ARCHITECT });
+    await gotoWorld(page, "/skills", { role: ARCHITECT });
     const skills = await agenticGet<
       { id: string; name: string; content?: string }[]
     >(page, "/skills");
@@ -467,7 +469,7 @@ test.describe("Skill content headings", () => {
       withHeading,
       "a seeded skill whose content has a # heading"
     ).toBeDefined();
-    await gotoProto(page, `/skills/${withHeading!.id}`, { persona: ARCHITECT });
+    await gotoWorld(page, `/skills/${withHeading!.id}`, { role: ARCHITECT });
     await expect(
       main(page).getByRole("heading", { level: 2, name: "Content" })
     ).toBeVisible();
@@ -492,7 +494,7 @@ test.describe("Skill collections", () => {
   test("collection detail lists members and agents using it", async ({
     page,
   }) => {
-    await gotoProto(page, "/skills/collections/1", { persona: ARCHITECT });
+    await gotoWorld(page, "/skills/collections/1", { role: ARCHITECT });
     await expect(
       page.getByRole("heading", {
         level: 1,
@@ -525,10 +527,10 @@ test.describe("Skill collections", () => {
   });
 
   // Regression guard: skill-collection-detail.tsx renders Actions without a skillCollectionsWriteScopes check
-  test("hub migrator gets no Edit/Delete actions on collection detail", async ({
+  test("migrator gets no Edit/Delete actions on collection detail", async ({
     page,
   }) => {
-    await gotoProto(page, "/skills/collections/1", { persona: "hubMigrator" });
+    await gotoWorld(page, "/skills/collections/1", { role: "migrator" });
     await expect(
       page.getByRole("heading", {
         level: 1,
@@ -585,7 +587,8 @@ test.describe("Skill cross-entity consistency", () => {
   test("saving an unrelated agent edit after a skill rename keeps all its skills", async ({
     page,
   }) => {
-    await openSkills(page);
+    // Editing the agent takes the agents write scopes.
+    await openSkills(page, "admin");
     await filterByName(page, "Platform security baseline");
     await openRowActions(page, "Platform security baseline");
     await page.getByRole("menuitem", { name: "Edit" }).click();

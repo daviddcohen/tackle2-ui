@@ -6,7 +6,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect } from "./fixtures";
-import { type Scenario, protoUrl } from "./proto";
+import { type World, gotoWorld } from "./mock-world";
 
 export const AGENTIC_API = "/hub/prototype/agentic";
 
@@ -57,18 +57,15 @@ export const agenticGet = async <T>(page: Page, path: string) => {
 };
 
 /**
- * Opens a light page in `scenario` and waits until the mock service worker
- * answers agentic requests with the scenario's status.
+ * Opens a light page in `world` and waits until the mock service worker
+ * answers agentic requests with the world's status.
  */
-export const bootMockApi = async (
-  page: Page,
-  scenario: Scenario = "configured"
-) => {
-  await page.goto(protoUrl("/applications", { scenario }));
+export const bootMockApi = async (page: Page, world: World = {}) => {
+  await gotoWorld(page, "/applications", world);
   await expect
     .poll(
       async () => (await agenticRequest(page, "GET", "/providers")).status,
       { timeout: 20_000 }
     )
-    .toBe(scenario === "apiError" ? 503 : 200);
+    .toBe(world.apiError ? 503 : 200);
 };

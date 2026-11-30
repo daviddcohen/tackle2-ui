@@ -14,7 +14,6 @@ import type { Locator, Page } from "@playwright/test";
 import {
   agenticGet,
   agenticRequest,
-  appPath,
   bootMockApi,
   dialog,
   expect,
@@ -112,8 +111,8 @@ test("a run with an excluded skill: skills, context and the skill loader agree",
     "Java 17 on OpenShift"
   );
   await preflight.getByRole("button", { name: "Run on 1 application" }).click();
-  await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
-  const runId = appPath(new URL(page.url()).pathname).split("/")[2];
+  await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+  const runId = new URL(page.url()).pathname.split("/")[2];
   const run = await agenticGet<Run>(page, `/plan-runs/${runId}`);
   const rows = [...run.skills.stages, ...run.skills.everyStage].flatMap(
     (group) => group.skills

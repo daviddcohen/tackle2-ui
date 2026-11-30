@@ -51,6 +51,7 @@ import { server } from "@mocks/server";
 import { db, resetAgenticDb } from "./db";
 import { resetExecutionWorld } from "./execution";
 import handlers from "./handlers";
+import { MockScenario, setMockWorld } from "./mock-world";
 
 const statusOf = async (promise: Promise<unknown>) => {
   try {
@@ -72,12 +73,8 @@ const messageOf = async (promise: Promise<unknown>) => {
   }
 };
 
-const setScenario = (scenario: string, stage = 1) =>
-  window.history.replaceState(
-    {},
-    "",
-    `/?protoScenario=${scenario}&protoStage=${stage}`
-  );
+const setScenario = (scenario: MockScenario, stage = 1) =>
+  setMockWorld({ scenario, stage });
 
 beforeEach(() => {
   server.use(...handlers);
@@ -817,7 +814,7 @@ describe("plan skill review", () => {
   });
 
   it("follows the apiError scenario like every read", async () => {
-    setScenario("apiError");
+    setMockWorld({ apiError: true });
     expect(await statusOf(resolvePlanSkills({ stages: [] }))).toBe(503);
   });
 
@@ -897,7 +894,7 @@ describe("plan skill review", () => {
 
   it("answers 404 for an unknown skill's plans and follows the scenarios", async () => {
     expect(await statusOf(getSkillPlans("9999"))).toBe(404);
-    setScenario("apiError");
+    setMockWorld({ apiError: true });
     expect(await statusOf(getSkillPlans("3"))).toBe(503);
     // `initial` hides the fixtures: a seeded skill is not found.
     setScenario("initial");
@@ -975,7 +972,7 @@ describe("execution: one source of truth", () => {
       "failed",
       "completed",
       "actionRequired",
-    ]) {
+    ] as const) {
       setScenario(scenario);
       const list = await getPlanRuns();
       const detail = await getPlanRunById("2");
@@ -997,7 +994,7 @@ describe("execution: one source of truth", () => {
   });
 
   it("puts every application of every run in the portfolio", async () => {
-    for (const scenario of ["configured", "running"]) {
+    for (const scenario of ["configured", "running"] as const) {
       setScenario(scenario);
       const runs = await getPlanRuns();
       const ids = [
@@ -1078,7 +1075,7 @@ describe("execution: one source of truth", () => {
 
 describe("prototype scenarios", () => {
   it("answers every read with 503 under apiError", async () => {
-    setScenario("apiError");
+    setMockWorld({ apiError: true });
     expect(await statusOf(getSkills())).toBe(503);
     expect(await statusOf(getSkillCollectionById("1"))).toBe(503);
     expect(await statusOf(getPlanRunById("1"))).toBe(503);

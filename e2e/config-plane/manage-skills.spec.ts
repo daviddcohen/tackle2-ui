@@ -7,12 +7,12 @@
 import type { Locator, Page } from "@playwright/test";
 
 import {
-  type Persona,
+  type Role,
   dialog,
   expect,
   expectHealthy,
   filterByName,
-  gotoProto,
+  gotoWorld,
   main,
   openRowActions,
   pickMulti,
@@ -136,7 +136,7 @@ test.describe("Manage skills: archetype", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, "/archetypes");
+    await gotoWorld(page, "/archetypes");
     await openRowActions(page, "Java EE Application");
     await menuItem(page, MANAGE).click();
     await expect(manageDialog(page)).toHaveAccessibleName(
@@ -169,7 +169,7 @@ test.describe("Manage skills: archetype", () => {
   });
 
   test("remove a skill from the drawer's Skills fact", async ({ page }) => {
-    await gotoProto(page, "/archetypes");
+    await gotoWorld(page, "/archetypes");
     const drawer = await openArchetypeDrawer(page, "Legacy Java Application");
     const own = skillsFact(drawer);
     const link = own.getByRole("link", {
@@ -201,7 +201,7 @@ test.describe("Manage skills: archetype", () => {
     page,
   }) => {
     // Empty the fact first: the archetype's one skill.
-    await gotoProto(page, "/archetypes");
+    await gotoWorld(page, "/archetypes");
     const drawer = await openArchetypeDrawer(page, "Node.js Service");
     const button = skillsFact(drawer)
       .getByRole("term")
@@ -235,7 +235,7 @@ test.describe("Manage skills: archetype", () => {
   test("the drawer lists no target profile skills and points to the target profiles page", async ({
     page,
   }) => {
-    await gotoProto(page, "/archetypes");
+    await gotoWorld(page, "/archetypes");
     const drawer = await openArchetypeDrawer(page, "Java EE Application");
     // The Skills tab is gone: the archetype's skills are a Details fact.
     await expect(
@@ -285,7 +285,7 @@ test.describe("Manage skills: archetype", () => {
   test("Cancel and Escape close without saving and return focus to the kebab", async ({
     page,
   }) => {
-    await gotoProto(page, "/archetypes");
+    await gotoWorld(page, "/archetypes");
     const kebab = rowByText(page, "Java EE Application").getByRole("button", {
       name: "Row actions",
     });
@@ -309,7 +309,7 @@ test.describe("Manage skills: target profile", () => {
   test("attach a skill from the row actions, see it in the Skills column and on the skill", async ({
     page,
   }) => {
-    await gotoProto(page, "/archetypes/1/target-profiles");
+    await gotoWorld(page, "/archetypes/1/target-profiles");
     const row = rowByText(page, "Quarkus 3.x");
     await expect(
       row.getByRole("link", { name: "Quarkus best practices" })
@@ -348,7 +348,7 @@ test.describe("Manage skills: application", () => {
   test("attach a skill from the Skills tab and see it there and on the skill", async ({
     page,
   }) => {
-    await gotoProto(page, "/applications/1?tab=skills");
+    await gotoWorld(page, "/applications/1?tab=skills");
     // Manage skills is on the Skills tab and in the Actions menu, like the
     // inventory row menu.
     await page.getByRole("button", { name: "Actions", exact: true }).click();
@@ -379,7 +379,7 @@ test.describe("Manage skills: application", () => {
   test("the Skills tab button and the inventory row action edit the same set", async ({
     page,
   }) => {
-    await gotoProto(page, "/applications/1?tab=skills");
+    await gotoWorld(page, "/applications/1?tab=skills");
     await manageApplicationSkills(page, "Customer Management").click();
     await pickSkill(page, NEW_SKILL);
     await save(page, "Skills for Customer Management updated");
@@ -397,7 +397,7 @@ test.describe("Manage skills: application", () => {
   test("remove the only direct skill: the Skills tab drops it", async ({
     page,
   }) => {
-    await gotoProto(page, "/applications/1?tab=skills");
+    await gotoWorld(page, "/applications/1?tab=skills");
     const item = applicationSkills(page).getByRole("link", {
       name: "Corporate coding standards",
     });
@@ -418,7 +418,7 @@ test.describe("Manage skills: application", () => {
 test("an edit in the skill form shows in the modal's preselection (two-way)", async ({
   page,
 }) => {
-  await gotoProto(page, "/skills");
+  await gotoWorld(page, "/skills");
   await filterByName(page, NEW_SKILL);
   await openRowActions(page, NEW_SKILL);
   await menuItem(page, "Edit").click();
@@ -432,8 +432,8 @@ test("an edit in the skill form shows in the modal's preselection (two-way)", as
   await expect(chip(page, NEW_SKILL)).toBeVisible();
 });
 
-const expectNoManageSkills = async (page: Page, persona: Persona) => {
-  await gotoProto(page, "/archetypes", { persona });
+const expectNoManageSkills = async (page: Page, role: Role) => {
+  await gotoWorld(page, "/archetypes", { role });
   await expect(rowByText(page, "Java EE Application")).toBeVisible();
   const kebab = rowByText(page, "Java EE Application").getByRole("button", {
     name: "Row actions",
@@ -477,17 +477,17 @@ const expectNoManageSkills = async (page: Page, persona: Persona) => {
   await expect(menuItem(page, MANAGE)).toHaveCount(0);
 };
 
-test("hub migrator sees the skills but no Manage skills anywhere", async ({
+test("migrator sees the skills but no Manage skills anywhere", async ({
   page,
 }) => {
-  await expectNoManageSkills(page, "hubMigrator");
+  await expectNoManageSkills(page, "migrator");
   await spaNavigate(page, "/applications");
   await openRowActions(page, "Customer Management");
   await expect(menuItem(page, MANAGE)).toHaveCount(0);
 });
 
-test("platform engineer can manage skills", async ({ page }) => {
-  await gotoProto(page, "/archetypes", { persona: "platformEngineer" });
+test("admin can manage skills", async ({ page }) => {
+  await gotoWorld(page, "/archetypes", { role: "admin" });
   await openRowActions(page, "Java EE Application");
   await menuItem(page, MANAGE).click();
   await expect(chip(page, "Platform security baseline")).toBeVisible();

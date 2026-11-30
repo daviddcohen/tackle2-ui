@@ -6,11 +6,10 @@
  * stage detail, an application's plan-runs tab and the inventory migration
  * status all read them, so one run shows one status everywhere.
  *
- * Prototype scenarios ("worlds"): the switcher's scenario and stage select a
- * seeded set of runs (see `seedWorld`). Changing either re-seeds the world, as
- * an explicit scenario change applies to the whole demo. Within a world, user
- * actions (start, approve, reject) mutate the records and the server advances
- * runs over time:
+ * Mock worlds (`mock-world.ts`): the world's scenario and stage select a
+ * seeded set of runs (see `seedWorld`). Changing either re-seeds the runs.
+ * Within a world, user actions (start, approve, reject) mutate the records and
+ * the server advances runs over time:
  *   - a started run is Pending for 2 s, then runs each stage for 4 s;
  *   - a stage that requires approval stops as AwaitingApproval when the
  *     execution policy is `interactive` (seeded "action required" runs always
@@ -38,10 +37,6 @@ import {
   isCommitOf,
 } from "@app/agentic";
 import { Application } from "@app/api/models";
-import {
-  PROTOTYPE_FIXTURE_RESET_EVENT,
-  PrototypeScenario,
-} from "@app/prototype/agentic/types";
 import { mockApplicationArray } from "@mocks/stub-new-work/applications";
 
 import {
@@ -66,11 +61,8 @@ import {
   resolveSkillRef,
 } from "./db";
 import { PlanRunTemplate, mockMigrationPlans, mockPlanRuns } from "./fixtures";
+import { MockScenario, getMockWorld } from "./mock-world";
 import { selectPortfolio } from "./portfolio";
-import {
-  getPrototypeScenario,
-  getPrototypeStageIndex,
-} from "./prototype-state";
 import {
   assignedPlanFor,
   defaultPathOf,
@@ -119,16 +111,15 @@ interface World {
 
 let world: World | undefined;
 
-const worldKey = () => `${getPrototypeScenario()}:${getPrototypeStageIndex()}`;
+const worldKey = () => {
+  const { scenario, stage } = getMockWorld();
+  return `${scenario}:${stage}`;
+};
 
-/** Forget all runs; the next read seeds the world for the current scenario. */
+/** Forget all runs; the next read seeds the runs of the current world. */
 export const resetExecutionWorld = () => {
   world = undefined;
 };
-
-if (typeof window !== "undefined") {
-  window.addEventListener(PROTOTYPE_FIXTURE_RESET_EVENT, resetExecutionWorld);
-}
 
 // ---------------------------------------------------------------------------
 // Content generators
@@ -474,12 +465,12 @@ const CONFIGURED_OVERRIDES: Record<
   "6": { phase: "Succeeded", index: 0 },
 };
 
-const SEED_SCENARIOS_WITHOUT_RUNS: PrototypeScenario[] = [
+const SEED_SCENARIOS_WITHOUT_RUNS: MockScenario[] = [
   "initial",
   "partialConfiguration",
 ];
 
-const EXECUTION_SCENARIOS: PrototypeScenario[] = [
+const EXECUTION_SCENARIOS: MockScenario[] = [
   "queued",
   "running",
   "actionRequired",
@@ -671,13 +662,13 @@ const fixtureRun = (template: PlanRunTemplate): RunRecord => {
 };
 
 const seedWorld = (
-  scenario: PrototypeScenario,
+  scenario: MockScenario,
   stageNumber: number,
   now: number
 ): RunRecord[] => {
   if (SEED_SCENARIOS_WITHOUT_RUNS.includes(scenario)) return [];
   if (!EXECUTION_SCENARIOS.includes(scenario)) {
-    // configured, preflightBlocked, loading, apiError
+    // configured, preflightBlocked
     return mockPlanRuns.map((template) => {
       const override = CONFIGURED_OVERRIDES[template.id];
       return override
@@ -723,8 +714,8 @@ const ensureWorld = (): World => {
     world = {
       key,
       records: seedWorld(
-        getPrototypeScenario(),
-        getPrototypeStageIndex(),
+        getMockWorld().scenario,
+        getMockWorld().stage,
         Date.now()
       ).map((record) => ({
         ...record,
@@ -1051,7 +1042,7 @@ const latestRecordFor = (applicationId: number) =>
 const scenarioPreflight = (
   application: Application
 ): Pick<ApplicationMigrationView, "preflight" | "preflightReason"> => {
-  const scenario = getPrototypeScenario();
+  const { scenario } = getMockWorld();
   if (scenario === "partialConfiguration") {
     return application.id % 2 === 0
       ? {

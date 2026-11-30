@@ -10,10 +10,10 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   expect,
+  gotoWorld,
   main,
   mainHeading,
   pickMenuOption,
-  protoUrl,
   rowActions,
   spaNavigate,
   test,
@@ -59,7 +59,7 @@ test.describe("Plan skill review", () => {
     page,
   }) => {
     const planName = "Legacy Java containers E2E";
-    await page.goto(protoUrl("/migration-plans", { scenario: "configured" }));
+    await gotoWorld(page, "/migration-plans", { scenario: "configured" });
     await page.getByRole("button", { name: "Create migration plan" }).click();
     const dialog = page.getByRole("dialog");
     await expect(
@@ -198,7 +198,7 @@ test.describe("Plan skill review", () => {
     page,
   }) => {
     const skill = "Build validation standards";
-    await page.goto(protoUrl("/migration-plans/5", { scenario: "configured" }));
+    await gotoWorld(page, "/migration-plans/5", { scenario: "configured" });
     const details = skillsTable(main(page));
     await expect(skillRows(details, skill)).toHaveCount(2);
     await expect(details.getByText("Excluded", { exact: true })).toHaveCount(0);
@@ -235,12 +235,10 @@ test.describe("Plan skill review", () => {
   });
 
   test("migrator sees the plan's skills read-only", async ({ page }) => {
-    await page.goto(
-      protoUrl("/migration-plans/5", {
-        persona: "hubMigrator",
-        scenario: "configured",
-      })
-    );
+    await gotoWorld(page, "/migration-plans/5", {
+      role: "migrator",
+      scenario: "configured",
+    });
     await expect(
       main(page).getByRole("heading", { level: 2, name: "Skills by stage" })
     ).toBeVisible();

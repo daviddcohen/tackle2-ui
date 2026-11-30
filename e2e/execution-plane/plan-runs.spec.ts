@@ -5,9 +5,10 @@ import {
   agenticGet,
   expect,
   expectNoBrokenText,
+  expectVisibleAfterClock,
+  gotoWorld,
   hubRequest,
   main,
-  protoUrl,
   stageLinks,
   stagesTable,
   test,
@@ -59,7 +60,7 @@ test.describe("Plan runs list", () => {
   test("a run awaiting approval whose clock cannot be read says Not finished", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/plan-runs", { scenario: "configured" }));
+    await gotoWorld(page, "/plan-runs", { scenario: "configured" });
     // The seeded run that waits for approval on a stage with no agent
     // message yet: nothing stops its clock, so its duration is not known.
     const runs = await agenticGet<
@@ -93,7 +94,7 @@ test.describe("Plan runs list", () => {
     page,
     pageErrors,
   }) => {
-    await page.goto(protoUrl("/plan-runs", { scenario: "configured" }));
+    await gotoWorld(page, "/plan-runs", { scenario: "configured" });
     const rows = page
       .getByRole("row")
       .filter({ has: page.getByRole("link", { name: /^Run #\d+/ }) });
@@ -112,7 +113,7 @@ test.describe("Plan runs list", () => {
   });
 
   test("status filter narrows the table", async ({ page }) => {
-    await page.goto(protoUrl("/plan-runs", { scenario: "configured" }));
+    await gotoWorld(page, "/plan-runs", { scenario: "configured" });
     await page.getByRole("button", { name: "Name" }).first().click();
     await page.getByRole("menuitem", { name: "Status" }).click();
     await page.getByRole("combobox", { name: "Type to filter" }).click();
@@ -132,7 +133,7 @@ test.describe("Plan runs list", () => {
     page,
     pageErrors,
   }) => {
-    await page.goto(protoUrl("/plan-runs", { scenario: "configured" }));
+    await gotoWorld(page, "/plan-runs", { scenario: "configured" });
     await expect(runRows(page)).toHaveCount(7);
     // Partner Portal's run used a plan that target profiles of two
     // archetypes share: it belongs to Java EE, its application's archetype.
@@ -159,15 +160,14 @@ test.describe("Plan runs list", () => {
   });
 
   test("initial scenario shows the empty state", async ({ page }) => {
-    await page.goto(protoUrl("/plan-runs", { scenario: "initial" }));
+    await gotoWorld(page, "/plan-runs", { scenario: "initial" });
     await expect(page.getByText("No plan runs yet")).toBeVisible();
   });
 
   test("API error shows an error state", async ({ page }) => {
-    await page.goto(protoUrl("/plan-runs", { scenario: "apiError" }));
-    await expect(page.getByText("Unable to connect")).toBeVisible({
-      timeout: 20000,
-    });
+    await page.clock.install();
+    await gotoWorld(page, "/plan-runs", { apiError: true });
+    await expectVisibleAfterClock(page, page.getByText("Unable to connect"));
   });
 });
 
@@ -180,7 +180,7 @@ test.describe("Plan run detail", () => {
     ["completed", "Succeeded"],
   ] as const) {
     test(`header status follows the ${scenario} scenario`, async ({ page }) => {
-      await page.goto(protoUrl("/plan-runs/1", { scenario, stage: 1 }));
+      await gotoWorld(page, "/plan-runs/1", { scenario, stage: 1 });
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
         "Run #1: Java EE to Quarkus"
       );
@@ -192,12 +192,12 @@ test.describe("Plan run detail", () => {
   }
 
   test("links: plan, applications, agent and stage run", async ({ page }) => {
-    await page.goto(protoUrl("/plan-runs/1", { scenario: "completed" }));
+    await gotoWorld(page, "/plan-runs/1", { scenario: "completed" });
     const summary = page.getByRole("main").locator("dl").first();
     // The plan, then each of the 3 applications with the target profile it ran on.
     await expect(summary.getByRole("link")).toHaveCount(7);
     await stageLinks(page).first().click();
-    await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/1\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/1(\?|$)/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Prepare proposal"
     );
@@ -209,7 +209,7 @@ test.describe("Plan run detail", () => {
   test("Skills by stage: each stage, then each application's own group", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/plan-runs/1", { scenario: "completed" }));
+    await gotoWorld(page, "/plan-runs/1", { scenario: "completed" });
     await expect(
       main(page).getByRole("heading", { level: 2, name: "Skills by stage" })
     ).toBeVisible();
@@ -257,27 +257,31 @@ test.describe("Plan run detail", () => {
   test("unknown run and unknown stage show not-found states", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/plan-runs/abc", { scenario: "configured" }));
+    await page.clock.install();
+    await gotoWorld(page, "/plan-runs/abc", { scenario: "configured" });
     await expect(page.getByText("Plan run not found").first()).toBeVisible();
-    await page.goto(
-      protoUrl("/plan-runs/2/stages/999", { scenario: "configured" })
-    );
-    await expect(page.getByText("Stage not found").first()).toBeVisible({
-      timeout: 20000,
+    await gotoWorld(page, "/plan-runs/2/stages/999", {
+      scenario: "configured",
     });
+    await expectVisibleAfterClock(
+      page,
+      page.getByText("Stage not found").first()
+    );
   });
 
   // Regression guard: fetchError is ignored; an API failure renders "Plan run not found".
   test("API error is reported as an error, not as not-found", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/plan-runs/2", { scenario: "apiError" }));
-    await expect(
+    await page.clock.install();
+    await gotoWorld(page, "/plan-runs/2", { apiError: true });
+    await expectVisibleAfterClock(
+      page,
       page
         .getByRole("main")
         .getByText(/unavailable|error/i)
         .first()
-    ).toBeVisible({ timeout: 20000 });
+    );
     await expect(page.getByText("Plan run not found")).toHaveCount(0);
   });
 });
@@ -289,7 +293,7 @@ test.describe("Status consistency across surfaces", () => {
     test(`Run #2 status matches in list, application tab and detail (${scenario})`, async ({
       page,
     }) => {
-      await page.goto(protoUrl("/plan-runs/2", { scenario, stage: 1 }));
+      await gotoWorld(page, "/plan-runs/2", { scenario, stage: 1 });
       const detail = await page
         .getByRole("main")
         .locator(AGENTIC_STATUS)
@@ -308,9 +312,10 @@ test.describe("Status consistency across surfaces", () => {
           .locator(AGENTIC_STATUS)
           .first()
       ).toHaveText(detail);
-      await page.goto(
-        protoUrl("/applications/12?tab=plan-runs", { scenario, stage: 1 })
-      );
+      await gotoWorld(page, "/applications/12?tab=plan-runs", {
+        scenario,
+        stage: 1,
+      });
       await expect(
         page
           .getByRole("row", { name: /Run #2/ })
@@ -325,7 +330,7 @@ test.describe("Status consistency across surfaces", () => {
   test("an application in a run shows that run's Plan in the inventory", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "running" }));
+    await gotoWorld(page, "/applications", { scenario: "running" });
     await expect(
       page.getByRole("row", { name: /Notification Service/ })
     ).toContainText("Spring Boot to Quarkus");
@@ -341,7 +346,7 @@ test.describe("Status consistency across surfaces", () => {
   test("every application in a run is present in the inventory", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications?applications:itemsPerPage=20"));
+    await gotoWorld(page, "/applications?applications:itemsPerPage=20");
     await expect(
       page.getByRole("link", { name: "Claims Processing" })
     ).toBeVisible();
@@ -360,7 +365,7 @@ test.describe("Plan run stages: context and failed stage logs", () => {
     page,
   }) => {
     // Run 1 failed in Migrate: Prepare proposal and Migrate ran, Validate did not.
-    await page.goto(protoUrl("/plan-runs/1", { scenario: "failed", stage: 2 }));
+    await gotoWorld(page, "/plan-runs/1", { scenario: "failed", stage: 2 });
     await expect(
       stagesTable(page).getByRole("columnheader", { name: /^Context/ })
     ).toBeVisible();
@@ -414,7 +419,7 @@ test.describe("Plan run stages: context and failed stage logs", () => {
     page,
   }) => {
     // Run 6, Upgrade runtime uses the self-hosted model (no context reported).
-    await page.goto(protoUrl("/plan-runs/6", { scenario: "configured" }));
+    await gotoWorld(page, "/plan-runs/6", { scenario: "configured" });
     await expect(contextCell(page, "Upgrade runtime")).toHaveText(
       "Not reported"
     );
@@ -426,14 +431,14 @@ test.describe("Plan run stages: context and failed stage logs", () => {
   test("Review stage for a failed stage opens that stage's logs", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/plan-runs/1", { scenario: "failed", stage: 2 }));
+    await gotoWorld(page, "/plan-runs/1", { scenario: "failed", stage: 2 });
     const review = main(page).getByRole("link", { name: "Review stage" });
     await expect(review).toHaveAttribute(
       "href",
       /\/plan-runs\/1\/stages\/2\?(.*&)?tab=logs\b/
     );
     await review.click();
-    await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/2\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/2(\?|$)/);
     await expect(page).toHaveURL(/[?&]tab=logs\b/);
     await expect(
       page.getByRole("tab", { name: "Logs", exact: true })
@@ -446,9 +451,10 @@ test.describe("Plan run stages: context and failed stage logs", () => {
   test("Review stage for a stage awaiting approval opens its Details", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/plan-runs/1", { scenario: "actionRequired", stage: 1 })
-    );
+    await gotoWorld(page, "/plan-runs/1", {
+      scenario: "actionRequired",
+      stage: 1,
+    });
     const review = main(page).getByRole("link", { name: "Review stage" });
     await expect(review).not.toHaveAttribute("href", /tab=logs/);
     await review.click();
@@ -463,7 +469,7 @@ test.describe("Plan run stages: context and failed stage logs", () => {
   test("a seeded run's snapshot has the skills of the target profile on the run's plan", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/plan-runs/4", { scenario: "configured" }));
+    await gotoWorld(page, "/plan-runs/4", { scenario: "configured" });
     await expect(main(page).getByRole("heading", { level: 1 })).toContainText(
       "Run #4: Java lift and shift"
     );

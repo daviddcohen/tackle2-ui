@@ -1,27 +1,26 @@
 import {
-  type Persona,
-  appPath,
+  type Role,
   breadcrumbTitles,
   errorBoundary,
   expect,
   expectNavCurrent,
+  gotoWorld,
   mainHeading,
-  protoUrl,
   searchParam,
   test,
 } from "../support";
 
 interface RouteCase {
   path: string;
-  persona?: Persona;
+  role?: Role;
   heading: string | RegExp;
   nav?: string;
   crumbs?: string[];
 }
 
-/** Every route in Paths.ts/Routes.tsx with a valid id, as seen by a persona that may open it. */
+/** Every route in Paths.ts/Routes.tsx with a valid id, as seen by a role that may open it. */
 const routes: RouteCase[] = [
-  // Agentic (prototype) routes
+  // Agentic routes
   { path: "/agents", heading: "Agents", nav: "Agents" },
   {
     path: "/agents/1",
@@ -74,13 +73,13 @@ const routes: RouteCase[] = [
   },
   {
     path: "/models",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Models",
     nav: "Models",
   },
   {
     path: "/providers",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Model providers",
     nav: "Model providers",
   },
@@ -140,73 +139,73 @@ const routes: RouteCase[] = [
   // Upstream Administration routes
   {
     path: "/general",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "General configuration",
     nav: "General",
   },
   {
     path: "/identities",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Credentials",
     nav: "Credentials",
   },
   {
     path: "/repositories/git",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Git configuration",
     nav: "Git",
   },
   {
     path: "/repositories/svn",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Subversion configuration",
     nav: "Subversion",
   },
   {
     path: "/repositories/maven",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Maven configuration",
     nav: "Maven",
   },
   {
     path: "/proxies",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Proxy configuration",
     nav: "Proxy",
   },
   {
     path: "/jira",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Jira configuration",
     nav: "Jira",
   },
   {
     path: "/source-platforms",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Source platforms",
     nav: "Source platforms",
   },
   {
     path: "/asset-generators",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Generators",
     nav: "Generators",
   },
   {
     path: "/users",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Users",
     nav: "Users",
   },
   {
     path: "/roles",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Roles",
     nav: "Roles",
   },
   {
     path: "/scopes",
-    persona: "platformEngineer",
+    role: "admin",
     heading: "Scopes",
     nav: "Scopes",
   },
@@ -217,9 +216,9 @@ for (const route of routes) {
     page,
     pageErrors,
   }) => {
-    await page.goto(protoUrl(route.path, { persona: route.persona }));
+    await gotoWorld(page, route.path, { role: route.role });
     await expect(mainHeading(page)).toHaveText(route.heading);
-    expect(appPath(new URL(page.url()).pathname)).toBe(route.path);
+    expect(new URL(page.url()).pathname).toBe(route.path);
     if (route.nav) await expectNavCurrent(page, route.nav);
     if (route.crumbs)
       await expect.poll(() => breadcrumbTitles(page)).toEqual(route.crumbs);
@@ -231,17 +230,17 @@ for (const route of routes) {
 test.describe("pages that crashed under MOCK=stub (fixed: questionnaire mock returns an array)", () => {
   // mocks/stub-new-work/assessments.ts returns the questionnaire record object,
   // not an array, for GET /hub/questionnaires. Same code on upstream/main.
-  for (const [path, persona] of [
-    ["/reports", "enterpriseArchitect"],
-    ["/applications/assessment-actions/1", "enterpriseArchitect"],
-    ["/archetypes/assessment-actions/1", "enterpriseArchitect"],
-    ["/assessment", "platformEngineer"],
+  for (const [path, role] of [
+    ["/reports", "architect"],
+    ["/applications/assessment-actions/1", "architect"],
+    ["/archetypes/assessment-actions/1", "architect"],
+    ["/assessment", "admin"],
   ] as const) {
     test(`${path} renders without the error boundary`, async ({
       page,
       pageErrors,
     }) => {
-      await page.goto(protoUrl(path, { persona }));
+      await gotoWorld(page, path, { role });
       // The crash happens once questionnaires resolve, so wait for the network to settle.
       await page.waitForLoadState("networkidle");
       await expect(errorBoundary(page)).toHaveCount(0);
@@ -257,33 +256,38 @@ test.describe("unknown and retired routes", () => {
     "/not-found",
     "/waves",
     "/repositories",
-    // Upstream agentic console routes replaced on purpose by the prototype
+    // Upstream agentic console routes, replaced on purpose by the agentic UI
     "/agent-runs",
     "/workflows",
     "/workflow-runs",
     "/gateways",
   ]) {
-    test(`${path} redirects to the inventory`, async ({ page }) => {
-      await page.goto(
-        protoUrl(path, { persona: "hubMigrator", scenario: "running" })
-      );
+    test(`${path} redirects to the inventory without its query`, async ({
+      page,
+    }) => {
+      await gotoWorld(page, path, {
+        role: "migrator",
+        scenario: "running",
+        params: { filters: "x" },
+      });
       await expect(mainHeading(page)).toHaveText("Application inventory");
-      expect(appPath(new URL(page.url()).pathname)).toBe("/applications");
+      const url = new URL(page.url());
+      expect(url.pathname).toBe("/applications");
+      expect(url.search).toBe("");
     });
   }
 
   test("/skills/collections (Paths.skillCollections) opens the Skill collections tab", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/skills/collections"));
+    await gotoWorld(page, "/skills/collections");
     await expect(mainHeading(page)).toHaveText("Skills", { timeout: 15_000 });
-    expect(appPath(new URL(page.url()).pathname)).toBe("/skills");
+    expect(new URL(page.url()).pathname).toBe("/skills");
     expect(searchParam(page, "tab")).toBe("collections");
     expect(searchParam(page, "skills:filters")).toBeNull();
     await expect(
       page.getByRole("tab", { name: "Skill collections" })
     ).toHaveAttribute("aria-selected", "true");
-    expect(searchParam(page, "protoPersona")).toBe("enterpriseArchitect");
   });
 
   for (const path of [
@@ -293,7 +297,7 @@ test.describe("unknown and retired routes", () => {
     test(`${path} (declared in Paths.ts) is not swallowed by the application detail route`, async ({
       page,
     }) => {
-      await page.goto(protoUrl(path));
+      await gotoWorld(page, path);
       await expect(mainHeading(page)).toHaveText("Application inventory", {
         timeout: 15_000,
       });
@@ -301,16 +305,15 @@ test.describe("unknown and retired routes", () => {
   }
 });
 
-test.describe("administration routes are scope-gated per persona", () => {
-  for (const persona of ["enterpriseArchitect", "hubMigrator"] as const) {
+test.describe("administration routes are scope-gated per role", () => {
+  for (const role of ["architect", "migrator"] as const) {
     for (const path of ["/models", "/providers", "/general", "/identities"]) {
-      test(`${persona} opening ${path} lands on the inventory`, async ({
+      test(`${role} opening ${path} lands on the inventory`, async ({
         page,
       }) => {
-        await page.goto(protoUrl(path, { persona }));
+        await gotoWorld(page, path, { role });
         await expect(mainHeading(page)).toHaveText("Application inventory");
-        expect(appPath(new URL(page.url()).pathname)).toBe("/applications");
-        expect(searchParam(page, "protoPersona")).toBe(persona);
+        expect(new URL(page.url()).pathname).toBe("/applications");
       });
     }
   }

@@ -6,7 +6,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect } from "./fixtures";
-import { type Persona, type Scenario, searchParam } from "./proto";
+import type { Role } from "./mock-world";
 
 // ── App shell ────────────────────────────────────────────────────────────────
 
@@ -26,6 +26,27 @@ export const breadcrumbTitles = async (page: Page) =>
 /** The current (last, plain-text) crumb. */
 export const currentCrumb = (page: Page) =>
   breadcrumb(page).locator('[aria-current="page"]');
+
+const ROLE_LABEL: Record<Role, string> = {
+  admin: "Admin",
+  architect: "Architect",
+  migrator: "Migrator",
+};
+
+/**
+ * Switches the masquerade role from the masthead's developer panel, without a
+ * reload, so the in-page mock state stays.
+ */
+export const switchRole = async (page: Page, role: Role) => {
+  const toggle = page.getByRole("button", { name: "Masquerade dev panel" });
+  await toggle.click();
+  await page.locator(`#masquerade-${role}`).click();
+  await expect(toggle).toHaveText(ROLE_LABEL[role]);
+};
+
+/** The sidebar's Administration / Migration perspective toggle. */
+export const perspectiveToggle = (page: Page) =>
+  page.getByRole("button", { name: /, select persona$/ });
 
 export const sidebar = (page: Page) =>
   page.getByRole("navigation", { name: "Nav", exact: true });
@@ -110,37 +131,6 @@ export const expectNoBrokenText = async (scope: Locator) => {
   const text = await scope.innerText();
   for (const pattern of BROKEN_TEXT)
     expect(text, `rendered text matched ${pattern}`).not.toMatch(pattern);
-};
-
-// ── Prototype switcher ───────────────────────────────────────────────────────
-
-export const switcher = (page: Page) =>
-  page.getByRole("region", { name: "Prototype scope" });
-
-export const personaSelect = (page: Page) =>
-  switcher(page).getByRole("combobox", { name: "Persona" });
-
-export const scenarioSelect = (page: Page) =>
-  switcher(page).getByRole("combobox", { name: "Scenario" });
-
-export const stageSelect = (page: Page) =>
-  switcher(page).getByRole("combobox", { name: "Stage" });
-
-export const perspectiveToggle = (page: Page) =>
-  page.getByRole("button", { name: /, select persona$/ });
-
-/** Waits until the prototype provider has canonicalized the URL. */
-export const expectCanonicalProto = async (
-  page: Page,
-  persona: Persona,
-  scenario: Scenario
-) => {
-  await expect
-    .poll(() => [
-      searchParam(page, "protoPersona"),
-      searchParam(page, "protoScenario"),
-    ])
-    .toEqual([persona, scenario]);
 };
 
 // ── Tables and toolbars ──────────────────────────────────────────────────────
