@@ -348,9 +348,14 @@ export const StageCard: React.FC<StageCardProps> = ({
               renderInput={({ field: { value, onChange } }) => (
                 <Checkbox
                   id={`${idPrefix}-approval`}
-                  label={t("agentic.plan.requireApproval")}
                   // Without durable approvals the ask lives in the stage's
-                  // live session, and one no one answers in time is denied.
+                  // live session, before each action, and one no one answers
+                  // in time is denied.
+                  label={
+                    capabilities.stageApproval
+                      ? t("agentic.plan.requireApproval")
+                      : t("agentic.plan.requireApprovalLive")
+                  }
                   description={
                     capabilities.stageApproval
                       ? t("agentic.plan.requireApprovalDescription")

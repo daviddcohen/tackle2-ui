@@ -17,6 +17,7 @@
  * - `isLoading` means "first load in flight" (TanStack v4 `isInitialLoading`),
  *   so a disabled query never reports loading forever.
  */
+export * from "./acp-session";
 export * from "./agent-test-runs";
 export * from "./agents";
 export * from "./application-migrations";
