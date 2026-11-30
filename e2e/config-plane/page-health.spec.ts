@@ -62,7 +62,8 @@ for (const { role, scenarios } of MATRIX) {
 }
 
 test.describe("initial scenario consistency", () => {
-  // Regression guard: mock GET /agents, /skills, /skill-collections return [] for 'initial' but GET /agents/:id, /skills/:id, /skill-collections/:id still return fixtures
+  // Guards: in the initial scenario an agent detail page shows its not-found state, in
+  // line with the empty agents list, not a fixture agent.
   test("detail endpoints agree with the empty lists in the initial scenario", async ({
     page,
   }) => {

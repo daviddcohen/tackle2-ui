@@ -43,11 +43,11 @@
  * plateaus (seeded runs stay Running). Finished and awaiting stages that
  * ran at least as long as the script show all of it, spread over their real
  * duration. A shorter one (the 4 s stages of a run started in the
- * prototype) shows what it reached at real time and then its closing part
+ * mock) shows what it reached at real time and then its closing part
  * at its end, so what a reader saw while it ran never changes: the log stays
  * append-only, as the hub's is.
  *
- * Demo states (stage ids are global fixture ids):
+ * Seeded states (stage ids are global fixture ids):
  * - context climbs through 80 % and compacts once on every metered stage;
  * - stage "3" (Validate of the Java EE to Quarkus plan) compacts twice and
  *   ends near the window (danger);
@@ -115,7 +115,7 @@ import {
 import { resolveSkillsByStage } from "./skill-resolution";
 
 // ---------------------------------------------------------------------------
-// Timing and demo knobs
+// Timing and seeded-state knobs
 // ---------------------------------------------------------------------------
 
 /** Length of one stage's script: live stages grow for this long, then plateau. */
@@ -203,7 +203,7 @@ interface Timeline {
   visibleUntil: number;
   /**
    * A stage that stopped before its script could run (shorter than the
-   * script, like the 4 s stages of a run started in the prototype): script
+   * script, like the 4 s stages of a run started in the mock): script
    * ms where it stopped. The script after it is hidden, except its closing
    * part (from `FINISH_MS`), which is stamped at the stage's end.
    */
@@ -479,14 +479,14 @@ const startedStages = (run: MockPlanRun, now: number): StageContext[] => {
 
 /** The stage a test run's script plays: a test run is in no plan. */
 const TEST_RUN_STAGE_ID = "test-run";
-/** How long a test run started in the prototype runs (catalog: 3 s). */
+/** How long a test run started in the mock runs (catalog: 3 s). */
 const STARTED_TEST_RUN_MS = 3_000;
 
 /**
  * A test run as a run of one stage on its application, whose instructions
  * are the task. It stages the agent's own skills and its collections', then
  * the added ones (the proposed run-level skills field). A seeded test run
- * ran the whole script; one started in the prototype stopped after 3 s.
+ * ran the whole script; one started in the mock stopped after 3 s.
  */
 const testRunContext = (
   testRun: MockAgentTestRun,
@@ -1370,7 +1370,7 @@ const recordedLines = (
   const own = ctx.applicationIndex === 0 ? (ctx.stage.messages ?? []) : [];
   const { cutAt } = ctx.timeline;
   // A stage that stopped before its script ran (the 4 s stages of a run
-  // started in the prototype) was read while it ran, and the recording only
+  // started in the mock) was read while it ran, and the recording only
   // grows (the hooks read it by line offset): it keeps the progress messages
   // the stage sent while it ran, and its final messages, which replace them
   // on the plan run, come after everything recorded then, at its end (just
@@ -1472,7 +1472,8 @@ const condition = (
 });
 
 /**
- * The proposed typed `status.usage` (PR 282): the usage folded from what the
+ * The proposed typed `status.usage` (`konveyor/agentic-controller` PR 282):
+ * the usage folded from what the
  * run recorded so far, as the controller would keep it current, with the
  * model id of its Gateway. Served only with the proposed contract
  * (`crd/execution-codec.ts` drops it otherwise).
@@ -1834,7 +1835,7 @@ export const applicationStageOf = (
   };
 };
 
-/** A recorded transcript read, as the hub branch serves it (ADR 0024). */
+/** A recorded transcript read, as the `agentic-observability` Hub branch serves it (ADR 0024). */
 export interface RecordedTranscriptReply {
   /** 404 before the recorder has created the run's directory, else 200. */
   httpStatus: 200 | 404;
@@ -1847,7 +1848,7 @@ export interface RecordedTranscriptReply {
 }
 
 /**
- * GET /agent-runs/:name/transcript?offset=. The recorded lines (`{t, frame}`
+ * GET /hub/agentic/agentruns/:name/transcript?offset=. The recorded lines (`{t, frame}`
  * and gap lines) from line `offset` on, as NDJSON, with the recording status
  * in headers. An offset at or past the end answers no lines, a malformed one
  * a 400. A running stage answers 404 (`none`) until its sandbox is ready

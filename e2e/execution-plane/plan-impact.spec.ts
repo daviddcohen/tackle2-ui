@@ -8,8 +8,8 @@ import {
 } from "../support";
 
 test.describe("Plan impact and lifecycle", () => {
-  // Regression guard: applicationImpact.matching is a fixture constant (18); the link filtered the inventory
-  // by archetype only and returned 4 apps, 2 of which resolve to a different Plan.
+  // Guards: a plan's Applications count matches the number of applications its link
+  // shows in the inventory.
   test("the Applications count matches the applications shown", async ({
     page,
   }) => {
@@ -141,8 +141,8 @@ test.describe("Plan impact and lifecycle", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
-  // Regression guard: delete was guarded only by the plan's target profiles, not by plan runs. Deleting a
-  // Plan used by a run flips the run to Pending and its Plan link to "Plan not found".
+  // Guards: a plan that a plan run uses cannot be deleted, even when no target profile uses
+  // it, so no run is left with "Plan not found".
   test("a Plan used by a plan run cannot be deleted", async ({ page }) => {
     await gotoWorld(page, "/migration-plans", { scenario: "configured" });
     await page

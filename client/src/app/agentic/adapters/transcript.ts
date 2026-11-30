@@ -1,19 +1,19 @@
 /**
  * Recorded ACP transcript -> transcript entries and usage.
  *
- * Input: the lines of a recorded transcript, as the observability hub branch recorder
- * writes them (`transcript.jsonl`, served by GET
- * `/hub/agentic/agentruns/{name}/transcript` as NDJSON; on the observability hub
- * branch `agentic-observability`, proposed upstream in agentic-controller#341):
+ * Input: the lines of a recorded transcript, as the recorder of the
+ * `agentic-observability` Hub branch (not in upstream Konveyor) writes them
+ * (`transcript.jsonl`, served by GET `/hub/agentic/agentruns/{name}/transcript`
+ * as NDJSON; proposed upstream in `konveyor/agentic-controller` issue 341):
  * `{"t": <receive time>, "frame": <raw ACP JSON-RPC notification>}` or
  * `{"gap": {"from", "to"}}` where recording was interrupted.
  *
- * The fold is a port of the transcript model of the hub UI prototype
- * (branch agentic-observability, `transcript-model.ts`
- * `reduceUpdate` and `mergeUsage`), with these changes: entries carry the
- * recorded time `t` instead of the time of the fold, a streamed message
+ * The fold is a port of the transcript model of the `agentic-observability`
+ * UI branch that goes with it (also not in upstream Konveyor,
+ * `transcript-model.ts` `reduceUpdate` and `mergeUsage`), with these
+ * changes: entries carry the recorded time `t` instead of the time of the fold, a streamed message
  * ends when goose starts a new message id, usage follows the usage
- * telemetry ADR (agentic-controller PR 282)
+ * telemetry ADR (`konveyor/agentic-controller` PR 282)
  * (compactions, peak, model; a zero is "not reported"), and tool calls
  * follow the ACP update semantics: a `tool_call_update` that carries
  * `content` replaces the call's content (output and diffs) instead of
@@ -135,14 +135,15 @@ export interface UsageFold {
 }
 
 /**
- * Folds one usage frame into the counters (`mergeUsage` in the hub UI prototype).
+ * Folds one usage frame into the counters (`mergeUsage` in the
+ * `agentic-observability` UI branch).
  *
  * - goose `usage_update` (custom channel): `used`, `contextLimit`,
  *   `accumulatedInputTokens`, `accumulatedOutputTokens`, `accumulatedCost`;
  *   the standard ACP `usage_update`: `used`, `size`, `cost.{amount,currency}`.
  *   Both are session-cumulative snapshots: the latest non-zero value wins.
  *   goose reports cost in USD, so its cost defaults the currency to USD (the
- *   goose adapter rule of the usage telemetry ADR, PR 282).
+ *   goose adapter rule of the usage telemetry ADR, `konveyor/agentic-controller` PR 282).
  * - goose `message_usage` (one per model call): counts compactions
  *   (`usage.isCompaction`), feeds the peak context (`usage.inputTokens` is
  *   the context sent with that call) and sums `usage.cost`.

@@ -33,7 +33,7 @@ const {
 /**
  * Lists of Agents and AgentWorkflows show only the Konveyor-managed ones:
  * the Hub labels what it creates `konveyor.io/managed=true` and filters on
- * it (hub#1186; only these two lists take the filter).
+ * it (`konveyor/tackle2-hub` PR 1186; only these two lists take the filter).
  */
 const MANAGED_ONLY = { filter: "managed:true" };
 

@@ -49,7 +49,7 @@ const statusOf = async (promise: Promise<unknown>) => {
 const archetypeSkills = (id: string | number) =>
   pathOf(P.archetypeSkills, { id });
 
-/** The error message: `{ error }` on Hub routes, `{ message }` on prototype ones. */
+/** The error message: `{ error }` on Hub routes, `{ message }` on proposed ones. */
 const messageOf = async (promise: Promise<unknown>) => {
   try {
     await promise;
@@ -99,7 +99,7 @@ beforeEach(() => {
   setMockWorld({ scenario: "configured" });
 });
 
-describe("PUT /archetypes/:id/skills", () => {
+describe("PUT /hub/archetypes/:id/skills", () => {
   it("replaces the archetype's set and the skill side shows it", async () => {
     const before = await getSkills();
     const current = skillIdsFor(before, "archetype", 1);
@@ -262,7 +262,7 @@ describe("PUT .../skills in the initial scenario", () => {
   });
 });
 
-describe("PUT /archetypes/:id/target-profiles/:profileId/skills", () => {
+describe("PUT /hub/archetypes/:id/targetprofiles/:profile/skills", () => {
   it("replaces the target profile's set only", async () => {
     const before = await getSkills();
     const added = before.find(
@@ -315,7 +315,7 @@ describe("PUT /archetypes/:id/target-profiles/:profileId/skills", () => {
   });
 });
 
-describe("PUT /applications/:id/skills", () => {
+describe("PUT /hub/applications/:id/skills", () => {
   it("replaces the application's set and its migration view shows it", async () => {
     const before = await getSkills();
     const current = skillIdsFor(before, "application", 1);

@@ -1,8 +1,8 @@
 /**
  * The inventory Migration column as every Hub serves it today: with
  * `applicationMigrations` off, the UI composes each application's migration
- * view from the AgentWorkflowRuns list and its own preflight (the
- * composed path), with no request to the proposed aggregate.
+ * view from the AgentWorkflowRuns list and its own preflight, with no request
+ * to the proposed aggregate.
  *
  * The default suite (`MOCK=stub`) turns every proposed capability on, so it
  * reads the aggregate. This spec runs only against a mock dev server that

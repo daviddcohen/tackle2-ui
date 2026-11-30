@@ -8,9 +8,9 @@ tackle2-ui is the web-based user interface for [Konveyor](https://konveyor.io), 
 
 Key capabilities include application inventory management, assessment questionnaires, static code analysis, migration wave planning, dependency tracking, and issue/insight visualization.
 
-## Agentic migration frontend workspace
+## Agentic migration UI (this fork)
 
-This workspace adds the agentic migration frontend on top of tackle2-ui. It runs against a real Hub, and has an optional mock mode for development without one:
+This fork adds the agentic migration UI on top of tackle2-ui. It runs against a real Hub, and has an optional mock mode for development without one:
 
 ```sh
 MOCK=stub AUTH_REQUIRED=false npm run start:dev

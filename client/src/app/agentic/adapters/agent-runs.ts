@@ -59,7 +59,7 @@ export interface StageAgentRunContext {
   runId: EntityId;
   stageId: EntityId;
   /**
-   * The stage phase from the workflow run (in the prototype it can be
+   * The stage phase from the workflow run (in the mock it can be
    * `AwaitingApproval`, which an AgentRun never is). Default: the AgentRun
    * phase.
    */

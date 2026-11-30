@@ -6,8 +6,8 @@
  * (`@app/agentic/adapters/inverse`); a write decodes the resource into the
  * request the catalog takes and checks it there.
  *
- * - The resource name is the entity id, so seeded ids, demo URLs and
- *   baseline shots stay as they were; a create takes its id from
+ * - The resource name is the entity id, so the seeded ids are the resource
+ *   names and mock URLs keep them; a create takes its id from
  *   `metadata.name`.
  * - A PUT replaces the spec, as on the Hub: the name comes from the
  *   proposed `spec.displayName`, else stays. Skill associations are not on

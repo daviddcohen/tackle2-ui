@@ -256,7 +256,7 @@ test.describe("Plan wizard", () => {
     await expect(page.getByText("Migration plan updated")).toBeVisible();
   });
 
-  // Regression guard: Escape pressed to close an open Select inside the wizard closes the whole wizard.
+  // Guards: Escape in an open select inside the wizard closes only the select.
   test("Escape closes an open select without discarding the wizard", async ({
     page,
   }) => {
@@ -273,8 +273,8 @@ test.describe("Plan wizard", () => {
     ).toBeVisible();
   });
 
-  // Regression guard: PF Modal sets aria-hidden on every <body> child on each update, including the Select
-  // popper, so options are invisible to assistive technology. The menus are appended to the modal.
+  // Guards: the select menus are appended to the modal, so the modal's aria-hidden on the
+  // rest of the page does not hide their options from assistive technology.
   test("select options inside the wizard are exposed to assistive technology", async ({
     page,
   }) => {
@@ -287,7 +287,7 @@ test.describe("Plan wizard", () => {
     ).toBeVisible();
   });
 
-  // Regression guard: the agent menu was clipped by the stage card.
+  // Guards: the agent menu is not clipped by its stage card.
   test("the agent menu is not clipped by its stage card", async ({ page }) => {
     const dialog = await openCreateWizard(page);
     await dialog.getByRole("textbox", { name: /^Name/ }).fill("Menu E2E plan");

@@ -31,7 +31,7 @@ const axiosError = (status: number | undefined, data?: unknown) =>
 const hubError = (status: number, error: string) =>
   axiosError(status, { error });
 
-// Messages as the real Hub answered them (realhub/smoke-result.txt).
+// Messages as a running Hub answered them.
 const SAMPLES = {
   alreadyExists: 'skillcards.konveyor.io "smoke-skill" already exists',
   invalidSpec:

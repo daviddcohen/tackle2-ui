@@ -192,8 +192,8 @@ test.describe("Inventory migration column", () => {
     ).toBeVisible();
   });
 
-  // Regression guard: initial scenario returns zero applications; the disabled migrations query reports
-  // isLoading=true forever in TanStack Query v4, so the inventory never leaves "Loading...".
+  // Guards: with zero applications (initial scenario) the inventory leaves its loading
+  // state, although its migrations query never runs.
   test("initial scenario renders the inventory (not an endless spinner)", async ({
     page,
   }) => {
@@ -205,8 +205,8 @@ test.describe("Inventory migration column", () => {
     });
   });
 
-  // Regression guard: mockExecutionPolicy is "unattended" and the Automation settings UI is not mounted,
-  // so every actionRequired projection is rewritten to Failed.
+  // Guards: in the action required scenario the inventory shows applications as Action
+  // required, not Failed.
   test("action required scenario surfaces application requests", async ({
     page,
   }) => {
@@ -419,8 +419,8 @@ test.describe("Preflight modal", () => {
     ).toBeChecked();
   });
 
-  // Regression guard: readiness only checks `preflight === "ready"`, which stays "ready" for running and
-  // succeeded applications, so a second concurrent run can be started for the same application.
+  // Guards: an application with a running or finished run is not offered as ready, so no
+  // second run starts for it.
   test("applications with an active or finished run are not offered as ready", async ({
     page,
   }) => {

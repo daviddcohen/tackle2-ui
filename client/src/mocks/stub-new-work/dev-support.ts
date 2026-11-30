@@ -166,7 +166,7 @@ export const mockIdentities: Identity[] = [
       id: 401 + index,
       kind: "source",
       name: `Source credential ${index + 1}`,
-      description: "Credential reference used by the prototype applications.",
+      description: "Credential reference used by the sample applications.",
     })
   ),
   ...modelCredentials,

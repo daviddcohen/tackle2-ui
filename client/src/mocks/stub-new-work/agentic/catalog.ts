@@ -670,7 +670,7 @@ export const startAgentTestRun = (
 // ---------------------------------------------------------------------------
 
 /**
- * PUT /archetypes/:archetypeId/target-profiles/:profileId/plan. Makes the
+ * PUT /hub/archetypes/:id/targetprofiles/:profile/workflow. Makes the
  * Plan the one this target profile uses (the reference lives on the
  * profile). Only this profile changes: other profiles, of this archetype or
  * another, keep their plans, and several profiles may use one Plan.
@@ -845,7 +845,7 @@ export const updatePlan = (id: EntityId, input: unknown) => {
 };
 
 /**
- * POST /plans/skills/resolve: what each stage of a draft Plan gets
+ * POST /hub/agentic/workflows/skills/resolve: what each stage of a draft Plan gets
  * (`resolveSkillsByStage`), for the plan wizard and plan pages. Without
  * `applications` it is the plan preview (context: the request's
  * `targetProfiles` and their archetypes); with them, one `everyStage` group
@@ -914,8 +914,9 @@ export const resolvePlanSkills = (
 };
 
 /**
- * GET /skills/:id/plans: every saved Plan whose preview resolution (the same
- * resolver as POST /plans/skills/resolve, without applications) lists the
+ * GET /hub/agentic/skills/:name/workflows: every saved Plan whose preview
+ * resolution (the same resolver as POST
+ * /hub/agentic/workflows/skills/resolve, without applications) lists the
  * Skill, with where it sits (`placements`: per stage, and every stage), in
  * plan name order. 404 for an unknown
  * Skill. `hideSeeded` (the `initial` scenario) treats fixture Skills and
@@ -947,7 +948,7 @@ export const listSkillPlans = (
 };
 
 /**
- * DELETE /plans/:id, as the Hub deletes an AgentWorkflow: also while plan
+ * DELETE /hub/agentic/workflows/:name, as the Hub deletes an AgentWorkflow: also while plan
  * runs or target profiles use it. Their references stay: a run keeps the
  * plan id and the name it was stored with, a target profile its plan id
  * (which reads as no plan). The plan list and page are what guard the
@@ -1008,7 +1009,7 @@ const replaceHubScopeSkills = (
   });
 };
 
-/** PUT /archetypes/:archetypeId/skills */
+/** PUT /hub/archetypes/:id/skills */
 export const updateArchetypeSkills = (
   archetypeId: number,
   input: unknown,
@@ -1020,7 +1021,7 @@ export const updateArchetypeSkills = (
   replaceHubScopeSkills("archetype", archetypeId, input, isVisible);
 };
 
-/** PUT /archetypes/:archetypeId/target-profiles/:profileId/skills */
+/** PUT /hub/archetypes/:id/targetprofiles/:profile/skills */
 export const updateTargetProfileSkills = (
   archetypeId: number,
   targetProfileId: number,
@@ -1037,7 +1038,7 @@ export const updateTargetProfileSkills = (
   replaceHubScopeSkills("targetProfile", targetProfileId, input, isVisible);
 };
 
-/** PUT /applications/:applicationId/skills */
+/** PUT /hub/applications/:id/skills */
 export const updateApplicationSkills = (
   applicationId: number,
   input: unknown,
