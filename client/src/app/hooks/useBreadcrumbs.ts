@@ -1,5 +1,10 @@
-import { createPath, parsePath } from "history";
-import { useLocation } from "react-router-dom";
+import {
+  type Path,
+  type To,
+  createPath,
+  parsePath,
+  useLocation,
+} from "react-router-dom";
 
 export interface BreadcrumbEntry {
   title: string;
@@ -10,10 +15,20 @@ export interface BreadcrumbState {
   breadcrumbs?: BreadcrumbEntry[];
 }
 
+/**
+ * A router destination and the history state that goes with it. React Router
+ * takes the two separately (`<Link to state>`, `navigate(to, { state })`), so
+ * a link spreads it (`<Link {...target}>`) and a navigation passes both.
+ */
+export interface LinkTarget {
+  to: To;
+  state?: BreadcrumbState;
+}
+
 /** A trail belongs to a history entry, so browser Back, Forward and reload retain it. */
 export const useIncomingBreadcrumbs = () => {
-  const { state } = useLocation<BreadcrumbState>();
-  const entries = state?.breadcrumbs;
+  const { state } = useLocation();
+  const entries = (state as BreadcrumbState | null)?.breadcrumbs;
   if (!Array.isArray(entries)) return undefined;
   // History state can come from an older client or another navigation surface.
   return entries.filter(
@@ -41,15 +56,20 @@ export const breadcrumbTo = (
   pathname: string,
   search: string,
   trail: BreadcrumbEntry[]
-) => {
+): { to: Path; state: BreadcrumbState } => {
   const destination = pathname + search;
   const ancestorIndex = trail.findIndex(
     (entry) =>
       entry.path != null && entityKey(entry.path) === entityKey(destination)
   );
   const ancestorPath = trail[ancestorIndex]?.path;
+  const target = parsePath(ancestorPath ?? destination);
   return {
-    ...parsePath(ancestorPath ?? destination),
+    to: {
+      pathname: target.pathname ?? "/",
+      search: target.search ?? "",
+      hash: target.hash ?? "",
+    },
     state: {
       breadcrumbs: ancestorIndex >= 0 ? trail.slice(0, ancestorIndex) : trail,
     },

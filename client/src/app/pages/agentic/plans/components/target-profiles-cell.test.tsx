@@ -32,7 +32,7 @@ const renderCell = (migrationPaths: MigrationPath[] | undefined) =>
       <TargetProfilesCell
         planName="Java to Quarkus"
         migrationPaths={migrationPaths}
-        linkTo={(pathname) => pathname}
+        linkTo={(pathname) => ({ to: pathname })}
       />
     </MemoryRouter>
   );

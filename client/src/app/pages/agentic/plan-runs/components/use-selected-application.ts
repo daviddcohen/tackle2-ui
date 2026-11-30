@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useHistory, useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { HubRef, StageAgentRun, defaultStageAgentRun } from "@app/agentic";
 
@@ -32,7 +32,7 @@ export const useSelectedApplication = ({
   /** The agent runs have loaded or failed, and the stage is known. */
   isReady: boolean;
 }) => {
-  const history = useHistory();
+  const navigate = useNavigate();
   const location = useLocation();
   const isSeveral = applications.length > 1;
   const requested = requestedApplicationOf(location.search);
@@ -53,8 +53,15 @@ export const useSelectedApplication = ({
     if (defaultId == null) return;
     const search = new URLSearchParams(location.search);
     search.set(APPLICATION_PARAM, String(defaultId));
-    history.replace({ ...location, search: `?${search}` });
-  }, [defaultId, history, location]);
+    navigate(
+      {
+        pathname: location.pathname,
+        search: `?${search}`,
+        hash: location.hash,
+      },
+      { replace: true, state: location.state }
+    );
+  }, [defaultId, navigate, location]);
 
   const selectedId = !isSeveral
     ? applications[0]?.id
@@ -64,7 +71,14 @@ export const useSelectedApplication = ({
   const select = (applicationId: number) => {
     const search = new URLSearchParams(location.search);
     search.set(APPLICATION_PARAM, String(applicationId));
-    history.replace({ ...location, search: `?${search}` });
+    navigate(
+      {
+        pathname: location.pathname,
+        search: `?${search}`,
+        hash: location.hash,
+      },
+      { replace: true, state: location.state }
+    );
   };
   return { isSeveral, selectedId, select };
 };

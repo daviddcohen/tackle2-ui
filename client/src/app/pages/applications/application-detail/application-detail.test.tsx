@@ -2,12 +2,12 @@ jest.unmock("react-router-dom");
 
 import userEvent from "@testing-library/user-event";
 import { AxiosError, AxiosHeaders } from "axios";
-import { createMemoryHistory } from "history";
-import { Route, Router } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { Application } from "@app/api/models";
 import { skillsWriteScopes } from "@app/scopes";
+import { createLocationProbe } from "@app/test-config/location-probe";
 import { render, screen } from "@app/test-config/test-utils";
 
 import { DecoratedApplication } from "../useDecoratedApplications";
@@ -138,15 +138,19 @@ const MANAGE = "agentic.skill.manageSkills.title";
 const MANAGE_TITLE = "agentic.skill.manageSkills.titleFor";
 
 const renderPage = (entry = "/applications/1?tab=skills") => {
-  const history = createMemoryHistory({ initialEntries: [entry] });
+  const probe = createLocationProbe();
   render(
-    <Router history={history}>
-      <Route path={DevPaths.applicationDetails}>
-        <ApplicationDetail />
-      </Route>
-    </Router>
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route
+          path={DevPaths.applicationDetails}
+          element={<ApplicationDetail />}
+        />
+      </Routes>
+      <probe.LocationProbe />
+    </MemoryRouter>
   );
-  return history;
+  return probe;
 };
 
 const openActions = (user: ReturnType<typeof userEvent.setup>) =>
@@ -230,7 +234,7 @@ describe("ApplicationDetail states", () => {
   it("says a missing application is not found, with a way back", async () => {
     const user = userEvent.setup();
     mockState.fetch = { isFetching: false, fetchError: axiosError(404) };
-    const history = renderPage();
+    const probe = renderPage();
     expect(
       screen.getByRole("heading", {
         level: 1,
@@ -246,7 +250,7 @@ describe("ApplicationDetail states", () => {
         name: "agentic.applicationDetail.backToApplications",
       })
     );
-    expect(history.location.pathname).toBe(DevPaths.applications);
+    expect(probe.location().pathname).toBe(DevPaths.applications);
   });
 
   it("says an id that can never exist is not found, without asking for it", () => {
@@ -259,6 +263,13 @@ describe("ApplicationDetail states", () => {
       })
     ).toBeVisible();
     expect(mockState.requestedIds.every((id) => id === undefined)).toBe(true);
+  });
+
+  it("sends an id that is not a number to the inventory, keeping the query", () => {
+    const probe = renderPage("/applications/analysis-tab?protoPersona=x");
+    expect(probe.location().pathname).toBe(DevPaths.applications);
+    expect(probe.location().search).toBe("?protoPersona=x");
+    expect(mockState.requestedIds).toEqual([]);
   });
 
   it("shows the shared error when the application cannot be read", () => {

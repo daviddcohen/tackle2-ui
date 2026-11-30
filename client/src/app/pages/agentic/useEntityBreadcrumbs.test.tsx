@@ -3,8 +3,7 @@ jest.unmock("react-router-dom");
 import { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
-import { LocationDescriptorObject, createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter, type MemoryRouterProps } from "react-router-dom";
 
 import {
   getAgentById,
@@ -41,14 +40,15 @@ const fetchers = {
 
 const fallback = [{ title: "Skills", path: "/skills" }];
 
-const renderAt = (location: LocationDescriptorObject) => {
-  const history = createMemoryHistory({ initialEntries: [location] });
+const renderAt = (
+  location: NonNullable<MemoryRouterProps["initialEntries"]>[number]
+) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
-      <Router history={history}>{children}</Router>
+      <MemoryRouter initialEntries={[location]}>{children}</MemoryRouter>
     </QueryClientProvider>
   );
   return renderHook(() => useEntityBreadcrumbs("Current", fallback), {

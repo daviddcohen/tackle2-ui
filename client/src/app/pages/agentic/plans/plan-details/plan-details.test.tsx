@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import {
@@ -13,6 +13,7 @@ import {
 import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { adminScopes, architectScopes } from "@app/auth/roles-to-scopes";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { createLocationProbe } from "@app/test-config/location-probe";
 import {
   createMockNotifications,
   render,
@@ -157,24 +158,21 @@ const useEndpoints = (
 
 const renderAt = (url = "/migration-plans/1") => {
   const notifications = createMockNotifications();
-  let location = "";
+  const probe = createLocationProbe();
   render(
     <NotificationsContext.Provider value={notifications}>
       <MemoryRouter initialEntries={[url]}>
-        <Route path={DevPaths.migrationPlanDetails}>
-          <PlanDetailsPage />
-        </Route>
-        <Route
-          path="*"
-          render={(props) => {
-            location = props.location.pathname;
-            return null;
-          }}
-        />
+        <Routes>
+          <Route
+            path={DevPaths.migrationPlanDetails}
+            element={<PlanDetailsPage />}
+          />
+        </Routes>
+        <probe.LocationProbe />
       </MemoryRouter>
     </NotificationsContext.Provider>
   );
-  return { notifications, location: () => location };
+  return { notifications, location: () => probe.location().pathname };
 };
 
 const fact = (term: string) =>

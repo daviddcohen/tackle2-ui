@@ -3,27 +3,24 @@ jest.unmock("react-router-dom");
 
 import * as React from "react";
 import { act, renderHook } from "@testing-library/react";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
+
+import { createLocationProbe } from "@app/test-config/location-probe";
 
 import { useUrlTab } from "./useUrlTab";
 
 const tabs = ["overview", "runs"] as const;
 
 const renderAt = (url: string) => {
-  let search = "";
+  const probe = createLocationProbe();
   const wrapper: React.FC<React.PropsWithChildren> = ({ children }) => (
     <MemoryRouter initialEntries={[url]}>
       {children}
-      <Route
-        render={({ location }) => {
-          search = location.search;
-          return null;
-        }}
-      />
+      <probe.LocationProbe />
     </MemoryRouter>
   );
   const view = renderHook(() => useUrlTab(tabs, "overview"), { wrapper });
-  return { ...view, search: () => search };
+  return { ...view, search: () => probe.location().search };
 };
 
 describe("useUrlTab", () => {

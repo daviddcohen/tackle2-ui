@@ -1,7 +1,6 @@
 jest.unmock("react-router-dom");
 
-import { createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
 import { ApplicationMigrationView } from "@app/agentic";
 import { render, screen, within } from "@app/test-config/test-utils";
@@ -66,7 +65,7 @@ const javaEEPaths = mockMigration.migrationPaths;
 
 const renderTab = (archetypes = [javaEE]) => {
   render(
-    <Router history={createMemoryHistory()}>
+    <MemoryRouter>
       <MigrationTab
         application={
           {
@@ -78,7 +77,7 @@ const renderTab = (archetypes = [javaEE]) => {
         applicationId={1}
         linkCrumbs={[]}
       />
-    </Router>
+    </MemoryRouter>
   );
   return screen
     .getByText("Target profiles")

@@ -30,7 +30,7 @@ const renderCell = (profiles: TargetProfile[]) =>
     <MemoryRouter>
       <LinkToArchetypeTargetProfiles
         archetype={{ ...nodeService, profiles }}
-        linkTo={(pathname) => pathname}
+        linkTo={(pathname) => ({ to: pathname })}
       />
     </MemoryRouter>
   );

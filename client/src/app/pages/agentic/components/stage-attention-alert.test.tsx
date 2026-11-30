@@ -63,8 +63,9 @@ const failed = planRun("Failed", [
   stage(2, "Migrate", "Pending"),
 ]);
 
-const reviewStageTo = (stageRun: StageRun) =>
-  `/plan-runs/1/stages/${stageRun.stageId}`;
+const reviewStageTo = (stageRun: StageRun) => ({
+  to: `/plan-runs/1/stages/${stageRun.stageId}`,
+});
 
 const renderAlert = (props: StageAttentionAlertProps) =>
   render(
@@ -348,7 +349,7 @@ describe("StageAttentionAlert, approval", () => {
 });
 
 describe("StageAttentionAlert, View logs on the stage page", () => {
-  const viewLogsTo = "/plan-runs/1/stages/1?tab=logs";
+  const viewLogsTo = { to: "/plan-runs/1/stages/1?tab=logs" };
 
   it("links a stage that needs approval to its logs, beside the decision", () => {
     renderAlert({
@@ -360,7 +361,7 @@ describe("StageAttentionAlert, View logs on the stage page", () => {
     });
     expect(screen.getByRole("link", { name: "View logs" })).toHaveAttribute(
       "href",
-      viewLogsTo
+      viewLogsTo.to
     );
     expect(
       screen.getByRole("button", { name: "Approve and continue" })
@@ -378,7 +379,7 @@ describe("StageAttentionAlert, View logs on the stage page", () => {
     });
     expect(screen.getByRole("link", { name: "View logs" })).toHaveAttribute(
       "href",
-      viewLogsTo
+      viewLogsTo.to
     );
     unmount();
 
@@ -390,7 +391,7 @@ describe("StageAttentionAlert, View logs on the stage page", () => {
     });
     expect(screen.getByRole("link", { name: "View logs" })).toHaveAttribute(
       "href",
-      viewLogsTo
+      viewLogsTo.to
     );
   });
 
@@ -530,7 +531,7 @@ describe("StageAttentionAlert, failure", () => {
     const { unmount } = renderAlert({
       surface: "application",
       planRun: failedRun,
-      planRunTo: "/plan-runs/1",
+      planRunTo: { to: "/plan-runs/1" },
     });
     expect(
       screen.getByRole("heading", { name: /Plan run failed/ })
@@ -544,7 +545,7 @@ describe("StageAttentionAlert, failure", () => {
     renderAlert({
       surface: "application",
       planRun: failedRun,
-      planRunTo: "/plan-runs/1",
+      planRunTo: { to: "/plan-runs/1" },
       onRunMigrationPlan: jest.fn(),
     });
     // With a button, the link sits beside it as a link-variant button.

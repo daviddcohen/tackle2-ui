@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useHistory, useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { DisallowCharacters } from "@app/utils/type-utils";
 import { objectKeys } from "@app/utils/utils";
@@ -61,7 +61,8 @@ export const useUrlParams = <
 >): TURLParamStateTuple<TDeserializedParams> => {
   type TPrefixedURLParamKey = TURLParamKey | `${TKeyPrefix}:${TURLParamKey}`;
 
-  const history = useHistory();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const withPrefix = (key: TURLParamKey): TPrefixedURLParamKey =>
     persistenceKeyPrefix ? `${persistenceKeyPrefix}:${key}` : key;
@@ -83,23 +84,27 @@ export const useUrlParams = <
     // In case setParams is called multiple times synchronously from the same rendered instance,
     // we use document.location here as the current params so these calls never overwrite each other.
     // This also retains any unrelated params that might be present and allows newParams to be a partial update.
-    // The pathname comes from history.location (spread below): it is relative to the router basename,
-    // while document.location.pathname would repeat the base path when the app is served under one.
+    // The target has no pathname, so the router keeps the current one (relative to the router basename, which
+    // document.location.pathname would repeat when the app is served under a base path). The hash and the
+    // navigation state are carried over.
     const { search } = document.location;
     const existingSearchParams = new URLSearchParams(search);
     // We prefix the params object here so the serialize function doesn't have to care about the keyPrefix.
     const newPrefixedSerializedParams = withPrefixes(serialize(newParams));
-    history.replace({
-      ...history.location,
-      search: trimAndStringifyUrlParams({
-        existingSearchParams,
-        newPrefixedSerializedParams,
-      }),
-    });
+    navigate(
+      {
+        hash: location.hash,
+        search: trimAndStringifyUrlParams({
+          existingSearchParams,
+          newPrefixedSerializedParams,
+        }),
+      },
+      { replace: true, state: location.state }
+    );
   };
 
   // We use useLocation here so we are re-rendering when the params change.
-  const urlParams = new URLSearchParams(useLocation().search);
+  const urlParams = new URLSearchParams(location.search);
   // We un-prefix the params object here so the deserialize function doesn't have to care about the keyPrefix.
 
   let allParamsEmpty = true;

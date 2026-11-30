@@ -1,7 +1,12 @@
 import * as React from "react";
 import { isAxiosError } from "axios";
 import { Trans, useTranslation } from "react-i18next";
-import { useHistory, useParams } from "react-router-dom";
+import {
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
 import {
   Alert,
   AlertVariant,
@@ -23,7 +28,7 @@ import {
 } from "@patternfly/react-core";
 
 import { DEFAULT_REFETCH_INTERVAL, isAgenticEnabled } from "@app/Constants";
-import { ApplicationDetailsRoute, DevPaths } from "@app/Paths";
+import { DevPaths } from "@app/Paths";
 import { useHasSomeScopes } from "@app/auth";
 import { ApplicationDependenciesForm } from "@app/components/ApplicationDependenciesFormContainer/ApplicationDependenciesForm";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
@@ -124,13 +129,27 @@ const tabTitleKeys: Record<AppDetailTab, string> = {
 const TAB_PREFIX = "application-detail";
 const panelId = (tab: AppDetailTab) => tabPanelId(TAB_PREFIX, tab);
 
-const ApplicationDetail: React.FC = () => {
+/**
+ * The application route also matches the other single-segment paths under
+ * Applications. A segment that is not a number is no application id, so it
+ * opens the inventory instead.
+ */
+const ApplicationDetailRoute: React.FC = () => {
+  const { applicationId } = useParams<"applicationId">();
+  const { search } = useLocation();
+  if (applicationId == null || !/^\d+$/.test(applicationId)) {
+    return (
+      <Navigate to={{ pathname: DevPaths.applications, search }} replace />
+    );
+  }
+  return <ApplicationDetail applicationId={Number(applicationId)} />;
+};
+
+const ApplicationDetail: React.FC<{ applicationId: number }> = ({
+  applicationId,
+}) => {
   const { t } = useTranslation();
-  const history = useHistory();
-  const { applicationId: applicationIdParam } =
-    useParams<ApplicationDetailsRoute>();
-  // The route only matches digits; anything else can never be an id.
-  const applicationId = Number(applicationIdParam);
+  const navigate = useNavigate();
   const isValidId = Number.isSafeInteger(applicationId);
   const { pushNotification } = React.useContext(NotificationsContext);
 
@@ -231,7 +250,7 @@ const ApplicationDetail: React.FC = () => {
         }),
         variant: "success",
       });
-      history.push(DevPaths.applications);
+      navigate(DevPaths.applications);
     },
     (error) => {
       pushNotification({
@@ -304,7 +323,7 @@ const ApplicationDetail: React.FC = () => {
               <DropdownItem
                 key="assess"
                 onClick={() =>
-                  history.push(
+                  navigate(
                     formatPath(DevPaths.applicationAssessmentActions, {
                       applicationId: application.id,
                     })
@@ -327,7 +346,7 @@ const ApplicationDetail: React.FC = () => {
               <DropdownItem
                 key="review"
                 onClick={() =>
-                  history.push(
+                  navigate(
                     formatPath(DevPaths.applicationsReview, {
                       applicationId: application.id,
                     })
@@ -379,7 +398,7 @@ const ApplicationDetail: React.FC = () => {
                 onClick={() => {
                   const taskId = application.tasks.currentAnalyzer?.id;
                   if (taskId) {
-                    history.push(
+                    navigate(
                       formatPath(DevPaths.applicationsAnalysisDetails, {
                         applicationId: application.id,
                         taskId,
@@ -721,4 +740,4 @@ const ApplicationDetail: React.FC = () => {
   );
 };
 
-export default ApplicationDetail;
+export default ApplicationDetailRoute;

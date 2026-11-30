@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { Agent, Gateway, Skill, SkillCollection } from "@app/agentic";
@@ -92,9 +92,12 @@ const useEndpoints = (
 const renderPage = () =>
   render(
     <MemoryRouter initialEntries={["/skills/collections/1"]}>
-      <Route path={DevPaths.skillCollectionDetails}>
-        <SkillCollectionDetail />
-      </Route>
+      <Routes>
+        <Route
+          path={DevPaths.skillCollectionDetails}
+          element={<SkillCollectionDetail />}
+        />
+      </Routes>
     </MemoryRouter>
   );
 
@@ -221,12 +224,13 @@ describe("SkillCollectionDetail", () => {
     );
     render(
       <MemoryRouter initialEntries={["/skills/collections/1"]}>
-        <Route path={DevPaths.skillCollectionDetails}>
-          <SkillCollectionDetail />
-        </Route>
-        <Route exact path={DevPaths.skills}>
-          <p>Skills list</p>
-        </Route>
+        <Routes>
+          <Route
+            path={DevPaths.skillCollectionDetails}
+            element={<SkillCollectionDetail />}
+          />
+          <Route path={DevPaths.skills} element={<p>Skills list</p>} />
+        </Routes>
       </MemoryRouter>
     );
     const user = userEvent.setup();

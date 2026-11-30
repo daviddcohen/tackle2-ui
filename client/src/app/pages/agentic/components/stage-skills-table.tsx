@@ -275,9 +275,9 @@ export const StageSkillsTable: React.FC<StageSkillsTableProps> = ({
   const isOpen = (group: Group) => toggled[group.key] ?? isDefaultOpen(group);
 
   const link = (path: string, text: string) =>
-    linkTo != null ? <Link to={linkToPath(linkTo, path)}>{text}</Link> : text;
+    linkTo != null ? <Link {...linkToPath(linkTo, path)}>{text}</Link> : text;
   const tagLink = (path: string) =>
-    linkTo != null ? <Link to={linkToPath(linkTo, path)} /> : <span />;
+    linkTo != null ? <Link {...linkToPath(linkTo, path)} /> : <span />;
 
   const groupTitle = (group: Group) => {
     if (group.kind === "stage") {

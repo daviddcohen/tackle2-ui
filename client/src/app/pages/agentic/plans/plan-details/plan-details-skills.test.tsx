@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import {
@@ -163,9 +163,12 @@ const renderPlan = () =>
   render(
     <NotificationsContext.Provider value={createMockNotifications()}>
       <MemoryRouter initialEntries={["/migration-plans/1"]}>
-        <Route path={DevPaths.migrationPlanDetails}>
-          <PlanDetailsPage />
-        </Route>
+        <Routes>
+          <Route
+            path={DevPaths.migrationPlanDetails}
+            element={<PlanDetailsPage />}
+          />
+        </Routes>
       </MemoryRouter>
     </NotificationsContext.Provider>
   );

@@ -2,9 +2,8 @@ jest.unmock("react-router-dom");
 
 import { ComponentProps } from "react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryHistory } from "history";
 import { rest } from "msw";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 import a11yStyles from "@patternfly/react-styles/css/utilities/Accessibility/accessibility";
 
 import {
@@ -114,7 +113,7 @@ const renderModal = (
 ) => {
   const onStartReady = jest.fn();
   render(
-    <Router history={createMemoryHistory()}>
+    <MemoryRouter>
       <MigrationPreflightModal
         applications={[branch]}
         migrations={migrations}
@@ -122,7 +121,7 @@ const renderModal = (
         onStartReady={onStartReady}
         {...props}
       />
-    </Router>
+    </MemoryRouter>
   );
   return { onStartReady };
 };

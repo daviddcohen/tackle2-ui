@@ -288,7 +288,7 @@ export const AgentDetailsTab: React.FC<AgentDetailsTabProps> = ({
                   <Tr key={plan.id}>
                     <Td dataLabel={t("agentic.entity.migrationPlan")}>
                       <Link
-                        to={linkTo(
+                        {...linkTo(
                           generatePath(DevPaths.migrationPlanDetails, {
                             planId: plan.id,
                           })

@@ -105,7 +105,9 @@ const runSkills: SkillsByStage = {
   ],
 };
 
-const linkTo = (pathname: string, search: string) => `${pathname}${search}`;
+const linkTo = (pathname: string, search: string) => ({
+  to: `${pathname}${search}`,
+});
 
 const renderTable = (props: Partial<StageSkillsTableProps> = {}) =>
   render(
