@@ -614,6 +614,39 @@ describe("AgentTestModal", () => {
     });
   });
 
+  describe("reading the models", () => {
+    const serveCounting = () => {
+      const modelReads = jest.fn(() => [organizationDefault]);
+      serve();
+      stubAgentic(server, { models: modelReads });
+      return modelReads;
+    };
+
+    it("does not read them for an agent that has a model", async () => {
+      const modelReads = serveCounting();
+      renderModal({ agent: testRunner });
+      await waitFor(() => expect(addedSkillsInput()).toBeEnabled());
+
+      expect(modelReads).not.toHaveBeenCalled();
+    });
+
+    it("does not read them without the default model capability", async () => {
+      withCapabilities({ defaultModel: false });
+      const modelReads = serveCounting();
+      renderModal({ agent: modelless });
+      await waitFor(() => expect(addedSkillsInput()).toBeEnabled());
+
+      expect(modelReads).not.toHaveBeenCalled();
+    });
+
+    it("reads them for an agent with no model, to find the default", async () => {
+      const modelReads = serveCounting();
+      renderModal({ agent: modelless });
+
+      await waitFor(() => expect(modelReads).toHaveBeenCalled());
+    });
+  });
+
   describe("an agent with no model", () => {
     const noModelAlert = () =>
       screen.queryByRole("heading", { name: /Bare agent has no model/ });

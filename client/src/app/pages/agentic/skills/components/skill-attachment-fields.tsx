@@ -7,6 +7,7 @@ import {
   HelperTextItem,
 } from "@patternfly/react-core";
 
+import { DEFAULT_REFETCH_INTERVAL } from "@app/Constants";
 import { Skill, SkillAssociationScope } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
@@ -227,13 +228,18 @@ export const HubScopeAttachmentFields: React.FC<AttachmentFieldsProps> = ({
   isAgentsUnavailable,
 }) => {
   const { t } = useTranslation();
-  const { archetypes } = useFetchArchetypes();
-  const { data: applications } = useFetchApplications(false);
   const disabledReason = isUnavailable
     ? t("agentic.skill.attachmentsUnavailable")
     : isAgentsUnavailable
       ? t("agentic.skill.attachmentsSavedWithAgents")
       : undefined;
+  // Disabled pickers show the skill's own attachments, so their options are
+  // not read.
+  const { archetypes } = useFetchArchetypes(
+    DEFAULT_REFETCH_INTERVAL,
+    disabledReason == null
+  );
+  const { data: applications } = useFetchApplications(false);
 
   const fields: {
     field: SkillAttachmentField;

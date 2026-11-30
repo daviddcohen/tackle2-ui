@@ -92,7 +92,10 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
   const hasCredential = capabilities.modelCredentials;
   const { models } = useFetchModels();
   const { providers } = useFetchProviders();
-  const { identities, isSuccess: isIdentitiesLoaded } = useFetchIdentities();
+  const { identities, isSuccess: isIdentitiesLoaded } = useFetchIdentities(
+    false,
+    hasCredential
+  );
   const credentialsLink = useLinkComponent(AdminPaths.identities);
   const {
     agents,
@@ -296,7 +299,7 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
                 isRequired
                 isDisabled={isEdit}
                 helperText={
-                  isEdit ? t("agentic.model.nameReadOnly") : undefined
+                  isEdit ? t("agentic.common.nameReadOnly") : undefined
                 }
               />
               {hasDescription && (
