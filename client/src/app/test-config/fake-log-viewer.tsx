@@ -5,10 +5,13 @@
  * Use it with:
  * `jest.mock("@patternfly/react-log-viewer", () => jest.requireActual("@app/test-config/fake-log-viewer"));`
  *
- * `LogViewer` renders its toolbar, header and lines, and keeps the props of
+ * `LogViewer` renders its toolbar, header and lines (in a body with the
+ * real one's class), and keeps the props of
  * its last render in `fakeLogViewer.props` (read `scrollToRow`, call
- * `onScroll` to simulate scrolling). Its ref's `scrollToItem` is
- * `fakeLogViewer.scrollToItem`. `LogViewerSearch` is a plain search box with
+ * `onScroll` to simulate scrolling). Like the real one it is memoized and
+ * takes its body's height each time it renders (the real one sizes its list
+ * to it): the last one taken is `fakeLogViewer.listHeight`. Its ref's
+ * `scrollToItem` is `fakeLogViewer.scrollToItem`. `LogViewerSearch` is a plain search box with
  * next and previous buttons that call the given handlers. Like the real
  * one, the toolbar sees the search through `LogViewerToolbarContext`: the
  * lines containing the text are the matches, the first one is in focus and
@@ -19,17 +22,21 @@ import type {
   LogViewerProps,
   LogViewerSearchProps,
 } from "@patternfly/react-log-viewer";
+import logViewerStyles from "@patternfly/react-log-viewer/dist/esm/LogViewer/css/log-viewer";
 
 export const fakeLogViewer: {
   props?: LogViewerProps;
+  listHeight?: number;
   scrollToItem: jest.Mock;
 } = {
   props: undefined,
+  listHeight: undefined,
   scrollToItem: jest.fn(),
 };
 
 export const resetFakeLogViewer = () => {
   fakeLogViewer.props = undefined;
+  fakeLogViewer.listHeight = undefined;
   fakeLogViewer.scrollToItem.mockReset();
 };
 
@@ -45,12 +52,17 @@ export const LogViewerToolbarContext = React.createContext<FakeSearch | null>(
   null
 );
 
-export const LogViewer = React.forwardRef<unknown, LogViewerProps>(
-  (props, ref) => {
+const LogViewerBase = React.memo(
+  ({
+    viewerRef,
+    ...props
+  }: LogViewerProps & { viewerRef: React.ForwardedRef<unknown> }) => {
+    const bodyRef = React.useRef<HTMLDivElement>(null);
     React.useEffect(() => {
       fakeLogViewer.props = props;
+      fakeLogViewer.listHeight = bodyRef.current?.clientHeight;
     });
-    React.useImperativeHandle(ref, () => ({
+    React.useImperativeHandle(viewerRef, () => ({
       scrollToItem: fakeLogViewer.scrollToItem,
     }));
     const lines = Array.isArray(props.data)
@@ -81,14 +93,21 @@ export const LogViewer = React.forwardRef<unknown, LogViewerProps>(
           {props.toolbar}
         </LogViewerToolbarContext.Provider>
         {props.header}
-        <ol aria-label="log lines">
-          {lines.map((line, index) => (
-            <li key={index}>{line}</li>
-          ))}
-        </ol>
+        <div className={logViewerStyles.logViewerMain} ref={bodyRef}>
+          <ol aria-label="log lines">
+            {lines.map((line, index) => (
+              <li key={index}>{line}</li>
+            ))}
+          </ol>
+        </div>
       </div>
     );
   }
+);
+LogViewerBase.displayName = "FakeLogViewerBase";
+
+export const LogViewer = React.forwardRef<unknown, LogViewerProps>(
+  (props, ref) => <LogViewerBase viewerRef={ref} {...props} />
 );
 LogViewer.displayName = "FakeLogViewer";
 

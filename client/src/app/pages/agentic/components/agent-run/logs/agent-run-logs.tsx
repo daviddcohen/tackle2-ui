@@ -7,10 +7,9 @@
  * keeps the reader's place as lines arrive; "Resume following" goes back to
  * the end. A saved log opens at its last line.
  *
- * Layout: given a `height`, the whole view (toolbar, status line and log)
- * is that tall, and the log viewer gets the rest after the toolbar and the
- * status line as its `height`. Without one it fills the height of its
- * parent, which must then have a definite height.
+ * Layout: once lines show, the view fills its full height view
+ * (`FullHeightView`), and the log viewer takes what its toolbar and status
+ * line leave.
  */
 import * as React from "react";
 import { saveAs } from "file-saver";
@@ -22,11 +21,10 @@ import {
   SelectList,
   SelectOption,
 } from "@patternfly/react-core";
-import sizingStyles from "@patternfly/react-styles/css/utilities/Sizing/sizing";
 
 import { RunStatus, StageAgentRun } from "@app/agentic";
 
-import { useBodyHeight } from "../use-body-height";
+import { FILLS_FULL_HEIGHT_VIEW } from "../full-height-view";
 
 import {
   ALL_CONTAINERS,
@@ -36,14 +34,11 @@ import {
   logFileText,
 } from "./agent-run-logs-helpers";
 import { LogPanel } from "./log-panel";
-import { LOG_VIEWER_BODY_CLASS } from "./log-viewer-dom";
-import { useShownLog } from "./use-shown-log";
+import { showsLogLines, useShownLog } from "./use-shown-log";
 
 export interface AgentRunLogsProps {
   agentRun: StageAgentRun;
   phase: RunStatus;
-  /** Height of the whole view in pixels; default: its parent's height. */
-  height?: number;
   /**
    * Someone asked to see the log: `focus` ("View logs") focuses the log
    * region and scrolls it into view, `scroll` (a link that opened the page
@@ -56,7 +51,6 @@ export interface AgentRunLogsProps {
 export const AgentRunLogs: React.FC<AgentRunLogsProps> = ({
   agentRun,
   phase,
-  height,
   focusRequest,
   onFocused,
 }) => {
@@ -66,7 +60,6 @@ export const AgentRunLogs: React.FC<AgentRunLogsProps> = ({
   const [isSelectOpen, setIsSelectOpen] = React.useState(false);
   const [isWrapped, setIsWrapped] = React.useState(false);
   const regionRef = React.useRef<HTMLDivElement>(null);
-  const logHeight = useBodyHeight(height, regionRef, LOG_VIEWER_BODY_CLASS);
   const { choice, main, shown } = useShownLog(agentRun, phase, pickedContainer);
   const { containers } = agentRun;
 
@@ -168,7 +161,6 @@ export const AgentRunLogs: React.FC<AgentRunLogsProps> = ({
       logLabel={logLabel}
       log={shown}
       podName={agentRun.podName}
-      logHeight={logHeight}
       containerSelect={containerSelect}
       isWrapped={isWrapped}
       onWrapChange={setIsWrapped}
@@ -185,7 +177,9 @@ export const AgentRunLogs: React.FC<AgentRunLogsProps> = ({
       aria-label={logLabel}
       // "View logs" moves focus here.
       tabIndex={-1}
-      className={height == null ? sizingStyles.h_100 : undefined}
+      // The log viewer fills the view; the loading, empty and error states
+      // keep their own height.
+      className={showsLogLines(shown) ? FILLS_FULL_HEIGHT_VIEW : undefined}
     >
       {panel}
     </div>
