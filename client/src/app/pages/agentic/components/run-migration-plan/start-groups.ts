@@ -196,12 +196,15 @@ export interface StartGroup {
  * group with the picked plan, none before a plan is picked. Groups are
  * ordered by plan name. The dialog's skills preview and its submit both
  * read this, so the preview shows exactly the runs that start.
+ * `knownPlans` name a picked plan while the plans list loads (the plan the
+ * dialog was opened from, or the failed run's).
  */
 export const groupReadyApplicationsByPlan = (
   rows: PreflightRow[],
   choice: PlanChoice,
   plans: MigrationPlan[],
-  picks: TargetProfilePicks = {}
+  picks: TargetProfilePicks = {},
+  knownPlans: readonly EntityRef[] = []
 ): StartGroup[] => {
   const ready = rows.filter(({ migration }) => isPreflightReady(migration));
   const planById = (id: EntityId) => plans.find((plan) => plan.id === id);
@@ -236,10 +239,9 @@ export const groupReadyApplicationsByPlan = (
 
   if (choice.planSelection === "single") {
     if (choice.planId === "") return [];
-    const plan = {
-      id: choice.planId,
-      name: singlePlan?.name ?? String(choice.planId),
-    };
+    const known =
+      singlePlan ?? knownPlans.find(({ id }) => id === choice.planId);
+    const plan = { id: choice.planId, name: known?.name ?? "" };
     ready.forEach((row) =>
       add(
         plan,

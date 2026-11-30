@@ -1,0 +1,286 @@
+import * as React from "react";
+import { AxiosError } from "axios";
+import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router-dom";
+import { Alert, Button } from "@patternfly/react-core";
+
+import {
+  StageRun,
+  UNCONFIGURED_MIGRATION,
+  getMigrationDisplayStatus,
+  getStageAttention,
+  isPreflightReady,
+} from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
+import { useHasSomeScopes } from "@app/auth";
+import { AppPlaceholder } from "@app/components/AppPlaceholder";
+import { NotificationsContext } from "@app/components/NotificationsContext";
+import { StateError } from "@app/components/StateError";
+import {
+  BreadcrumbEntry,
+  LinkTarget,
+  breadcrumbTo,
+} from "@app/hooks/useBreadcrumbs";
+import { ApplicationStagesTable } from "@app/pages/agentic/components/application-stages-table";
+import {
+  DetailSections,
+  SectionEmpty,
+} from "@app/pages/agentic/components/detail-section";
+import { useRunMigrationPlanLauncher } from "@app/pages/agentic/components/run-migration-plan/run-migration-plan-launcher";
+import { StageAttentionAlert } from "@app/pages/agentic/components/stage-attention-alert";
+import { planRunPath } from "@app/pages/agentic/paths";
+import {
+  useFetchApplicationMigrations,
+  useFetchPlanRun,
+  useFetchPlanRuns,
+  useResolveApplicationMigrationRequestMutation,
+} from "@app/queries/agentic";
+import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
+import { getAxiosErrorMessage } from "@app/utils/utils";
+
+import { DecoratedApplication } from "../../../useDecoratedApplications";
+
+import { CommitsSection } from "./commits-section";
+import { LATEST_PLAN_RUN_HEADING_ID, LatestPlanRun } from "./latest-plan-run";
+import { latestRunPlanNote } from "./latest-run-plan-note";
+import { stageRunTo } from "./links";
+import { MigrationFacts } from "./migration-facts";
+import { shownPath } from "./migration-paths";
+import { NoMigrationPlan } from "./no-migration-plan";
+import { RunUnavailableAlert } from "./run-unavailable-alert";
+
+interface MigrationTabProps {
+  application: DecoratedApplication;
+  applicationId: number;
+  /** Breadcrumb trail for links that leave the application. */
+  linkCrumbs: BreadcrumbEntry[];
+}
+
+/**
+ * The application's agentic migration:
+ * the one attention alert when something needs a person, the facts, its
+ * latest plan run (facts and stages) and, once it succeeded, the commits.
+ */
+export const MigrationTab: React.FC<MigrationTabProps> = ({
+  application,
+  applicationId,
+  linkCrumbs,
+}) => {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const { pushNotification } = React.useContext(NotificationsContext);
+  const canManageRun = useHasSomeScopes(agenticWorkflowRunsCreateScopes);
+  // Approve and Reject exist only where the server keeps stage approvals.
+  const canDecide = canManageRun && capabilities.stageApproval;
+  const linkTo = (pathname: string, search = "") =>
+    breadcrumbTo(pathname, search, linkCrumbs);
+
+  const { migrations, isLoading, fetchError } = useFetchApplicationMigrations([
+    applicationId,
+  ]);
+  // An application the aggregate omits has no Plan: not configured.
+  const migration = migrations[applicationId] ?? UNCONFIGURED_MIGRATION;
+
+  // The attention alert and the latest plan run's facts read the run
+  // itself, like the run page. A decision belongs to the run, which can
+  // cover several applications: deciding here decides for all of them.
+  const {
+    planRun,
+    isLoading: isLoadingRun,
+    fetchError: runError,
+  } = useFetchPlanRun(migration.planRun?.id);
+  // How many plan runs include the application: the Plan runs tab's query.
+  // The tab does not wait for it: until it is read, or when it never was,
+  // the count is not said. A failed refresh keeps the last read, like the
+  // Plan runs tab.
+  const { planRuns } = useFetchPlanRuns(undefined, { applicationId });
+  const planRunsTabSearch = new URLSearchParams(location.search);
+  planRunsTabSearch.set("tab", "plan-runs");
+  const planRunsTabTo: LinkTarget = {
+    to: { pathname: location.pathname, search: `?${planRunsTabSearch}` },
+    state: location.state,
+  };
+
+  const resolveRequest = useResolveApplicationMigrationRequestMutation(
+    // The toast names what was decided, which only the caller knows.
+    () => undefined,
+    (error: AxiosError) =>
+      pushNotification({
+        title: getAxiosErrorMessage(error),
+        variant: "danger",
+      })
+  );
+  // Approve: "{stage} approved". Reject fails the whole run: "{run} rejected".
+  // A failure is reported by the mutation.
+  const decide =
+    (decision: "approve" | "reject") => async (stageRun: StageRun) => {
+      await resolveRequest.mutateAsync({ applicationId, decision });
+      pushNotification({
+        title:
+          decision === "approve"
+            ? t("agentic.planRun.stageApproved", { stage: stageRun.name })
+            : t("agentic.execution.runRejected", {
+                run: planRun?.name ?? migration.planRun?.name,
+              }),
+        variant: "success",
+      });
+    };
+  const runMigrationPlan = useRunMigrationPlanLauncher({
+    applications: [{ id: applicationId, name: application.name }],
+    migrations,
+    rerunOf: planRun?.status === "Failed" ? planRun : undefined,
+    linkCrumbs,
+  });
+  const openRunMigrationPlan =
+    runMigrationPlan.open != null
+      ? () => runMigrationPlan.open?.(undefined)
+      : undefined;
+
+  if (isLoading || isLoadingRun) {
+    return <AppPlaceholder />;
+  }
+
+  if (fetchError != null) {
+    return <StateError />;
+  }
+
+  const archetypes = application.archetypes ?? [];
+  const latestRun = (
+    stagesTable: React.ReactNode,
+    description?: React.ReactNode
+  ) => (
+    <LatestPlanRun
+      migration={migration}
+      planRun={planRun}
+      applicationId={applicationId}
+      runCount={planRuns.length}
+      planRunsTabTo={planRunsTabTo}
+      linkTo={linkTo}
+      description={description}
+    >
+      {stagesTable}
+    </LatestPlanRun>
+  );
+
+  if (!migration.configured) {
+    return (
+      <DetailSections>
+        <MigrationFacts
+          migration={migration}
+          archetypes={archetypes}
+          linkTo={linkTo}
+        />
+        <NoMigrationPlan
+          migration={migration}
+          archetype={shownPath(migration)?.archetype ?? archetypes[0]}
+          linkTo={linkTo}
+        />
+        {/* A run that used a plan chosen at launch is still shown. */}
+        {migration.planRun != null &&
+          latestRun(
+            migration.stages.length > 0 && (
+              <ApplicationStagesTable stages={migration.stages} />
+            )
+          )}
+      </DetailSections>
+    );
+  }
+
+  const status = getMigrationDisplayStatus(migration);
+  const failedStage = migration.stages.find(
+    (stage) => stage.phase === "Failed"
+  );
+  const attention = planRun != null ? getStageAttention(planRun) : undefined;
+  // The alert shows the failure's summary, so the Stages table leaves it out.
+  const alertShowsFailure = attention?.kind === "failed";
+  const stages =
+    alertShowsFailure && failedStage != null
+      ? migration.stages.map((stage) =>
+          stage === failedStage ? { ...stage, summary: undefined } : stage
+        )
+      : migration.stages;
+  const hasRun = migration.planRun != null;
+  const cannotStart =
+    !hasRun &&
+    (migration.preflight === "blocked" ||
+      migration.preflight === "reviewRequired") &&
+    !!migration.preflightReason;
+
+  // Only an alert with something to say takes a place in the section stack.
+  const alert =
+    planRun != null && attention != null ? (
+      <StageAttentionAlert
+        surface="application"
+        planRun={planRun}
+        reviewStageTo={(stageRun) =>
+          stageRunTo(planRun.id, stageRun.stageId, applicationId, linkTo)
+        }
+        onApprove={canDecide ? decide("approve") : undefined}
+        onReject={canDecide ? decide("reject") : undefined}
+        isDeciding={resolveRequest.isPending}
+        // A decision takes the alert's buttons away: the Latest plan run
+        // heading takes focus, so the keyboard user keeps their place.
+        onDecided={() =>
+          document.getElementById(LATEST_PLAN_RUN_HEADING_ID)?.focus()
+        }
+        onRunMigrationPlan={openRunMigrationPlan}
+        failureDetails={failedStage}
+        restartBlockedReason={
+          !isPreflightReady(migration) ? migration.preflightReason : undefined
+        }
+        planRunTo={linkTo(planRunPath(planRun.id))}
+      />
+    ) : migration.planRun != null &&
+      runError != null &&
+      (status === "actionRequired" || status === "failed") ? (
+      // What the run needs cannot be shown without the run: send the user there.
+      <RunUnavailableAlert to={linkTo(planRunPath(migration.planRun.id))} />
+    ) : cannotStart ? (
+      <Alert
+        variant="warning"
+        isInline
+        component="h2"
+        title={t("agentic.execution.cannotStartTitle")}
+      >
+        {t("agentic.execution.cannotStartBody", {
+          reason: migration.preflightReason,
+        })}
+      </Alert>
+    ) : null;
+
+  return (
+    <>
+      <DetailSections>
+        {alert}
+        <MigrationFacts
+          migration={migration}
+          archetypes={archetypes}
+          linkTo={linkTo}
+        />
+        {latestRun(
+          hasRun && stages.length > 0 ? (
+            <ApplicationStagesTable stages={stages} />
+          ) : status === "preflightReady" && openRunMigrationPlan != null ? (
+            <SectionEmpty
+              action={
+                <Button variant="link" isInline onClick={openRunMigrationPlan}>
+                  {t("agentic.execution.startMigration")}
+                </Button>
+              }
+            >
+              {t("agentic.execution.noRunYet")}
+            </SectionEmpty>
+          ) : (
+            <SectionEmpty>
+              {t("agentic.execution.stagesAppearHere")}
+            </SectionEmpty>
+          ),
+          latestRunPlanNote(migration, linkTo)
+        )}
+        {migration.result && <CommitsSection result={migration.result} />}
+      </DetailSections>
+
+      {runMigrationPlan.modal}
+    </>
+  );
+};

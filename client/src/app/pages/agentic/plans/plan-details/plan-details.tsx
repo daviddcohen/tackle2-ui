@@ -33,7 +33,7 @@ import {
   agenticWorkflowsWriteScopes,
 } from "@app/scopes";
 
-import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
+import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan/run-migration-plan-launcher";
 import {
   getPlanDeleteBlocker,
   useDeletePlanDialog,

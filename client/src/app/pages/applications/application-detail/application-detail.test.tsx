@@ -9,8 +9,10 @@ import { ApplicationMigrationMap, Skill } from "@app/agentic";
 import { Application } from "@app/api/models";
 import { agenticSkillsWriteScopes } from "@app/scopes";
 import { stubAgentic } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { createLocationProbe } from "@app/test-config/location-probe";
-import { render, screen } from "@app/test-config/test-utils";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
+import { render, screen, waitFor } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import { DecoratedApplication } from "../useDecoratedApplications";
@@ -197,6 +199,39 @@ describe("ApplicationDetail Manage skills", () => {
     expect(screen.getAllByRole("dialog", { name: MANAGE_TITLE })).toHaveLength(
       1
     );
+  });
+
+  it("opens Manage skills from the Actions menu with the keyboard and returns focus to the toggle", async () => {
+    const user = userEvent.setup();
+    renderPage("/applications/1?tab=details");
+    const toggle = await screen.findByRole("button", {
+      name: "terms.actions",
+    });
+    await chooseFromMenu(user, toggle, MANAGE);
+    await screen.findByRole("dialog", { name: MANAGE_TITLE });
+    await user.keyboard("{Escape}");
+    // A modal that fades out returns focus once it is gone.
+    await waitFor(() => expect(toggle).toHaveFocus());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("has no Skills tab and no Manage skills where the server keeps no application skills", async () => {
+    withCapabilities({ hubScopeSkills: false });
+    const user = userEvent.setup();
+    renderPage("/applications/1?tab=skills");
+    // The link falls back to the first tab.
+    expect(
+      await screen.findByRole("tab", { name: "terms.details", selected: true })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "agentic.applicationDetail.tabSkills" })
+    ).toBeNull();
+    expect(
+      screen.getByRole("tab", { name: "agentic.applicationDetail.tabPlanRuns" })
+    ).toBeInTheDocument();
+    await openActions(user);
+    expect(screen.getAllByRole("menuitem").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("menuitem", { name: MANAGE })).toBeNull();
   });
 
   it("offers Manage skills nowhere without the skill write scope", async () => {

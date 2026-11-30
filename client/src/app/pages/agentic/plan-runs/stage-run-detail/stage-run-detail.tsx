@@ -20,7 +20,7 @@ import { useFetchPlanRun } from "@app/queries/agentic";
 import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
 import { formatDate } from "@app/utils/utils";
 
-import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
+import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan/run-migration-plan-launcher";
 import { StageAttentionAlert } from "../../components/stage-attention-alert";
 import {
   RunStatusLine,
@@ -172,7 +172,10 @@ const StageRunDetail: React.FC = () => {
     onApprove,
     isDeciding: isApproving,
     onDecided,
-    onRunMigrationPlan: runMigrationPlan.open,
+    onRunMigrationPlan:
+      runMigrationPlan.open != null
+        ? () => runMigrationPlan.open?.(undefined)
+        : undefined,
   };
   // Transcript, Logs and YAML open with the alert of a stage that waits for
   // this user's decision, in its own section above the view, without "View

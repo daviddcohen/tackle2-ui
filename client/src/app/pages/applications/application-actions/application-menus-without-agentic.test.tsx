@@ -128,9 +128,12 @@ jest.mock("../useDecoratedApplications", () => ({
   }),
 }));
 
-jest.mock("@app/pages/agentic/components/run-migration-plan-launcher", () => ({
-  useRunMigrationPlanLauncher: () => ({ open: jest.fn(), modal: null }),
-}));
+jest.mock(
+  "@app/pages/agentic/components/run-migration-plan/run-migration-plan-launcher",
+  () => ({
+    useRunMigrationPlanLauncher: () => ({ open: jest.fn(), modal: null }),
+  })
+);
 
 const SEPARATOR = "|";
 

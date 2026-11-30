@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Link, generatePath } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Button } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
@@ -12,16 +12,15 @@ import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import i18n from "@app/i18n";
 import {
+  AttachedSkillLabels,
+  ManageSkillsButton,
+} from "@app/pages/agentic/components/attached-skill-labels";
+import {
   DetailSection,
   DetailSections,
-  LinkLabels,
   SectionEmpty,
 } from "@app/pages/agentic/components/detail-section";
-import { useLoadPolicyMarker } from "@app/pages/agentic/components/load-policy-marker";
-import {
-  manageSkillsButtonId,
-  useCanManageSkills,
-} from "@app/pages/agentic/components/manage-skills-modal";
+import { useCanManageSkills } from "@app/pages/agentic/components/manage-skills-modal";
 import { linkToPath } from "@app/pages/agentic/components/skill-origin";
 import { archetypePath } from "@app/pages/archetypes/paths";
 import { useFetchSkills } from "@app/queries/agentic";
@@ -38,9 +37,6 @@ interface SkillsTabProps {
 
 const applicationSkillsHeadingId = "application-skills-heading";
 const archetypeSkillsHeadingId = "archetype-skills-heading";
-
-const byName = (a: AttachedSkill, b: AttachedSkill) =>
-  universalComparator(a.skill.name, b.skill.name);
 
 /**
  * Archetypes as a list of the current language ("A, B and C"), each name a
@@ -86,7 +82,6 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({
   onManageSkills,
 }) => {
   const { t } = useTranslation();
-  const markerOf = useLoadPolicyMarker();
   const canManageSkills = useCanManageSkills();
   const linkTo = (pathname: string, search = "") =>
     breadcrumbTo(pathname, search, linkCrumbs);
@@ -102,14 +97,10 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({
   if (skillsError != null) return <StateError />;
 
   const skillLabels = (attached: AttachedSkill[], groupName: string) => (
-    <LinkLabels
+    <AttachedSkillLabels
+      attached={attached}
       aria-label={groupName}
-      items={[...attached].sort(byName).map(({ skill, loadPolicy }) => ({
-        id: skill.id,
-        name: skill.name,
-        marker: markerOf(loadPolicy),
-        to: linkTo(generatePath(DevPaths.skillDetails, { skillId: skill.id })),
-      }))}
+      linkTo={linkTo}
     />
   );
 
@@ -153,20 +144,14 @@ export const SkillsTab: React.FC<SkillsTabProps> = ({
         description={t("agentic.skill.scopeSentence.application")}
         actions={
           canManageSkills ? (
-            <Button
-              id={manageSkillsButtonId({
+            <ManageSkillsButton
+              target={{
                 scope: "application",
                 id: applicationId,
-              })}
-              variant="link"
-              isInline
-              aria-label={t("agentic.skill.manageSkills.titleFor", {
                 name: applicationName,
-              })}
+              }}
               onClick={onManageSkills}
-            >
-              {t("agentic.skill.manageSkills.title")}
-            </Button>
+            />
           ) : undefined
         }
       >
