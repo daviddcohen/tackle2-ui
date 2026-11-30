@@ -194,6 +194,8 @@ export const agenticSkillCollectionsWriteScopes = [
   "agentic.skillcollections:delete",
 ];
 
+export const agenticWorkflowsReadScopes = ["agentic.workflows:get"];
+
 export const agenticWorkflowsWriteScopes = [
   "agentic.workflows:post",
   "agentic.workflows:put",

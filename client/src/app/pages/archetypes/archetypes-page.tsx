@@ -376,7 +376,10 @@ const Archetypes: React.FC = () => {
                           <ArchetypeMaintainersColumn archetype={archetype} />
                         </Td>
                         <Td {...getTdProps({ columnKey: "applications" })}>
-                          <LinkToArchetypeApplications archetype={archetype} />
+                          <LinkToArchetypeApplications
+                            archetype={archetype}
+                            linkTo={(pathname) => to(pathname)}
+                          />
                         </Td>
                         <Td {...getTdProps({ columnKey: "profiles" })}>
                           <LinkToArchetypeTargetProfiles
@@ -547,6 +550,7 @@ const Archetypes: React.FC = () => {
 
       <ArchetypeDetailDrawer
         breadcrumbs={breadcrumbs}
+        linkTo={(pathname) => to(pathname)}
         archetype={activeItem}
         onCloseClick={clearActiveItem}
         onManageSkills={setSkillsTarget}

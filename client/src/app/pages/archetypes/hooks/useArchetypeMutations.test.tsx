@@ -60,8 +60,8 @@ const setUp = () => {
 };
 
 describe("useTargetProfileMutation", () => {
-  it("does not save a profile the archetype no longer has", async () => {
-    const { result, saved, notifications } = setUp();
+  it("does not save a profile the archetype no longer has", () => {
+    const { result, saved, queryClient, notifications } = setUp();
     const onSuccess = jest.fn();
     const onGone = jest.fn();
 
@@ -79,8 +79,9 @@ describe("useTargetProfileMutation", () => {
       title: "Target profile OpenShift lift and shift no longer exists",
       variant: "danger",
     });
-    // Give a request the chance to go out.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    // A save registers its mutation synchronously; none was started.
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+    expect(result.current.isPending).toBe(false);
     expect(saved).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
   });

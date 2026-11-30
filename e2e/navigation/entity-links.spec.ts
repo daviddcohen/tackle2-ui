@@ -120,8 +120,8 @@ const surfaces = (graph: FixtureGraph, group: Group): string[] => {
       ]);
     case "archetypes":
       return graph.archetypes.flatMap((archetype) => [
-        // Details, Target profiles, Review (2 was the Skills tab).
-        ...[0, 1, 3].map(
+        // Details, Target profiles, Review.
+        ...[0, 1, 2].map(
           (tab) => `/archetypes?ar:activeItem=${archetype.id}&ar:tab=${tab}`
         ),
         `/archetypes/${archetype.id}/target-profiles`,

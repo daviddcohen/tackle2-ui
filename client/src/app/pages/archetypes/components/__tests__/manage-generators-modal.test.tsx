@@ -93,8 +93,27 @@ const renderModal = (
   return { onClose, notifications };
 };
 
-const chosenPane = () =>
-  screen.getByText("Chosen").closest(".pf-v6-c-dual-list-selector__pane")!;
+/**
+ * The chosen generators' list. It follows the available one, and a list with
+ * no options has no listbox role, so while it has options it is the last
+ * listbox.
+ */
+const chosenPane = () => {
+  const lists = screen.getAllByRole("listbox");
+  return lists[lists.length - 1];
+};
+
+/** The footer offers only Close, next to the header's close button. */
+const expectOnlyClose = () => {
+  expect(
+    within(screen.getByRole("dialog"))
+      .getAllByRole("button")
+      .map((button) => button.textContent)
+  ).toEqual(["", "Close"]);
+  expect(screen.getByText("Close").closest("button")).toHaveClass(
+    "pf-m-secondary"
+  );
+};
 
 beforeEach(() => {
   mockScopes.isAdmin = true;
@@ -128,7 +147,7 @@ describe("ManageGeneratorsModal", () => {
       })
     ).toBeInTheDocument();
     expect(
-      within(chosenPane() as HTMLElement).getByText("OpenShift manifests")
+      within(chosenPane()).getByText("OpenShift manifests")
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
   });
@@ -254,7 +273,7 @@ describe("ManageGeneratorsModal", () => {
     );
     expect(onClose).not.toHaveBeenCalled();
     expect(
-      within(chosenPane() as HTMLElement).getByText("Container build assets")
+      within(chosenPane()).getByText("Container build assets")
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
@@ -263,16 +282,12 @@ describe("ManageGeneratorsModal", () => {
     serveGenerators((_req, res, ctx) => res(ctx.status(500)));
     renderModal();
 
-    const alert = await screen.findByText(
-      "Generators could not be loaded. Try again later.",
-      {},
-      { timeout: 5000 }
-    );
-    expect(alert.closest(".pf-v6-c-alert")).toHaveClass("pf-m-danger");
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.getByText("Close").closest("button")).toHaveClass(
-      "pf-m-secondary"
-    );
+    expect(
+      await screen.findByRole("heading", {
+        name: "Danger alert: Generators could not be loaded. Try again later.",
+      })
+    ).toBeInTheDocument();
+    expectOnlyClose();
   });
 
   it("shows generators the empty list lacks so they can be moved out", async () => {
@@ -314,10 +329,7 @@ describe("ManageGeneratorsModal", () => {
     expect(
       screen.getByRole("link", { name: "Go to generators" })
     ).toHaveAttribute("href", "/asset-generators");
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.getByText("Close").closest("button")).toHaveClass(
-      "pf-m-secondary"
-    );
+    expectOnlyClose();
   });
 
   it("names who creates generators for users who cannot open the page", async () => {
