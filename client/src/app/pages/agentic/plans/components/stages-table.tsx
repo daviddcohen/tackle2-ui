@@ -27,7 +27,12 @@ import {
   Tr,
 } from "@patternfly/react-table";
 
-import { Agent, EntityId, ModelProjection } from "@app/agentic";
+import {
+  Agent,
+  EntityId,
+  ModelProjection,
+  agentHasNoModel,
+} from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 
@@ -104,6 +109,10 @@ export const StagesTable: React.FC<StagesTableProps> = ({
     const agent = agents?.find((candidate) => candidate.id === row.agentId);
     if (agent == null) {
       return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
+    }
+    // As on the Agents list: the plan's alert says what it means for a run.
+    if (agentHasNoModel(agent)) {
+      return <EmptyTextMessage message={t("terms.none")} />;
     }
     const model = models?.find((candidate) => candidate.id === agent.model.id);
     const name = model?.name ?? agent.model.name;

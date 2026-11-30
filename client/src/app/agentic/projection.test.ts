@@ -12,6 +12,7 @@ import {
   getPlanConfigurationChecks,
   getStageDefinition,
   getStagesWithUnverifiedModel,
+  getStagesWithoutModel,
   isActivePlanRun,
   isAwaitingDecision,
   isPreflightReady,
@@ -99,7 +100,7 @@ describe("getPlanConfigurationChecks", () => {
     expect(checks.find((c) => c.id === "stages")?.status).toBe("issue");
   });
 
-  it("checks only stages and models: no target profile or skills check", () => {
+  it("checks stages, agent models and models: no target profile or skills check", () => {
     // A plan no target profile uses is run when someone picks it, so it is
     // not a configuration problem; "Skills found" could never warn.
     const checks = getPlanConfigurationChecks(
@@ -107,7 +108,12 @@ describe("getPlanConfigurationChecks", () => {
       [agent],
       [model]
     );
-    expect(checks.map((check) => check.id)).toEqual(["stages", "models"]);
+    // In the order the plan page alert lists the issues.
+    expect(checks.map((check) => check.id)).toEqual([
+      "stages",
+      "agentModels",
+      "models",
+    ]);
     expect(checks.every((check) => check.status === "passed")).toBe(true);
   });
 });
@@ -156,6 +162,36 @@ describe("getStagesWithUnverifiedModel", () => {
       expect.objectContaining({ agent: undefined, model: undefined }),
       expect.objectContaining({ agent: pendingAgent, model: undefined }),
     ]);
+  });
+
+  it("leaves out a stage whose agent has no model: that one has no model, not an unverified one", () => {
+    const modelless: Agent = { ...agent, id: "3", model: { id: "", name: "" } };
+    const plan3 = { ...plan, stages: [stage("a", 1, "3"), stage("b", 2, "2")] };
+    expect(
+      getStagesWithUnverifiedModel(plan3, [modelless, pendingAgent], [pending])
+    ).toEqual([expect.objectContaining({ agent: pendingAgent })]);
+    expect(getStagesWithoutModel(plan3, [modelless, pendingAgent])).toEqual([
+      { stage: plan3.stages[0], agent: modelless },
+    ]);
+  });
+
+  it("counts the stages whose agent has no model in their own check", () => {
+    const modelless: Agent = { ...agent, id: "3", model: { id: "", name: "" } };
+    const plan3 = { ...plan, stages: [stage("a", 1, "3"), stage("b", 2, "3")] };
+    const checks = getPlanConfigurationChecks(plan3, [modelless], [model]);
+    expect(checks.find((check) => check.id === "agentModels")).toMatchObject({
+      status: "issue",
+      detailKey: "agentic.plan.configurationCheck.agentModels.missing",
+      detailValues: { count: 2 },
+    });
+    expect(checks.find((check) => check.id === "models")?.status).toBe(
+      "passed"
+    );
+    expect(
+      getPlanConfigurationChecks(plan3, undefined, [model]).find(
+        (check) => check.id === "agentModels"
+      )?.status
+    ).toBe("notEvaluated");
   });
 
   it("gives the Models check its count", () => {

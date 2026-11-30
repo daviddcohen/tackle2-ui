@@ -270,9 +270,9 @@ export interface AgentTestRunRequest {
    */
   modelId?: EntityId;
   /**
-   * Branch the agent pushes to: env `TARGET_BRANCH`, which the migration
-   * harness requires. Not collected by the UI yet (the prototype API ignores
-   * it).
+   * Branch the agent pushes its commits to: env `TARGET_BRANCH`, which the
+   * migration harness requires (a run without it fails at once). The Test
+   * agent dialog always sends one.
    */
   targetBranch?: string;
   /**
@@ -311,6 +311,10 @@ export interface AgentTestRun {
    * were added; the Hub adapter leaves it absent.
    */
   addedSkills?: EntityRef[];
+  /** The branch the agent pushes its commits to; absent when the run names none. */
+  targetBranch?: string;
+  /** Why the run failed (`runFailureReason`); only for a failed run that says. */
+  failureReason?: string;
 }
 
 // ---------------------------------------------------------------------------

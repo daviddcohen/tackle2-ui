@@ -125,6 +125,14 @@ export const getMigrationDisplayStatus = (
   return "preflightReady";
 };
 
+/**
+ * True for an Agent with no model (an Agent CRD with no gateway, as the
+ * controller ships its own): its model reference has an empty id. It reads
+ * "None" and "has no model", never as a model that is not verified.
+ */
+export const agentHasNoModel = (agent: Pick<Agent, "model">) =>
+  agent.model.id === "";
+
 /** A stage whose agent's model cannot be used yet, with what it resolved to. */
 interface StageWithUnverifiedModel {
   stage: PlanStage;
@@ -137,7 +145,9 @@ interface StageWithUnverifiedModel {
 /**
  * Stages of `plan`, in order, whose agent's model is not verified (or whose
  * agent or model is missing): agents can use a model only after it is
- * verified. The Models check and the plan's configuration alert both read it.
+ * verified. An agent with no model at all is not here: it is in
+ * `getStagesWithoutModel`. The Models check and the plan's configuration
+ * alert both read it.
  */
 export const getStagesWithUnverifiedModel = (
   plan: MigrationPlan,
@@ -152,16 +162,34 @@ export const getStagesWithUnverifiedModel = (
       );
       return { stage, agent, model };
     })
-    .filter(({ model }) => model?.verificationStatus !== "verified");
+    .filter(
+      ({ agent, model }) =>
+        !(agent != null && agentHasNoModel(agent)) &&
+        model?.verificationStatus !== "verified"
+    );
 
 /**
- * Configuration checks of a Plan: its stages have agents, and their models
- * are verified. A plan no target profile uses is not a configuration
+ * Stages of `plan`, in order, whose agent has no model: a plan run cannot
+ * start them (the run refuses with `noModel`). The agent model check and the
+ * plan's configuration alert both read it.
+ */
+export const getStagesWithoutModel = (
+  plan: MigrationPlan,
+  agents: Agent[]
+): { stage: PlanStage; agent: Agent }[] =>
+  planStagesInOrder(plan).flatMap((stage) => {
+    const agent = agents.find((candidate) => candidate.id === stage.agent.id);
+    return agent != null && agentHasNoModel(agent) ? [{ stage, agent }] : [];
+  });
+
+/**
+ * Configuration checks of a Plan: its stages have agents, those agents have
+ * a model, and their models are verified. A plan no target profile uses is not a configuration
  * problem (it runs when someone picks it), so there is no target profile
  * check.
  * Pass `undefined` for `agents` or `models`
- * while they are loading or failed to load: the Model check is then not
- * evaluated rather than reported as an issue.
+ * while they are loading or failed to load: the checks that read them are
+ * then not evaluated rather than reported as an issue.
  */
 export const getPlanConfigurationChecks = (
   plan: MigrationPlan,
@@ -172,6 +200,8 @@ export const getPlanConfigurationChecks = (
     agents != null && models != null
       ? getStagesWithUnverifiedModel(plan, agents, models)
       : undefined;
+  const modellessStages =
+    agents != null ? getStagesWithoutModel(plan, agents) : undefined;
   return [
     {
       id: "stages",
@@ -184,6 +214,26 @@ export const getPlanConfigurationChecks = (
       detailValues:
         plan.stages.length > 0 ? { count: plan.stages.length } : undefined,
     },
+    modellessStages == null
+      ? {
+          id: "agentModels",
+          labelKey: "agentic.plan.configurationCheck.agentModels.label",
+          status: "notEvaluated",
+          detailKey: "agentic.plan.configurationCheck.agentModels.notEvaluated",
+        }
+      : {
+          id: "agentModels",
+          labelKey: "agentic.plan.configurationCheck.agentModels.label",
+          status: modellessStages.length === 0 ? "passed" : "issue",
+          detailKey:
+            modellessStages.length === 0
+              ? "agentic.plan.configurationCheck.agentModels.passed"
+              : "agentic.plan.configurationCheck.agentModels.missing",
+          detailValues:
+            modellessStages.length > 0
+              ? { count: modellessStages.length }
+              : undefined,
+        },
     unavailableStages == null
       ? {
           id: "models",

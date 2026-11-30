@@ -227,6 +227,21 @@ export const usePreflightState = ({
     const blocker = group.migrationPlan?.runBlocker;
     return blocker != null ? [{ plan: group.plan, blocker }] : [];
   }) satisfies { plan: EntityRef; blocker: PlanRunBlocker }[];
+  // The same, by row: a ready row whose plan cannot run does not start, so
+  // it does not read Ready. From a plan, every ready row runs that plan.
+  const fixedPlanBlocker = isFixedPlan
+    ? plans.find((plan) => plan.id === fixedPlan.id)?.runBlocker
+    : undefined;
+  const rowBlocker = ({
+    application,
+    migration,
+  }: PreflightRow): PlanRunBlocker | undefined => {
+    if (!isPreflightReady(migration)) return undefined;
+    if (isFixedPlan) return fixedPlanBlocker;
+    return startGroups.find((group) =>
+      group.applications.some(({ id }) => id === application.id)
+    )?.migrationPlan?.runBlocker;
+  };
 
   // What Run sends. Before a plan is picked for all, nothing can be sent
   // (Run is disabled): the label still names the applications that run.
@@ -296,6 +311,11 @@ export const usePreflightState = ({
       ),
     },
     planBlockers,
+    rowBlocker,
+    // The ready rows whose plan can run.
+    startableCount: rows.filter(
+      (row) => isPreflightReady(row.migration) && rowBlocker(row) == null
+    ).length,
     startCount,
     // Whether the choices let Run start (the form's own rules aside).
     isRunnable:
