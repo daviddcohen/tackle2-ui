@@ -1,9 +1,8 @@
 /**
- * Layout regressions found by the final visual sweep: the same element must
- * look the same from row to row and from tab to tab, and table columns must
- * leave room for the name that leads each row. Checked at 1280 px with the
- * sidebar open, the narrowest desktop width with it,
- * and the plan runs list also at 1024 px (sidebar closed). Layout reads are
+ * Layout consistency: the same element must look the same from row to row and
+ * from tab to tab, and table columns must leave room for the name that leads
+ * each row. Checked at 1280 px with the sidebar open, the narrowest desktop
+ * width with it, and the plan runs list also at 1024 px (sidebar closed). Layout reads are
  * polled: fonts and rows can still settle on a loaded machine.
  */
 import type { Page } from "@playwright/test";

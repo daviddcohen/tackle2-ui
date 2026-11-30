@@ -1,7 +1,7 @@
 import { Application } from "@app/api/models";
 
 /**
- * The prototype inventory: 13 of the fixture applications (one or more per
+ * The mock inventory: 13 of the fixture applications (one or more per
  * archetype), plus any application created during the session. Every
  * application that appears in a seeded plan run is part of it. Batch
  * Settlement (14) joined so that a Legacy Java application can be in Run #7

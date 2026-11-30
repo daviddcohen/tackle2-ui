@@ -5,8 +5,8 @@
  * `MOCK=stub` and `MOCK=stub=*` turn on every group; `MOCK=stub=a,b` turns
  * on only the listed groups. Any `.pass` / `.full` suffix is ignored here.
  *
- * Shared so the server, the dev server and the client agree on deployment
- * defaults that depend on the mocks (e.g. `AGENTIC_ENABLED`).
+ * Shared so the dev server and the client agree on the development defaults
+ * that depend on the mocks (e.g. `AGENTIC_ENABLED`).
  */
 export const isMockStubEnabled = (
   mock: string | undefined,

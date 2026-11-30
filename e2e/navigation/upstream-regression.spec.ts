@@ -121,7 +121,7 @@ test.describe("Application inventory", () => {
   test("the inventory opens with Name, Analysis and Migration; the other upstream columns are offered in Manage columns", async ({
     page,
   }) => {
-    // The inventory's decided defaults: five upstream columns start hidden
+    // The inventory's default columns: five upstream columns start hidden
     // and stay one click away (the test above re-enables one).
     for (const column of ["Name", "Analysis", "Migration"])
       await expect(

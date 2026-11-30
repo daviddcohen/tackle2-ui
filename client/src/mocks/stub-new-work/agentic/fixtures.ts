@@ -1,11 +1,11 @@
 /**
- * Seed data for the agentic mock server. The store (`store.ts`) deep-copies
+ * Seed data for the agentic mock server. The store (`db.ts`) deep-copies
  * these arrays, so handlers never mutate them. Server-derived fields
  * (`applicationImpact`, `runCount`, agent-scope Skill associations, ref
  * names) are computed by the store on read.
  *
- * Ids are opaque strings; the values are numeric-looking so prototype URLs such
- * as `/agents/2` keep working. Hub references (applications, archetypes, target
+ * Ids are opaque strings; the values are numeric-looking, so mock URLs read
+ * like `/agents/2`. Hub references (applications, archetypes, target
  * profiles, identities) keep numeric Hub ids.
  */
 import {
@@ -581,8 +581,8 @@ export const mockSkills: Skill[] = [
       "Spring Boot 3, Spring Framework 6, Jakarta namespace, and Java 17 upgrade guidance.",
     sourceType: "git",
     loadPolicy: "skill",
-    // Attached to nothing: its target profile (Spring Boot 3 on OpenShift)
-    // was removed with the one-profile-per-archetype data change.
+    // Attached to nothing: no archetype, target profile or application uses
+    // it.
     associations: [],
     repoUrl: "https://git.example.com/platform/spring-modernization",
     repoBranch: "main",

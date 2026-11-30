@@ -383,7 +383,7 @@ test.describe("Model form", () => {
       .toContain("Verified");
   });
 
-  // Regression guard: model-form.tsx onSubmit used to hardcode an empty description
+  // Guards: the description entered on create is saved.
   test("description entered on create is persisted", async ({ page }) => {
     await page.keyboard.press("Escape");
     await createModel(page, "QA Described", "QA description text");
@@ -394,7 +394,8 @@ test.describe("Model form", () => {
     );
   });
 
-  // Regression guard: model-form.tsx 'Clear model when provider changes' effect runs on mount and wipes `model`; Save stays disabled until Model ID is re-picked
+  // Guards: opening a model for edit keeps its Model ID, so Save is enabled for a
+  // description-only edit.
   test("editing a model keeps its Model ID (a description-only edit can be saved)", async ({
     page,
   }) => {
@@ -423,7 +424,7 @@ test.describe("Model form", () => {
     );
   });
 
-  // Regression guard: Model.provider is a free-text name ('Azure OpenAI') matched by name against Provider records ('Azure OpenAI Corp'); no match -> required provider empty -> edits cannot be saved
+  // Guards: the edit form pre-selects the model's provider, so an edit can be saved.
   test("editing a fixture model pre-selects its provider", async ({ page }) => {
     await page.keyboard.press("Escape");
     await openRowActions(page, "GPT-4o");

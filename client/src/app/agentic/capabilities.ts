@@ -37,7 +37,7 @@ export interface ProposedCapabilities {
    * Waits on: a Hub aggregate route (proposed
    * `GET /hub/agentic/applicationmigrations`), or at least an
    * `application:<id>` filter on the `workflowruns` and `agentruns` lists,
-   * the same mechanism hub#1186 added for `managed`. The Hub has neither
+   * the same mechanism `konveyor/tackle2-hub` PR 1186 added for `managed`. The Hub has neither
    * (`internal/api/agentic.go` `AddRoutes`).
    */
   applicationMigrations: boolean;
@@ -181,13 +181,14 @@ export interface ProposedCapabilities {
    * permission request in the live session (`liveApprovals`); a request
    * nobody answers is denied, not left waiting.
    *
-   * Waits on: a decision on durable approvals (hand-off design question A):
+   * Waits on: a decision on durable approvals (`docs/agentic-handoff.md` section 6A):
    * the harness parking a permission ask durably (proposed
    * `status.stages[].awaitingDecision` on the AgentWorkflowRun, or a Hub
    * record the UI can list and answer).
    * Today an unanswered ask is denied after `HARNESS_HITL_TIMEOUT_SECONDS`
    * or when no viewer is attached (controller `harness/internal/tee/tee.go`).
-   * Controller PR #348 (attended workflow) points at attended-only.
+   * `konveyor/agentic-controller` PR 348 (attended workflow) points at
+   * attended-only.
    */
   stageApproval: boolean;
 
@@ -200,8 +201,8 @@ export interface ProposedCapabilities {
    * asks to check the commits only. The Hub serves no logs today, live or
    * saved.
    *
-   * Waits on: run artifact persistence (controller ADR 0024, PR #353, issue
-   * #341) and a Hub route for it, expected at
+   * Waits on: run artifact persistence (`konveyor/agentic-controller` ADR
+   * 0024, PR 353, issue 341) and a Hub route for it, expected at
    * `GET /hub/agentic/agentruns/:name/logs?container=&offset=`.
    */
   agentRunLogs: boolean;
@@ -213,8 +214,8 @@ export interface ProposedCapabilities {
    * Off: the tab and every link to it are hidden, and the test run page
    * ends with its facts.
    *
-   * Waits on: the same ADR 0024 (controller PR #353, issue #341) and a Hub
-   * route, expected at `GET /hub/agentic/agentruns/:name/transcript?offset=`.
+   * Waits on: the same ADR 0024 (`konveyor/agentic-controller` PR 353, issue
+   * 341) and a Hub route, expected at `GET /hub/agentic/agentruns/:name/transcript?offset=`.
    */
   agentRunTranscript: boolean;
 
@@ -259,8 +260,8 @@ export interface ProposedCapabilities {
    * Commits fact. The Migration tab shows commits only when a
    * run reports them, so it needs no switch.
    *
-   * Waits on: the push record in the harness termination data (controller
-   * PR #349, issue #129).
+   * Waits on: the push record in the harness termination data
+   * (`konveyor/agentic-controller` PR 349, issue 129).
    */
   runResults: boolean;
 
@@ -271,8 +272,8 @@ export interface ProposedCapabilities {
    * Off: the Skills by stage section of a plan run and the Skills section
    * of a stage run are hidden.
    *
-   * Waits on: the assembled skills on `AgentRun.status` (controller issue
-   * #172).
+   * Waits on: the assembled skills on `AgentRun.status`
+   * (`konveyor/agentic-controller` issue 172).
    */
   runSkills: boolean;
 }
@@ -290,7 +291,7 @@ export interface Capabilities extends Readonly<ProposedCapabilities> {
 
 /**
  * The development mock's `agentic-proposed` group serves every proposed
- * route and field (`MOCK=stub` turns it on), so the demo and the e2e suite
+ * route and field (`MOCK=stub` turns it on), so mock mode and the e2e suite
  * run with every capability on. The mock starts only in a development
  * bundle (`index.tsx`), so a production bundle ignores `MOCK` here too.
  */

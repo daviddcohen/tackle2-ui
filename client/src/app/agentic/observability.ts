@@ -10,10 +10,13 @@
  * groups them by stage (`stageAgentRunsOf`).
  *
  * Shapes follow the real backend: usage uses the field names of the usage
- * telemetry ADR (agentic-controller PR 282, open), transcript entries are folded from recorded
- * ACP frames, logs are read incrementally by byte offset like the observability
- * hub branch endpoint. docs/agentic-handoff.md (section 4) maps every field to its
- * source and says which sources are merged, proposed or hub branch only.
+ * telemetry ADR (`konveyor/agentic-controller` PR 282, open), transcript
+ * entries are folded from recorded ACP frames, and logs are read
+ * incrementally by byte offset, like the endpoint of the `agentic-observability`
+ * Hub branch (not in upstream Konveyor) that `konveyor/agentic-controller`
+ * issue 341 proposes upstream.
+ * `docs/agentic-handoff.md` section 8 maps every field to its source, and
+ * section 3 says which backend piece each one waits on.
  */
 import { isTerminalRunPhase } from "./projection";
 import {
@@ -27,8 +30,9 @@ import {
 } from "./types";
 
 /**
- * State of an agent run's transcript recording (the hub branch recorder's
- * `X-Transcript-Status`; issue 341 proposes it as `status.recording`).
+ * State of an agent run's transcript recording (the `agentic-observability`
+ * Hub branch recorder's `X-Transcript-Status`; `konveyor/agentic-controller`
+ * issue 341 proposes it as `status.recording`).
  * - `recording`: the run is live and frames are being saved;
  * - `complete`: the run finished and nothing was lost;
  * - `incomplete`: the run finished but recording was interrupted (gaps);
@@ -43,8 +47,8 @@ export type AgentRunRecordingStatus =
   | "none";
 
 /**
- * Why the recorder skips a run (`X-Transcript-Skip-Reason`, observability hub branch
- * `record/gate.go`): recording must not change the fail-fast semantics of
+ * Why the recorder skips a run (`X-Transcript-Skip-Reason`, `agentic-observability`
+ * Hub branch `record/gate.go`): recording must not change the fail-fast semantics of
  * runs a human answers.
  */
 export const RECORDING_SKIP_REASONS = {
@@ -398,7 +402,8 @@ export interface AgentRunTranscript {
 
 /**
  * An incremental read of a recorded transcript (NDJSON `{t, frame}` and gap
- * lines). Offsets count lines, as on the hub branch (ADR 0024, proposed).
+ * lines). Offsets count lines, as on the `agentic-observability` Hub branch
+ * (ADR 0024, `konveyor/agentic-controller` PR 353, proposed).
  */
 export interface AgentRunTranscriptChunk {
   /** `X-Transcript-Status`. */
@@ -411,7 +416,7 @@ export interface AgentRunTranscriptChunk {
   nextOffset: number;
 }
 
-/** An incremental log read. Offsets count bytes, as on the hub branch. */
+/** An incremental log read. Offsets count bytes, as on the `agentic-observability` Hub branch. */
 export interface AgentRunLogChunk {
   container: string;
   source: AgentRunLogSource;

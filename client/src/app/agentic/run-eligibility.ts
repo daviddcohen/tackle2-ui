@@ -42,7 +42,7 @@ export function applicationRunBlocker(
 
 /**
  * Why `branch` cannot be this application's target branch. Mirrors what the
- * shim re-validates on create: a valid git refname that differs from the
+ * backend checks when a run starts: a valid git refname that differs from the
  * source branch (the harness refuses to push onto the source branch).
  */
 export function targetBranchBlocker(

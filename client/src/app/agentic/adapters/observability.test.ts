@@ -3,8 +3,9 @@
  * AgentRun (+ Gateway) -> stage agent run.
  *
  * `__fixtures__/recorded-transcript/migrate-stage.jsonl` is a recorded
- * transcript in the observability hub branch recorder's line format (`{t, frame}` and
- * `{gap}`). It is assembled from the frame shapes the harness tests and
+ * transcript in the line format of the `agentic-observability` Hub branch
+ * recorder (not in upstream Konveyor): `{t, frame}` and `{gap}`. It is
+ * assembled from the frame shapes the harness tests and
  * goose v1.55.0 use (`harness/internal/acp/session_test.go`,
  * `crates/goose-sdk-types/src/custom_notifications.rs`), not captured from a
  * cluster: no recording has been published upstream yet. It ends with a

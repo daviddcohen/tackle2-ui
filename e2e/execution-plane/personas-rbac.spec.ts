@@ -1,6 +1,6 @@
 /**
- * Role -> masquerade preset: platformEngineer=admin, enterpriseArchitect=architect,
- * hubMigrator=migrator (client/src/auth/roles-to-scopes.ts). All three hold
+ * Masquerade roles admin, architect and migrator
+ * (client/src/app/auth/roles-to-scopes.ts). All three hold
  * agentic.workflowruns:post; only admin/architect hold agentic.workflows write.
  */
 import {
