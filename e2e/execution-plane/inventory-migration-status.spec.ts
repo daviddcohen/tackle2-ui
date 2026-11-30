@@ -196,7 +196,9 @@ test.describe("Inventory migration column", () => {
     page,
   }) => {
     await gotoWorld(page, "/applications", { scenario: "initial" });
-    await expect(page.getByRole("button", { name: "Create New" })).toBeVisible({
+    await expect(
+      page.getByRole("button", { name: "Create Application" })
+    ).toBeVisible({
       timeout: 8000,
     });
   });

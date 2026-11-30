@@ -122,6 +122,7 @@ export const ColumnApplicationName: React.FC<{
 }> = ({ application, linkTo }) => {
   const status = statusMap[application.tasksStatus];
   const StatusIcon = status.icon;
+  const linkRef = React.useRef<HTMLAnchorElement>(null);
 
   const bodyContent = (
     <div>
@@ -172,13 +173,19 @@ export const ColumnApplicationName: React.FC<{
   );
 
   /* The popover already shows the full name on this same hover, so
-     `Truncate`'s own tooltip is suppressed to avoid a second overlay. */
+     `Truncate`'s own tooltip is suppressed to avoid a second overlay. Inside
+     the link, the link is the tooltip trigger: Truncate then adds no tab stop
+     of its own, so the cell keeps one, as upstream's unlinked name does. */
   const name = (
     <Truncate
       content={application.name}
       position="middle"
       trailingNumChars={MIDDLE_TRUNCATE_TRAILING_CHARS}
-      tooltipProps={{ trigger: "manual", isVisible: false }}
+      tooltipProps={{
+        trigger: "manual",
+        isVisible: false,
+        ...(linkTo && { triggerRef: linkRef }),
+      }}
     />
   );
 
@@ -203,7 +210,7 @@ export const ColumnApplicationName: React.FC<{
             /* The middle truncation splits the name into two spans, which
                assistive technology reads as two words; the label keeps the
                link's name whole. */
-            <Link {...linkTo} aria-label={application.name}>
+            <Link {...linkTo} ref={linkRef} aria-label={application.name}>
               {name}
             </Link>
           ) : (

@@ -1,0 +1,278 @@
+import * as React from "react";
+import { useTranslation } from "react-i18next";
+import { Alert, AlertActionLink, DropdownItem } from "@patternfly/react-core";
+import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
+
+import { isAgenticEnabled } from "@app/Constants";
+import {
+  ApplicationMigrationDisplayStatus,
+  UNCONFIGURED_MIGRATION,
+  getApplicationPlans,
+  getMigrationDisplayStatus,
+  isPreflightReady,
+} from "@app/agentic";
+import { useHasSomeScopes } from "@app/auth";
+import {
+  FilterCategory,
+  FilterType,
+  IFilterValues,
+} from "@app/components/FilterToolbar/FilterToolbar";
+import { disabledActionProps } from "@app/components/action-props";
+import { BreadcrumbEntry, LinkTarget } from "@app/hooks/useBreadcrumbs";
+import { statusPresentation } from "@app/pages/agentic/components/agentic-status";
+import { useRunMigrationPlanLauncher } from "@app/pages/agentic/components/run-migration-plan-launcher";
+import { useFetchApplicationMigrations } from "@app/queries/agentic";
+import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
+import { universalComparator } from "@app/utils/utils";
+
+import { ApplicationActionSlots } from "../application-actions/use-application-actions";
+import { useManageApplicationSkills } from "../components/agentic-migration/use-manage-application-skills";
+import { DecoratedApplication } from "../useDecoratedApplications";
+
+import { ColumnAgenticMigration } from "./components/column-agentic-migration";
+
+/** The inventory's column and filter key for the migration status. */
+export const MIGRATION_COLUMN = "agenticMigration";
+
+/** Migration status filter options, most urgent first. */
+const agenticMigrationStatuses: ApplicationMigrationDisplayStatus[] = [
+  "actionRequired",
+  "failed",
+  "running",
+  "pending",
+  "preflightBlocked",
+  "reviewRequired",
+  "preflightReady",
+  "notConfigured",
+  "succeeded",
+];
+
+interface AgenticInventoryOptions {
+  applications: DecoratedApplication[];
+  /** The inventory's breadcrumb link builder and trail, carried to the pages its links and runs open. */
+  linkTo: (pathname: string, search?: string) => LinkTarget;
+  linkCrumbs: BreadcrumbEntry[];
+  /** Called once a migration started (the inventory clears its selection). */
+  onStarted: () => void;
+}
+
+/**
+ * Everything the agentic API adds to the application inventory: the
+ * Migration column, its two filters, the alerts above the toolbar, Run
+ * migration plan (toolbar kebab and row) and Manage skills (row), with their
+ * modals. Without the agentic API it adds nothing and the migrations query
+ * stays disabled.
+ */
+export const useAgenticInventory = ({
+  applications,
+  linkTo,
+  linkCrumbs,
+  onStarted,
+}: AgenticInventoryOptions) => {
+  const { t } = useTranslation();
+  const canRunWorkflows = useHasSomeScopes(agenticWorkflowRunsCreateScopes);
+  const canStartMigrations = isAgenticEnabled && canRunWorkflows;
+  const skills = useManageApplicationSkills();
+
+  const applicationIds = applications
+    .map((application) => application.id)
+    .filter((id): id is number => id != null);
+  // Without the agentic API the query is disabled (no application ids). It
+  // never blocks the inventory: while it loads or if it fails, the rows
+  // render and only the Migration column degrades.
+  const {
+    migrations,
+    isLoading: isLoadingMigrations,
+    fetchError: migrationsFetchError,
+  } = useFetchApplicationMigrations(isAgenticEnabled ? applicationIds : []);
+  const areMigrationsAvailable =
+    !isLoadingMigrations && migrationsFetchError == null;
+  const getMigration = (application: DecoratedApplication) =>
+    application.id != null
+      ? (migrations[application.id] ?? UNCONFIGURED_MIGRATION)
+      : UNCONFIGURED_MIGRATION;
+  const getStatus = (application: DecoratedApplication) =>
+    getMigrationDisplayStatus(getMigration(application));
+
+  const launcher = useRunMigrationPlanLauncher({
+    // While the inventory's query is loading or failed, the dialog fetches
+    // (and reports errors) itself.
+    migrations: areMigrationsAvailable ? migrations : undefined,
+    linkCrumbs,
+    onStarted,
+  });
+  const startMigrationsFor = (rows: DecoratedApplication[]) =>
+    launcher.open?.(
+      rows.flatMap((application) =>
+        application.id != null
+          ? [{ id: application.id, name: application.name }]
+          : []
+      )
+    );
+  // A row that cannot start says why: the server's reason, or that only
+  // ready applications start, never a bare status word. While the statuses
+  // load or after they failed, the dialog reads them and reports that itself.
+  const startRowProps = (application: DecoratedApplication) => {
+    const migration = getMigration(application);
+    if (!areMigrationsAvailable || isPreflightReady(migration)) return {};
+    return disabledActionProps(
+      migration.preflightReason || t("agentic.execution.readyOnly"),
+      "left"
+    );
+  };
+
+  const filterCategories: FilterCategory<DecoratedApplication, string>[] =
+    isAgenticEnabled
+      ? [
+          {
+            categoryKey: MIGRATION_COLUMN,
+            title: t("agentic.execution.statusFilter"),
+            type: FilterType.multiselect,
+            placeholderText:
+              t("actions.filterBy", {
+                what: t("agentic.execution.statusFilter").toLowerCase(),
+              }) + "...",
+            // Without the statuses there is nothing to filter: no options
+            // disables the control.
+            selectOptions:
+              migrationsFetchError != null
+                ? []
+                : agenticMigrationStatuses.map((status) => ({
+                    value: status,
+                    label: t(statusPresentation.migration[status].labelKey),
+                  })),
+            maxMenuHeight: "24rem",
+            getItemValue: getStatus,
+          },
+          {
+            categoryKey: "migrationPlan",
+            title: t("agentic.execution.planFilter"),
+            type: FilterType.multiselect,
+            placeholderText:
+              t("actions.filterBy", {
+                what: t("agentic.execution.planFilter").toLowerCase(),
+              }) + "...",
+            // Every plan an application can run, and an application
+            // matches each of them, like the plan's application count.
+            selectOptions: Object.values(migrations)
+              .flatMap(getApplicationPlans)
+              .filter(
+                (plan, index, plans) =>
+                  plans.findIndex(({ id }) => id === plan.id) === index
+              )
+              .map((plan) => ({ value: plan.id, label: plan.name }))
+              .sort((a, b) => universalComparator(a.label, b.label)),
+            matcher: (filter: string, item: DecoratedApplication) =>
+              getApplicationPlans(getMigration(item)).some(
+                (plan) => String(plan.id) === filter
+              ),
+          },
+        ]
+      : [];
+
+  // Every application, not only the current page or filter.
+  const actionRequiredCount =
+    isAgenticEnabled && areMigrationsAvailable
+      ? applications.filter(
+          (application) => getStatus(application) === "actionRequired"
+        ).length
+      : 0;
+
+  return {
+    isEnabled: isAgenticEnabled,
+    columnTitle: t("agentic.execution.columnTitle"),
+    sortValue: getStatus,
+    filterCategories,
+
+    /**
+     * The alerts above the toolbar; "Show applications" filters on the
+     * status. Their titles are h2, right under the page's h1.
+     */
+    alerts: (filters: {
+      filterValues: IFilterValues<string>;
+      setFilterValues: (values: IFilterValues<string>) => void;
+    }) => (
+      <>
+        {isAgenticEnabled && migrationsFetchError != null && (
+          <Alert
+            isInline
+            variant="warning"
+            className={spacing.mbMd}
+            component="h2"
+            title={t("agentic.execution.statusUnavailable")}
+          />
+        )}
+        {actionRequiredCount > 0 && (
+          <Alert
+            isInline
+            variant="warning"
+            className={spacing.mbMd}
+            component="h2"
+            title={t("agentic.execution.needAction", {
+              count: actionRequiredCount,
+            })}
+            actionLinks={
+              <AlertActionLink
+                onClick={() =>
+                  filters.setFilterValues({
+                    ...filters.filterValues,
+                    [MIGRATION_COLUMN]: ["actionRequired"],
+                  })
+                }
+              >
+                {t("agentic.execution.showApplications")}
+              </AlertActionLink>
+            }
+          />
+        )}
+      </>
+    ),
+
+    cell: (application: DecoratedApplication) =>
+      application.id != null && (
+        <ColumnAgenticMigration
+          migration={
+            areMigrationsAvailable ? getMigration(application) : undefined
+          }
+          isLoading={isLoadingMigrations}
+          applicationId={application.id}
+          linkTo={linkTo}
+        />
+      ),
+
+    /** The toolbar kebab's Run migration plan, first in the group that acts on the selection. */
+    toolbarItems: (selectedRows: DecoratedApplication[]) =>
+      canStartMigrations
+        ? [
+            <DropdownItem
+              key="run-migration-plan"
+              isDisabled={selectedRows.length < 1}
+              onClick={() => startMigrationsFor(selectedRows)}
+            >
+              {t("agentic.execution.startMigration")}
+            </DropdownItem>,
+          ]
+        : [],
+
+    rowActions: (
+      application: DecoratedApplication
+    ): ApplicationActionSlots => ({
+      afterEdit: [
+        canStartMigrations && {
+          title: t("agentic.execution.startMigration"),
+          itemKey: "startAgenticMigration",
+          onClick: () => startMigrationsFor([application]),
+          ...startRowProps(application),
+        },
+      ],
+      manage: [skills.action(application)],
+    }),
+
+    modals: (
+      <>
+        {canStartMigrations && launcher.modal}
+        {skills.modal}
+      </>
+    ),
+  };
+};
