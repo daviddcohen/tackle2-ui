@@ -1,6 +1,8 @@
 import * as React from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import accessibilityStyles from "@patternfly/react-styles/css/utilities/Accessibility/accessibility";
+import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import {
   AgentRunTranscript as Transcript,
@@ -13,7 +15,7 @@ import { useFetchAgentRunTranscript } from "@app/queries/agentic";
 import { markdownRenders as mockMarkdownRenders } from "@app/test-config/chatbot-markdown-renderer";
 
 import { AgentRunTranscript } from "./agent-run-transcript";
-import { OUTPUT_PREVIEW_LINES } from "./transcript-messages";
+import { OUTPUT_PREVIEW_LINES } from "./output-block";
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
@@ -274,9 +276,10 @@ describe("AgentRunTranscript", () => {
     expect(toggle).toHaveTextContent("Failed");
     // "Run mvn compile" does not say execute: the kind shows.
     expect(toggle).toHaveTextContent("Execute");
-    expect(screen.getByRole("region", { name: "Output" }).textContent).toBe(
-      "[ERROR] BUILD FAILURE\n[ERROR] 1 error"
-    );
+    expect(
+      screen.getByRole("region", { name: "Output of Run mvn compile" })
+        .textContent
+    ).toBe("[ERROR] BUILD FAILURE\n[ERROR] 1 error");
   });
 
   it("opens a running tool call while the stage runs, and says when it has no output yet", () => {
@@ -467,6 +470,67 @@ describe("AgentRunTranscript", () => {
     await user.click(toggleFor(/First call/));
     expect(screen.getByText("First call output")).toBeVisible();
     expect(screen.queryByText("Second call output")).toBeNull();
+  });
+
+  it("names each call's section and output apart when titles repeat", () => {
+    const read = (id: string): TranscriptEntry => ({
+      kind: "toolCall",
+      id,
+      at: at("21:20:00"),
+      toolCallId: `toolu_${id}`,
+      title: "Read pom.xml",
+      status: "failed",
+      output: "line 1\nline 2",
+    });
+    respond({ status: "complete", entries: [read("1"), read("2")] });
+    renderTranscript();
+
+    // Failed calls open by default, so both outputs and sections show.
+    expect(
+      screen.getByRole("region", { name: "Output of Read pom.xml" })
+    ).toBeVisible();
+    expect(
+      screen.getByRole("region", { name: "Output of Read pom.xml (2)" })
+    ).toBeVisible();
+    // A section is named by its toggle; the number is for screen readers.
+    expect(
+      screen.getByRole("region", { name: /^Read pom\.xml Failed$/ })
+    ).toBeVisible();
+    expect(
+      screen.getByRole("region", { name: /^Read pom\.xml \(2\) Failed$/ })
+    ).toBeVisible();
+    expect(screen.getByText("(2)")).toHaveClass(
+      accessibilityStyles.screenReader
+    );
+  });
+
+  it("shows a cut tool title whole in a tooltip on the toggle's keyboard focus", async () => {
+    // jsdom lays nothing out: the title's text is wider than its box.
+    const isTitle = (element: HTMLElement) =>
+      element.classList.contains(textStyles.textTruncate);
+    const scrollWidth = jest
+      .spyOn(HTMLElement.prototype, "scrollWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return isTitle(this) ? 400 : 0;
+      });
+    const clientWidth = jest
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return isTitle(this) ? 100 : 0;
+      });
+    try {
+      respond({ status: "complete", entries: [edit] });
+      renderTranscript();
+      const toggle = toggleFor(/text_editor · src\/Main\.java/);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      act(() => toggle.focus());
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(
+        "text_editor · src/Main.java"
+      );
+    } finally {
+      scrollWidth.mockRestore();
+      clientWidth.mockRestore();
+    }
   });
 
   it("copies a tool call's whole output", async () => {
@@ -717,10 +781,25 @@ describe("AgentRunTranscript", () => {
 
     // Next to the diff, the one-line output is a sentence.
     expect(screen.getByText("The file has been edited.")).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Output" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /^Output of / })).toBeNull();
     expect(
       screen.getByRole("region", { name: "Diff of src/Main.java" })
     ).toHaveTextContent("+@ApplicationScoped");
+  });
+
+  it("shows no output block next to a diff when the output was only color codes", async () => {
+    const user = userEvent.setup();
+    respond({
+      status: "complete",
+      entries: [{ ...edit, output: "\u001b[0m\u001b[1;32m\u001b[m" }],
+    });
+    renderTranscript();
+    await user.click(toggleFor(/text_editor · src\/Main\.java/));
+
+    expect(
+      screen.getByRole("region", { name: "Diff of src/Main.java" })
+    ).toBeVisible();
+    expect(screen.queryByRole("region", { name: /^Output of / })).toBeNull();
   });
 
   it("says so when the clipboard refuses the copy", async () => {
@@ -1079,7 +1158,9 @@ describe("AgentRunTranscript", () => {
     } as TranscriptEntry;
     respond({ status: "complete", entries: [oneLine] });
     renderTranscript();
-    const output = screen.getByRole("region", { name: "Output" });
+    const output = screen.getByRole("region", {
+      name: "Output of Run mvn compile",
+    });
     expect(output).toHaveAttribute("tabindex", "0");
     expect(screen.queryByRole("button", { name: "Copy output" })).toBeNull();
 

@@ -1,15 +1,17 @@
 /*
  * Layout rules for the stage transcript over PatternFly Chatbot 6.9 and
  * PatternFly 6.7 internals (class names, the message grid, the code block's
- * pre). Each covers a case no prop or modifier reaches. A minor bump can
- * move them silently: the e2e truncation and narrow width checks are the
- * guard.
+ * pre). Each covers a case no prop or modifier reaches. Plain CSS cannot
+ * import a style module, so the class names are literals:
+ * agent-run-transcript-css.test.ts checks each against PatternFly's style
+ * modules and the Chatbot's stylesheet, and the e2e truncation and narrow
+ * width checks cover the layout.
  *
  * A tool call or thought toggle stays on one line: the title gives way with
  * an ellipsis, the status label does not. PatternFly sizes a toggle button
  * to its text, so the button and its text may not grow past the card.
  * ExpandableSection (inside ToolResponse and DeepThinking) takes no props
- * for its toggle button.
+ * for its toggle button, and has no truncating toggle.
  */
 .agent-run-transcript .pf-v6-c-expandable-section__toggle .pf-v6-c-button {
   max-width: 100%;
@@ -41,6 +43,33 @@
 }
 
 /*
+ * Below PatternFly's sm breakpoint (36rem) the messages take spacing and an
+ * avatar size close to the chatbot's compact ones (the same gap and avatar,
+ * less side padding), so a phone has room for tool output.
+ * The message box has no compact prop of its own outside a Chatbot.
+ */
+@media not all and (min-width: 36rem) {
+  .pf-chatbot__messagebox.agent-run-transcript {
+    padding-inline: var(--pf-t--global--spacer--sm);
+  }
+
+  .agent-run-transcript .pf-chatbot__message {
+    gap: var(--pf-t--global--spacer--sm);
+  }
+
+  .agent-run-transcript
+    .pf-chatbot__message-avatar.pf-chatbot__message-avatar--round.pf-v6-c-avatar:not(
+      .pf-m-xl,
+      .pf-m-lg,
+      .pf-m-md,
+      .pf-m-sm
+    ) {
+    --pf-v6-c-avatar--Width: 1.5rem;
+    --pf-v6-c-avatar--Height: 1.5rem;
+  }
+}
+
+/*
  * Tool output and diffs keep their lines, like a terminal: a long line
  * scrolls in its focusable block instead of breaking mid-word. PatternFly's
  * code block wraps; code in the agent's Markdown keeps that.
@@ -53,8 +82,8 @@
 
 /*
  * An entry without a valid time: Message always renders PF's Timestamp and
- * passes it `new Date()`, which would show the render time, so no time
- * shows at all.
+ * passes it `new Date()`, which would show the render time
+ * (patternfly/chatbot#938), so no time shows at all.
  */
 .agent-run-transcript
   .pf-chatbot__message[data-has-time="false"]
