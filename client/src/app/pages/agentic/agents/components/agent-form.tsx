@@ -1,7 +1,6 @@
 import * as React from "react";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { AxiosError } from "axios";
-import { TFunction } from "i18next";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { array, object, string } from "yup";
@@ -23,6 +22,7 @@ import {
   AgentRequest,
   EntityId,
   isAgenticRequestError,
+  toResourceName,
 } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
@@ -41,6 +41,7 @@ import {
   PICKER_MENU_HEIGHT,
   PICKER_MENU_POPPER,
 } from "@app/pages/agentic/components/picker-menu";
+import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
 import {
   useCreateAgentMutation,
   useFetchAgents,
@@ -84,29 +85,6 @@ export interface AgentFormValues {
 
 /** The form fields a failed save can point at; the parameters are rows. */
 type SaveErrorField = Exclude<keyof AgentFormValues, "parameters">;
-
-/**
- * Where a failed save shows: the field the Hub named, with what to say
- * there, for a taken name (AlreadyExists) or a value the Hub refused
- * (Invalid). Undefined for any other failure, and for a field the form does
- * not show; those keep the toast.
- */
-export const saveErrorOnField = (
-  error: unknown,
-  shownFields: readonly SaveErrorField[],
-  t: TFunction
-): { field: SaveErrorField; message: string } | undefined => {
-  if (!isAgenticRequestError(error)) return undefined;
-  const field = shownFields.find((shown) => shown === error.field);
-  if (field == null) return undefined;
-  if (error.agenticReason === "AlreadyExists") {
-    return { field, message: t("agentic.agent.validation.nameDuplicate") };
-  }
-  if (error.agenticReason === "Invalid") {
-    return { field, message: error.detail };
-  }
-  return undefined;
-};
 
 export interface AgentFormProps {
   agent: Agent | null;
@@ -199,6 +177,12 @@ export const AgentForm: React.FC<AgentFormProps> = ({
             .required(t("agentic.agent.validation.nameRequired"))
             .min(3, t("agentic.agent.validation.nameMinimum"))
             .max(120, t("agentic.agent.validation.nameMaximum"))
+            // The Hub names the agent from its letters and digits.
+            .test(
+              "resource-name",
+              t("agentic.common.nameNoLetters"),
+              (value) => value == null || toResourceName(value) !== ""
+            )
             .test(
               "Duplicate name",
               t("agentic.agent.validation.nameDuplicate"),
@@ -231,7 +215,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     defaultValues: {
       name: agent?.name || "",
       description: agent?.description || "",
-      model: agent?.model.id || "",
+      model: agent?.model.id ?? "",
       skills: agent?.skills?.map((s) => s.id) || [],
       skillCollections:
         agent?.skillCollections?.map((collection) => collection.id) || [],
@@ -278,7 +262,9 @@ export const AgentForm: React.FC<AgentFormProps> = ({
 
   /** True when the failure is shown on its field instead of a toast. */
   const showOnField = (error: AxiosError) => {
-    const onField = saveErrorOnField(error, shownFields, t);
+    const onField = saveFieldError(error, shownFields, {
+      name: t("agentic.agent.validation.nameDuplicate"),
+    });
     if (onField == null) return false;
     setError(
       onField.field,

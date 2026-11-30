@@ -19,10 +19,12 @@ import {
   ModalHeader,
 } from "@patternfly/react-core";
 
-import { SkillRequest } from "@app/agentic";
+import { SkillRequest, agenticErrorReason, toResourceName } from "@app/agentic";
 import { HookFormPFTextInput } from "@app/components/HookFormPFFields";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
 import { useCreateSkillMutation, useFetchSkills } from "@app/queries/agentic";
+import { frontmatterResourceName } from "@app/utils/skills";
 import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
 
 const FORM_ID = "import-skill-form";
@@ -81,6 +83,8 @@ const ImportSkillModalContent: React.FC<{ onClose: () => void }> = ({
   // that started the read, so the name travels in a ref, not in state.
   const loadingFileName = React.useRef("");
   const [isFileLoading, setIsFileLoading] = React.useState(false);
+  // Names the Hub refused as taken: they fail the duplicate check from now on.
+  const [takenNames, setTakenNames] = React.useState<string[]>([]);
 
   const schema = object({
     name: string()
@@ -88,10 +92,22 @@ const ImportSkillModalContent: React.FC<{ onClose: () => void }> = ({
       .required(t("agentic.skill.validation.nameRequired"))
       .min(3, t("agentic.skill.validation.nameMinimum"))
       .max(120, t("agentic.skill.validation.nameMaximum"))
+      // The skill is named from these letters and digits unless its
+      // frontmatter names it.
+      .test(
+        "resource-name",
+        t("agentic.common.nameNoLetters"),
+        (value, context) =>
+          value == null ||
+          frontmatterResourceName(context.parent.content ?? "") != null ||
+          toResourceName(value) !== ""
+      )
       .test(
         "duplicate-name",
         t("agentic.skill.validation.nameDuplicate"),
-        (value) => duplicateNameCheck(skills, null, value ?? "")
+        (value = "") =>
+          duplicateNameCheck(skills, null, value) &&
+          !takenNames.includes(value.trim())
       ),
     content: string()
       .trim()
@@ -103,13 +119,21 @@ const ImportSkillModalContent: React.FC<{ onClose: () => void }> = ({
     handleSubmit,
     reset,
     setValue,
-    formState: { isValid },
+    setError,
+    getValues,
+    getFieldState,
+    trigger,
+    formState: { errors, isValid },
   } = useForm<FormValues>({
     defaultValues: { name: "", content: "" },
     resolver: yupResolver(schema),
     mode: "all",
   });
   const content = useWatch({ control, name: "content" });
+  // Whether the content names the skill decides the name's rule.
+  React.useEffect(() => {
+    if (getFieldState("name").isTouched) void trigger("name");
+  }, [content, getFieldState, trigger]);
 
   const onImportSuccess = () => {
     pushNotification({
@@ -118,8 +142,32 @@ const ImportSkillModalContent: React.FC<{ onClose: () => void }> = ({
     });
     onClose();
   };
+  // A name the Hub already has, or a value it rejected, shows on its field.
   const onImportError = (error: AxiosError) => {
-    pushNotification({ title: getAxiosErrorMessage(error), variant: "danger" });
+    const onField = saveFieldError(error, ["name", "content"] as const, {
+      name: t("agentic.skill.validation.nameDuplicate"),
+      // The Hub names an inline skill after its frontmatter name.
+      content: t("agentic.skill.validation.frontmatterNameDuplicate"),
+    });
+    if (onField != null) {
+      if (
+        agenticErrorReason(error) === "AlreadyExists" &&
+        onField.field === "name"
+      ) {
+        setTakenNames((names) => [...names, getValues("name").trim()]);
+      }
+      setError(
+        onField.field,
+        { type: "server", message: onField.message },
+        { shouldFocus: onField.field === "name" }
+      );
+      return;
+    }
+    pushNotification({
+      title: t("agentic.skill.createFailed"),
+      message: getAxiosErrorMessage(error),
+      variant: "danger",
+    });
   };
   const { mutate: createSkill, isPending: isImporting } =
     useCreateSkillMutation(onImportSuccess, onImportError);
@@ -185,13 +233,20 @@ const ImportSkillModalContent: React.FC<{ onClose: () => void }> = ({
               }}
               browseButtonText={t("agentic.skill.importFileUploadBrowse")}
               allowEditingUploadedText
+              validated={errors.content != null ? "error" : "default"}
             />
             {/* Read before Name: it says where the name comes from. */}
             <FormHelperText>
               <HelperText>
-                <HelperTextItem>
-                  {t("agentic.skill.importFileHelp")}
-                </HelperTextItem>
+                {errors.content?.message != null ? (
+                  <HelperTextItem variant="error">
+                    {errors.content.message}
+                  </HelperTextItem>
+                ) : (
+                  <HelperTextItem>
+                    {t("agentic.skill.importFileHelp")}
+                  </HelperTextItem>
+                )}
               </HelperText>
             </FormHelperText>
           </FormGroup>

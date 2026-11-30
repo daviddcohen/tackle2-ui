@@ -16,14 +16,42 @@
  *   it: the Hub has no in-use protection, so those references stay. The
  *   pages' usage checks are what guard a delete.
  * - Bodies are decoded strictly: a field the resource does not have is 400
- *   `json: unknown field "x"` (matched case-insensitively, as Go does).
- *   Proposed spec fields are accepted only while the proposed contract is
- *   served (`agentic-proposed`).
+ *   `json: unknown field "x"` (matched case-insensitively, as Go does), at
+ *   the top level, in `spec` and in the items of the spec lists a kind
+ *   names (`specItemFields`: a workflow's `stages`). Proposed fields are
+ *   accepted only while the proposed contract is served
+ *   (`agentic-proposed`).
  * - Errors are `{ "error": message }`.
  *
  * The mock world applies to reads as everywhere in the agentic mock: an
  * `apiError` world answers 503, a `loading` world delays reads by 10 s, and
  * the `initial` scenario hides seeded resources.
+ *
+ * Where the mock still differs from the Hub (a test against the mock does
+ * not catch a client that depends on these):
+ *
+ * - A write goes through the store's domain model, and a read encodes that
+ *   model. A spec field the model does not hold follows the body only when
+ *   the kind keeps it (`keptSpecFields`: an Agent's `image`, `gitConfig`
+ *   and `execution`, a SkillCard's `tags` and `version`, a
+ *   SkillCollection's `version` and `type`, a workflow's `guide` and
+ *   `params`). Nested fields are not kept: a workflow stage's `execution`
+ *   reads back as its `mode` only, a Gateway's `credentialRef` as
+ *   `{name}-credentials` and its `model.contextWindow` as the default,
+ *   whatever the body sent or left out.
+ * - Nested objects other than the listed spec lists (`execution`,
+ *   `gitConfig`, a Gateway's `model`, `params` items) are not decoded
+ *   strictly, and the CRD's schema (required fields, enums, CEL rules) is
+ *   checked only as far as the catalog validates.
+ * - The catalog refuses what the Hub accepts: a display name another
+ *   resource of the kind already has (a 500 with the catalog's message),
+ *   and a reference to a resource that does not exist (a stage's or test
+ *   run's Agent, an Agent's Model, a Model's Provider: 400). Its refusals
+ *   carry the catalog's messages, not Kubernetes Invalid ones.
+ * - There is no controller: `status` is computed on read from the mock's
+ *   own state and world, `metadata.generation`, `resourceVersion` and
+ *   `uid` are absent (but on a stage AgentRun), and a write is seen by
+ *   the next read.
  */
 import {
   DefaultBodyType,
@@ -38,7 +66,7 @@ import {
 import type { ObjectMeta } from "@app/api/agentic/contract";
 import { RESOURCE_NAME_PATTERN } from "@app/api/agentic/contract";
 
-import { EntityKind, MockHttpError, isSeeded } from "../db";
+import { EntityKind, MockHttpError, db, isSeeded } from "../db";
 import { getMockWorld } from "../mock-world";
 
 export type Req = RestRequest<DefaultBodyType, PathParams>;
@@ -57,6 +85,13 @@ export interface CrdObject {
   status?: object;
 }
 
+/** The fields of one item of a list spec field, as the decoder checks them. */
+export interface SpecItemFields {
+  fields: readonly string[];
+  /** Proposed item fields (`api/agentic/proposed.ts`). */
+  proposed?: readonly string[];
+}
+
 /** What a resource collection is, for its messages and its decoder. */
 export interface HubResourceKind {
   /** The CRD kind, as Invalid messages name it: `Agent`. */
@@ -67,6 +102,18 @@ export interface HubResourceKind {
   specFields: readonly string[];
   /** Proposed spec fields (`api/agentic/proposed.ts`). */
   proposedSpecFields?: readonly string[];
+  /**
+   * Spec fields that hold a list of objects, with the fields of an item:
+   * the strict decoder checks each item too (`stages` of a workflow).
+   */
+  specItemFields?: Readonly<Record<string, SpecItemFields>>;
+  /**
+   * Spec fields the store's domain model does not hold. The collection
+   * keeps what the last write sent for them and serves that over the
+   * store's encoding, so a write that leaves one out loses it, as on the
+   * Hub. A resource nobody wrote serves the store's encoding.
+   */
+  keptSpecFields?: readonly string[];
   /** The list takes `?filter=managed:` (agents and workflows only). */
   managedFilter?: boolean;
   /** Labels the Hub adds on create. */
@@ -209,10 +256,21 @@ const decodeResource = async <Resource extends CrdObject>(
     ...(options.proposed ? (kind.proposedSpecFields ?? []) : []),
   ];
   assertKnownFields(spec, specFields);
-  return {
-    metadata: metadata as ObjectMeta,
-    spec: canonicalFields(spec, specFields),
-  } as Resource;
+  const decoded = canonicalFields(spec, specFields);
+  Object.entries(kind.specItemFields ?? {}).forEach(([field, item]) => {
+    const items = decoded[field];
+    if (!Array.isArray(items)) return;
+    const itemFields = [
+      ...item.fields,
+      ...(options.proposed ? (item.proposed ?? []) : []),
+    ];
+    decoded[field] = items.map((value: unknown) => {
+      if (!isRecord(value)) return value;
+      assertKnownFields(value, itemFields);
+      return canonicalFields(value, itemFields);
+    });
+  });
+  return { metadata: metadata as ObjectMeta, spec: decoded } as Resource;
 };
 
 const notFoundMessage = (kind: HubResourceKind, name: string) =>
@@ -249,8 +307,38 @@ export const hubResourceHandlers = <Resource extends CrdObject>(
   store: HubResourceStore<Resource>,
   options: HubResourceOptions
 ): RestHandler[] => {
-  const find = (name: string) =>
-    isHidden(kind, name) ? undefined : store.get(name);
+  const keptKey = (name: string) => `${kind.plural}/${name}`;
+  const kept = kind.keptSpecFields ?? [];
+  /** Records what a write sent for the kept spec fields. */
+  const keep = (name: string, spec: object) => {
+    if (kept.length === 0) return;
+    db.keptSpecs.set(
+      keptKey(name),
+      Object.fromEntries(
+        Object.entries(spec).filter(([field]) => kept.includes(field))
+      )
+    );
+  };
+  /** The resource with the kept spec fields its last write sent. */
+  const served = (resource: Resource): Resource => {
+    const written = db.keptSpecs.get(keptKey(resource.metadata.name ?? ""));
+    if (written == null) return resource;
+    return {
+      ...resource,
+      spec: {
+        ...Object.fromEntries(
+          Object.entries(resource.spec).filter(
+            ([field]) => !kept.includes(field)
+          )
+        ),
+        ...written,
+      },
+    };
+  };
+  const find = (name: string) => {
+    const item = isHidden(kind, name) ? undefined : store.get(name);
+    return item != null ? served(item) : undefined;
+  };
   return [
     rest.get(
       path,
@@ -265,7 +353,7 @@ export const hubResourceHandlers = <Resource extends CrdObject>(
               (metadata.labels?.[MANAGED_LABEL] === "true") === managed
           )
           .map((item) => ({
-            ...item,
+            ...served(item),
             kind: kind.kind,
             apiVersion: API_VERSION,
           }));
@@ -306,7 +394,8 @@ export const hubResourceHandlers = <Resource extends CrdObject>(
             labels: { ...resource.metadata.labels, ...kind.createLabels },
           },
         });
-        return { status: 201, body: created };
+        keep(name, resource.spec);
+        return { status: 201, body: served(created) };
       })
     ),
     rest.put(
@@ -318,6 +407,7 @@ export const hubResourceHandlers = <Resource extends CrdObject>(
           throw new MockHttpError(404, notFoundMessage(kind, name));
         }
         store.replaceSpec(name, resource.spec);
+        keep(name, resource.spec);
         return { status: 204 };
       })
     ),
@@ -325,7 +415,10 @@ export const hubResourceHandlers = <Resource extends CrdObject>(
       `${path}/:name`,
       hubWrite(async (req) => {
         const name = String(req.params.name);
-        if (find(name) != null) store.remove(name);
+        if (find(name) != null) {
+          store.remove(name);
+          db.keptSpecs.delete(keptKey(name));
+        }
         return { status: 204 };
       })
     ),

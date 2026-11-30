@@ -10,8 +10,10 @@
  * - Workflows (plans): the resource name is the plan id, labelled
  *   Konveyor-managed; a create takes its id from `metadata.name` (its
  *   stages get the catalog's ids); a PUT replaces the spec (the name from
- *   the proposed `spec.displayName`, else kept). A delete the catalog
- *   refuses (runs or target profiles use the plan) is a 500.
+ *   the proposed `spec.displayName`, else kept). A delete succeeds also
+ *   while runs or target profiles use the plan, as on the Hub. A stage
+ *   is decoded strictly too: its proposed `displayName` and `skills` are
+ *   a 400 without the proposed contract.
  * - Workflow runs: one per application of a plan run, labelled with the run
  *   (`konveyor.io/planrun`, the run's id) and the application. A seeded
  *   run's are named `run-{id}` (its first application) and
@@ -80,6 +82,13 @@ export const WORKFLOW_KIND: HubResourceKind = {
   plural: "agentworkflows",
   specFields: ["guide", "stages", "params"],
   proposedSpecFields: ["displayName", "description"],
+  specItemFields: {
+    stages: {
+      fields: ["name", "agentRef", "instructions", "execution"],
+      proposed: ["displayName", "skills"],
+    },
+  },
+  keptSpecFields: ["guide", "params"],
   managedFilter: true,
   createLabels: { "konveyor.io/managed": "true" },
   seededKind: "plans",

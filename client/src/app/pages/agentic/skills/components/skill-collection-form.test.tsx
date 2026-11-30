@@ -117,6 +117,21 @@ describe("SkillCollectionForm", () => {
     recordAgenticWrites(server, "skillCollections", {});
   });
 
+  it("refuses a name with no Latin letters or digits, such as a Japanese one", async () => {
+    const user = userEvent.setup();
+    render(<SkillCollectionForm collection={null} onClose={jest.fn()} />);
+    // A valid skill selection, so only the name keeps Create disabled.
+    await pickSkill(user, "Quarkus");
+    await user.type(nameInput(), "移行スキル集");
+    await user.tab();
+    expect(
+      await screen.findByText(
+        "Name must include at least one Latin letter or digit (a-z or 0-9) to build its resource name."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+  });
+
   it("rejects a duplicate name and an over-long name", async () => {
     const user = userEvent.setup();
     render(<SkillCollectionForm collection={null} onClose={jest.fn()} />);
@@ -879,7 +894,11 @@ describe("SkillCollectionForm agents", () => {
 
     await waitFor(() =>
       expect(notifications.pushNotification).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "Failed.", variant: "danger" })
+        expect.objectContaining({
+          title: "Skill collection could not be updated",
+          message: "Failed.",
+          variant: "danger",
+        })
       )
     );
     expect(onClose).not.toHaveBeenCalled();
@@ -939,7 +958,8 @@ describe("SkillCollectionForm agents", () => {
 
     await waitFor(() =>
       expect(notifications.pushNotification).toHaveBeenCalledWith({
-        title: "Failed.",
+        title: "Skill collection could not be created",
+        message: "Failed.",
         variant: "danger",
       })
     );

@@ -105,7 +105,7 @@ export const planFormSchemas = (
           // The Hub names the plan from its letters and digits.
           .test(
             "resource-name",
-            t("agentic.plan.validation.nameNoLetters"),
+            t("agentic.common.nameNoLetters"),
             (value) => value == null || toResourceName(value) !== ""
           )
           .test(

@@ -51,6 +51,31 @@ const entityKey = (path: string) => {
   return `${pathname}${hash}?${new URLSearchParams(selection)}`;
 };
 
+/**
+ * The URL parameter that chooses which application's agent run a stage page
+ * shows. A link that names an application is that application's page; a
+ * link that names none opens whichever the page shows.
+ */
+export const APPLICATION_PARAM = "application";
+
+const applicationOf = (path: string) =>
+  new URLSearchParams(parsePath(path).search).get(APPLICATION_PARAM);
+
+/**
+ * Two pages differ by application only when both name one and the names
+ * differ: a single-application run's stage page names none.
+ */
+const isSameEntity = (ancestor: string, destination: string) => {
+  const ancestorApplication = applicationOf(ancestor);
+  const application = applicationOf(destination);
+  return (
+    entityKey(ancestor) === entityKey(destination) &&
+    (application == null ||
+      ancestorApplication == null ||
+      application === ancestorApplication)
+  );
+};
+
 /** Returning to an ancestor restores its view and removes descendants instead of making a cycle. */
 export const breadcrumbTo = (
   pathname: string,
@@ -59,15 +84,22 @@ export const breadcrumbTo = (
 ): { to: Path; state: BreadcrumbState } => {
   const destination = pathname + search;
   const ancestorIndex = trail.findIndex(
-    (entry) =>
-      entry.path != null && entityKey(entry.path) === entityKey(destination)
+    (entry) => entry.path != null && isSameEntity(entry.path, destination)
   );
   const ancestorPath = trail[ancestorIndex]?.path;
   const target = parsePath(ancestorPath ?? destination);
+  // Back on an ancestor, the application the link names stays chosen.
+  const application = applicationOf(destination);
+  let targetSearch = target.search ?? "";
+  if (ancestorPath != null && application != null) {
+    const params = new URLSearchParams(targetSearch);
+    params.set(APPLICATION_PARAM, application);
+    targetSearch = `?${params}`;
+  }
   return {
     to: {
       pathname: target.pathname ?? "/",
-      search: target.search ?? "",
+      search: targetSearch,
       hash: target.hash ?? "",
     },
     state: {

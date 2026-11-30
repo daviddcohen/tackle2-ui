@@ -124,11 +124,16 @@ describe("planFormSchemas", () => {
     expect(create.details.isValidSync(values())).toBe(true);
   });
 
-  it("requires a letter or a digit in a new plan's name", () => {
+  it("requires a Latin letter or digit in a new plan's name, so a Japanese one fails", () => {
     // The Hub builds the plan's resource name from them.
     expect(
       errorMessages(() => create.details.validateSync(values({ name: "!!!" })))
-    ).toEqual(["agentic.plan.validation.nameNoLetters"]);
+    ).toEqual(["agentic.common.nameNoLetters"]);
+    expect(
+      errorMessages(() =>
+        create.details.validateSync(values({ name: "移行計画" }))
+      )
+    ).toEqual(["agentic.common.nameNoLetters"]);
     expect(create.details.isValidSync(values({ name: "Plan 2!" }))).toBe(true);
   });
 

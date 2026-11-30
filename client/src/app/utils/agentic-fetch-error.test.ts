@@ -35,6 +35,26 @@ describe("isAgenticRbacError", () => {
     expect(isAgenticRbacError(axiosError(403, "forbidden"))).toBe(false);
   });
 
+  it("recognises the denial on one named resource", () => {
+    expect(
+      isAgenticRbacError(
+        axiosError(500, {
+          error:
+            'agents.konveyor.io "migrator" is forbidden: User "system:serviceaccount:konveyor-tackle:tackle-hub" cannot get resource "agents"',
+        })
+      )
+    ).toBe(true);
+  });
+
+  it("ignores a value that quotes the words, and a Forbidden that is not RBAC", () => {
+    const invalid =
+      'agents.konveyor.io "migrator" is invalid: spec.displayName: Invalid value: "Access is forbidden: User \'x\' in konveyor.io": too long';
+    expect(isAgenticRbacError(axiosError(500, { error: invalid }))).toBe(false);
+    const quota =
+      'agentruns.konveyor.io "run-1" is forbidden: exceeded quota: agentic, requested: count/agentruns.konveyor.io=1';
+    expect(isAgenticRbacError(axiosError(403, quota))).toBe(false);
+  });
+
   it("ignores non-axios errors", () => {
     expect(isAgenticRbacError(new Error(FORBIDDEN))).toBe(false);
     expect(isAgenticRbacError(undefined)).toBe(false);
