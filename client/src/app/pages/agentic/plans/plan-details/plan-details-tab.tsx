@@ -83,7 +83,7 @@ export const PlanDetailsTab: React.FC<PlanDetailsTabProps> = ({
   const configurationRef = React.useRef<HTMLSpanElement>(null);
 
   // Without target profile plans the server reports neither the paths nor
-  // the applications: both are unknown.
+  // the applications.
   const migrationPaths = capabilities.targetProfilePlans
     ? migrationPlan.migrationPaths
     : undefined;
@@ -113,28 +113,33 @@ export const PlanDetailsTab: React.FC<PlanDetailsTabProps> = ({
     (check) => check.status === "issue"
   );
   const facts: [string, React.ReactNode][] = [
-    [
-      t("terms.targetProfiles"),
-      <TargetProfilesFact
-        key="profiles"
-        migrationPaths={migrationPaths}
-        linkCrumbs={planChildCrumbs}
-      />,
-    ],
-    [
-      t("terms.applications"),
-      impact == null ? (
-        <EmptyTextMessage message={t("agentic.common.unavailable")} />
-      ) : impact.matching === 0 ? (
-        <EmptyTextMessage message={t("terms.none")} />
-      ) : (
-        <CountLink
-          to={planApplicationsLocation(migrationPlan.id, planChildCrumbs)}
-        >
-          {t("agentic.plan.applicationCount", { count: impact.matching })}
-        </CountLink>
-      ),
-    ],
+    // Without target profile plans no plan has either: both are hidden.
+    ...(capabilities.targetProfilePlans
+      ? [
+          [
+            t("terms.targetProfiles"),
+            <TargetProfilesFact
+              key="profiles"
+              migrationPaths={migrationPaths}
+              linkCrumbs={planChildCrumbs}
+            />,
+          ] as [string, React.ReactNode],
+          [
+            t("terms.applications"),
+            impact == null ? (
+              <EmptyTextMessage message={t("agentic.common.unavailable")} />
+            ) : impact.matching === 0 ? (
+              <EmptyTextMessage message={t("terms.none")} />
+            ) : (
+              <CountLink
+                to={planApplicationsLocation(migrationPlan.id, planChildCrumbs)}
+              >
+                {t("agentic.plan.applicationCount", { count: impact.matching })}
+              </CountLink>
+            ),
+          ] as [string, React.ReactNode],
+        ]
+      : []),
     [
       t("agentic.plan.runs"),
       runCount == null ? (

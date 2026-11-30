@@ -141,30 +141,33 @@ export const AgentDetailsTab: React.FC<AgentDetailsTabProps> = ({
         </Stack>
       ),
     ],
-    [
-      t("agentic.agent.capabilities"),
-      // The server stores no capabilities: Unavailable, not None.
-      !capabilities.agentCapabilities ? (
-        unavailable
-      ) : agent.capabilities.length === 0 ? (
-        none
-      ) : (
-        <LabelGroup
-          isCompact
-          numLabels={MAX_LABELS}
-          collapsedText={t("terms.moreCount", {
-            count: agent.capabilities.length - MAX_LABELS,
-          })}
-          expandedText={t("terms.showLess")}
-        >
-          {agent.capabilities.map((capability, index) => (
-            <Label key={index} variant="outline" isCompact>
-              {capability}
-            </Label>
-          ))}
-        </LabelGroup>
-      ),
-    ],
+    // Without agent capabilities the server stores none on any Agent: the
+    // fact is hidden.
+    ...(capabilities.agentCapabilities
+      ? [
+          [
+            t("agentic.agent.capabilities"),
+            agent.capabilities.length === 0 ? (
+              none
+            ) : (
+              <LabelGroup
+                isCompact
+                numLabels={MAX_LABELS}
+                collapsedText={t("terms.moreCount", {
+                  count: agent.capabilities.length - MAX_LABELS,
+                })}
+                expandedText={t("terms.showLess")}
+              >
+                {agent.capabilities.map((capability, index) => (
+                  <Label key={index} variant="outline" isCompact>
+                    {capability}
+                  </Label>
+                ))}
+              </LabelGroup>
+            ),
+          ] as [string, React.ReactNode],
+        ]
+      : []),
     [
       t("agentic.agentDetail.createdAt"),
       agent.createTime ? formatDate(new Date(agent.createTime)) : unavailable,

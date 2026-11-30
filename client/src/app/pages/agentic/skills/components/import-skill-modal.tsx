@@ -85,6 +85,10 @@ const ImportSkillModalContent: React.FC<{ onClose: () => void }> = ({
   const [isFileLoading, setIsFileLoading] = React.useState(false);
   // Names the Hub refused as taken: they fail the duplicate check from now on.
   const [takenNames, setTakenNames] = React.useState<string[]>([]);
+  // The same for frontmatter names, which name the skill on the Hub.
+  const [takenFrontmatterNames, setTakenFrontmatterNames] = React.useState<
+    string[]
+  >([]);
 
   const schema = object({
     name: string()
@@ -111,7 +115,18 @@ const ImportSkillModalContent: React.FC<{ onClose: () => void }> = ({
       ),
     content: string()
       .trim()
-      .required(t("agentic.skill.validation.contentRequired")),
+      .required(t("agentic.skill.validation.contentRequired"))
+      .test(
+        "duplicate-frontmatter-name",
+        t("agentic.skill.validation.frontmatterNameDuplicate"),
+        (value = "") => {
+          const resourceName = frontmatterResourceName(value);
+          return (
+            resourceName == null ||
+            !takenFrontmatterNames.includes(resourceName)
+          );
+        }
+      ),
   });
 
   const {
@@ -150,11 +165,15 @@ const ImportSkillModalContent: React.FC<{ onClose: () => void }> = ({
       content: t("agentic.skill.validation.frontmatterNameDuplicate"),
     });
     if (onField != null) {
-      if (
-        agenticErrorReason(error) === "AlreadyExists" &&
-        onField.field === "name"
-      ) {
-        setTakenNames((names) => [...names, getValues("name").trim()]);
+      if (agenticErrorReason(error) === "AlreadyExists") {
+        if (onField.field === "name") {
+          setTakenNames((names) => [...names, getValues("name").trim()]);
+        } else {
+          const resourceName = frontmatterResourceName(getValues("content"));
+          if (resourceName != null) {
+            setTakenFrontmatterNames((names) => [...names, resourceName]);
+          }
+        }
       }
       setError(
         onField.field,

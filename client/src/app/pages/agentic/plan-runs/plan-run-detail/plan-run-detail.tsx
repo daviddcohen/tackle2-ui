@@ -21,7 +21,11 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
-import { breadcrumbTo, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
+import {
+  APPLICATION_PARAM,
+  breadcrumbTo,
+  useBreadcrumbs,
+} from "@app/hooks/useBreadcrumbs";
 import {
   useFetchPlanRun,
   useFetchPlanRunAgentRuns,
@@ -43,7 +47,6 @@ import {
 } from "../../components/stage-skills-table";
 import { RunPageBody } from "../components/run-page-layout";
 import { useApproveStage } from "../components/use-approve-stage";
-import { APPLICATION_PARAM } from "../components/use-selected-application";
 
 import { ApplicationsOnProfiles } from "./applications-on-profiles";
 import { PlanRunStatusLine } from "./plan-run-status-line";
@@ -217,16 +220,22 @@ const PlanRunDetail: React.FC = () => {
         phase={planRun.status}
       />,
     ],
-    [
-      t("agentic.planRun.commits"),
-      commitCount == null ? (
-        <EmptyTextMessage message={t("agentic.common.unavailable")} />
-      ) : commitCount > 0 ? (
-        commitCount
-      ) : (
-        <EmptyTextMessage message={t("terms.none")} />
-      ),
-    ],
+    // Without run results no run reports its commits: the fact is hidden,
+    // as the stage page's Commits section is.
+    ...(capabilities.runResults
+      ? [
+          [
+            t("agentic.planRun.commits"),
+            commitCount == null ? (
+              <EmptyTextMessage message={t("agentic.common.unavailable")} />
+            ) : commitCount > 0 ? (
+              commitCount
+            ) : (
+              <EmptyTextMessage message={t("terms.none")} />
+            ),
+          ] as [string, React.ReactNode],
+        ]
+      : []),
   ];
 
   return (

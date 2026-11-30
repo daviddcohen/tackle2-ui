@@ -837,20 +837,13 @@ describe("PlanDetailsPage", () => {
   describe("without target profile plans on the server", () => {
     beforeEach(() => withCapabilities({ targetProfilePlans: false }));
 
-    it("says Unavailable for target profiles and applications, with no assignment note", async () => {
+    it("hides the target profiles and applications, with no assignment note", async () => {
       useEndpoints({ ...runnable, migrationPaths: [] });
       renderAt();
       await screen.findByRole("heading", { level: 1 });
-      expect(
-        within(fact("terms.targetProfiles")).getByText(
-          "agentic.common.unavailable"
-        )
-      ).toBeInTheDocument();
-      expect(
-        within(fact("terms.applications")).getByText(
-          "agentic.common.unavailable"
-        )
-      ).toBeInTheDocument();
+      expect(screen.queryByText("terms.targetProfiles")).toBeNull();
+      expect(screen.queryByText("terms.applications")).toBeNull();
+      expect(screen.queryByText("agentic.common.unavailable")).toBeNull();
       expect(screen.queryByText("agentic.plan.notAssignedTitle")).toBeNull();
     });
 
