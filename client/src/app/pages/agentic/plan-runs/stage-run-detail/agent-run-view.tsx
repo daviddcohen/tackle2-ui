@@ -18,10 +18,10 @@ import {
   isTerminalRunPhase,
 } from "@app/agentic";
 
-import { AgentRunLogs } from "../../components/agent-run/agent-run-logs";
 import { AgentRunResource } from "../../components/agent-run/agent-run-resource";
-import { AgentRunTranscript } from "../../components/agent-run/agent-run-transcript";
 import { LiveSentence } from "../../components/agent-run/live-status";
+import { AgentRunLogs } from "../../components/agent-run/logs/agent-run-logs";
+import { AgentRunTranscript } from "../../components/agent-run/transcript/agent-run-transcript";
 import { useFillHeight } from "../../components/agent-run/use-fill-height";
 import { SectionEmpty } from "../../components/detail-section";
 

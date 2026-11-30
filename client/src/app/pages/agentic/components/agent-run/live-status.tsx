@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { Content } from "@patternfly/react-core";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { secondsSince } from "./agent-run-logs-helpers";
+/** Whole seconds between `since` and `now`, never negative. */
+export const secondsSince = (since: number, now: number) =>
+  Math.max(0, Math.floor((now - since) / 1000));
 
 /**
  * "Updated n seconds ago." (from a minute on, "Updated n minutes ago.")
