@@ -38,6 +38,7 @@ import {
   type updateTargetProfileSkills,
 } from "@app/api/rest/agentic";
 
+import type { ConfigWriteGroup } from "./config-graph";
 import type { Method } from "./replies";
 
 /** One operation: the payload the app passes to the API, and the answer. */
@@ -50,22 +51,22 @@ type Payload<F extends (...args: never[]) => unknown> = Parameters<F>[0];
 
 /**
  * Each write group's operations. Operations marked "Hub: several requests"
- * are one request here and several on the Hub: see "Transport changes" in
- * `index.ts`.
+ * are several requests on the Hub, rebuilt into one payload by the stubs:
+ * see "Transport" in `index.ts`.
  */
 export interface AgenticWrites {
   skills: {
     create: Write<SkillRequest, Skill>;
     update: Write<WithId<SkillRequest>>;
     delete: Write<EntityId>;
-    /** Hub: several requests (one per changed SkillCollection). */
+    /** Hub: several requests (one PUT per changed SkillCollection). */
     setCollections: Write<Payload<typeof updateSkillCollectionMemberships>>;
   };
   skillCollections: {
     create: Write<SkillCollectionRequest, SkillCollection>;
     update: Write<WithId<SkillCollectionRequest>>;
     delete: Write<EntityId>;
-    /** Hub: several requests (one per changed Agent). */
+    /** Hub: several requests (one PUT per changed Agent). */
     setAgents: Write<Payload<typeof updateSkillCollectionAgents>>;
   };
   /** Skills attached to an archetype, a target profile or an application. */
@@ -116,6 +117,12 @@ export interface AgenticWrites {
 
 export type AgenticWriteGroup = keyof AgenticWrites;
 
+/**
+ * The groups written by a route each. The configuration groups are Hub
+ * resource writes, decoded from the fixture graph (`config-writes.ts`).
+ */
+export type ExecutionWriteGroup = Exclude<AgenticWriteGroup, ConfigWriteGroup>;
+
 export type PayloadOf<W> = W extends Write<infer P, unknown> ? P : never;
 export type ResponseOf<W> = W extends Write<unknown, infer R> ? R : never;
 
@@ -134,7 +141,7 @@ export interface WriteRoute<Payload, Response> {
 }
 
 export type WriteRoutes = {
-  [Group in AgenticWriteGroup]: {
+  [Group in ExecutionWriteGroup]: {
     [Op in keyof AgenticWrites[Group]]: WriteRoute<
       PayloadOf<AgenticWrites[Group][Op]>,
       ResponseOf<AgenticWrites[Group][Op]>
@@ -180,80 +187,6 @@ const crudRoutes = <Request extends object, Created>(path: string) => ({
 });
 
 export const writeRoutes: WriteRoutes = {
-  skills: {
-    ...crudRoutes<SkillRequest, Skill>(E.skills),
-    setCollections: {
-      method: "put",
-      path: `${E.skills}/:id/collections`,
-      payload: async (req) => ({
-        skillId: String(req.params.id),
-        ...(await req.json<{ collections: { id: EntityId }[] }>()),
-      }),
-      status: 204,
-      reply: noContent,
-    },
-  },
-  skillCollections: {
-    ...crudRoutes<SkillCollectionRequest, SkillCollection>(E.skillCollections),
-    setAgents: {
-      method: "put",
-      path: `${E.skillCollections}/:id/agents`,
-      payload: async (req) => ({
-        collectionId: String(req.params.id),
-        ...(await req.json<{ agents: { id: EntityId }[] }>()),
-      }),
-      status: 204,
-      reply: noContent,
-    },
-  },
-  skillAssociations: {
-    archetype: {
-      method: "put",
-      path: `${E.archetypes}/:archetypeId/skills`,
-      payload: async (req) => ({
-        archetypeId: Number(req.params.archetypeId),
-        ...(await req.json<{ skills: { id: EntityId }[] }>()),
-      }),
-      status: 204,
-      reply: noContent,
-    },
-    targetProfile: {
-      method: "put",
-      path: `${E.archetypes}/:archetypeId/target-profiles/:targetProfileId/skills`,
-      payload: async (req) => ({
-        archetypeId: Number(req.params.archetypeId),
-        targetProfileId: Number(req.params.targetProfileId),
-        ...(await req.json<{ skills: { id: EntityId }[] }>()),
-      }),
-      status: 204,
-      reply: noContent,
-    },
-    application: {
-      method: "put",
-      path: `${E.applications}/:applicationId/skills`,
-      payload: async (req) => ({
-        applicationId: Number(req.params.applicationId),
-        ...(await req.json<{ skills: { id: EntityId }[] }>()),
-      }),
-      status: 204,
-      reply: noContent,
-    },
-  },
-  models: {
-    ...crudRoutes<ModelRequest, ModelProjection>(E.models),
-    setDefault: {
-      method: "put",
-      path: `${E.models}/:id/default`,
-      payload: async (req) => String(req.params.id),
-      status: 200,
-      // The model, now the default. A test that reads more of it gives a
-      // reply.
-      reply: (id) =>
-        ({ id, isOrganizationDefault: true }) as unknown as ModelProjection,
-    },
-  },
-  providers: crudRoutes<ProviderRequest, Provider>(E.providers),
-  agents: crudRoutes<AgentRequest, Agent>(E.agents),
   agentTestRuns: {
     start: {
       method: "post",

@@ -25,6 +25,7 @@ import type {
 import type { AgentRun } from "@app/api/agentic/contract";
 import { AGENTIC_ENDPOINTS as E } from "@app/api/rest/agentic";
 
+import type { ConfigReadGroup } from "./config-graph";
 import type { CollectionRead, LogFixture, TranscriptFixture } from "./fixtures";
 import type { Res } from "./replies";
 
@@ -86,6 +87,12 @@ export interface AgenticReads {
 
 export type AgenticReadGroup = keyof AgenticReads;
 
+/**
+ * The groups served by a route each. The configuration groups are Hub
+ * resources served from the fixture graph (`config-reads.ts`).
+ */
+export type ExecutionReadGroup = Exclude<AgenticReadGroup, ConfigReadGroup>;
+
 /** One read endpoint: where it is, what it asks, how its data is sent. */
 export interface ReadRoute<Data, Request> {
   method: "get" | "post";
@@ -101,7 +108,7 @@ export interface ReadRoute<Data, Request> {
 }
 
 export type ReadRoutes = {
-  [Group in AgenticReadGroup]: ReadRoute<
+  [Group in ExecutionReadGroup]: ReadRoute<
     AgenticReads[Group]["data"],
     AgenticReads[Group]["request"]
   >[];
@@ -161,27 +168,6 @@ const collectionRoutes = <Item extends { id: EntityId }>(
 ];
 
 export const readRoutes: ReadRoutes = {
-  skills: collectionRoutes(E.skills),
-  skillPlans: [
-    {
-      method: "get",
-      path: `${E.skills}/:id/plans`,
-      request: async (req) => ({ skillId: String(req.params.id) }),
-      send: json,
-    },
-  ],
-  skillCollections: collectionRoutes(E.skillCollections),
-  models: collectionRoutes(E.models),
-  providers: collectionRoutes(E.providers),
-  availableModels: [
-    {
-      method: "get",
-      path: `${E.providers}/:id/available-models`,
-      request: async (req) => ({ providerId: String(req.params.id) }),
-      send: json,
-    },
-  ],
-  agents: collectionRoutes(E.agents),
   agentTestRuns: [
     {
       method: "get",

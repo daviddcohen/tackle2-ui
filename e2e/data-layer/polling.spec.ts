@@ -66,10 +66,7 @@ test.beforeEach(async ({ page }) => {
 test("the models list polls while a model is pending and stops once none is", async ({
   page,
 }) => {
-  const models = recordRequests(
-    page,
-    /\/hub\/prototype\/agentic\/models(\?|$)/
-  );
+  const models = recordRequests(page, /\/hub\/agentic\/gateways(\?|$)/);
   await gotoWorld(page, "/models", { role: "admin" });
   // "Gemini 2.5 Pro" is pending verification, so the list polls.
   await expect(rowByText(page, "Gemini 2.5 Pro")).toContainText("Pending");
@@ -82,7 +79,7 @@ test("the models list polls while a model is pending and stops once none is", as
   const refetch = page.waitForResponse(
     (response) =>
       response.request().method() === "GET" &&
-      /\/hub\/prototype\/agentic\/models(\?|$)/.test(response.url())
+      /\/hub\/agentic\/gateways(\?|$)/.test(response.url())
   );
   await dialog(page).getByRole("button", { name: "Delete" }).click();
   await refetch;

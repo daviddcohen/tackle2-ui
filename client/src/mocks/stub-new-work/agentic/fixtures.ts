@@ -57,8 +57,8 @@ export interface ExecutionPolicy {
 
 /**
  * Interactive: a started run stops at every stage that requires approval and
- * waits for a decision (the "action required" journey). Switch to
- * `unattended` (PUT /execution-policy) to let new runs pass approval gates on
+ * waits for a decision (the "action required" journey). Tests switch
+ * `db.executionPolicy` to `unattended` to let new runs pass approval gates on
  * their own; seeded "action required" runs still wait either way.
  */
 export const mockExecutionPolicy: ExecutionPolicy = {

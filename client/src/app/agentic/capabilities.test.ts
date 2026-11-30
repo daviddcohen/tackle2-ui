@@ -29,20 +29,25 @@ describe("capabilities", () => {
     expect(map.liveApprovals).toBe(true);
   });
 
-  it.each(["stub", "stub=*", "stub=agentic", "stub=agentic.pass"])(
-    "are all on when MOCK=%s serves the agentic mock",
+  it.each([
+    "stub",
+    "stub=*",
+    "stub=agentic-proposed",
+    "stub=agentic,agentic-proposed.pass",
+  ])("are all on when MOCK=%s serves the proposed agentic routes", (mock) => {
+    const map = loadWithMock(mock);
+    expect(proposedEntries(map).every(([, on]) => on === true)).toBe(true);
+    expect(map.agentCapabilities).toBe(true);
+    expect(map.liveApprovals).toBe(false);
+  });
+
+  it.each(["stub=applications", "stub=agentic"])(
+    "stay off when MOCK=%s stubs no proposed route",
     (mock) => {
       const map = loadWithMock(mock);
-      expect(proposedEntries(map).every(([, on]) => on === true)).toBe(true);
-      expect(map.agentCapabilities).toBe(true);
-      expect(map.liveApprovals).toBe(false);
+      expect(proposedEntries(map).every(([, on]) => on === false)).toBe(true);
     }
   );
-
-  it("stay off when MOCK stubs only other groups", () => {
-    const map = loadWithMock("stub=applications");
-    expect(proposedEntries(map).every(([, on]) => on === false)).toBe(true);
-  });
 });
 
 describe("withCapabilities", () => {

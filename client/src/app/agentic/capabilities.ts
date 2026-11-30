@@ -217,6 +217,8 @@ export interface ProposedCapabilities {
    * read "Unavailable". Skill descriptions are supported
    * (`SkillCard.spec.description`), and display names live in the
    * create-time `konveyor.io/display-name` annotation, so neither is gated.
+   * The same proposed fields carry renames (`spec.displayName`): off, an
+   * Agent, Model or Skill collection keeps the name it was created with.
    *
    * Waits on: a `description` on `AgentSpec`, `GatewaySpec`,
    * `AgentWorkflowSpec` and `SkillCollectionSpec`, or an annotation the Hub
@@ -287,10 +289,11 @@ export interface Capabilities extends Readonly<ProposedCapabilities> {
 }
 
 /**
- * The development mock (`MOCK=stub`) serves every proposed route and field,
- * so the demo and the e2e suite run with every capability on.
+ * The development mock's `agentic-proposed` group serves every proposed
+ * route and field (`MOCK=stub` turns it on), so the demo and the e2e suite
+ * run with every capability on.
  */
-const servedByMock = isMockStubEnabled(ENV.MOCK, "agentic");
+const servedByMock = isMockStubEnabled(ENV.MOCK, "agentic-proposed");
 
 /**
  * Read it where the feature renders or is called (in render, in a hook's

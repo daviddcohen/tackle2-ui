@@ -6,6 +6,9 @@ import {
   rest,
 } from "msw";
 
+/** Answers an expected write with its operation's default reply. */
+export const defaultReply: unique symbol = Symbol("defaultReply");
+
 /** A failed request: the API answers `status` (with `message` when given). */
 export class AgenticError {
   constructor(

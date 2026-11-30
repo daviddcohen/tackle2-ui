@@ -7,20 +7,23 @@
 import type { Page } from "@playwright/test";
 
 import {
-  type Named,
+  type HubResource,
   afterClock,
-  agenticRequest,
   approveButton,
   breadcrumb,
   expect,
   expectNoBrokenText,
   gotoWorld,
+  hubAgenticGet,
+  hubAgenticRequest,
   main,
   mainHeading,
   test,
 } from "../support";
 
 const smoke = { tag: "@smoke" };
+
+type SkillCard = HubResource<{ displayName?: string }>;
 
 test.describe("smoke", smoke, () => {
   test("a ?mockWorld= link opens the world it names, keeps other parameters and survives a reload", async ({
@@ -139,13 +142,13 @@ test.describe("smoke", smoke, () => {
   test("a reload resets the mock data", async ({ page }) => {
     const original = "EJB to CDI conversion patterns";
     const skillName = async () =>
-      (await agenticRequest<Named>(page, "GET", "/skills/2")).body.name;
+      (await hubAgenticGet<SkillCard>(page, "/skills/2")).spec.displayName;
     await gotoWorld(page, "/skills/2");
     await expect(mainHeading(page)).toHaveText(original);
-    const skill = (await agenticRequest<Named>(page, "GET", "/skills/2")).body;
-    const renamed = await agenticRequest(page, "PUT", "/skills/2", {
-      ...skill,
-      name: "Renamed before reload",
+    const skill = await hubAgenticGet<SkillCard>(page, "/skills/2");
+    const renamed = await hubAgenticRequest(page, "PUT", "/skills/2", {
+      metadata: skill.metadata,
+      spec: { ...skill.spec, displayName: "Renamed before reload" },
     });
     expect(renamed.status).toBe(204);
     expect(await skillName()).toBe("Renamed before reload");
