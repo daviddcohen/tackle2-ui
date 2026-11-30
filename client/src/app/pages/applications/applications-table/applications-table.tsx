@@ -30,13 +30,14 @@ import {
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
-import { DEFAULT_REFETCH_INTERVAL, isAgenticEnabled } from "@app/Constants";
+import { isAgenticEnabled } from "@app/Constants";
 import { DevPaths, Paths } from "@app/Paths";
 import {
   ApplicationMigrationDisplayStatus,
   UNCONFIGURED_MIGRATION,
   getApplicationPlans,
   getMigrationDisplayStatus,
+  isPreflightReady,
 } from "@app/agentic";
 import { Assessment, Ref, TaskState } from "@app/api/models";
 import { getArchetypeById, getTasksByIds } from "@app/api/rest";
@@ -61,6 +62,7 @@ import {
   TableRowContentWithControls,
 } from "@app/components/TableControls";
 import { ToolbarBulkSelector } from "@app/components/ToolbarBulkSelector";
+import { disabledActionProps } from "@app/components/action-props";
 import { DiscoverImportWizard } from "@app/components/discover-import-wizard";
 import { OverflowActionMenu } from "@app/components/overflow-action-menu";
 import { useBulkSelection } from "@app/hooks/selection/useBulkSelection";
@@ -89,7 +91,7 @@ import {
 } from "@app/queries/tasks";
 import {
   ScopeGate,
-  agenticWorkflowRunsWriteScopes,
+  agenticWorkflowRunsCreateScopes,
   analysesReadScopes,
   applicationsWriteScopes,
   assessmentWriteScopes,
@@ -100,7 +102,6 @@ import {
   tasksReadScopes,
   tasksWriteScopes,
 } from "@app/scopes";
-import { disabledActionProps } from "@app/utils/agentic";
 import {
   addSeparatorForOverflow,
   filterAndAddSeparator,
@@ -343,25 +344,12 @@ export const ApplicationsTable: FC = () => {
   };
 
   // TODO: Perf concerns for this query: https://github.com/konveyor/tackle2-ui/issues/2350
-  // Stop polling while the application list cannot be read: a refetch of a
-  // query that never had data resets it to loading, so the error state would
-  // keep flipping back to the loading placeholder.
-  const [isApplicationsPollingStopped, setIsApplicationsPollingStopped] =
-    useState(false);
+  // Polling stops by itself while the application list cannot be read at all.
   const {
     data: baseApplications,
     isFetching: isFetchingApplications,
     error: applicationsFetchError,
-  } = useFetchApplications(
-    isApplicationsPollingStopped ? false : DEFAULT_REFETCH_INTERVAL
-  );
-  if (
-    applicationsFetchError != null &&
-    baseApplications.length === 0 &&
-    !isApplicationsPollingStopped
-  ) {
-    setIsApplicationsPollingStopped(true);
-  }
+  } = useFetchApplications();
 
   const {
     applications: decoratedApplications,
@@ -828,7 +816,7 @@ export const ApplicationsTable: FC = () => {
   // reads them and reports that itself.
   const startRowProps = (application: DecoratedApplication) => {
     const migration = getMigration(application);
-    if (!areMigrationsAvailable || migration.preflight === "ready") return {};
+    if (!areMigrationsAvailable || isPreflightReady(migration)) return {};
     // The server's reason, else why the action is off, never a
     // bare status word.
     const reason =
@@ -868,7 +856,7 @@ export const ApplicationsTable: FC = () => {
   const tasksReadAccess = useHasSomeScopes(tasksReadScopes);
   const tasksWriteAccess = useHasSomeScopes(tasksWriteScopes);
   const agenticWorkflowRunWriteAccess = useHasSomeScopes(
-    agenticWorkflowRunsWriteScopes
+    agenticWorkflowRunsCreateScopes
   );
   const canStartMigrations = isAgenticEnabled && agenticWorkflowRunWriteAccess;
   const reviewsWriteAccess = useHasSomeScopes(reviewsWriteScopes);

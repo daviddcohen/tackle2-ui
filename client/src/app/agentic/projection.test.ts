@@ -5,6 +5,7 @@ import {
   MigrationPlan,
   ModelProjection,
   PlanRun,
+  durationFallbackKey,
   getApplicationPlans,
   getMigrationDisplayStatus,
   getOrderedStageRuns,
@@ -12,7 +13,11 @@ import {
   getStageDefinition,
   getStagesWithUnverifiedModel,
   isActivePlanRun,
+  isAwaitingDecision,
+  isPreflightReady,
   isTerminalRunPhase,
+  planStagesInOrder,
+  preflightStatus,
 } from "@app/agentic";
 
 const plan: MigrationPlan = {
@@ -178,8 +183,17 @@ describe("getMigrationDisplayStatus", () => {
     [{ preflight: "blocked" }, "preflightBlocked"],
     [{ preflight: "reviewRequired" }, "reviewRequired"],
     [{ preflight: "ready" }, "preflightReady"],
+    // No preflight yet: not ready, as the start dialog treats it.
+    [{}, "preflightBlocked"],
   ])("%j -> %s", (overrides, expected) => {
     expect(getMigrationDisplayStatus(view(overrides))).toBe(expected);
+  });
+
+  it("lets only a ready preflight start, never an absent one", () => {
+    expect(isPreflightReady({ preflight: "ready" })).toBe(true);
+    expect(isPreflightReady({ preflight: "reviewRequired" })).toBe(false);
+    expect(isPreflightReady({})).toBe(false);
+    expect(preflightStatus({})).toBe("blocked");
   });
 });
 
@@ -223,6 +237,31 @@ describe("run helpers", () => {
     expect(isActivePlanRun(run)).toBe(true);
     expect(isActivePlanRun({ ...run, status: "Succeeded" })).toBe(false);
     expect(isActivePlanRun(undefined)).toBe(false);
+  });
+
+  it("names why a duration cannot be read from the phase", () => {
+    expect(durationFallbackKey("Pending")).toBe("terms.notStarted");
+    expect(durationFallbackKey("Running")).toBe(
+      "agentic.stageRunsTable.notFinished"
+    );
+    expect(durationFallbackKey("AwaitingApproval")).toBe(
+      "agentic.stageRunsTable.notFinished"
+    );
+    expect(durationFallbackKey("Succeeded")).toBe("agentic.common.unavailable");
+    expect(durationFallbackKey("Failed")).toBe("agentic.common.unavailable");
+  });
+
+  it("orders plan stages by their order, leaving the plan as it was", () => {
+    const stages = [
+      { id: "b", order: 2 },
+      { id: "a", order: 1 },
+    ];
+    expect(
+      planStagesInOrder({ stages } as unknown as MigrationPlan).map(
+        (stage) => stage.id
+      )
+    ).toEqual(["a", "b"]);
+    expect(stages.map((stage) => stage.id)).toEqual(["b", "a"]);
   });
 
   it("orders stage runs and exposes the run's stage snapshot", () => {
@@ -283,5 +322,14 @@ describe("getApplicationPlans", () => {
     expect(
       getApplicationPlans({ ...base, plan: quarkusPlan, migrationPaths: [] })
     ).toEqual([]);
+  });
+});
+
+describe("isAwaitingDecision", () => {
+  it("is true only while a decision is pending", () => {
+    expect(isAwaitingDecision("AwaitingApproval")).toBe(true);
+    (["Pending", "Running", "Succeeded", "Failed", undefined] as const).forEach(
+      (status) => expect(isAwaitingDecision(status)).toBe(false)
+    );
   });
 });

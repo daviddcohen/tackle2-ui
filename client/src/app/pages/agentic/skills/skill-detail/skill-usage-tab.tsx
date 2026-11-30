@@ -30,7 +30,7 @@ import {
   SkillOriginList,
   linkToPath,
 } from "@app/pages/agentic/components/skill-origin";
-import { skillAssociationPath } from "@app/pages/agentic/entity-paths";
+import { skillAssociationPath } from "@app/pages/agentic/paths";
 import { isResolveEndpointMissing } from "@app/queries/agentic";
 
 import { CountLink } from "../../components/count-link";

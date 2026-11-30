@@ -11,12 +11,12 @@ import { DevPaths } from "@app/Paths";
 import { testRunAgentRun } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import {
   EntityDetailLoading,
   EntityDetailUnavailable,
-} from "@app/pages/agentic/entity-detail";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
+} from "@app/components/entity-detail/entity-detail";
+import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import { useFetchAgentTestRuns } from "@app/queries/agentic";
 import { formatDate } from "@app/utils/utils";
 
@@ -89,7 +89,7 @@ const TestRunDetail: React.FC = () => {
   const facts: [string, React.ReactNode][] = [
     [
       t("terms.application"),
-      run.application.id !== 0 ? (
+      run.application != null ? (
         <Link
           {...breadcrumbTo(
             generatePath(DevPaths.applicationDetails, {
@@ -134,7 +134,7 @@ const TestRunDetail: React.FC = () => {
           breadcrumbs={breadcrumbs}
           description={
             <RunStatusLine status={run.phase}>
-              {isStarted && run.startedAt !== ""
+              {isStarted && run.startedAt != null
                 ? t("agentic.planRun.startedAt", {
                     started: formatDate(new Date(run.startedAt)),
                   })

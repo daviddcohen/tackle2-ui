@@ -9,7 +9,7 @@ import {
 } from "@patternfly/react-core";
 import display from "@patternfly/react-styles/css/utilities/Display/display";
 
-import { ControllerRunPhase, HubRef } from "@app/agentic";
+import { HubRef, RunStatus } from "@app/agentic";
 
 import { statusPresentation } from "../../components/agentic-status";
 
@@ -27,7 +27,7 @@ export interface RunApplicationSelectProps {
    * An application without one (agent runs loading or unavailable) has an
    * option without a description.
    */
-  statuses?: ReadonlyMap<number, ControllerRunPhase>;
+  statuses?: ReadonlyMap<number, RunStatus>;
 }
 
 /**

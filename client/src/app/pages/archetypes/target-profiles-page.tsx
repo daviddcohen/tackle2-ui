@@ -30,11 +30,7 @@ import {
   Tr,
 } from "@patternfly/react-table";
 
-import {
-  DEFAULT_REFETCH_INTERVAL,
-  TablePersistenceKeyPrefix,
-  isAgenticEnabled,
-} from "@app/Constants";
+import { TablePersistenceKeyPrefix, isAgenticEnabled } from "@app/Constants";
 import { DevPaths } from "@app/Paths";
 import type { TargetProfile } from "@app/api/models";
 import { useHasSomeScopes } from "@app/auth";
@@ -43,20 +39,26 @@ import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { NoDataEmptyState } from "@app/components/NoDataEmptyState";
 import { PageHeader } from "@app/components/PageHeader";
 import { ConditionalTableBody } from "@app/components/TableControls";
+import {
+  deleteActionProps,
+  disabledActionProps,
+} from "@app/components/action-props";
+import { EntityDetailUnavailable } from "@app/components/entity-detail/entity-detail";
 import { LabelsFromItems } from "@app/components/labels/labels-from-items/labels-from-items";
 import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import {
   ManageSkillsModal,
   ManageSkillsTarget,
   useCanManageSkills,
 } from "@app/pages/agentic/components/manage-skills-modal";
-import { EntityDetailUnavailable } from "@app/pages/agentic/entity-detail";
-import { archetypePath } from "@app/pages/agentic/entity-paths";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
+import { archetypePath } from "@app/pages/archetypes/paths";
 import { useFetchSkills } from "@app/queries/agentic";
 import { useFetchArchetypeById } from "@app/queries/archetypes";
-import { archetypesWriteScopes, plansWriteScopes } from "@app/scopes";
-import { deleteActionProps, disabledActionProps } from "@app/utils/agentic";
+import {
+  agenticWorkflowsWriteScopes,
+  archetypesWriteScopes,
+} from "@app/scopes";
 import { openModalAfterMenuClose } from "@app/utils/utils";
 
 import { AssignAnalysisProfileModal } from "./components/assign-analysis-profile-modal";
@@ -142,7 +144,7 @@ const TargetProfilesPage: React.FC = () => {
   // Target profiles are part of the archetype resource; assigning a plan
   // writes the plan's migration path.
   const canWriteProfiles = useHasSomeScopes(archetypesWriteScopes);
-  const canAssignPlans = useHasSomeScopes(plansWriteScopes);
+  const canAssignPlans = useHasSomeScopes(agenticWorkflowsWriteScopes);
   const canManageSkills = useCanManageSkills();
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -161,20 +163,12 @@ const TargetProfilesPage: React.FC = () => {
     null
   );
 
-  // Stop polling once the archetype cannot be read: a refetch of a query that
-  // never had data resets it to loading and the page would flicker.
-  const [isPollingStopped, setIsPollingStopped] = useState(false);
+  // Polling stops by itself once the archetype cannot be read at all.
   const {
     archetype,
     isFetching: isArchetypeLoading,
     fetchError,
-  } = useFetchArchetypeById(
-    archetypeId,
-    isPollingStopped ? false : DEFAULT_REFETCH_INTERVAL
-  );
-  if (fetchError != null && !archetype && !isPollingStopped) {
-    setIsPollingStopped(true);
-  }
+  } = useFetchArchetypeById(archetypeId);
   const isNotFound =
     isAxiosError(fetchError) && fetchError.response?.status === 404;
 

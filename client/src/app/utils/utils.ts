@@ -311,3 +311,9 @@ export const openModalAfterMenuClose = (openModal: () => void) => {
     openModal();
   }, 0);
 };
+
+/** Whether two id lists hold the same ids, in any order; a repeated id counts once. */
+export const isSameSet = (a: string[], b: string[]): boolean => {
+  const setB = new Set(b);
+  return new Set(a).size === setB.size && a.every((id) => setB.has(id));
+};

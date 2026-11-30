@@ -3,10 +3,7 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { saveAs } from "file-saver";
 
 import { StageAgentRun } from "@app/agentic";
-import {
-  AgentRunContainerLog,
-  useAgentRunLogs,
-} from "@app/queries/agentic-observability";
+import { AgentRunContainerLog, useAgentRunLogs } from "@app/queries/agentic";
 import {
   fakeLogViewer,
   resetFakeLogViewer,
@@ -27,7 +24,8 @@ jest.mock("react-i18next", () =>
 jest.mock("@patternfly/react-log-viewer", () =>
   jest.requireActual("@app/test-config/fake-log-viewer")
 );
-jest.mock("@app/queries/agentic-observability", () => ({
+jest.mock("@app/queries/agentic", () => ({
+  ...jest.requireActual("@app/queries/agentic"),
   useAgentRunLogs: jest.fn(),
 }));
 jest.mock("file-saver", () => ({ saveAs: jest.fn() }));

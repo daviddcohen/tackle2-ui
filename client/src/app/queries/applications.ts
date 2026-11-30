@@ -24,6 +24,8 @@ import {
 } from "@app/api/rest";
 
 import { assessmentsByItemIdQueryKey } from "./assessments";
+import { pollUntilFirstLoadFails } from "./polling";
+import { useRetryUnlessNotFound } from "./retry";
 
 const ApplicationDependencyQueryKey = "applicationdependencies";
 export const ApplicationsQueryKey = "applications";
@@ -48,7 +50,14 @@ export const useFetchApplications = (
         queryKey: [assessmentsByItemIdQueryKey],
       });
     },
-    refetchInterval,
+    refetchInterval: (data, query) =>
+      pollUntilFirstLoadFails(
+        data,
+        query,
+        typeof refetchInterval === "function"
+          ? refetchInterval()
+          : refetchInterval
+      ),
   });
   return {
     data: data || [],
@@ -62,25 +71,20 @@ export const useFetchApplications = (
 
 const ApplicationQueryKey = "application";
 
-/**
- * A missing application stays missing: asking again only delays the not-found
- * state by several seconds. Other errors keep React Query's default 3 retries.
- */
-export const retryUnlessNotFound = (failureCount: number, error: unknown) =>
-  !(axios.isAxiosError(error) && error.response?.status === 404) &&
-  failureCount < 3;
-
 export const useFetchApplicationById = (
   id?: number | string,
   refetchInterval: number | false = DEFAULT_REFETCH_INTERVAL
 ) => {
+  const retry = useRetryUnlessNotFound();
   const { data, isLoading, isSuccess, error } = useQuery({
     queryKey: [ApplicationQueryKey, id],
     queryFn: () =>
       id === undefined ? Promise.resolve(undefined) : getApplicationById(id),
     enabled: id !== undefined,
-    refetchInterval,
-    retry: retryUnlessNotFound,
+    refetchInterval: (data, query) =>
+      pollUntilFirstLoadFails(data, query, refetchInterval),
+    // A missing application is said right away (no retries on 404).
+    retry,
   });
 
   return {

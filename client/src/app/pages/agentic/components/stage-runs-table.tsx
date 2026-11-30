@@ -11,12 +11,14 @@ import {
   EntityId,
   StageAgentRun,
   StageRun,
-  isTerminalRunPhase,
+  durationFallbackKey,
+  inStageOrder,
   stageAgentRunsOf,
+  stageRunDurationSeconds,
 } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
-import { formatDuration, stageRunDurationSeconds } from "@app/utils/agentic";
+import { formatDuration } from "@app/utils/agentic";
 import { formatTableDate } from "@app/utils/utils";
 
 import {
@@ -209,78 +211,76 @@ export const StageRunsTable: React.FC<StageRunsTableProps> = (props) => {
         </Tr>
       </Thead>
       <Tbody>
-        {[...stageRuns]
-          .sort((a, b) => a.order - b.order)
-          .map((stageRun) => {
-            const duration = stageRunDurationSeconds(stageRun);
-            const context =
-              agentRuns != null
-                ? stageContext(
-                    stageAgentRunsOf(agentRuns.agentRuns, stageRun.stageId),
-                    agentRuns.applicationCount ?? 1
-                  )
-                : undefined;
-            return (
-              <Tr key={stageRun.stageId}>
-                <Td dataLabel={columns.order}>{stageRun.order}</Td>
-                <Td dataLabel={columns.stage}>
-                  <Link
-                    {...linkTo(
-                      generatePath(DevPaths.stageRunDetails, {
-                        runId,
-                        stageId: stageRun.stageId,
-                      })
-                    )}
-                  >
-                    {stageRun.name}
-                  </Link>
-                </Td>
-                <Td dataLabel={columns.agent}>
-                  <Link
-                    {...linkTo(
-                      generatePath(DevPaths.agentDetails, {
-                        agentId: stageRun.agent.id,
-                      }),
-                      origin
-                    )}
-                  >
-                    {stageRun.agent.name}
-                  </Link>
-                </Td>
-                <Td dataLabel={columns.status} modifier="nowrap">
-                  <RunStatus status={stageRun.status} />
-                </Td>
-                <Td dataLabel={columns.started} modifier="nowrap">
-                  {stageRun.startedAt
-                    ? formatTableDate(new Date(stageRun.startedAt))
-                    : notStarted}
-                </Td>
-                <Td dataLabel={columns.duration} modifier="nowrap">
-                  {duration != null
-                    ? formatDuration(duration)
-                    : stageRun.status === "Pending"
-                      ? notStarted
-                      : isTerminalRunPhase(stageRun.status)
-                        ? unavailable
-                        : notFinished}
-                </Td>
-                {agentRuns != null && (
-                  // One line, like Started: the cell turns from "Not
-                  // reported yet" into a bar without changing the row height.
-                  <Td dataLabel={columns.context} modifier="nowrap">
-                    <ContextUsageCell
-                      stageName={stageRun.name}
-                      phase={stageRun.status}
-                      usage={context?.usage}
-                      several={context?.several}
-                      isLoading={agentRuns.isLoading}
-                      isUnavailable={agentRuns.isUnavailable}
-                    />
-                  </Td>
+        {inStageOrder(stageRuns).map((stageRun) => {
+          const duration = stageRunDurationSeconds(stageRun);
+          const context =
+            agentRuns != null
+              ? stageContext(
+                  stageAgentRunsOf(agentRuns.agentRuns, stageRun.stageId),
+                  agentRuns.applicationCount ?? 1
+                )
+              : undefined;
+          return (
+            <Tr key={stageRun.stageId}>
+              <Td dataLabel={columns.order}>{stageRun.order}</Td>
+              <Td dataLabel={columns.stage}>
+                <Link
+                  {...linkTo(
+                    generatePath(DevPaths.stageRunDetails, {
+                      runId,
+                      stageId: stageRun.stageId,
+                    })
+                  )}
+                >
+                  {stageRun.name}
+                </Link>
+              </Td>
+              <Td dataLabel={columns.agent}>
+                <Link
+                  {...linkTo(
+                    generatePath(DevPaths.agentDetails, {
+                      agentId: stageRun.agent.id,
+                    }),
+                    origin
+                  )}
+                >
+                  {stageRun.agent.name}
+                </Link>
+              </Td>
+              <Td dataLabel={columns.status} modifier="nowrap">
+                <RunStatus status={stageRun.status} />
+              </Td>
+              <Td dataLabel={columns.started} modifier="nowrap">
+                {stageRun.startedAt
+                  ? formatTableDate(new Date(stageRun.startedAt))
+                  : notStarted}
+              </Td>
+              <Td dataLabel={columns.duration} modifier="nowrap">
+                {duration != null ? (
+                  formatDuration(duration)
+                ) : (
+                  <EmptyTextMessage
+                    message={t(durationFallbackKey(stageRun.status))}
+                  />
                 )}
-              </Tr>
-            );
-          })}
+              </Td>
+              {agentRuns != null && (
+                // One line, like Started: the cell turns from "Not
+                // reported yet" into a bar without changing the row height.
+                <Td dataLabel={columns.context} modifier="nowrap">
+                  <ContextUsageCell
+                    stageName={stageRun.name}
+                    phase={stageRun.status}
+                    usage={context?.usage}
+                    several={context?.several}
+                    isLoading={agentRuns.isLoading}
+                    isUnavailable={agentRuns.isUnavailable}
+                  />
+                </Td>
+              )}
+            </Tr>
+          );
+        })}
       </Tbody>
     </Table>
   );

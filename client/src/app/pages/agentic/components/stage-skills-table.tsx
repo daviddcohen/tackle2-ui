@@ -25,9 +25,10 @@ import {
   SkillsByStage,
   StageSkill,
   StageSkillsGroup,
+  inStageOrder,
 } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
-import { applicationSkillsPath } from "@app/pages/agentic/entity-paths";
+import { applicationSkillsPath } from "@app/pages/applications/paths";
 import { universalComparator } from "@app/utils/utils";
 
 import { SectionEmpty } from "./detail-section";
@@ -222,12 +223,11 @@ export const StageSkillsTable: React.FC<StageSkillsTableProps> = ({
     skills == null
       ? []
       : [
-          ...[...skills.stages]
+          ...inStageOrder(skills.stages)
             .filter(
               (stage) =>
                 filter?.stageId == null || stage.stageId === filter.stageId
             )
-            .sort((a, b) => a.order - b.order)
             .map(
               (group): Group => ({
                 kind: "stage",

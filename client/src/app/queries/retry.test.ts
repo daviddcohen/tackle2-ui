@@ -3,7 +3,7 @@ import { AxiosError, AxiosHeaders } from "axios";
 
 import { renderHook } from "@app/test-config/test-utils";
 
-import { useRetryUnlessNotFound } from "./retry";
+import { agenticRetry, isNotFoundError, useRetryUnlessNotFound } from "./retry";
 
 const axiosError = (status: number) =>
   new AxiosError("failed", String(status), undefined, undefined, {
@@ -47,5 +47,22 @@ describe("useRetryUnlessNotFound", () => {
     expect(retry(1, axiosError(503))).toBe(false);
     expect(retry(0, axiosError(404))).toBe(false);
     expect(rule).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("agenticRetry", () => {
+  it("never retries a 4xx and retries a 5xx once", () => {
+    expect(agenticRetry(0, axiosError(404))).toBe(false);
+    expect(agenticRetry(0, axiosError(409))).toBe(false);
+    expect(agenticRetry(0, axiosError(503))).toBe(true);
+    expect(agenticRetry(1, axiosError(503))).toBe(false);
+  });
+});
+
+describe("isNotFoundError", () => {
+  it("tells not-found apart from other errors", () => {
+    expect(isNotFoundError(axiosError(404))).toBe(true);
+    expect(isNotFoundError(axiosError(503))).toBe(false);
+    expect(isNotFoundError(new Error("x"))).toBe(false);
   });
 });

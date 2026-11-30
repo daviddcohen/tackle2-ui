@@ -38,6 +38,10 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
+import {
+  deleteActionProps,
+  managedActionProps,
+} from "@app/components/action-props";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
@@ -46,8 +50,7 @@ import {
   useFetchAgents,
   useFetchSkillCollections,
 } from "@app/queries/agentic";
-import { skillCollectionsWriteScopes } from "@app/scopes";
-import { deleteActionProps, managedActionProps } from "@app/utils/agentic";
+import { agenticSkillCollectionsWriteScopes } from "@app/scopes";
 import {
   getAxiosErrorMessage,
   openModalAfterMenuClose,
@@ -66,7 +69,9 @@ import { SkillCollectionModal } from "./skill-collection-form";
 export const SkillCollectionsTab: React.FC = () => {
   const { t } = useTranslation();
   const { to } = useBreadcrumbs(t("sidebar.skills"), []);
-  const canManageCollections = useHasSomeScopes(skillCollectionsWriteScopes);
+  const canManageCollections = useHasSomeScopes(
+    agenticSkillCollectionsWriteScopes
+  );
   const { pushNotification } = React.useContext(NotificationsContext);
 
   const { skillCollections, isFetching, fetchError, refetch } =

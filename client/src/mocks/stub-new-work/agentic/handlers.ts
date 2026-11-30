@@ -23,6 +23,7 @@ import {
 } from "msw";
 
 import { EntityId, ModelProjection } from "@app/agentic";
+import { hub } from "@app/api/rest";
 import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 
 import * as catalog from "./catalog";
@@ -45,8 +46,10 @@ const {
   applications: APPLICATIONS,
   planRuns: PLAN_RUNS,
   applicationMigrations: APPLICATION_MIGRATIONS,
-  executionPolicy: EXECUTION_POLICY,
 } = AGENTIC_ENDPOINTS;
+
+/** The mock's run interaction setting; only the mock and its specs use it. */
+const EXECUTION_POLICY = hub`/prototype/agentic/execution-policy`;
 
 type Req = RestRequest<DefaultBodyType, PathParams>;
 type Res = ResponseComposition<DefaultBodyType>;

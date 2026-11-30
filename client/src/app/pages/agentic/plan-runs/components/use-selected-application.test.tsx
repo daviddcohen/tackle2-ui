@@ -7,7 +7,7 @@ import {
   useNavigationType,
 } from "react-router-dom";
 
-import { ControllerRunPhase, HubRef, StageAgentRun } from "@app/agentic";
+import { HubRef, RunStatus, StageAgentRun } from "@app/agentic";
 
 import { useSelectedApplication } from "./use-selected-application";
 
@@ -18,10 +18,7 @@ const underwriting = { id: 8, name: "Underwriting Workbench" };
 const billing = { id: 11, name: "Billing" };
 const applications = [claims, underwriting, billing];
 
-const agentRun = (
-  application: HubRef,
-  phase: ControllerRunPhase
-): StageAgentRun => ({
+const agentRun = (application: HubRef, phase: RunStatus): StageAgentRun => ({
   name: `run-1-migrate-app-${application.id}`,
   runId: "1",
   stageId: "2",

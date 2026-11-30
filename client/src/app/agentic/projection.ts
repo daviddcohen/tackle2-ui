@@ -1,17 +1,20 @@
+import type { Archetype } from "@app/api/models";
+
 import {
   Agent,
+  ApplicationMigrationCommit,
   ApplicationMigrationDisplayStatus,
   ApplicationMigrationView,
+  ApplicationPreflightStatus,
   ConfigurationCheck,
-  ControllerRunPhase,
   EntityId,
   EntityRef,
   MigrationPlan,
   ModelProjection,
   PlanRun,
   PlanStage,
+  RunStatus,
   StageRun,
-  TERMINAL_RUN_PHASES,
 } from "./types";
 
 /**
@@ -24,9 +27,29 @@ export const UNCONFIGURED_MIGRATION: ApplicationMigrationView = {
   stages: [],
 };
 
+const TERMINAL_RUN_PHASES: readonly RunStatus[] = ["Succeeded", "Failed"];
+
 /** True for a run phase that will not change any more. */
-export const isTerminalRunPhase = (phase: ControllerRunPhase | undefined) =>
+export const isTerminalRunPhase = (phase: RunStatus | undefined) =>
   phase != null && TERMINAL_RUN_PHASES.includes(phase);
+
+/**
+ * The i18n key shown in place of a duration that cannot be read: not started
+ * yet, not finished yet, or (a finished run without its times) unavailable.
+ */
+export const durationFallbackKey = (phase: RunStatus) =>
+  phase === "Pending"
+    ? "terms.notStarted"
+    : isTerminalRunPhase(phase)
+      ? "agentic.common.unavailable"
+      : "agentic.stageRunsTable.notFinished";
+
+/**
+ * True while a run, stage or agent run waits for a human decision: nothing
+ * changes on its own until somebody approves or rejects.
+ */
+export const isAwaitingDecision = (status: RunStatus | undefined) =>
+  status === "AwaitingApproval";
 
 /** True while a run can still change (used to decide whether to poll). */
 export const isActivePlanRun = (run: PlanRun | undefined) =>
@@ -42,9 +65,34 @@ export const getStageDefinition = (stageRun: StageRun): PlanStage => ({
   order: stageRun.order,
 });
 
+/**
+ * Stages in execution order: plan stages, stage runs or resolved skill
+ * stages, as a sorted copy.
+ */
+export const inStageOrder = <T extends { order: number }>(
+  stages: readonly T[]
+): T[] => [...stages].sort((a, b) => a.order - b.order);
+
+/** A plan's stages in execution order. */
+export const planStagesInOrder = (plan: Pick<MigrationPlan, "stages">) =>
+  inStageOrder(plan.stages);
+
 /** Stage runs in execution order. */
 export const getOrderedStageRuns = (run: PlanRun): StageRun[] =>
-  [...run.stageRuns].sort((a, b) => a.order - b.order);
+  inStageOrder(run.stageRuns);
+
+/**
+ * An application's preflight outcome. An absent one counts as blocked:
+ * nothing offers to start an application whose readiness is not known.
+ */
+export const preflightStatus = (migration: {
+  preflight?: ApplicationPreflightStatus;
+}): ApplicationPreflightStatus => migration.preflight ?? "blocked";
+
+/** True when the preflight lets the application start a migration. */
+export const isPreflightReady = (migration: {
+  preflight?: ApplicationPreflightStatus;
+}) => preflightStatus(migration) === "ready";
 
 /**
  * Display status of an application's migration. Precedence is a product rule:
@@ -60,13 +108,14 @@ export const getMigrationDisplayStatus = (
   if (migration.runPhase === "Running") return "running";
   if (migration.runPhase === "Failed") return "failed";
   if (migration.runPhase === "Succeeded") return "succeeded";
-  if (migration.preflight === "blocked") return "preflightBlocked";
-  if (migration.preflight === "reviewRequired") return "reviewRequired";
+  const preflight = preflightStatus(migration);
+  if (preflight === "blocked") return "preflightBlocked";
+  if (preflight === "reviewRequired") return "reviewRequired";
   return "preflightReady";
 };
 
 /** A stage whose agent's model cannot be used yet, with what it resolved to. */
-export interface StageWithUnverifiedModel {
+interface StageWithUnverifiedModel {
   stage: PlanStage;
   /** Undefined when the stage's agent no longer exists. */
   agent?: Agent;
@@ -84,8 +133,7 @@ export const getStagesWithUnverifiedModel = (
   agents: Agent[],
   models: ModelProjection[]
 ): StageWithUnverifiedModel[] =>
-  [...plan.stages]
-    .sort((a, b) => a.order - b.order)
+  planStagesInOrder(plan)
     .map((stage) => {
       const agent = agents.find((candidate) => candidate.id === stage.agent.id);
       const model = models.find(
@@ -166,3 +214,152 @@ export const getApplicationPlans = (
   }
   return [...byId.values()];
 };
+
+/** A commit belongs to an application when it names it or names none. */
+export const isCommitOf = (
+  commit: ApplicationMigrationCommit,
+  applicationId: number | undefined
+) =>
+  commit.application == null ||
+  applicationId == null ||
+  commit.application.id === applicationId;
+
+/**
+ * When a stage awaiting approval stopped: its agent's last message. A
+ * `StageRun` has no completion time until it is approved, but the waiting
+ * is not the agent's work, so its clock stops there.
+ */
+const awaitingSince = (stageRun?: Pick<StageRun, "messages">) => {
+  const times = (stageRun?.messages ?? [])
+    .filter((message) => message.role === "agent")
+    .map((message) => Date.parse(message.timestamp));
+  return times.length > 0 ? Math.max(...times) : Number.NaN;
+};
+
+/** Seconds from `startedAt` to `end`, or undefined when either is unknown. */
+const secondsBetween = (startedAt: string | undefined, end: number) => {
+  if (!startedAt) return undefined;
+  const seconds = Math.round((end - Date.parse(startedAt)) / 1000);
+  return seconds >= 0 ? seconds : undefined;
+};
+
+/**
+ * The end of a run's or stage's clock: its completion, now while it is
+ * running, or `awaiting()` while it waits for approval. NaN for a finished
+ * one without a completion time.
+ */
+const clockEnd = (
+  { status, completedAt }: { status: RunStatus; completedAt?: string },
+  awaiting: () => number,
+  now: number
+) =>
+  completedAt
+    ? Date.parse(completedAt)
+    : status === "AwaitingApproval"
+      ? awaiting()
+      : TERMINAL_RUN_PHASES.includes(status)
+        ? Number.NaN
+        : now;
+
+/**
+ * Seconds a stage has taken: from start to completion, or to
+ * now while it is running. A stage awaiting approval stops at its agent's
+ * last message. Undefined while Pending, for a finished stage without a
+ * completion time and for an awaiting stage without messages. `StageRun`
+ * carries no duration field; this is the one place it is derived.
+ */
+export function stageRunDurationSeconds(
+  stageRun: Pick<StageRun, "status" | "startedAt" | "completedAt" | "messages">,
+  now: number = Date.now()
+): number | undefined {
+  if (stageRun.status === "Pending") return undefined;
+  return secondsBetween(
+    stageRun.startedAt,
+    clockEnd(stageRun, () => awaitingSince(stageRun), now)
+  );
+}
+
+/**
+ * Seconds a plan run has taken: from start to completion, or to
+ * now while it is running. A run awaiting approval stops where its awaiting
+ * stage stopped, so the wait for a decision does not count. Undefined while
+ * Pending (a pending run's `startedAt` is not a start; see
+ * docs/agentic-handoff.md), for a finished run without a completion time and
+ * for an awaiting run whose stage has no messages. `PlanRun` carries no
+ * duration field; this is the one place it is derived.
+ */
+export function planRunDurationSeconds(
+  planRun: Pick<PlanRun, "status" | "startedAt" | "completedAt"> & {
+    stageRuns: Pick<StageRun, "status" | "messages">[];
+  },
+  now: number = Date.now()
+): number | undefined {
+  if (planRun.status === "Pending") return undefined;
+  return secondsBetween(
+    planRun.startedAt,
+    clockEnd(
+      planRun,
+      () =>
+        awaitingSince(
+          planRun.stageRuns.find((s) => s.status === "AwaitingApproval")
+        ),
+      now
+    )
+  );
+}
+
+/** Where a plan run is: one of its stages and that stage's place in the run. */
+interface CurrentStage {
+  stageRun: StageRun;
+  /** 1-based position in stage order. */
+  position: number;
+  total: number;
+}
+
+/**
+ * The stage a plan run is at, for the run status line ("Stage n of m:
+ * {stage}") and the runs table: the stage awaiting
+ * approval, else the running one, else the failed one. Undefined while no
+ * stage is in one of these states (a pending or succeeded run).
+ */
+export function getCurrentStage(planRun: PlanRun): CurrentStage | undefined {
+  const stageRuns = getOrderedStageRuns(planRun);
+  for (const status of ["AwaitingApproval", "Running", "Failed"] as const) {
+    const index = stageRuns.findIndex((stageRun) => stageRun.status === status);
+    if (index >= 0) {
+      return {
+        stageRun: stageRuns[index],
+        position: index + 1,
+        total: stageRuns.length,
+      };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * True when the run includes an application that is a member of the
+ * archetype. Membership is the Hub's current `archetype.applications`, not
+ * the migration path of the run's plan: a plan without a path, or one plan
+ * run on applications of several archetypes, still counts for each of them.
+ */
+export const runTouchesArchetype = (
+  run: Pick<PlanRun, "applications">,
+  archetype: Pick<Archetype, "applications">
+): boolean => {
+  const members = new Set(
+    (archetype.applications ?? []).map((application) => application.id)
+  );
+  return run.applications.some((application) => members.has(application.id));
+};
+
+/** The archetypes the run touches (see `runTouchesArchetype`), by name. */
+export const runArchetypes = <
+  T extends Pick<Archetype, "name" | "applications">,
+>(
+  run: Pick<PlanRun, "applications">,
+  archetypes: T[]
+): T[] =>
+  archetypes
+    .filter((archetype) => runTouchesArchetype(run, archetype))
+    .sort((a, b) => a.name.localeCompare(b.name));

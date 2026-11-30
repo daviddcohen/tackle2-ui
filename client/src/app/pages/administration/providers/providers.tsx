@@ -42,6 +42,7 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
+import { deleteActionProps } from "@app/components/action-props";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import {
@@ -50,11 +51,10 @@ import {
 } from "@app/pages/agentic/components/agentic-status";
 import {
   useDeleteProviderMutation,
-  useFetchGateways,
+  useFetchModels,
   useFetchProviders,
 } from "@app/queries/agentic";
-import { providersWriteScopes } from "@app/scopes";
-import { deleteActionProps } from "@app/utils/agentic";
+import { agenticGatewaysWriteScopes } from "@app/scopes";
 import {
   getAxiosErrorMessage,
   openModalAfterMenuClose,
@@ -69,15 +69,15 @@ import {
 const ProvidersPage: React.FC = () => {
   const { t } = useTranslation();
   const { pushNotification } = React.useContext(NotificationsContext);
-  const canManageProviders = useHasSomeScopes(providersWriteScopes);
+  const canManageProviders = useHasSomeScopes(agenticGatewaysWriteScopes);
 
   const { providers, isFetching, isLoading, fetchError } = useFetchProviders();
   // Usage comes from the models query: never "Not used" or an enabled Delete before it succeeded.
   const {
-    gateways: models,
+    models,
     isSuccess: isModelsLoaded,
     fetchError: modelsError,
-  } = useFetchGateways();
+  } = useFetchModels();
   const getModels = (provider: Provider) =>
     models
       .filter((model) => model.provider.id === provider.id)

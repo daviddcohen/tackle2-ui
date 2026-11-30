@@ -27,7 +27,7 @@ import {
   Tabs,
 } from "@patternfly/react-core";
 
-import { DEFAULT_REFETCH_INTERVAL, isAgenticEnabled } from "@app/Constants";
+import { isAgenticEnabled } from "@app/Constants";
 import { DevPaths } from "@app/Paths";
 import { useHasSomeScopes } from "@app/auth";
 import { ApplicationDependenciesForm } from "@app/components/ApplicationDependenciesFormContainer/ApplicationDependenciesForm";
@@ -35,24 +35,25 @@ import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { PageHeader } from "@app/components/PageHeader";
 import { DrawerTabContent, ReviewFields } from "@app/components/detail-drawer";
+import {
+  DetailTabPanel,
+  EntityDetailLoading,
+  EntityDetailUnavailable,
+} from "@app/components/entity-detail/entity-detail";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import {
   ManageSkillsModal,
   ManageSkillsTarget,
   useCanManageSkills,
 } from "@app/pages/agentic/components/manage-skills-modal";
-import {
-  DetailTabPanel,
-  EntityDetailLoading,
-  EntityDetailUnavailable,
-} from "@app/pages/agentic/entity-detail";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
-import { isNotFoundError } from "@app/queries/agentic";
+import { MIGRATION_TAB } from "@app/pages/applications/paths";
 import {
   useBulkDeleteApplicationMutation,
   useFetchApplicationById,
 } from "@app/queries/applications";
 import { useDeleteAssessmentMutation } from "@app/queries/assessments";
+import { isNotFoundError } from "@app/queries/retry";
 import { useDeleteReviewMutation } from "@app/queries/reviews";
 import {
   TaskStates,
@@ -83,7 +84,6 @@ import { TabTagsContent } from "../application-detail-drawer/tab-tags-content";
 import { TabTasksContent } from "../application-detail-drawer/tab-tasks-content";
 import { ApplicationFormModal } from "../application-form";
 import { ApplicationIdentityModal } from "../application-identity-form/application-identity-modal";
-import { MIGRATION_TAB } from "../components/agentic-migration/paths";
 import { GenerateAssetsWizard } from "../generate-assets-wizard";
 import { RetrieveConfigWizard } from "../retrieve-config-wizard";
 import {
@@ -171,19 +171,12 @@ const ApplicationDetail: React.FC<{ applicationId: number }> = ({
   const [skillsTarget, setSkillsTarget] =
     React.useState<ManageSkillsTarget | null>(null);
 
-  // Stop polling once the application cannot be read: a refetch of a query
-  // that never had data puts it back into the loading state, which would make
-  // the page flip between "Loading" and "not found".
-  const [isPollingStopped, setIsPollingStopped] = React.useState(false);
+  // Polling stops by itself once the application cannot be read at all.
   const { application: baseApplication, fetchError: applicationsFetchError } =
     useFetchApplicationById(
       // An id that can never exist is not asked for.
-      isValidId ? applicationId : undefined,
-      isPollingStopped ? false : DEFAULT_REFETCH_INTERVAL
+      isValidId ? applicationId : undefined
     );
-  if (applicationsFetchError != null && !baseApplication && !isPollingStopped) {
-    setIsPollingStopped(true);
-  }
   const isNotFound = isNotFoundError(applicationsFetchError);
   const { tasks } = useFetchTaskDashboard();
   const baseApplications = React.useMemo(

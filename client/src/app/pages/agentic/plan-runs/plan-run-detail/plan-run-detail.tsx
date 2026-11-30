@@ -7,29 +7,30 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { DevPaths } from "@app/Paths";
 import {
   PlanRun,
+  durationFallbackKey,
+  getCurrentStage,
   getOrderedStageRuns,
-  isTerminalRunPhase,
+  getStageAttention,
+  planRunDurationSeconds,
   stageAgentRunsOf,
   stageAttentionApplications,
 } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
-import { LinkTarget, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import {
   EntityDetailLoading,
   EntityDetailUnavailable,
-} from "@app/pages/agentic/entity-detail";
-import { targetProfilePath } from "@app/pages/agentic/entity-paths";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
-import { useFetchPlanRun } from "@app/queries/agentic";
-import { useFetchPlanRunAgentRuns } from "@app/queries/agentic-observability";
-import { agenticWorkflowRunsWriteScopes } from "@app/scopes";
+} from "@app/components/entity-detail/entity-detail";
+import { LinkTarget, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { targetProfilePath } from "@app/pages/archetypes/paths";
 import {
-  formatDuration,
-  getCurrentStage,
-  planRunDurationSeconds,
-} from "@app/utils/agentic";
+  useFetchPlanRun,
+  useFetchPlanRunAgentRuns,
+} from "@app/queries/agentic";
+import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
+import { formatDuration } from "@app/utils/agentic";
 import { formatDate } from "@app/utils/utils";
 
 import {
@@ -40,10 +41,7 @@ import {
 } from "../../components/detail-section";
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
 import { searchWithFrom } from "../../components/skill-origin";
-import {
-  StageAttentionAlert,
-  getStageAttention,
-} from "../../components/stage-attention-alert";
+import { StageAttentionAlert } from "../../components/stage-attention-alert";
 import { StageRunsTable } from "../../components/stage-runs-table";
 import {
   EVERY_STAGE_COLLAPSE_AFTER,
@@ -187,7 +185,7 @@ const PlanRunDetail: React.FC = () => {
   const { t } = useTranslation();
   const { runId = "" } = useParams<"runId">();
 
-  const canManageRun = useHasSomeScopes(agenticWorkflowRunsWriteScopes);
+  const canManageRun = useHasSomeScopes(agenticWorkflowRunsCreateScopes);
 
   const { planRun, isLoading, fetchError, isNotFound } = useFetchPlanRun(runId);
   const {
@@ -331,15 +329,7 @@ const PlanRunDetail: React.FC = () => {
       duration != null ? (
         formatDuration(duration)
       ) : (
-        <EmptyTextMessage
-          message={
-            planRun.status === "Pending"
-              ? t("terms.notStarted")
-              : isTerminalRunPhase(planRun.status)
-                ? t("agentic.common.unavailable")
-                : t("agentic.stageRunsTable.notFinished")
-          }
-        />
+        <EmptyTextMessage message={t(durationFallbackKey(planRun.status))} />
       ),
     ],
     [

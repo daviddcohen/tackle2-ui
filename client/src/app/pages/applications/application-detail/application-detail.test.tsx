@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { Application } from "@app/api/models";
-import { skillsWriteScopes } from "@app/scopes";
+import { agenticSkillsWriteScopes } from "@app/scopes";
 import { createLocationProbe } from "@app/test-config/location-probe";
 import { render, screen } from "@app/test-config/test-utils";
 
@@ -42,7 +42,7 @@ jest.mock("@app/Constants", () => ({
 jest.mock("@app/auth", () => ({
   ...jest.requireActual("@app/auth"),
   useHasSomeScopes: (scopes: string[]) =>
-    scopes === skillsWriteScopes ? mockState.canManageSkills : true,
+    scopes === agenticSkillsWriteScopes ? mockState.canManageSkills : true,
 }));
 
 const mockApplicationBase: Application = {

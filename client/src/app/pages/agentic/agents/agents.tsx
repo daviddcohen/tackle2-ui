@@ -41,17 +41,23 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
+import {
+  deleteActionProps,
+  disabledActionProps,
+} from "@app/components/action-props";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { LinkTarget, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import {
   useDeleteAgentMutation,
   useFetchAgents,
-  useFetchGateways,
   useFetchMigrationPlans,
+  useFetchModels,
 } from "@app/queries/agentic";
-import { agenticAgentRunsWriteScopes, agentsWriteScopes } from "@app/scopes";
-import { deleteActionProps, disabledActionProps } from "@app/utils/agentic";
+import {
+  agenticAgentRunsCreateScopes,
+  agenticAgentsWriteScopes,
+} from "@app/scopes";
 import {
   getAxiosErrorMessage,
   openModalAfterMenuClose,
@@ -144,8 +150,8 @@ const AgentPlansCell: React.FC<{
 export const AgentsPage: React.FC = () => {
   const { t } = useTranslation();
   const { to } = useBreadcrumbs(t("sidebar.agents"), []);
-  const canManageAgents = useHasSomeScopes(agentsWriteScopes);
-  const canTestAgents = useHasSomeScopes(agenticAgentRunsWriteScopes);
+  const canManageAgents = useHasSomeScopes(agenticAgentsWriteScopes);
+  const canTestAgents = useHasSomeScopes(agenticAgentRunsCreateScopes);
   const { pushNotification } = React.useContext(NotificationsContext);
 
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] =
@@ -186,11 +192,11 @@ export const AgentsPage: React.FC = () => {
     isSuccess: hasPlans,
   } = useFetchMigrationPlans();
   const {
-    gateways,
+    models,
     isLoading: isLoadingGateways,
-    fetchError: gatewaysError,
-  } = useFetchGateways();
-  const isGatewayUnavailable = gatewaysError != null && gateways.length === 0;
+    fetchError: modelsError,
+  } = useFetchModels();
+  const isGatewayUnavailable = modelsError != null && models.length === 0;
 
   const deleteBlockedReason = useAgentDeleteBlockedReason();
   const hasRowActions = canManageAgents || canTestAgents;
@@ -445,7 +451,7 @@ export const AgentsPage: React.FC = () => {
                         >
                           <AgentModel
                             model={agent.model}
-                            gateway={gateways.find(
+                            gateway={models.find(
                               (gateway) => gateway.id === agent.model.id
                             )}
                             isGatewayUnavailable={isGatewayUnavailable}

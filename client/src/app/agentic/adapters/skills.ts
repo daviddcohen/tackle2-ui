@@ -3,7 +3,6 @@
  * and Skill collection <-> SkillCollection (`/hub/agentic/skillcollections`).
  */
 import type * as Crd from "@app/api/agentic/contract";
-import { isOperatorManaged } from "@app/utils/agentic";
 import { skillSourceKind } from "@app/utils/skills";
 
 import {
@@ -15,7 +14,12 @@ import {
   SkillSourceType,
 } from "../types";
 
-import { NameIndex, toEntityId, toEntityRef } from "./common";
+import {
+  NameIndex,
+  isOperatorManaged,
+  toEntityId,
+  toEntityRef,
+} from "./common";
 
 const SOURCE_TYPES = {
   inline: "inline",

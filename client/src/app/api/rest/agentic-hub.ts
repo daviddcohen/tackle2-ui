@@ -52,9 +52,9 @@
  * - Hub errors other than NotFound (AlreadyExists, CRD validation, RBAC)
  *   arrive as 500 with the Kubernetes message.
  */
+import { isOperatorManaged } from "@app/agentic/adapters/common";
 import { RESOURCE_NAME_PATTERN } from "@app/api/agentic/contract";
 import type * as Crd from "@app/api/agentic/contract";
-import { isOperatorManaged } from "@app/utils/agentic";
 import { parseSkillFrontmatter } from "@app/utils/skills";
 
 import {

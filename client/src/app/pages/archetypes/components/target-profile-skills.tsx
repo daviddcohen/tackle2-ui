@@ -6,8 +6,8 @@ import { DevPaths } from "@app/Paths";
 import type { Skill } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
-import { useLoadPolicyMarker } from "@app/pages/agentic/components/attached-skills-list";
 import { LinkLabels } from "@app/pages/agentic/components/detail-section";
+import { useLoadPolicyMarker } from "@app/pages/agentic/components/load-policy-marker";
 import { universalComparator } from "@app/utils/utils";
 
 export interface TargetProfileSkillsProps {

@@ -24,12 +24,12 @@ import { useHasSomeScopes } from "@app/auth";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { DrawerTabContent } from "@app/components/detail-drawer";
 import { LabelsFromItems } from "@app/components/labels/labels-from-items/labels-from-items";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import {
   targetProfilePath,
   targetProfilesPath,
-} from "@app/pages/agentic/entity-paths";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
+} from "@app/pages/archetypes/paths";
 import { archetypesWriteScopes } from "@app/scopes";
 
 import { useTargetProfilePlans } from "../hooks/useTargetProfilePlans";

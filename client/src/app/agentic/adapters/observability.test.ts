@@ -16,6 +16,10 @@ import * as path from "path";
 import * as yaml from "js-yaml";
 
 import type * as Crd from "@app/api/agentic/contract";
+import type {
+  ProposedAgentRun,
+  ProposedAgentRunStatus,
+} from "@app/api/agentic/proposed";
 
 import {
   RecordedTranscriptLine,
@@ -335,9 +339,9 @@ describe("foldTranscript", () => {
 });
 
 const agentRun = (
-  status: Crd.AgentRunStatus,
+  status: ProposedAgentRunStatus,
   execution: Crd.ExecutionSpec = { mode: "auto", maxTurns: 150 }
-): Crd.AgentRun => ({
+): ProposedAgentRun => ({
   apiVersion: "konveyor.io/v1alpha1",
   kind: "AgentRun",
   metadata: { name: "run-1-migrate" },
@@ -409,7 +413,7 @@ describe("toAgentRunUsage", () => {
     });
   });
 
-  it("prefers ADR 0021 status.usage: cost parsed, zero count kept, zero context dropped", () => {
+  it("prefers the proposed status.usage: cost parsed, zero count kept, zero context dropped", () => {
     const typed = agentRun({
       ...succeeded.status,
       usage: {

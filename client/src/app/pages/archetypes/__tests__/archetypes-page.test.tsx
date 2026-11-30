@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 
 import { Archetype } from "@app/api/models";
 import { ManageSkillsModal } from "@app/pages/agentic/components/manage-skills-modal";
-import { skillsWriteScopes } from "@app/scopes";
+import { agenticSkillsWriteScopes } from "@app/scopes";
 import { render, screen, within } from "@app/test-config/test-utils";
 
 import Archetypes from "../archetypes-page";
@@ -43,7 +43,7 @@ jest.mock("@app/pages/agentic/components/manage-skills-modal", () => {
 jest.mock("@app/auth", () => ({
   ...jest.requireActual("@app/auth"),
   useHasSomeScopes: (scopes: string[]) =>
-    scopes === skillsWriteScopes ? mockState.canManageSkills : true,
+    scopes === agenticSkillsWriteScopes ? mockState.canManageSkills : true,
 }));
 
 const mockArchetype: Archetype = {

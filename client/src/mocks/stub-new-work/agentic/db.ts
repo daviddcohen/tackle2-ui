@@ -12,10 +12,8 @@
  */
 import {
   Agent,
-  AgentTestRun,
   EntityId,
   EntityRef,
-  ExecutionPolicy,
   HubRef,
   HubSkillAssociation,
   HubSkillAssociationScope,
@@ -33,6 +31,8 @@ import { mockArchetypes } from "@mocks/stub-new-work/archetypes";
 import { mockIdentities } from "@mocks/stub-new-work/dev-support";
 
 import {
+  type ExecutionPolicy,
+  type MockAgentTestRun,
   mockAgentTestRuns,
   mockAgents,
   mockExecutionPolicy,
@@ -101,7 +101,7 @@ interface AgenticDb {
    * the client's cache and would silently undo an assignment.
    */
   targetProfilePlans: Record<number, EntityId>;
-  agentTestRuns: AgentTestRun[];
+  agentTestRuns: MockAgentTestRun[];
   executionPolicy: ExecutionPolicy;
   /** Ids that came from fixtures (used by the `initial` scenario). */
   seeded: Record<EntityKind, Set<EntityId>>;

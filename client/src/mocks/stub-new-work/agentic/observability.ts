@@ -66,13 +66,12 @@ import {
   AgentRunLogChunk,
   AgentRunRecordingStatus,
   AgentRunTranscript,
-  AgentTestRun,
-  ControllerRunPhase,
   EntityId,
   HubRef,
   ModelProjection,
   PlanRun,
   RECORDING_SKIP_REASONS,
+  RunStatus,
   SkillLoadPolicy,
   StageAgentRun,
   StageMessage,
@@ -101,6 +100,7 @@ import { getAgentTestRun } from "./catalog";
 import { badRequest, db, findApplication, notFound } from "./db";
 import * as execution from "./execution";
 import {
+  type MockAgentTestRun,
   mockAgentTestRuns,
   mockAgents,
   mockGateways,
@@ -214,7 +214,7 @@ interface StageContext {
   /** Position of `application` in the run's applications. */
   applicationIndex: number;
   /** This agent run's phase (see `applicationPhase`). */
-  phase: ControllerRunPhase;
+  phase: RunStatus;
   completedAt?: string;
   /** `terminationData.stopReason` source: the stage output, when it is this run's. */
   output?: string;
@@ -225,7 +225,7 @@ interface StageContext {
   terminal: boolean;
   timeline: Timeline;
   /** Set for an agent test run: the run this context plays. */
-  testRun?: AgentTestRun;
+  testRun?: MockAgentTestRun;
 }
 
 /**
@@ -289,7 +289,7 @@ const agentRunNames = (run: PlanRun): string[][] => {
 const applicationPhase = (
   stage: StageRun,
   applicationIndex: number
-): ControllerRunPhase =>
+): RunStatus =>
   applicationIndex > 0 &&
   (stage.status === "Failed" || stage.status === "AwaitingApproval")
     ? "Succeeded"
@@ -392,7 +392,7 @@ const otherApplicationEnd = (stage: StageRun) => {
 const timelineFor = (
   run: PlanRun,
   stage: StageRun,
-  phase: ControllerRunPhase,
+  phase: RunStatus,
   completedAt: string | undefined,
   now: number
 ): Timeline => {
@@ -485,7 +485,10 @@ const TEST_RUN_FAILURE =
  * the added ones (the proposed run-level skills field). A seeded test run
  * ran the whole script; one started in the prototype stopped after 3 s.
  */
-const testRunContext = (testRun: AgentTestRun, now: number): StageContext => {
+const testRunContext = (
+  testRun: MockAgentTestRun,
+  now: number
+): StageContext => {
   const isSeeded = mockAgentTestRuns.some(({ id }) => id === testRun.id);
   const completedAt = isTerminalRunPhase(testRun.phase)
     ? new Date(
@@ -532,7 +535,7 @@ const testRunContext = (testRun: AgentTestRun, now: number): StageContext => {
     name,
     planId: "",
     planName: "",
-    applications: testRun.application.id !== 0 ? [testRun.application] : [],
+    applications: testRun.application != null ? [testRun.application] : [],
     status: testRun.phase,
     targetBranch: "main",
     startedAt: testRun.startedAt,
