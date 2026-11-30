@@ -518,6 +518,11 @@ test.describe("Excluding skills and picking the target profile for a run", () =>
     await expect(page).toHaveURL(/\/stages\//);
     await page.getByRole("tab", { name: "Logs", exact: true }).click();
     const log = main(page).getByRole("region", { name: / log$/ });
+    // The toolbar moves into the log viewer when the first lines arrive, and
+    // an open container menu is drawn again there: open it after that.
+    await expect(
+      log.locator(".pf-v6-c-log-viewer__text").first()
+    ).toBeVisible();
     await log.getByRole("button", { name: /^Container: / }).click();
     await page.getByRole("option", { name: /^Skill loader/ }).click();
     const loader = main(page).getByRole("region", { name: "Skill loader log" });
