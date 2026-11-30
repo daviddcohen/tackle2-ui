@@ -30,7 +30,7 @@ import {
 import { Application } from "@app/api/models";
 import { mockApplicationArray } from "@mocks/stub-new-work/applications";
 import { mockArchetypes } from "@mocks/stub-new-work/archetypes";
-import { mockIdentities } from "@mocks/stub-new-work/prototype-support";
+import { mockIdentities } from "@mocks/stub-new-work/dev-support";
 
 import {
   mockAgentTestRuns,

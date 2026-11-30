@@ -1,11 +1,12 @@
 /**
  * Administration > Models (pages/agentic/models): list, row actions, the
  * create/edit form and how a rename reaches the Agents list. Route access by
- * persona is covered in navigation/routes.spec.ts.
+ * role is covered in navigation/routes.spec.ts.
  */
 import type { Page } from "@playwright/test";
 
 import {
+  afterClock,
   breadcrumb,
   breadcrumbTitles,
   dataRows,
@@ -13,8 +14,9 @@ import {
   expect,
   expectHealthy,
   expectTooltipOnHover,
+  expectVisibleAfterClock,
   field,
-  gotoProto,
+  gotoWorld,
   mainHeading,
   openRowActions,
   pickTypeahead,
@@ -45,7 +47,7 @@ const createModel = async (page: Page, name: string, description = "") => {
 
 test.describe("Models list", () => {
   test.beforeEach(async ({ page }) => {
-    await gotoProto(page, "/models", { persona: "platformEngineer" });
+    await gotoWorld(page, "/models", { role: "admin" });
     await expect(dataRows(page)).toHaveCount(5);
   });
 
@@ -271,7 +273,9 @@ test.describe("Models list", () => {
 
 test.describe("Model form", () => {
   test.beforeEach(async ({ page }) => {
-    await gotoProto(page, "/models", { persona: "platformEngineer" });
+    // Time flows as usual; a test moves it on to see the list poll.
+    await page.clock.install();
+    await gotoWorld(page, "/models", { role: "admin" });
     await expect(dataRows(page)).toHaveCount(5);
     await page.getByRole("button", { name: "Create model" }).click();
   });
@@ -359,7 +363,9 @@ test.describe("Model form", () => {
     await expect(row).toContainText("Pending");
     await expect(row).toContainText("claude-sonnet-4-6");
     // mock flips to verified after ~2.5s; the list polls every 3s
-    await expect(row).toContainText("Verified", { timeout: 15000 });
+    await expect
+      .poll(afterClock(page, 3, () => row.textContent()))
+      .toContain("Verified");
   });
 
   // Regression guard: model-form.tsx onSubmit used to hardcode an empty description
@@ -448,8 +454,8 @@ test.describe("Model form", () => {
 
 test.describe("Models scenarios and access", () => {
   test("initial scenario shows the empty state", async ({ page }) => {
-    await gotoProto(page, "/models", {
-      persona: "platformEngineer",
+    await gotoWorld(page, "/models", {
+      role: "admin",
       scenario: "initial",
     });
     await expect(page.getByText("No models yet")).toBeVisible();
@@ -469,8 +475,8 @@ test.describe("Models scenarios and access", () => {
   test("partial configuration shows every model pending verification", async ({
     page,
   }) => {
-    await gotoProto(page, "/models", {
-      persona: "platformEngineer",
+    await gotoWorld(page, "/models", {
+      role: "admin",
       scenario: "partialConfiguration",
     });
     await expect(dataRows(page)).toHaveCount(5);
@@ -482,19 +488,18 @@ test.describe("Models scenarios and access", () => {
   test("API error scenario shows an error state, not an empty state", async ({
     page,
   }) => {
-    await gotoProto(page, "/models", {
-      persona: "platformEngineer",
-      scenario: "apiError",
+    await page.clock.install();
+    await gotoWorld(page, "/models", {
+      role: "admin",
+      apiError: true,
     });
     // react-query retries 3x before surfacing the error (~7s)
-    await expect(page.getByText("Unable to connect")).toBeVisible({
-      timeout: 20000,
-    });
+    await expectVisibleAfterClock(page, page.getByText("Unable to connect"));
     await expect(page.getByText("No models yet")).toHaveCount(0);
   });
 
   test("model rename is reflected on the Agents list", async ({ page }) => {
-    await gotoProto(page, "/models", { persona: "platformEngineer" });
+    await gotoWorld(page, "/models", { role: "admin" });
     await openRowActions(page, "Llama 3.3 70B");
     await page.getByRole("menuitem", { name: "Edit" }).click();
     await field(dialog(page), "Name").fill("Llama Renamed");

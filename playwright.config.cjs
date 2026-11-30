@@ -1,38 +1,38 @@
 /* global process, require, module */
 /**
- * Playwright specs for the agentic prototype (MOCK=stub), in ./e2e.
- * Upstream's end-to-end suite is Cypress (./cypress); these specs cover the
- * prototype's flows only.
+ * Playwright specs for the agentic UI against the in-page mock API
+ * (MOCK=stub), in ./e2e. Upstream's end-to-end suite is Cypress (./cypress);
+ * these specs cover the agentic pages and flows.
  *
- *   npm run test:e2e:prototype
+ *   npm run test:e2e:mock
  *
- * starts the mock-backed dev server on port 9000 (or reuses one already
- * running there). To test another server, point PLAYWRIGHT_BASE_URL at it:
+ * starts its own mock-backed dev server on port 9020 (or reuses one already
+ * running there), so it never takes over a developer's dev server on 9000.
+ * In CI, PLAYWRIGHT_BASE_URL is required.
+ * To test another server, point PLAYWRIGHT_BASE_URL at it:
  *
- *   PLAYWRIGHT_BASE_URL=http://127.0.0.1:7013 npm run test:e2e:prototype
- *
- * The base URL may carry a base path (the static build for GitHub Pages is
- * served under /tackle2-ui/); it is normalized to end with "/" so relative
- * paths resolve under it:
- *
- *   PLAYWRIGHT_BASE_URL=http://127.0.0.1:7401/tackle2-ui/ npm run test:e2e:prototype
+ *   PLAYWRIGHT_BASE_URL=http://127.0.0.1:7013 npm run test:e2e:mock
  *
  * PLAYWRIGHT_ALL_BROWSERS=true adds Firefox and WebKit projects that run the
  * @smoke tests only (the full suite runs in Chromium):
  *
- *   PLAYWRIGHT_ALL_BROWSERS=true PLAYWRIGHT_BASE_URL=https://daviddcohen.github.io/tackle2-ui/ \
- *     npm run test:e2e:prototype -- --grep @smoke
+ *   PLAYWRIGHT_ALL_BROWSERS=true npm run test:e2e:mock -- --grep @smoke
  */
 const { defineConfig, devices } = require("@playwright/test");
 
-const rawBaseURL =
+const DEFAULT_PORT = 9020;
+const baseURL =
   process.env.PLAYWRIGHT_BASE_URL ??
   process.env.PW_BASE ??
-  "http://localhost:9000";
-const baseURL = rawBaseURL.endsWith("/") ? rawBaseURL : `${rawBaseURL}/`;
+  `http://127.0.0.1:${DEFAULT_PORT}`;
 const allBrowsers = process.env.PLAYWRIGHT_ALL_BROWSERS === "true";
 const useExternalServer =
   process.env.PLAYWRIGHT_BASE_URL != null || process.env.PW_BASE != null;
+if (process.env.CI && !useExternalServer) {
+  throw new Error(
+    "Set PLAYWRIGHT_BASE_URL in CI: the suite does not start its own server there."
+  );
+}
 
 module.exports = defineConfig({
   testDir: "./e2e",
@@ -53,8 +53,7 @@ module.exports = defineConfig({
   webServer: useExternalServer
     ? undefined
     : {
-        command:
-          "MOCK=stub AUTH_REQUIRED=false npm run start:dev -w client -- --port 9000",
+        command: `MOCK=stub AUTH_REQUIRED=false npm run start:dev -w client -- --port ${DEFAULT_PORT} --host 127.0.0.1`,
         url: baseURL,
         reuseExistingServer: true,
         timeout: 180000,

@@ -5,7 +5,7 @@ import {
   mockBusinessServices,
   mockGenerators,
   mockIdentities,
-} from "@mocks/stub-new-work/prototype-support";
+} from "@mocks/stub-new-work/dev-support";
 
 import { resetAgenticDb } from "./db";
 import { getApplicationMigration } from "./execution";

@@ -4,14 +4,14 @@
 import type { Page } from "@playwright/test";
 
 import {
-  appPath,
   dataRows,
   dialog,
   expect,
   expectHealthy,
   expectTooltipOnHover,
+  expectVisibleAfterClock,
   field,
-  gotoProto,
+  gotoWorld,
   nextFrames,
   openRowActions,
   pickMulti,
@@ -22,7 +22,13 @@ import {
   toast,
 } from "../support";
 
-const ARCHITECT = "enterpriseArchitect" as const;
+const ARCHITECT = "architect" as const;
+/**
+ * Creating, editing and deleting agents takes the agents write scopes, which
+ * only the admin role holds (Hub role seed: architects and migrators read
+ * agents and start their test runs).
+ */
+const AGENT_MANAGER = "admin" as const;
 
 const openCreate = async (page: Page) => {
   await page.getByRole("button", { name: "Create agent" }).click();
@@ -36,9 +42,15 @@ const fillMinimalAgent = async (page: Page, name: string) => {
 
 test.describe("Agents list", () => {
   test.beforeEach(async ({ page }) => {
-    await gotoProto(page, "/agents", { persona: ARCHITECT });
+    await gotoWorld(page, "/agents", { role: ARCHITECT });
     await expect(dataRows(page)).toHaveCount(9);
   });
+
+  /** Reopens the list as the role that may delete agents. */
+  const openAsManager = async (page: Page) => {
+    await gotoWorld(page, "/agents", { role: AGENT_MANAGER });
+    await expect(dataRows(page)).toHaveCount(9);
+  };
 
   test("renders agents with model and skills summary", async ({
     page,
@@ -71,6 +83,7 @@ test.describe("Agents list", () => {
   test("agent used by plans cannot be deleted from the list (with reason)", async ({
     page,
   }) => {
+    await openAsManager(page);
     await openRowActions(page, "Migration Proposal Agent");
     const del = page.getByRole("menuitem", { name: "Delete" });
     await expect(del).toHaveAttribute("aria-disabled", "true");
@@ -78,6 +91,7 @@ test.describe("Agents list", () => {
   });
 
   test("unused agent can be deleted after confirmation", async ({ page }) => {
+    await openAsManager(page);
     await openRowActions(page, "Test Runner");
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await expect(dialog(page)).toContainText("Delete agent?");
@@ -89,20 +103,23 @@ test.describe("Agents list", () => {
     await expect(dataRows(page)).toHaveCount(8);
   });
 
-  test("hub migrator sees agents read-only", async ({ page }) => {
-    await gotoProto(page, "/agents", { persona: "hubMigrator" });
-    await expect(dataRows(page)).toHaveCount(9);
-    await expect(
-      page.getByRole("button", { name: "Create agent" })
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: /kebab toggle|row actions/i })
-    ).toHaveCount(0);
-  });
+  for (const role of ["architect", "migrator"] as const) {
+    test(`${role} can only test agents, not create, edit or delete them`, async ({
+      page,
+    }) => {
+      await gotoWorld(page, "/agents", { role });
+      await expect(dataRows(page)).toHaveCount(9);
+      await expect(
+        page.getByRole("button", { name: "Create agent" })
+      ).toHaveCount(0);
+      await openRowActions(page, "Test Runner");
+      await expect(page.getByRole("menuitem")).toHaveText(["Test agent"]);
+    });
+  }
 
   test("initial scenario shows the empty state", async ({ page }) => {
-    await gotoProto(page, "/agents", {
-      persona: ARCHITECT,
+    await gotoWorld(page, "/agents", {
+      role: ARCHITECT,
       scenario: "initial",
     });
     await expect(page.getByText("No agents yet")).toBeVisible();
@@ -111,7 +128,7 @@ test.describe("Agents list", () => {
 
 test.describe("Agent form", () => {
   test.beforeEach(async ({ page }) => {
-    await gotoProto(page, "/agents", { persona: ARCHITECT });
+    await gotoWorld(page, "/agents", { role: AGENT_MANAGER });
     await expect(dataRows(page)).toHaveCount(9);
     await openCreate(page);
   });
@@ -241,8 +258,8 @@ test.describe("Agent form", () => {
 test("with no verified model, Model is disabled and points to the models", async ({
   page,
 }) => {
-  await gotoProto(page, "/agents", {
-    persona: "platformEngineer",
+  await gotoWorld(page, "/agents", {
+    role: "admin",
     scenario: "partialConfiguration",
   });
   await openCreate(page);
@@ -256,7 +273,7 @@ test("with no verified model, Model is disabled and points to the models", async
 
 test.describe("Agent test modal", () => {
   test.beforeEach(async ({ page }) => {
-    await gotoProto(page, "/agents", { persona: ARCHITECT });
+    await gotoWorld(page, "/agents", { role: ARCHITECT });
     await expect(dataRows(page)).toHaveCount(9);
   });
 
@@ -294,7 +311,7 @@ test.describe("Agent test modal", () => {
       .getByRole("link", { name: "View test run" })
       .click();
     await expect(page).toHaveURL((url) =>
-      /^\/agents\/4\/test-runs\/[^/]+$/.test(appPath(url.pathname))
+      /^\/agents\/4\/test-runs\/[^/]+$/.test(url.pathname)
     );
     await expect(
       page.getByRole("heading", { level: 1, name: "Test run #4" })
@@ -335,7 +352,7 @@ test.describe("Agent detail", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, "/agents/1", { persona: ARCHITECT });
+    await gotoWorld(page, "/agents/1", { role: ARCHITECT });
     await expect(
       page.getByRole("heading", { level: 1, name: "Migration Proposal Agent" })
     ).toBeVisible();
@@ -352,7 +369,7 @@ test.describe("Agent detail", () => {
   });
 
   test("runs tab is deep-linkable", async ({ page }) => {
-    await gotoProto(page, "/agents/3?tab=runs", { persona: ARCHITECT });
+    await gotoWorld(page, "/agents/3?tab=runs", { role: ARCHITECT });
     await expect(page.getByRole("tab", { name: "Runs" })).toHaveAttribute(
       "aria-selected",
       "true"
@@ -373,7 +390,7 @@ test.describe("Agent detail", () => {
   test("a test run opens from the runs tab and shows its transcript", async ({
     page,
   }) => {
-    await gotoProto(page, "/agents/2?tab=runs", { persona: ARCHITECT });
+    await gotoWorld(page, "/agents/2?tab=runs", { role: ARCHITECT });
     const withSkills = page
       .getByRole("grid", { name: "Test runs" })
       .getByRole("row")
@@ -394,7 +411,7 @@ test.describe("Agent detail", () => {
   test("edit from detail updates the title and breadcrumb", async ({
     page,
   }) => {
-    await gotoProto(page, "/agents/4", { persona: ARCHITECT });
+    await gotoWorld(page, "/agents/4", { role: AGENT_MANAGER });
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
     await field(dialog(page), "Name").fill("Test Runner Renamed");
@@ -412,37 +429,37 @@ test.describe("Agent detail", () => {
   test("agent used by plans cannot be deleted from the detail page", async ({
     page,
   }) => {
-    await gotoProto(page, "/agents/1", { persona: ARCHITECT });
+    await gotoWorld(page, "/agents/1", { role: AGENT_MANAGER });
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     const del = page.getByRole("menuitem", { name: "Delete" });
     await expect(del).toHaveAttribute("aria-disabled", "true");
   });
 
   // Regression guard: agent-detail.tsx renders the Actions dropdown without a useHasSomeScopes(agentsWriteScopes) check
-  test("hub migrator gets no Edit/Delete actions on the detail page", async ({
+  test("migrator gets only Test agent, no Edit/Delete, on the detail page", async ({
     page,
   }) => {
-    await gotoProto(page, "/agents/1", { persona: "hubMigrator" });
+    await gotoWorld(page, "/agents/1", { role: "migrator" });
     await expect(
       page.getByRole("heading", { level: 1, name: "Migration Proposal Agent" })
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Actions", exact: true })
-    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Actions", exact: true }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Test agent"]);
   });
 
   // Regression guard: agent-detail.tsx reuses agentic.agent.emptyTitle ('No Agents yet' / 'Create an Agent...') for 404 and 503 alike
   test("unknown agent id shows a not-found message (not the list empty state)", async ({
     page,
   }) => {
-    await gotoProto(page, "/agents/99999", { persona: ARCHITECT });
-    await expect(page.getByText(/not found/i)).toBeVisible({ timeout: 20000 });
+    await page.clock.install();
+    await gotoWorld(page, "/agents/99999", { role: ARCHITECT });
+    await expectVisibleAfterClock(page, page.getByText(/not found/i));
     await expect(page.getByText("No agents yet")).toHaveCount(0);
   });
 
   // Regression guard: agent-detail.tsx casts searchParams.get('tab') without validation; ?tab=foo renders no tab content (skill-detail validates)
   test("invalid ?tab value falls back to the details tab", async ({ page }) => {
-    await gotoProto(page, "/agents/1?tab=foo", { persona: ARCHITECT });
+    await gotoWorld(page, "/agents/1?tab=foo", { role: ARCHITECT });
     await expect(page.getByRole("tab", { name: "Details" })).toHaveAttribute(
       "aria-selected",
       "true"
@@ -455,7 +472,7 @@ test.describe("Agent cross-entity consistency", () => {
   test("deleting an agent removes it from skill associations", async ({
     page,
   }) => {
-    await gotoProto(page, "/agents", { persona: ARCHITECT });
+    await gotoWorld(page, "/agents", { role: AGENT_MANAGER });
     await openRowActions(page, "Test Runner");
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await dialog(page).getByRole("button", { name: "Delete" }).click();
@@ -471,7 +488,7 @@ test.describe("Agent cross-entity consistency", () => {
   test("editing an agent after its model was renamed still saves", async ({
     page,
   }) => {
-    await gotoProto(page, "/models", { persona: "platformEngineer" });
+    await gotoWorld(page, "/models", { role: "admin" });
     await openRowActions(page, "Llama 3.3 70B");
     await page.getByRole("menuitem", { name: "Edit" }).click();
     await field(dialog(page), "Name").fill("Llama Renamed");

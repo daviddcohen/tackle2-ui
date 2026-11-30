@@ -30,6 +30,7 @@ import { server } from "@mocks/server";
 import { db, resetAgenticDb } from "./db";
 import { resetExecutionWorld } from "./execution";
 import handlers from "./handlers";
+import { setMockWorld } from "./mock-world";
 
 const statusOf = async (promise: Promise<unknown>) => {
   try {
@@ -86,7 +87,7 @@ beforeEach(() => {
   server.use(...handlers);
   resetAgenticDb();
   resetExecutionWorld();
-  window.history.replaceState({}, "", "/?protoScenario=configured");
+  setMockWorld({ scenario: "configured" });
 });
 
 describe("PUT /archetypes/:id/skills", () => {
@@ -216,7 +217,7 @@ describe("PUT .../skills in the initial scenario", () => {
     const profileRows = seededRows("targetProfile", 11);
     const applicationRows = seededRows("application", 1);
     expect(archetypeRows.length).toBeGreaterThan(0);
-    window.history.replaceState({}, "", "/?protoScenario=initial");
+    setMockWorld({ scenario: "initial" });
     expect(await getSkills()).toEqual([]);
     const created = await createSkill({
       name: "User skill",
@@ -247,7 +248,7 @@ describe("PUT .../skills in the initial scenario", () => {
       )
     ).toBe(`Skill "${archetypeRows[0]}" does not exist.`);
 
-    window.history.replaceState({}, "", "/?protoScenario=configured");
+    setMockWorld({ scenario: "configured" });
     const after = await getSkills();
     expect(skillIdsFor(after, "archetype", 1)).toEqual(
       [...archetypeRows, created.id].sort()

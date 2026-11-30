@@ -55,7 +55,7 @@ export const MasqueradeDevPanel: React.FC = () => {
             ref={toggleRef}
             id="masquerade-toggle"
             onClick={() => setIsOpen((o) => !o)}
-            aria-label={`${activePreset.label}, open masquerade developer panel`}
+            aria-label="Masquerade dev panel"
             icon={<UserIcon />}
           >
             {activePreset.label}

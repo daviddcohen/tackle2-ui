@@ -13,7 +13,7 @@ import {
   dialog,
   expect,
   expectHealthy,
-  gotoProto,
+  gotoWorld,
   main,
   mainHeading,
   openRowActions,
@@ -130,7 +130,7 @@ test.describe("Skill associations in the plan skill review", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, PLAN_PATH);
+    await gotoWorld(page, PLAN_PATH);
     await expect(stageSkillsGrid(main(page))).toBeVisible();
     await expect(stageSkillRows(main(page), SKILL)).toHaveCount(0);
 
@@ -181,7 +181,7 @@ test.describe("Skill associations in the plan skill review", () => {
   }) => {
     // Java 8 on OpenShift uses Java lift and shift, which a Java EE target
     // profile uses too: the skill reaches that plan's Every stage.
-    await gotoProto(page, `/archetypes/3/target-profiles`);
+    await gotoWorld(page, `/archetypes/3/target-profiles`);
     const profile = "Java 8 on OpenShift";
     const profileRow = rowByText(page, profile);
     await expect(profileRow).toContainText(SHARED_PLAN);
@@ -207,7 +207,7 @@ test.describe("Skill associations in the plan skill review", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, `${APPLICATION_PATH}?tab=skills`);
+    await gotoWorld(page, `${APPLICATION_PATH}?tab=skills`);
     await expect(applicationSkills(page)).toBeVisible();
     await expect(
       applicationSkills(page).getByRole("link", { name: OTHER_SKILL })
@@ -237,7 +237,8 @@ test.describe("Skill associations in the plan skill review", () => {
   test("collection edits from the skill and skill collection forms reach the plan page", async ({
     page,
   }) => {
-    await gotoProto(page, PLAN_PATH);
+    // Changing a collection's agents takes the agents write scopes (admin).
+    await gotoWorld(page, PLAN_PATH, { role: "admin" });
     await expect(stageSkillsGrid(main(page))).toBeVisible();
     await expect(stageSkillRows(main(page), SKILL)).toHaveCount(0);
     await expect(
@@ -294,7 +295,7 @@ test.describe("Skill associations in the plan skill review", () => {
   }) => {
     // Corporate coding standards: attached to three applications, nothing
     // else.
-    await gotoProto(page, "/skills/5?tab=usage");
+    await gotoWorld(page, "/skills/5?tab=usage");
     const section = main(page).getByRole("heading", {
       name: "Used in migration plans",
       exact: true,
@@ -325,7 +326,7 @@ test.describe("Skill associations in the plan skill review", () => {
       await openRowActions(page, row);
       await page.getByRole("menuitem", { name: MANAGE, exact: true }).click();
     };
-    await gotoProto(page, "/archetypes");
+    await gotoWorld(page, "/archetypes");
     await openRowActions(page, ARCHETYPE);
     await page.getByRole("menuitem", { name: MANAGE, exact: true }).click();
     await addSkillInModal(page, SKILL, `Skills for ${ARCHETYPE} updated`);
@@ -395,7 +396,7 @@ test.describe("Skill associations in the plan skill review", () => {
   test("Manage skills in the archetype drawer refreshes the drawer, then the plan page shows the skill", async ({
     page,
   }) => {
-    await gotoProto(page, "/archetypes");
+    await gotoWorld(page, "/archetypes");
     await rowByText(page, ARCHETYPE)
       .getByText(ARCHETYPE, { exact: true })
       .click();

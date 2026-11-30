@@ -266,9 +266,9 @@ describe("ApplicationDetail states", () => {
   });
 
   it("sends an id that is not a number to the inventory, keeping the query", () => {
-    const probe = renderPage("/applications/analysis-tab?protoPersona=x");
+    const probe = renderPage("/applications/analysis-tab?keep=1");
     expect(probe.location().pathname).toBe(DevPaths.applications);
-    expect(probe.location().search).toBe("?protoPersona=x");
+    expect(probe.location().search).toBe("?keep=1");
     expect(mockState.requestedIds).toEqual([]);
   });
 

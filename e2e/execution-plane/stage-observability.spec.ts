@@ -7,11 +7,12 @@
  * Mock timings (client/src/mocks/stub-new-work/agentic/observability.ts):
  * a running stage gets a new transcript step about every 5 s and a log line
  * about every second for 2.5 minutes after the world is seeded (every
- * `page.goto`); the transcript and logs poll every 3 s while it runs.
- * Assertions on growth wait up to 20 s: several poll cycles.
+ * `page.goto`); the transcript and logs poll every 3 s while it runs. The
+ * mock reads the page's clock, so tests that check growth install
+ * Playwright's fake clock and advance it instead of waiting.
  *
  * Stages used (run 1 = Java EE to Quarkus):
- * - running, protoStage 2: stage 2 (Migrate) is Running and recorded;
+ * - running, stage 2: stage 2 (Migrate) is Running and recorded;
  * - configured: stage 1 requires approval (transcript skipped), stage 2 has
  *   the very long saved log and an incomplete transcript with a gap, stage 3
  *   has a complete transcript;
@@ -21,26 +22,31 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   type Scenario,
+  advanceClock,
+  afterClock,
   breadcrumb,
   expect,
   fixtureGraph,
+  gotoWorld,
   main,
-  protoUrl,
   test,
 } from "../support";
 
-/** Growth arrives with the next polls (3 s) of a step (5 s) or line (1 s). */
-const GROWTH_TIMEOUT = 20_000;
+/** `read` after the next step (5 s) and its poll (3 s) of the fake clock. */
+const afterGrowth = <T>(page: Page, read: () => Promise<T>) =>
+  afterClock(page, 5, read);
 
 const STAGE_TABS = ["Details", "Transcript", "Logs", "YAML"] as const;
 
-const stageUrl = (
+/** Opens a stage run page in `scenario`. */
+const openStage = (
+  page: Page,
   runId: string,
   stageId: string,
   scenario: Scenario,
   options: { stage?: number; tab?: string } = {}
 ) =>
-  protoUrl(`/plan-runs/${runId}/stages/${stageId}`, {
+  gotoWorld(page, `/plan-runs/${runId}/stages/${stageId}`, {
     scenario,
     stage: options.stage,
     params: options.tab != null ? { tab: options.tab } : undefined,
@@ -160,7 +166,7 @@ test.describe("Stage tabs", () => {
   test("the stage page has Details, Transcript, Logs and YAML tabs, Details first", async ({
     page,
   }) => {
-    await page.goto(stageUrl("1", "3", "configured"));
+    await openStage(page, "1", "3", "configured");
     await expect(main(page).getByRole("tablist").getByRole("tab")).toHaveText([
       ...STAGE_TABS,
     ]);
@@ -177,7 +183,7 @@ test.describe("Stage tabs", () => {
     ["yaml", "YAML"],
   ] as const) {
     test(`?tab=${key} opens the ${name} tab`, async ({ page }) => {
-      await page.goto(stageUrl("1", "3", "configured", { tab: key }));
+      await openStage(page, "1", "3", "configured", { tab: key });
       await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
       // Only the open tab is mounted.
       await expect(tabPanel(page)).toHaveCount(1);
@@ -192,7 +198,7 @@ test.describe("Stage tabs", () => {
   }
 
   test("an unknown tab falls back to Details", async ({ page }) => {
-    await page.goto(stageUrl("1", "3", "configured", { tab: "nonsense" }));
+    await openStage(page, "1", "3", "configured", { tab: "nonsense" });
     await expect(tab(page, "Details")).toHaveAttribute("aria-selected", "true");
     await expect(
       page.getByRole("term").filter({ hasText: "Pod" })
@@ -202,7 +208,7 @@ test.describe("Stage tabs", () => {
   test("clicking a tab puts it in the URL, so a reload keeps it", async ({
     page,
   }) => {
-    await page.goto(stageUrl("1", "3", "configured"));
+    await openStage(page, "1", "3", "configured");
     await tab(page, "Logs").click();
     await expect(page).toHaveURL(/[?&]tab=logs\b/);
     await expect(logRegion(page)).toBeVisible();
@@ -215,7 +221,7 @@ test.describe("Stage tabs", () => {
   test("the tabs are reachable and selectable with the keyboard", async ({
     page,
   }) => {
-    await page.goto(stageUrl("1", "3", "configured"));
+    await openStage(page, "1", "3", "configured");
     await tab(page, "Details").focus();
     await page.keyboard.press("Tab");
     await expect(tab(page, "Transcript")).toBeFocused();
@@ -236,7 +242,7 @@ test.describe("Stage tabs", () => {
   // between tabs) does not work here or on any other tabbed page.
   test("arrow keys move between the tabs", async ({ page }) => {
     test.fail(true, "PatternFly Tabs have no arrow key navigation");
-    await page.goto(stageUrl("1", "3", "configured"));
+    await openStage(page, "1", "3", "configured");
     await tab(page, "Details").focus();
     await page.keyboard.press("ArrowRight");
     await expect(tab(page, "Transcript")).toBeFocused({ timeout: 2_000 });
@@ -253,7 +259,7 @@ test.describe("Stage tabs", () => {
         reads.push(request.url());
     });
     // Run 2, stage 5 (Migrate) waits for Analyze to be approved.
-    await page.goto(stageUrl("2", "5", "configured"));
+    await openStage(page, "2", "5", "configured");
     await expect(main(page).getByRole("tablist").getByRole("tab")).toHaveText([
       ...STAGE_TABS,
     ]);
@@ -279,7 +285,7 @@ test.describe("Stage tabs", () => {
     page,
   }) => {
     // Run 4 failed at Assess packaging, so stage 8 never started.
-    await page.goto(stageUrl("4", "8", "configured"));
+    await openStage(page, "4", "8", "configured");
     await expect(tabPanel(page)).toContainText(
       "This stage did not run because Assess packaging failed."
     );
@@ -294,13 +300,18 @@ test.describe("Stage tabs", () => {
 });
 
 test.describe("Auto-refresh while the stage runs", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.clock.install();
+  });
+
   test("the transcript gains entries without a reload and says when it was updated", async ({
     page,
   }) => {
     const [runId, stageId, scenario, options] = RUNNING_STAGE;
-    await page.goto(
-      stageUrl(runId, stageId, scenario, { ...options, tab: "transcript" })
-    );
+    await openStage(page, runId, stageId, scenario, {
+      ...options,
+      tab: "transcript",
+    });
     await expect(transcript(page)).toBeVisible();
     await expect(tabPanel(page)).toContainText(
       "Recording while the agent runs."
@@ -308,9 +319,7 @@ test.describe("Auto-refresh while the stage runs", () => {
     await expect(tabPanel(page)).toContainText(UPDATED_AGO);
     const before = await transcriptEntries(page).count();
     await expect
-      .poll(() => transcriptEntries(page).count(), {
-        timeout: GROWTH_TIMEOUT,
-      })
+      .poll(afterGrowth(page, () => transcriptEntries(page).count()))
       .toBeGreaterThan(before);
   });
 
@@ -318,9 +327,10 @@ test.describe("Auto-refresh while the stage runs", () => {
     page,
   }) => {
     const [runId, stageId, scenario, options] = RUNNING_STAGE;
-    await page.goto(
-      stageUrl(runId, stageId, scenario, { ...options, tab: "logs" })
-    );
+    await openStage(page, runId, stageId, scenario, {
+      ...options,
+      tab: "logs",
+    });
     await expect(logRegion(page)).toContainText(/Live from pod \S+\./);
     await expect(logRegion(page)).toContainText(UPDATED_AGO);
     await expect(
@@ -328,9 +338,7 @@ test.describe("Auto-refresh while the stage runs", () => {
     ).toBeVisible();
     const before = (await logView(page)).lastLine;
     await expect
-      .poll(async () => (await logView(page)).lastLine, {
-        timeout: GROWTH_TIMEOUT,
-      })
+      .poll(afterGrowth(page, async () => (await logView(page)).lastLine))
       .toBeGreaterThan(before);
     // Following: the newest line is the last one in view.
     await expect
@@ -342,7 +350,7 @@ test.describe("Auto-refresh while the stage runs", () => {
     page,
   }) => {
     const [runId, stageId, scenario, options] = RUNNING_STAGE;
-    await page.goto(stageUrl(runId, stageId, scenario, options));
+    await openStage(page, runId, stageId, scenario, options);
     await expect(tabPanel(page)).toContainText(
       "Refreshes while the agent runs."
     );
@@ -366,18 +374,6 @@ test.describe("Refresh stops on a finished stage", () => {
     return urls;
   };
 
-  /** Lets fetches started by fired timers reach the network layer. */
-  const flush = (page: Page) =>
-    page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
-
-  /** Advances the fake clock one second at a time. */
-  const advance = async (page: Page, seconds: number) => {
-    for (let second = 0; second < seconds; second++) {
-      await page.clock.runFor(1_000);
-      await flush(page);
-    }
-  };
-
   test.beforeEach(async ({ page }) => {
     await page.clock.install();
   });
@@ -387,16 +383,17 @@ test.describe("Refresh stops on a finished stage", () => {
   }) => {
     const urls = recordObservability(page);
     const [runId, stageId, scenario, options] = RUNNING_STAGE;
-    await page.goto(
-      stageUrl(runId, stageId, scenario, { ...options, tab: "transcript" })
-    );
+    await openStage(page, runId, stageId, scenario, {
+      ...options,
+      tab: "transcript",
+    });
     await expect(transcript(page)).toBeVisible();
     const transcriptReads = () =>
       urls.filter((url) => url.includes("/transcript")).length;
     const before = transcriptReads();
     await expect
       .poll(async () => {
-        await advance(page, 1);
+        await advanceClock(page, 1);
         return transcriptReads() - before;
       })
       .toBeGreaterThanOrEqual(2);
@@ -411,7 +408,7 @@ test.describe("Refresh stops on a finished stage", () => {
     }) => {
       const urls = recordObservability(page);
       // Run 1, stage 3 (Validate) succeeded: complete transcript, saved log.
-      await page.goto(stageUrl("1", "3", "configured", { tab: key }));
+      await openStage(page, "1", "3", "configured", { tab: key });
       await expect(content(page)).toBeVisible();
       if (key === "logs") {
         await expect(logRegion(page)).toContainText(
@@ -435,10 +432,10 @@ test.describe("Refresh stops on a finished stage", () => {
         )
         .toBe(true);
       // Let the final fetches settle before counting.
-      await advance(page, 1);
+      await advanceClock(page, 1);
       const text = await content(page).innerText();
       const settled = urls.length;
-      await advance(page, 30);
+      await advanceClock(page, 30);
       expect(urls.slice(settled), "observability requests").toEqual([]);
       expect(await content(page).innerText()).toBe(text);
     });
@@ -450,21 +447,22 @@ test.describe("Transcript while recording", () => {
     page,
   }) => {
     // Jump the page's clock (the mock reads it too) so the chat overflows,
-    // as the Logs test does. Time keeps flowing from there.
+    // as the Logs test does.
     await page.clock.install();
     const [runId, stageId, scenario, options] = RUNNING_STAGE;
-    await page.goto(
-      stageUrl(runId, stageId, scenario, { ...options, tab: "transcript" })
-    );
+    await openStage(page, runId, stageId, scenario, {
+      ...options,
+      tab: "transcript",
+    });
     await expect(transcriptMessages(page).first()).toBeVisible();
     await page.clock.fastForward(60_000);
     await expect
       .poll(
-        () =>
+        afterGrowth(page, () =>
           transcript(page).evaluate(
             (box) => box.scrollHeight - box.clientHeight
-          ),
-        { timeout: GROWTH_TIMEOUT }
+          )
+        )
       )
       .toBeGreaterThan(300);
     // Following: at the latest entry.
@@ -477,9 +475,7 @@ test.describe("Transcript while recording", () => {
     const count = await transcriptEntries(page).count();
     // New entries arrive below; the reader's place stays.
     await expect
-      .poll(() => transcriptEntries(page).count(), {
-        timeout: GROWTH_TIMEOUT,
-      })
+      .poll(afterGrowth(page, () => transcriptEntries(page).count()))
       .toBeGreaterThan(count);
     expect(await transcript(page).evaluate((box) => box.scrollTop)).toBe(place);
 
@@ -487,9 +483,7 @@ test.describe("Transcript while recording", () => {
     await expect.poll(() => transcriptToBottom(page)).toBeLessThan(5);
     const followed = await transcriptEntries(page).count();
     await expect
-      .poll(() => transcriptEntries(page).count(), {
-        timeout: GROWTH_TIMEOUT,
-      })
+      .poll(afterGrowth(page, () => transcriptEntries(page).count()))
       .toBeGreaterThan(followed);
     await expect.poll(() => transcriptToBottom(page)).toBeLessThan(5);
   });
@@ -501,12 +495,13 @@ test.describe("Logs", () => {
   }) => {
     // A freshly seeded stage needs about 40 s of lines to overflow the
     // view: jump the page's clock (the mock reads it too) instead of
-    // waiting. Time keeps flowing from there.
+    // waiting.
     await page.clock.install();
     const [runId, stageId, scenario, options] = RUNNING_STAGE;
-    await page.goto(
-      stageUrl(runId, stageId, scenario, { ...options, tab: "logs" })
-    );
+    await openStage(page, runId, stageId, scenario, {
+      ...options,
+      tab: "logs",
+    });
     const pause = logRegion(page).getByRole("button", {
       name: "Pause following",
     });
@@ -521,11 +516,10 @@ test.describe("Logs", () => {
     // Enough lines to scroll.
     await expect
       .poll(
-        async () => {
+        afterGrowth(page, async () => {
           const view = await logView(page);
           return view.scrollHeight - view.clientHeight;
-        },
-        { timeout: GROWTH_TIMEOUT }
+        })
       )
       .toBeGreaterThan(200);
     await expect
@@ -541,9 +535,7 @@ test.describe("Logs", () => {
     expect(paused.toBottom).toBeGreaterThan(AT_END_PX);
     // New lines arrive, the reader's place stays.
     await expect
-      .poll(async () => (await logView(page)).scrollHeight, {
-        timeout: GROWTH_TIMEOUT,
-      })
+      .poll(afterGrowth(page, async () => (await logView(page)).scrollHeight))
       .toBeGreaterThan(paused.scrollHeight);
     const later = await logView(page);
     expect(later.scrollTop).toBe(paused.scrollTop);
@@ -559,7 +551,7 @@ test.describe("Logs", () => {
   });
 
   test("a saved log opens at its last line", async ({ page }) => {
-    await page.goto(stageUrl("1", "3", "configured", { tab: "logs" }));
+    await openStage(page, "1", "3", "configured", { tab: "logs" });
     await expect(logRegion(page)).toContainText("Validate succeeded");
     await expect
       .poll(async () => (await logView(page)).toBottom)
@@ -570,7 +562,7 @@ test.describe("Logs", () => {
     page,
   }) => {
     // Run 1, stage 2 (Migrate): a very long saved log, opened at its end.
-    await page.goto(stageUrl("1", "2", "configured", { tab: "logs" }));
+    await openStage(page, "1", "2", "configured", { tab: "logs" });
     await expect
       .poll(async () => (await logView(page)).toBottom)
       .toBeLessThanOrEqual(AT_END_PX);
@@ -589,7 +581,7 @@ test.describe("Logs", () => {
   test("the container select switches to Skill loader and All containers", async ({
     page,
   }) => {
-    await page.goto(stageUrl("1", "3", "configured", { tab: "logs" }));
+    await openStage(page, "1", "3", "configured", { tab: "logs" });
     await expect(containerToggle(page)).toHaveAccessibleName(
       "Container: Agent"
     );
@@ -640,7 +632,7 @@ test.describe("Logs", () => {
     page,
   }) => {
     // Run 1, stage 2 (Migrate): 24,000+ lines of saved agent log.
-    await page.goto(stageUrl("1", "2", "configured", { tab: "logs" }));
+    await openStage(page, "1", "2", "configured", { tab: "logs" });
     await expect
       .poll(async () => (await logView(page)).lastLine)
       .toBeGreaterThan(20_000);
@@ -677,7 +669,7 @@ test.describe("Logs", () => {
   test("Download saves {agent run}-{container}.log with the log text", async ({
     page,
   }) => {
-    await page.goto(stageUrl("1", "3", "configured", { tab: "logs" }));
+    await openStage(page, "1", "3", "configured", { tab: "logs" });
     await expect(logRegion(page)).toContainText("Validate succeeded");
     await expect
       .poll(async () => (await logView(page)).toBottom)
@@ -718,7 +710,7 @@ test.describe("Transcript", () => {
   test("a tool call card expands and collapses from the keyboard and shows its output", async ({
     page,
   }) => {
-    await page.goto(stageUrl("1", "3", "configured", { tab: "transcript" }));
+    await openStage(page, "1", "3", "configured", { tab: "transcript" });
     await expect(transcript(page)).toBeVisible();
     // A tool call's toggle reads its kind, title and status.
     const name = /shell · mvn .*Completed$/;
@@ -744,7 +736,7 @@ test.describe("Transcript", () => {
   }) => {
     // Run 1, stage 2 (Migrate) succeeded with commits: it ends with a check
     // that lists the changes and a Markdown summary.
-    await page.goto(stageUrl("1", "2", "configured", { tab: "transcript" }));
+    await openStage(page, "1", "2", "configured", { tab: "transcript" });
     const first = transcriptMessages(page).first();
     await expect(first).toHaveAccessibleName(
       /^Message from .+ at .*\d{1,2}:\d{2}:\d{2}.* \(UTC \d{2}:\d{2}:\d{2}\)$/
@@ -785,7 +777,7 @@ test.describe("Transcript", () => {
     page,
   }) => {
     // Run 1, stage 3 (Validate): its plan says 0 commits.
-    await page.goto(stageUrl("1", "3", "configured", { tab: "transcript" }));
+    await openStage(page, "1", "3", "configured", { tab: "transcript" });
     await expect(transcriptMessages(page).first()).toHaveAccessibleName(
       /^Message from Build Validator at /
     );
@@ -800,7 +792,7 @@ test.describe("Transcript", () => {
 
   test("a failed tool call opens with its output", async ({ page }) => {
     // Run 1, stage 2 (Migrate): some builds failed on the way.
-    await page.goto(stageUrl("1", "2", "configured", { tab: "transcript" }));
+    await openStage(page, "1", "2", "configured", { tab: "transcript" });
     const name = /shell · mvn .*Failed$/;
     const card = toolCard(page, name);
     await expect(card.getByRole("button", { name })).toHaveAttribute(
@@ -813,7 +805,7 @@ test.describe("Transcript", () => {
   test("the chat fills the page and scrolls inside, with jump buttons", async ({
     page,
   }) => {
-    await page.goto(stageUrl("1", "3", "configured", { tab: "transcript" }));
+    await openStage(page, "1", "3", "configured", { tab: "transcript" });
     await expect(transcriptMessages(page).first()).toBeVisible();
     const box = await transcript(page).boundingBox();
     const area = await main(page).boundingBox();
@@ -841,7 +833,7 @@ test.describe("Transcript", () => {
 
   test("at a narrow width the chat keeps to the screen", async ({ page }) => {
     await page.setViewportSize({ width: 400, height: 900 });
-    await page.goto(stageUrl("1", "3", "configured", { tab: "transcript" }));
+    await openStage(page, "1", "3", "configured", { tab: "transcript" });
     await expect(transcriptMessages(page).first()).toBeVisible();
     expect(
       await transcript(page).evaluate(
@@ -854,7 +846,7 @@ test.describe("Transcript", () => {
       .first();
     expect((await title.boundingBox())!.width).toBeGreaterThan(100);
     // The agent's name shows whole: the time wraps under it instead.
-    await page.goto(stageUrl("1", "2", "configured", { tab: "transcript" }));
+    await openStage(page, "1", "2", "configured", { tab: "transcript" });
     const name = transcriptMessages(page)
       .first()
       .locator(".pf-chatbot__message-name .pf-v6-c-truncate");
@@ -871,7 +863,7 @@ test.describe("Transcript", () => {
   }) => {
     // Run 1, stage 1 (Prepare proposal) runs in approve mode: not recorded,
     // so the tab shows the agent's messages from the live session.
-    await page.goto(stageUrl("1", "1", "configured", { tab: "transcript" }));
+    await openStage(page, "1", "1", "configured", { tab: "transcript" });
     await expect(tabPanel(page)).toContainText(
       "Stages that require approval are not recorded. These are the agent's messages from the live session."
     );
@@ -888,7 +880,7 @@ test.describe("Transcript", () => {
     page,
   }) => {
     // Run 1, stage 2 (Migrate): recording was interrupted once.
-    await page.goto(stageUrl("1", "2", "configured", { tab: "transcript" }));
+    await openStage(page, "1", "2", "configured", { tab: "transcript" });
     await expect(tabPanel(page)).toContainText(
       "Parts of this transcript were not recorded."
     );
@@ -908,7 +900,7 @@ test.describe("Transcript", () => {
 
 test.describe("YAML", () => {
   test("shows the AgentRun resource and switches to JSON", async ({ page }) => {
-    await page.goto(stageUrl("1", "3", "configured", { tab: "yaml" }));
+    await openStage(page, "1", "3", "configured", { tab: "yaml" });
     const panel = tabPanel(page);
     const format = panel.getByRole("group", { name: "Format" });
     await expect(format.getByRole("button", { name: "YAML" })).toHaveAttribute(
@@ -933,7 +925,7 @@ test.describe("Context window", () => {
   test("a started stage shows its context window as the last Agent run fact, on Details only", async ({
     page,
   }) => {
-    await page.goto(stageUrl("1", "3", "configured"));
+    await openStage(page, "1", "3", "configured");
     const section = agentRunFacts(page);
     await expect(section.getByRole("term").last()).toHaveText(
       /^Context window\s*$/
@@ -957,7 +949,7 @@ test.describe("Context window", () => {
   test("the context window term explains itself in a popover", async ({
     page,
   }) => {
-    await page.goto(stageUrl("1", "3", "configured"));
+    await openStage(page, "1", "3", "configured");
     await main(page)
       .getByRole("button", { name: "More information about context" })
       .click();
@@ -973,7 +965,7 @@ test.describe("Context window", () => {
     page,
   }) => {
     // Run 6, stage 27 (Upgrade runtime) uses the self-hosted model.
-    await page.goto(stageUrl("6", "27", "configured"));
+    await openStage(page, "6", "27", "configured");
     await expect(main(page).getByText("Context window")).toBeVisible();
     await expect(
       main(page).getByRole("progressbar", { name: /Context window/ })
@@ -989,7 +981,7 @@ test.describe("Stage header", () => {
     page,
   }) => {
     // A failed stage has an alert and a context window; both are tab content.
-    await page.goto(stageUrl("1", "2", "failed", { stage: 2 }));
+    await openStage(page, "1", "2", "failed", { stage: 2 });
     await expect(main(page).getByRole("tablist")).toBeVisible();
     // The section right before the tabs is the header itself.
     expect(
@@ -1019,7 +1011,7 @@ test.describe("Stage header", () => {
   }) => {
     // Run 2 is on one application: its name is a link (a run on several
     // shows the application Select, stage-application-select.spec.ts).
-    await page.goto(stageUrl("2", "4", "configured"));
+    await openStage(page, "2", "4", "configured");
     const { runs } = await fixtureGraph(page);
     const run = runs.find((candidate) => String(candidate.id) === "2");
     expect(run).toBeDefined();
@@ -1044,7 +1036,7 @@ test.describe("Stage header", () => {
   test("the header of a run on several applications names the selected one in a Select", async ({
     page,
   }) => {
-    await page.goto(stageUrl("1", "1", "configured"));
+    await openStage(page, "1", "1", "configured");
     const { runs } = await fixtureGraph(page);
     const run = runs.find((candidate) => String(candidate.id) === "1");
     const names = run!.applications.map((application) => application.name);
@@ -1066,7 +1058,7 @@ test.describe("Attention alert on the views", () => {
     page,
   }) => {
     // The run page's alert leads to the stage that waits for approval.
-    await page.goto(protoUrl("/plan-runs/2", { scenario: "actionRequired" }));
+    await gotoWorld(page, "/plan-runs/2", { scenario: "actionRequired" });
     await expect(
       alertTitle(main(page), "Warning", /.* needs approval/)
     ).toBeVisible();
@@ -1097,7 +1089,7 @@ test.describe("Attention alert on the views", () => {
   });
 
   test("a pending stage explains itself on Details only", async ({ page }) => {
-    await page.goto(stageUrl("2", "5", "configured"));
+    await openStage(page, "2", "5", "configured");
     await expect(alertTitle(tabPanel(page), "Info")).toBeVisible();
     for (const name of ["Transcript", "Logs", "YAML"]) {
       await tab(page, name).click();
@@ -1112,13 +1104,12 @@ test.describe("Attention alert on the views", () => {
 test.describe("Failed stage leads to its logs", () => {
   test("View logs in the failed alert opens the Logs tab", async ({ page }) => {
     // Run 1, stage 2 (Migrate) failed.
-    await page.goto(stageUrl("1", "2", "failed", { stage: 2 }));
+    await openStage(page, "1", "2", "failed", { stage: 2 });
     const alert = main(page).locator(".pf-v6-c-alert.pf-m-danger").first();
     await expect(alert).toBeVisible();
     await alert.getByRole("link", { name: "View logs" }).click();
     await expect(tab(page, "Logs")).toHaveAttribute("aria-selected", "true");
     await expect(page).toHaveURL(/[?&]tab=logs\b/);
-    await expect(page).toHaveURL(/[?&]protoScenario=failed\b/);
     await expect(logRegion(page)).toBeVisible();
   });
 });

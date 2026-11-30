@@ -7,8 +7,8 @@
 import {
   dataRows,
   expect,
+  gotoWorld,
   mainHeading,
-  protoUrl,
   rowActions,
   test,
 } from "../support";
@@ -29,7 +29,7 @@ for (const [path, heading] of [
       test(`${name} on the row kebab opens its menu and not the drawer`, async ({
         page,
       }) => {
-        await page.goto(protoUrl(path));
+        await gotoWorld(page, path);
         await expect(mainHeading(page)).toHaveText(heading);
         const kebab = rowActions(dataRows(page).first());
         await kebab.focus();
@@ -47,7 +47,7 @@ for (const [path, heading] of [
 }
 
 test("Enter on a link inside a row follows the link", async ({ page }) => {
-  await page.goto(protoUrl("/applications"));
+  await gotoWorld(page, "/applications");
   await expect(mainHeading(page)).toHaveText("Application inventory");
   const link = dataRows(page).first().getByRole("link").first();
   const name = (await link.innerText()).trim();
@@ -60,7 +60,7 @@ for (const [name, key] of menuKeys) {
   test(`${name} on a focused archetype row still opens its drawer`, async ({
     page,
   }) => {
-    await page.goto(protoUrl("/archetypes"));
+    await gotoWorld(page, "/archetypes");
     await expect(mainHeading(page)).toHaveText("Archetypes");
     // An upstream Hub fixture archetype (not agentic mock data).
     const archetypeName = "Java EE Application";

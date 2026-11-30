@@ -8,8 +8,9 @@ import {
   breadcrumb,
   currentCrumb,
   expect,
+  expectVisibleAfterClock,
+  gotoWorld,
   mainHeading,
-  protoUrl,
   test,
 } from "../support";
 
@@ -111,7 +112,7 @@ for (const [path, message, list, listPath, leaf] of cases) {
     page,
     pageErrors,
   }) => {
-    await page.goto(protoUrl(path));
+    await gotoWorld(page, path);
     await expect(page.getByText(message).first()).toBeVisible();
     await expect(page.getByText("Loading...")).toHaveCount(0);
     await expect(currentCrumb(page)).toHaveText(leaf);
@@ -127,7 +128,7 @@ for (const [path, message, list, listPath, leaf] of cases) {
 test("a missing stage of a known run goes back to that run by name", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/plan-runs/1/stages/99999"));
+  await gotoWorld(page, "/plan-runs/1/stages/99999");
   await expect(mainHeading(page)).toHaveText("Stage not found");
   await page
     .getByRole("button", { name: "Back to Run #1: Java EE to Quarkus" })
@@ -140,7 +141,7 @@ test("/applications/abc is not an application id: the inventory is shown", async
 }) => {
   // The application detail page takes numeric ids only and sends anything
   // else to the inventory.
-  await page.goto(protoUrl("/applications/abc"));
+  await gotoWorld(page, "/applications/abc");
   await expect(mainHeading(page)).toHaveText("Application inventory");
   await expect(page.getByText("Loading...")).toHaveCount(0);
 });
@@ -161,10 +162,9 @@ for (const [path, leaf] of errorCases) {
   test(`${path} reports an API failure as an error, not as not found`, async ({
     page,
   }) => {
-    await page.goto(protoUrl(path, { scenario: "apiError" }));
-    await expect(page.getByText("Unable to connect")).toBeVisible({
-      timeout: 20000,
-    });
+    await page.clock.install();
+    await gotoWorld(page, path, { apiError: true });
+    await expectVisibleAfterClock(page, page.getByText("Unable to connect"));
     await expect(page.getByText(/not found/i)).toHaveCount(0);
     await expect(currentCrumb(page)).toHaveText(leaf);
     // A stage keeps its run's noun crumb, the same trail as while it loads.

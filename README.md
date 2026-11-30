@@ -16,9 +16,9 @@ This workspace adds the agentic migration frontend on top of tackle2-ui. Run the
 MOCK=stub AUTH_REQUIRED=false npm run start:dev
 ```
 
-The prototype controls Persona and Scenario. They configure development scopes and mock API responses without replacing normal Konveyor navigation. They run only in development bundles with `MOCK` stubbing the agentic endpoints; the agentic UI itself is gated by `AGENTIC_ENABLED`, which defaults on in that mode and off otherwise.
+Choose the mock data set by opening any page with `?mockWorld=<scenario>` (for example `configured`, `running`, `actionRequired`, `failed`, `completed`, or `loading` and `apiError`) and, for runs, `&mockStage=<n>`; the mock keeps the choice for the browser tab and removes the parameters from the URL. Choose the role (Admin, Architect, Migrator) in the masquerade panel in the masthead. The agentic UI is gated by `AGENTIC_ENABLED`, which defaults on when `MOCK` stubs the agentic endpoints and off otherwise.
 
-Start with [docs/prototype-architecture.md](docs/prototype-architecture.md). To connect the agentic UI to the real Konveyor backend, follow [docs/agentic-handoff.md](docs/agentic-handoff.md). The prototype's Playwright specs run with `npm run test:e2e:prototype`.
+To connect the agentic UI to the real Konveyor backend, follow [docs/agentic-handoff.md](docs/agentic-handoff.md). The Playwright specs run with `npm run test:e2e:mock`.
 
 # Build and Test Status
 

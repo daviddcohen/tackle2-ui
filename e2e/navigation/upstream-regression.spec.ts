@@ -1,21 +1,21 @@
 /**
- * Upstream (non-agentic) Konveyor features that the prototype touched.
+ * Upstream (non-agentic) Konveyor features that the agentic UI touched.
  * Runs under MOCK=stub: only applications, archetypes, assessments,
- * questionnaires and a few prototype-support endpoints are stubbed, so pages
+ * questionnaires and a few dev-support endpoints are stubbed, so pages
  * backed by other Hub endpoints are checked for "renders without crashing".
  */
 import {
   errorBoundary,
   expect,
+  gotoWorld,
   main,
   mainHeading,
-  protoUrl,
   test,
 } from "../support";
 
 test.describe("Application inventory", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(protoUrl("/applications"));
+    await gotoWorld(page, "/applications");
     await expect(mainHeading(page)).toHaveText("Application inventory");
     await expect(
       main(page).getByRole("link", { name: "Customer Management", exact: true })
@@ -116,7 +116,7 @@ test.describe("Application inventory", () => {
     page,
   }) => {
     // Known open issue (see e2e/README.md "Known open issues"): product
-    // decision pending on the 5 upstream columns the prototype hides by
+    // decision pending on the 5 upstream columns the agentic UI hides by
     // default. Restore them (and drop this marker) or delete the test.
     test.fail(true, "upstream inventory columns hidden by default");
     for (const column of [
@@ -186,7 +186,7 @@ test.describe("Application details (replaces the upstream drawer)", () => {
       page,
       pageErrors,
     }) => {
-      await page.goto(protoUrl("/applications/1"));
+      await gotoWorld(page, "/applications/1");
       await expect(mainHeading(page)).toHaveText("Customer Management");
       await page.getByRole("tab", { name: tab, exact: true }).click();
       await expect(
@@ -203,7 +203,7 @@ test.describe("Archetypes", () => {
     page,
     pageErrors,
   }) => {
-    await page.goto(protoUrl("/archetypes"));
+    await gotoWorld(page, "/archetypes");
     await expect(mainHeading(page)).toHaveText("Archetypes");
     await page
       .getByRole("row", { name: /Java EE Application/ })
@@ -237,7 +237,7 @@ test.describe("Archetypes", () => {
     page,
   }) => {
     // 2 was the Skills tab; its skills are a fact on Details now.
-    await page.goto(protoUrl("/archetypes?ar:activeItem=1&ar:tab=2"));
+    await gotoWorld(page, "/archetypes?ar:activeItem=1&ar:tab=2");
     await expect(
       page.getByRole("tab", { name: "Details", exact: true })
     ).toHaveAttribute("aria-selected", "true");
@@ -250,7 +250,7 @@ test.describe("Archetypes", () => {
   });
 
   test("target profiles page opens the create form", async ({ page }) => {
-    await page.goto(protoUrl("/archetypes/1/target-profiles"));
+    await gotoWorld(page, "/archetypes/1/target-profiles");
     await expect(mainHeading(page)).toHaveText("Target profiles");
     await main(page)
       .getByRole("button", { name: "Create target profile" })
@@ -268,7 +268,7 @@ test.describe("Controls", () => {
     ["Tags", "/controls/tags"],
   ] as const) {
     test(`${tab} tab renders and routes`, async ({ page, pageErrors }) => {
-      await page.goto(protoUrl("/controls/stakeholders"));
+      await gotoWorld(page, "/controls/stakeholders");
       await page.getByRole("tab", { name: tab, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`${path}(\\?|$)`));
       await expect(
@@ -283,35 +283,31 @@ test.describe("Controls", () => {
 });
 
 test.describe("other upstream pages render without crashing", () => {
-  for (const [path, heading, persona] of [
-    ["/migration-waves", "Migration waves", "enterpriseArchitect"],
-    ["/issues/all", "Issues", "enterpriseArchitect"],
-    ["/insights/all", "Insights", "enterpriseArchitect"],
-    ["/dependencies", "Dependencies", "enterpriseArchitect"],
-    ["/tasks", "Task Manager", "enterpriseArchitect"],
-    ["/migration-targets", "Custom migration targets", "enterpriseArchitect"],
-    ["/analysis-profiles", "Analysis Profiles", "enterpriseArchitect"],
-    [
-      "/applications/application-imports",
-      "Application imports",
-      "enterpriseArchitect",
-    ],
-    ["/general", "General configuration", "platformEngineer"],
-    ["/identities", "Credentials", "platformEngineer"],
-    ["/repositories/git", "Git configuration", "platformEngineer"],
-    ["/repositories/svn", "Subversion configuration", "platformEngineer"],
-    ["/repositories/maven", "Maven configuration", "platformEngineer"],
-    ["/proxies", "Proxy configuration", "platformEngineer"],
-    ["/jira", "Jira configuration", "platformEngineer"],
-    ["/source-platforms", "Source platforms", "platformEngineer"],
-    ["/asset-generators", "Generators", "platformEngineer"],
-    ["/users", "Users", "platformEngineer"],
-    ["/roles", "Roles", "platformEngineer"],
-    ["/scopes", "Scopes", "platformEngineer"],
-    ["/tokens", "Tokens", "platformEngineer"],
+  for (const [path, heading, role] of [
+    ["/migration-waves", "Migration waves", "architect"],
+    ["/issues/all", "Issues", "architect"],
+    ["/insights/all", "Insights", "architect"],
+    ["/dependencies", "Dependencies", "architect"],
+    ["/tasks", "Task Manager", "architect"],
+    ["/migration-targets", "Custom migration targets", "architect"],
+    ["/analysis-profiles", "Analysis Profiles", "architect"],
+    ["/applications/application-imports", "Application imports", "architect"],
+    ["/general", "General configuration", "admin"],
+    ["/identities", "Credentials", "admin"],
+    ["/repositories/git", "Git configuration", "admin"],
+    ["/repositories/svn", "Subversion configuration", "admin"],
+    ["/repositories/maven", "Maven configuration", "admin"],
+    ["/proxies", "Proxy configuration", "admin"],
+    ["/jira", "Jira configuration", "admin"],
+    ["/source-platforms", "Source platforms", "admin"],
+    ["/asset-generators", "Generators", "admin"],
+    ["/users", "Users", "admin"],
+    ["/roles", "Roles", "admin"],
+    ["/scopes", "Scopes", "admin"],
+    ["/tokens", "Tokens", "admin"],
   ] as const) {
     test(`${path}`, async ({ page, pageErrors }) => {
-      await page.goto(protoUrl(path, { persona }));
+      await gotoWorld(page, path, { role });
       await expect(mainHeading(page)).toHaveText(heading);
       await page.waitForLoadState("networkidle");
       await expect(errorBoundary(page)).toHaveCount(0);
@@ -325,7 +321,7 @@ test.describe("other upstream pages render without crashing", () => {
       if (message.text().includes("Encountered two children with the same key"))
         warnings.push(message.text());
     });
-    await page.goto(protoUrl("/identities", { persona: "platformEngineer" }));
+    await gotoWorld(page, "/identities", { role: "admin" });
     await expect(mainHeading(page)).toHaveText("Credentials");
     await page.waitForLoadState("networkidle");
     expect(warnings).toEqual([]);

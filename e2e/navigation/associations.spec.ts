@@ -2,19 +2,12 @@
  * Cross-entity sections render the related entities as links. Where each link
  * leads (and the trail it keeps) is covered exhaustively by entity-links.spec.ts.
  */
-import {
-  expect,
-  main,
-  mainHeading,
-  protoUrl,
-  test,
-  withBase,
-} from "../support";
+import { expect, gotoWorld, main, mainHeading, test } from "../support";
 
 test("skill usage lists attachments, collections and plans", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/skills/3?tab=usage"));
+  await gotoWorld(page, "/skills/3?tab=usage");
   await expect(mainHeading(page)).toHaveText("Jakarta EE namespace migration");
   for (const section of [
     /^Attached to \(\d+\)$/,
@@ -35,19 +28,16 @@ test("skill usage lists attachments, collections and plans", async ({
 test("an application a skill is attached to links to its Skills tab", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/skills/5?tab=usage"));
+  await gotoWorld(page, "/skills/5?tab=usage");
   await expect(
     main(page).getByRole("link", { name: "Customer Management" }).first()
-  ).toHaveAttribute(
-    "href",
-    new RegExp(`^${withBase("/applications/1")}\\?tab=skills\\b`)
-  );
+  ).toHaveAttribute("href", new RegExp(`^/applications/1\\?tab=skills\\b`));
 });
 
 test("plan detail links its stage agents and skills and shows where each skill comes from", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/migration-plans/1"));
+  await gotoWorld(page, "/migration-plans/1");
   await expect(mainHeading(page)).toHaveText("Java EE to Quarkus");
   await expect(
     main(page).getByRole("heading", { level: 2, name: "Skills by stage" })
@@ -77,7 +67,7 @@ test("plan detail links its stage agents and skills and shows where each skill c
 });
 
 test("agent detail lists the plans that use it", async ({ page }) => {
-  await page.goto(protoUrl("/agents/1"));
+  await gotoWorld(page, "/agents/1");
   await expect(mainHeading(page)).toHaveText("Migration Proposal Agent");
   await expect(main(page).getByText("Used in migration plans")).toBeVisible();
   await expect(
@@ -95,7 +85,7 @@ test("agent detail lists the plans that use it", async ({ page }) => {
 test("application skills tab lists its own skills, then its archetypes'", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/applications/1?tab=skills"));
+  await gotoWorld(page, "/applications/1?tab=skills");
   const group = (name: RegExp) => main(page).getByRole("region", { name });
   await expect(
     group(/^Application skills/).getByRole("link", {
@@ -126,7 +116,7 @@ test("application skills tab lists its own skills, then its archetypes'", async 
 });
 
 test("plan run detail lists its skills below the stages", async ({ page }) => {
-  await page.goto(protoUrl("/plan-runs/1", { scenario: "completed" }));
+  await gotoWorld(page, "/plan-runs/1", { scenario: "completed" });
   const stages = page.getByRole("heading", { name: "Stages" });
   const resolved = page.getByRole("heading", {
     level: 2,

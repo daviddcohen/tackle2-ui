@@ -1,30 +1,32 @@
 /**
- * Persona -> masquerade preset: platformEngineer=admin, enterpriseArchitect=architect,
+ * Role -> masquerade preset: platformEngineer=admin, enterpriseArchitect=architect,
  * hubMigrator=migrator (client/src/auth/roles-to-scopes.ts). All three hold
  * agentic.workflowruns:post; only admin/architect hold agentic.workflows write.
  */
 import {
-  type Persona,
+  type Role,
   expect,
+  gotoWorld,
   inventoryRow,
-  protoUrl,
+  perspectiveToggle,
   stageLinks,
   test,
   waitForInventory,
 } from "../support";
 
-const personas: { persona: Persona; canEditPlans: boolean }[] = [
-  { persona: "platformEngineer", canEditPlans: true },
-  { persona: "enterpriseArchitect", canEditPlans: true },
-  { persona: "hubMigrator", canEditPlans: false },
+const roles: { role: Role; canEditPlans: boolean }[] = [
+  { role: "admin", canEditPlans: true },
+  { role: "architect", canEditPlans: true },
+  { role: "migrator", canEditPlans: false },
 ];
 
-for (const { persona, canEditPlans } of personas) {
-  test.describe(`${persona} execution access`, () => {
+for (const { role, canEditPlans } of roles) {
+  test.describe(`${role} execution access`, () => {
     test("can start migrations from row and bulk actions", async ({ page }) => {
-      await page.goto(
-        protoUrl("/applications", { scenario: "configured", persona })
-      );
+      await gotoWorld(page, "/applications", {
+        scenario: "configured",
+        role,
+      });
       await waitForInventory(page);
       await inventoryRow(page, "Customer Management")
         .getByRole("button", { name: "Row actions" })
@@ -45,16 +47,17 @@ for (const { persona, canEditPlans } of personas) {
     test(`plan configuration is ${canEditPlans ? "editable" : "read only"}`, async ({
       page,
     }) => {
-      await page.goto(
-        protoUrl("/migration-plans", { scenario: "configured", persona })
-      );
+      await gotoWorld(page, "/migration-plans", {
+        scenario: "configured",
+        role,
+      });
       await expect(
         page.getByRole("link", { name: "Java EE to Quarkus", exact: true })
       ).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Create migration plan" })
       ).toHaveCount(canEditPlans ? 1 : 0);
-      // Every persona can run plans, so each row has a menu; without the
+      // Every role can run plans, so each row has a menu; without the
       // plan write scope it holds only Run migration plan.
       await expect(
         page.getByRole("button", { name: /Kebab toggle/ })
@@ -84,27 +87,24 @@ for (const { persona, canEditPlans } of personas) {
     });
 
     test("can open plan runs and stage runs", async ({ page }) => {
-      await page.goto(
-        protoUrl("/plan-runs", { scenario: "configured", persona })
-      );
+      await gotoWorld(page, "/plan-runs", { scenario: "configured", role });
       await page.getByRole("link", { name: /Run #1/ }).click();
       await stageLinks(page).first().click();
-      await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/\d+\?/);
+      await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/\d+(\?|$)/);
     });
   });
 }
 
-test("hub migrator lands on the inventory and has no Administration perspective", async ({
+test("migrator lands on the inventory and has no Administration perspective", async ({
   page,
 }) => {
-  await page.goto(
-    protoUrl("/applications", {
-      scenario: "configured",
-      persona: "hubMigrator",
-    })
-  );
+  await gotoWorld(page, "/applications", {
+    scenario: "configured",
+    role: "migrator",
+  });
   await waitForInventory(page);
-  await page.getByRole("button", { name: /select persona/ }).click();
+  await perspectiveToggle(page).click();
+  await expect(page.getByRole("option", { name: "Migration" })).toBeVisible();
   await expect(
     page
       .getByRole("option", { name: "Administration" })
