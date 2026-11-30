@@ -11,6 +11,7 @@ import {
   stubAgenticError,
   stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
@@ -149,6 +150,49 @@ describe("AgentsPage", () => {
     ).toHaveAttribute("href", "/migration-plans/3");
   });
 
+  it("has one named header per column, Row actions included", async () => {
+    useEndpoints({ plans: [] });
+    renderPage();
+    await screen.findByRole("link", { name: "Code Migrator" });
+    const headers = within(
+      screen.getByRole("grid", { name: "Agents table" })
+    ).getAllByRole("columnheader");
+    expect(headers.map((header) => header.textContent)).toEqual([
+      "Name",
+      "Description",
+      "Model",
+      "Skills",
+      "Migration plans",
+      "Row actions",
+    ]);
+    expect(within(row("Code Migrator")).getAllByRole("cell")).toHaveLength(
+      headers.length
+    );
+  });
+
+  it("has no Description column without entity descriptions", async () => {
+    withCapabilities({ entityDescriptions: false });
+    useEndpoints({ plans: [] });
+    renderPage();
+    await screen.findByRole("link", { name: "Code Migrator" });
+    const headers = within(
+      screen.getByRole("grid", { name: "Agents table" })
+    ).getAllByRole("columnheader");
+    expect(headers.map((header) => header.textContent)).toEqual([
+      "Name",
+      "Model",
+      "Skills",
+      "Migration plans",
+      "Row actions",
+    ]);
+    expect(
+      within(row("Code Migrator")).queryByText("Code Migrator description.")
+    ).toBeNull();
+    expect(within(row("Code Migrator")).getAllByRole("cell")).toHaveLength(
+      headers.length
+    );
+  });
+
   it("says None only once the plans are known", async () => {
     useEndpoints({ plans: [] });
     renderPage();
@@ -171,6 +215,29 @@ describe("AgentsPage", () => {
     ).toBeInTheDocument();
     // Description and Skills.
     expect(within(bare).getAllByText("None")).toHaveLength(2);
+  });
+
+  it("says None for an agent with no model", async () => {
+    // An Agent with no gateway, as the controller ships its default Agents.
+    useEndpoints({
+      list: [
+        makeAgent("3", "Modelless agent", { model: { id: "", name: "" } }),
+      ],
+      plans: [],
+    });
+    renderPage();
+    await screen.findByRole("link", { name: "Modelless agent" });
+    const headers = within(
+      screen.getByRole("grid", { name: "Agents table" })
+    ).getAllByRole("columnheader");
+    const modelColumn = headers.findIndex(
+      (header) => header.textContent === "Model"
+    );
+    const modelCell = within(row("Modelless agent")).getAllByRole("cell")[
+      modelColumn
+    ];
+    expect(modelCell).toHaveTextContent(/^None$/);
+    expect(within(modelCell).queryByText("Loading")).toBeNull();
   });
 
   it("shows Unavailable, not None, when the plans fail to load", async () => {
@@ -216,6 +283,18 @@ describe("AgentsPage", () => {
     expect(
       within(codeMigrator).queryByText("Provider and status unavailable")
     ).toBeNull();
+  });
+
+  it("spans the empty state across the columns it shows", async () => {
+    withCapabilities({ entityDescriptions: false });
+    useEndpoints({ list: [], plans: [] });
+    renderPage();
+    await screen.findByText("No agents yet");
+    const grid = screen.getByRole("grid", { name: "Agents table" });
+    expect(within(grid).getByRole("cell")).toHaveAttribute(
+      "colspan",
+      String(within(grid).getAllByRole("columnheader").length)
+    );
   });
 
   it("offers Create agent in the empty state", async () => {

@@ -15,7 +15,10 @@ import { EntityRef, Model } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 
 export interface AgentModelProps {
-  /** The agent's model reference: its name is always shown. */
+  /**
+   * The agent's model reference: its name is always shown. An empty id is an
+   * agent with no model (an Agent with no gateway), shown as None.
+   */
   model: EntityRef;
   /** The model record, once the models query has it: adds the provider and the verification marker. */
   gateway?: Model;
@@ -30,8 +33,7 @@ export interface AgentModelProps {
 /**
  * An agent's model: the name, the provider as subtle text, and a warning
  * marker with the reason when the model is not verified, because agents
- * cannot use it then. Plain text: models have no
- * detail page.
+ * cannot use it then. Plain text: models have no detail page.
  */
 export const AgentModel: React.FC<AgentModelProps> = ({
   model,
@@ -41,6 +43,9 @@ export const AgentModel: React.FC<AgentModelProps> = ({
   isGatewayLoading = false,
 }) => {
   const { t } = useTranslation();
+  if (model.id === "") {
+    return <EmptyTextMessage message={t("terms.none")} />;
+  }
   const isUnverified =
     gateway != null && gateway.verificationStatus !== "verified";
   const name = isUnverified ? (
@@ -55,6 +60,7 @@ export const AgentModel: React.FC<AgentModelProps> = ({
         >
           <Icon
             status="warning"
+            role="img"
             aria-label={t("agentic.agent.modelNotVerifiedLabel")}
             tabIndex={0}
           >
