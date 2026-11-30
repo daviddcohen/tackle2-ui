@@ -26,6 +26,13 @@ export interface ShownLog {
 }
 
 /**
+ * The log viewer shows the lines read (kept when a later read fails), unless
+ * the container has no log.
+ */
+export const showsLogLines = (log: ShownLog) =>
+  log.lines.length > 0 && !log.isNotFound;
+
+/**
  * Live while the pod writes it: the source the log read says, or, before
  * the first read (and while the pod has written nothing yet), the agent
  * run's own.

@@ -14,6 +14,8 @@ import { useFetchAgentRunTranscript } from "@app/queries/agentic";
 // the Markdown source and logs what it rendered.
 import { markdownRenders as mockMarkdownRenders } from "@app/test-config/chatbot-markdown-renderer";
 
+import { FILLS_FULL_HEIGHT_VIEW } from "../full-height-view";
+
 import { AgentRunTranscript } from "./agent-run-transcript";
 import { OUTPUT_PREVIEW_LINES } from "./output-block";
 
@@ -837,14 +839,12 @@ describe("AgentRunTranscript", () => {
     expect(message).toHaveAttribute("data-has-time", "false");
   });
 
-  it("fills the given height", () => {
+  it("fills its full height view, with no inline height", () => {
     respond({ status: "complete", entries });
-    render(
-      <AgentRunTranscript agentRun={agentRun} phase="Succeeded" height={600} />
-    );
-    expect(
-      transcriptRegion().closest(".pf-v6-l-flex") as HTMLElement
-    ).toHaveStyle({ height: "600px" });
+    render(<AgentRunTranscript agentRun={agentRun} phase="Succeeded" />);
+    const view = transcriptRegion().closest(".pf-v6-l-flex") as HTMLElement;
+    expect(view).toHaveClass(FILLS_FULL_HEIGHT_VIEW);
+    expect(view).not.toHaveAttribute("style");
   });
 
   it("says when parts were not recorded", () => {

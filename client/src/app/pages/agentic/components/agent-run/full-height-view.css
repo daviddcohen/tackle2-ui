@@ -1,0 +1,7 @@
+/*
+ * The floor of what fills a full height view: 480 px (ten times the 2xl
+ * spacer), about 24 log lines. With less room than that the page scrolls.
+ */
+.agent-run-full-height-floor {
+  min-height: calc(10 * var(--pf-t--global--spacer--2xl));
+}

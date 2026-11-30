@@ -21,10 +21,10 @@ import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import { useFetchAgentTestRuns } from "@app/queries/agentic";
 import { formatDate } from "@app/utils/utils";
 
+import { FullHeightView } from "../../components/agent-run/full-height-view";
 import { AgentRunTranscript } from "../../components/agent-run/transcript/agent-run-transcript";
 import { DetailFacts, LinkLabels } from "../../components/detail-section";
 import { RunStatusLine } from "../../plan-runs/components/run-page-layout";
-import { FullHeightView } from "../../plan-runs/stage-run-detail/agent-run-view";
 
 /**
  * One agent test run, read only, in one view: its status, what it ran on,
@@ -148,14 +148,11 @@ const TestRunDetail: React.FC = () => {
         <PageSection hasBodyWrapper={false} isFilled>
           {isStarted ? (
             <FullHeightView>
-              {(height) => (
-                <AgentRunTranscript
-                  agentRun={testRunAgentRun(run)}
-                  agentName={run.agent.name}
-                  phase={run.phase}
-                  height={height}
-                />
-              )}
+              <AgentRunTranscript
+                agentRun={testRunAgentRun(run)}
+                agentName={run.agent.name}
+                phase={run.phase}
+              />
             </FullHeightView>
           ) : (
             <EmptyState variant="xs">

@@ -25,12 +25,12 @@ import {
   LogViewerToolbarContext,
 } from "@patternfly/react-log-viewer";
 import { css } from "@patternfly/react-styles";
-import sizingStyles from "@patternfly/react-styles/css/utilities/Sizing/sizing";
 import spacingStyles from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { getAxiosErrorMessage } from "@app/utils/utils";
 
+import { useLogViewerHeight } from "../full-height-view";
 import { UpdatedAgo } from "../live-status";
 
 import {
@@ -39,7 +39,7 @@ import {
   mapAppended,
 } from "./agent-run-logs-helpers";
 import { useLogFollow } from "./use-log-follow";
-import { ShownLog } from "./use-shown-log";
+import { ShownLog, showsLogLines } from "./use-shown-log";
 
 /** How each toolbar group wraps: see the toolbar. */
 const ROW_WRAP = { default: "wrap", md: "nowrap" } as const;
@@ -95,8 +95,6 @@ export interface LogPanelProps {
   logLabel: string;
   log: ShownLog;
   podName?: string;
-  /** Height of the log itself; default: what the parent leaves. */
-  logHeight?: number;
   containerSelect: React.ReactNode;
   isWrapped: boolean;
   onWrapChange: (isWrapped: boolean) => void;
@@ -113,7 +111,6 @@ export const LogPanel: React.FC<LogPanelProps> = ({
   logLabel,
   log,
   podName,
-  logHeight,
   containerSelect,
   isWrapped,
   onWrapChange,
@@ -122,6 +119,9 @@ export const LogPanel: React.FC<LogPanelProps> = ({
   const { t } = useTranslation();
   const wrapId = React.useId();
   const lineCount = log.lines.length;
+  const hasLines = lineCount > 0;
+  const showsLog = showsLogLines(log);
+  const logHeight = useLogViewerHeight(regionRef, showsLog);
   const {
     isFollowing,
     setIsFollowing,
@@ -134,10 +134,6 @@ export const LogPanel: React.FC<LogPanelProps> = ({
   // raw lines.
   const displayedLines = useMappedLines(log.lines, displayLogLine);
   const { isLive } = log;
-
-  const hasLines = lineCount > 0;
-  // Lines already read stay on screen when a later read fails.
-  const showsLog = hasLines && !log.isNotFound;
 
   const statusLine = (
     <Content
@@ -273,7 +269,11 @@ export const LogPanel: React.FC<LogPanelProps> = ({
         theme="dark"
         hasLineNumbers
         isTextWrapped={isWrapped}
-        height={logHeight ?? "100%"}
+        height="100%"
+        // LogViewer is memoized and sizes its list to its body's height
+        // while it renders: the observed height is a prop of its own, so it
+        // renders again at every new height, whatever else changes.
+        data-body-height={logHeight}
         toolbar={toolbar}
         header={
           <>
@@ -319,7 +319,7 @@ export const LogPanel: React.FC<LogPanelProps> = ({
   }
 
   return (
-    <Stack className={logHeight == null ? sizingStyles.h_100 : undefined}>
+    <Stack>
       <StackItem className={spacingStyles.mbSm}>{toolbar}</StackItem>
       <StackItem>{statusLine}</StackItem>
       <StackItem isFilled>{state}</StackItem>

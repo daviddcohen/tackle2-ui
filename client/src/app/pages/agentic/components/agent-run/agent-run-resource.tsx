@@ -8,7 +8,8 @@ import {
   EmptyState,
   Spinner,
 } from "@patternfly/react-core";
-import codeEditorStyles from "@patternfly/react-styles/css/components/CodeEditor/code-editor";
+import { css } from "@patternfly/react-styles";
+import flex from "@patternfly/react-styles/css/utilities/Flex/flex";
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
 import "@app/components/simple-document-viewer/SimpleDocumentViewer.css";
@@ -19,8 +20,8 @@ import { RefreshControl } from "@app/components/simple-document-viewer/RefreshCo
 import { useKeepEditorPlace } from "@app/components/simple-document-viewer/follow-tail";
 import { useFetchAgentRunResource } from "@app/queries/agentic";
 
+import { FILLS_FULL_HEIGHT_VIEW } from "./full-height-view";
 import { LiveSentence } from "./live-status";
-import { useBodyHeight } from "./use-body-height";
 
 const LANGUAGES = [Language.yaml, Language.json];
 
@@ -41,11 +42,6 @@ export interface AgentRunResourceProps {
   agentRun: StageAgentRun;
   /** The stage's status: the resource refreshes while the stage can change. */
   phase: RunStatus;
-  /**
-   * Height of the whole view in pixels: the editor gets what the live
-   * sentence and its header leave. Default: it fills its parent.
-   */
-  height?: number;
 }
 
 /**
@@ -58,7 +54,6 @@ export interface AgentRunResourceProps {
 export const AgentRunResource: React.FC<AgentRunResourceProps> = ({
   agentRun,
   phase,
-  height,
 }) => {
   const { t } = useTranslation();
   const {
@@ -69,12 +64,6 @@ export const AgentRunResource: React.FC<AgentRunResourceProps> = ({
     lastUpdatedAt,
   } = useFetchAgentRunResource(agentRun.name, phase);
   const [language, setLanguage] = React.useState(Language.yaml);
-  const containerRef = React.useRef<HTMLDivElement>(null);
-  const editorHeight = useBodyHeight(
-    height,
-    containerRef,
-    codeEditorStyles.codeEditorCode
-  );
 
   const code = React.useMemo(
     () =>
@@ -103,10 +92,15 @@ export const AgentRunResource: React.FC<AgentRunResourceProps> = ({
 
   const isLive = phase === "Running";
 
-  // Laid out like Task details: the editor fills the rest of the page
-  // (the panel and its PageSection are filled, see the stage page).
+  // Laid out like Task details: the document fills the rest of its full
+  // height view, and its loading state keeps its own height.
   return (
-    <div ref={containerRef} className="simple-task-viewer-container">
+    <div
+      className={css(
+        "simple-task-viewer-container",
+        code != null ? FILLS_FULL_HEIGHT_VIEW : flex.flexGrow_0
+      )}
+    >
       {/* A failed refresh keeps the last document, under the error. */}
       {errorAlert && <div className={spacing.mbSm}>{errorAlert}</div>}
       {isLive && (
@@ -129,7 +123,7 @@ export const AgentRunResource: React.FC<AgentRunResourceProps> = ({
         downloadButtonAriaLabel={t("agentic.agentRun.download")}
         downloadButtonToolTipText={t("agentic.agentRun.download")}
         downloadFileName={agentRun.name}
-        height={editorHeight != null ? `${editorHeight}px` : "100%"}
+        height="100%"
         language={language}
         code={code}
         showEditor={code != null}
