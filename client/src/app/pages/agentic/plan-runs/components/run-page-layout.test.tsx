@@ -1,8 +1,8 @@
 import * as React from "react";
 import userEvent from "@testing-library/user-event";
-import { Location } from "history";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
+import { createLocationProbe } from "@app/test-config/location-probe";
 import { render, screen, within } from "@app/test-config/test-utils";
 
 import { DetailSection } from "../../components/detail-section";
@@ -62,7 +62,7 @@ describe("run page stacks", () => {
 });
 
 const renderRow = (applications: { id: number; name: string }[]) => {
-  let location: Location | undefined;
+  const probe = createLocationProbe();
   const result = render(
     <MemoryRouter initialEntries={["/plan-runs/1/stages/2"]}>
       <StageApplicationRow
@@ -74,15 +74,10 @@ const renderRow = (applications: { id: number; name: string }[]) => {
           { title: "Migrate", path: "/plan-runs/1/stages/2" },
         ]}
       />
-      <Route
-        render={(props) => {
-          location = props.location;
-          return null;
-        }}
-      />
+      <probe.LocationProbe />
     </MemoryRouter>
   );
-  return { ...result, location: () => location };
+  return { ...result, location: probe.location };
 };
 
 describe("StageApplicationRow", () => {
@@ -115,10 +110,10 @@ describe("StageApplicationRow", () => {
     await userEvent.click(
       screen.getByRole("link", { name: "Claims Processing" })
     );
-    expect(location()?.pathname).toBe("/applications/1");
+    expect(location().pathname).toBe("/applications/1");
     expect(
       (
-        location()?.state as { breadcrumbs: { title: string }[] }
+        location().state as { breadcrumbs: { title: string }[] }
       ).breadcrumbs.map((crumb) => crumb.title)
     ).toEqual(["Plan runs", "Run #1", "Migrate"]);
   });
@@ -135,11 +130,11 @@ describe("StageApplicationRow", () => {
     expect(link.parentElement).toHaveTextContent(/^6 applications$/);
     expect(screen.getAllByRole("link")).toHaveLength(1);
     await userEvent.click(link);
-    expect(location()?.pathname).toBe("/plan-runs/1");
+    expect(location().pathname).toBe("/plan-runs/1");
     // The run is an ancestor in the trail: the trail is cut back to it.
     expect(
       (
-        location()?.state as { breadcrumbs: { title: string }[] }
+        location().state as { breadcrumbs: { title: string }[] }
       ).breadcrumbs.map((crumb) => crumb.title)
     ).toEqual(["Plan runs"]);
   });

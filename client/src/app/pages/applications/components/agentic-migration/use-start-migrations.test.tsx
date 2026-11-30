@@ -3,8 +3,7 @@ jest.unmock("react-router-dom");
 import * as React from "react";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
 import {
   StartApplicationMigrationsRequest,
@@ -12,6 +11,7 @@ import {
 } from "@app/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { BreadcrumbEntry } from "@app/hooks/useBreadcrumbs";
+import { createLocationProbe } from "@app/test-config/location-probe";
 
 import { useStartMigrations } from "./use-start-migrations";
 
@@ -38,12 +38,12 @@ const request: StartApplicationMigrationsRequest = {
 };
 
 const start = (linkCrumbs: BreadcrumbEntry[] = []) => {
-  const history = createMemoryHistory({ initialEntries: ["/applications"] });
+  const probe = createLocationProbe();
   const pushNotification = jest.fn();
   const onStarted = jest.fn();
   renderHook(() => useStartMigrations(linkCrumbs, onStarted), {
     wrapper: ({ children }: { children: React.ReactNode }) => (
-      <Router history={history}>
+      <MemoryRouter initialEntries={["/applications"]}>
         <NotificationsContext.Provider
           value={{
             pushNotification,
@@ -53,15 +53,16 @@ const start = (linkCrumbs: BreadcrumbEntry[] = []) => {
         >
           {children}
         </NotificationsContext.Provider>
-      </Router>
+        <probe.LocationProbe />
+      </MemoryRouter>
     ),
   });
-  return { history, pushNotification, onStarted };
+  return { probe, pushNotification, onStarted };
 };
 
 describe("useStartMigrations", () => {
   it("opens the plan run when one was created", () => {
-    const { history, pushNotification, onStarted } = start();
+    const { probe, pushNotification, onStarted } = start();
     act(() =>
       mockMutation.onSuccess?.(
         { planRuns: [{ id: "7", name: "Run #7" }] },
@@ -69,12 +70,12 @@ describe("useStartMigrations", () => {
       )
     );
     expect(onStarted).toHaveBeenCalledTimes(1);
-    expect(history.location.pathname).toBe("/plan-runs/7");
+    expect(probe.location().pathname).toBe("/plan-runs/7");
     expect(pushNotification).not.toHaveBeenCalled();
   });
 
   it("stays and links to the plan runs when several were created", () => {
-    const { history, pushNotification } = start();
+    const { probe, pushNotification } = start();
     act(() =>
       mockMutation.onSuccess?.(
         {
@@ -86,7 +87,7 @@ describe("useStartMigrations", () => {
         request
       )
     );
-    expect(history.location.pathname).toBe("/applications");
+    expect(probe.location().pathname).toBe("/applications");
     expect(pushNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "agentic.execution.planRunsStarted",
@@ -101,7 +102,7 @@ describe("useStartMigrations", () => {
     // The inventory's trail: the plan runs list shows it as
     // "Application inventory > Plan runs" (plan-runs.test.tsx).
     const crumbs = [{ title: "Application inventory", path: "/applications" }];
-    const { history, pushNotification } = start(crumbs);
+    const { pushNotification } = start(crumbs);
     act(() =>
       mockMutation.onSuccess?.(
         {
@@ -114,18 +115,24 @@ describe("useStartMigrations", () => {
       )
     );
     const { message } = pushNotification.mock.calls[0][0];
-    render(<Router history={history}>{message}</Router>);
+    const toastProbe = createLocationProbe();
+    render(
+      <MemoryRouter initialEntries={["/applications"]}>
+        {message}
+        <toastProbe.LocationProbe />
+      </MemoryRouter>
+    );
     await userEvent.click(
       screen.getByRole("link", { name: "agentic.execution.viewPlanRuns" })
     );
-    expect(history.location.pathname).toBe("/plan-runs");
-    expect(history.location.state).toEqual({ breadcrumbs: crumbs });
+    expect(toastProbe.location().pathname).toBe("/plan-runs");
+    expect(toastProbe.location().state).toEqual({ breadcrumbs: crumbs });
   });
 
   it("stays and says so when none was created", () => {
-    const { history, pushNotification } = start();
+    const { probe, pushNotification } = start();
     act(() => mockMutation.onSuccess?.({ planRuns: [] }, request));
-    expect(history.location.pathname).toBe("/applications");
+    expect(probe.location().pathname).toBe("/applications");
     expect(pushNotification).toHaveBeenCalledWith({
       title: "agentic.execution.noPlanRunStarted",
       variant: "danger",

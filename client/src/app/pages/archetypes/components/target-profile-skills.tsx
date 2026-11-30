@@ -1,11 +1,11 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import { generatePath } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import type { Skill } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useLoadPolicyMarker } from "@app/pages/agentic/components/attached-skills-list";
 import { LinkLabels } from "@app/pages/agentic/components/detail-section";
 import { universalComparator } from "@app/utils/utils";
@@ -16,7 +16,7 @@ export interface TargetProfileSkillsProps {
   /** The profile's name, for the labels' accessible name. */
   profileName: string;
   isError: boolean;
-  linkTo: (pathname: string) => LocationDescriptor;
+  linkTo: (pathname: string) => LinkTarget;
 }
 
 /**

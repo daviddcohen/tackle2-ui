@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import { Skeleton } from "@patternfly/react-core";
 
@@ -9,6 +8,7 @@ import {
   getMigrationDisplayStatus,
 } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { MigrationStatus } from "@app/pages/agentic/components/agentic-status";
 
 import {
@@ -34,7 +34,7 @@ interface ColumnAgenticMigrationProps {
   isLoading: boolean;
   applicationId: number;
   /** Builds a link that carries the inventory's breadcrumb trail. */
-  linkTo: (pathname: string, search?: string) => LocationDescriptor;
+  linkTo: (pathname: string, search?: string) => LinkTarget;
 }
 
 /**

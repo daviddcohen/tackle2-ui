@@ -204,7 +204,7 @@ const ModelsPage: React.FC = () => {
             {users.map((agent) => (
               <ListItem key={agent.id}>
                 <Link
-                  to={to(
+                  {...to(
                     generatePath(DevPaths.agentDetails, { agentId: agent.id })
                   )}
                 >

@@ -3,7 +3,7 @@ import { AxiosError } from "axios";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { Components } from "react-markdown";
-import { useHistory, useLocation, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ButtonVariant,
   ClipboardCopy,
@@ -22,7 +22,7 @@ import {
 } from "@patternfly/react-core";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { DevPaths, SkillDetailsRoute } from "@app/Paths";
+import { DevPaths } from "@app/Paths";
 import { Skill, SkillCollection } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
@@ -126,8 +126,8 @@ const isWebUrl = (value: string) => /^https?:\/\//i.test(value);
 
 const SkillDetail: React.FC = () => {
   const { t } = useTranslation();
-  const { skillId } = useParams<SkillDetailsRoute>();
-  const history = useHistory();
+  const { skillId = "" } = useParams<"skillId">();
+  const navigate = useNavigate();
   const { pushNotification } = React.useContext(NotificationsContext);
   const canManageSkills = useHasSomeScopes(skillsWriteScopes);
   const canTestAgents = useHasSomeScopes(agenticAgentRunsWriteScopes);
@@ -160,8 +160,15 @@ const SkillDetail: React.FC = () => {
     if (!isLegacyUsageTab) return;
     const params = new URLSearchParams(location.search);
     params.set("tab", "usage");
-    history.replace({ ...location, search: `?${params}` });
-  }, [history, isLegacyUsageTab, location]);
+    navigate(
+      {
+        pathname: location.pathname,
+        search: `?${params}`,
+        hash: location.hash,
+      },
+      { replace: true, state: location.state }
+    );
+  }, [navigate, isLegacyUsageTab, location]);
   const [urlTab, setActiveTab] = useUrlTab<SkillDetailTab>(
     SKILL_DETAIL_TABS,
     "details"
@@ -178,7 +185,7 @@ const SkillDetail: React.FC = () => {
     });
     // Leave before the invalidated queries re-render this page, which would
     // refetch the deleted skill and log a 404.
-    flushSync(() => history.push(DevPaths.skills));
+    flushSync(() => navigate(DevPaths.skills));
   };
   const onDeleteError = (error: AxiosError) => {
     pushNotification({ title: getAxiosErrorMessage(error), variant: "danger" });
@@ -399,7 +406,7 @@ const useUsageTabLink = () => {
   const { pathname, search, state } = useLocation();
   const params = new URLSearchParams(search);
   params.set("tab", "usage");
-  return { pathname, search: `?${params}`, state };
+  return { to: { pathname, search: `?${params}` }, state };
 };
 
 /**

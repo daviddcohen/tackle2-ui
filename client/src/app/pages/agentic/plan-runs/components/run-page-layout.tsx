@@ -85,7 +85,7 @@ export const StageApplicationRow: React.FC<{
       <FlexItem>
         <span className={textStyles.textColorSubtle}>
           {applications.length > MAX_NAMED_APPLICATIONS ? (
-            <Link to={linkTo(generatePath(DevPaths.planRunDetails, { runId }))}>
+            <Link {...linkTo(generatePath(DevPaths.planRunDetails, { runId }))}>
               {t("agentic.planRunsTable.applicationCount", {
                 count: applications.length,
               })}
@@ -99,7 +99,7 @@ export const StageApplicationRow: React.FC<{
                 <React.Fragment key={application.id}>
                   {index > 0 && ", "}
                   <Link
-                    to={linkTo(
+                    {...linkTo(
                       generatePath(DevPaths.applicationDetails, {
                         applicationId: String(application.id),
                       })

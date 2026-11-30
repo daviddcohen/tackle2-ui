@@ -1,7 +1,7 @@
 import * as React from "react";
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { Skill, SkillCollection, SkillPlan } from "@app/agentic";
@@ -169,9 +169,9 @@ const useEndpoints = (
 const renderPage = (path: MemoryRouterEntry = "/skills/1") =>
   render(
     <MemoryRouter initialEntries={[path]}>
-      <Route path={DevPaths.skillDetails}>
-        <SkillDetail />
-      </Route>
+      <Routes>
+        <Route path={DevPaths.skillDetails} element={<SkillDetail />} />
+      </Routes>
     </MemoryRouter>
   );
 
@@ -390,12 +390,10 @@ describe("SkillDetail, Details tab", () => {
     );
     render(
       <MemoryRouter initialEntries={["/skills/1"]}>
-        <Route path={DevPaths.skillDetails}>
-          <SkillDetail />
-        </Route>
-        <Route exact path={DevPaths.skills}>
-          <p>Skills list</p>
-        </Route>
+        <Routes>
+          <Route path={DevPaths.skillDetails} element={<SkillDetail />} />
+          <Route path={DevPaths.skills} element={<p>Skills list</p>} />
+        </Routes>
       </MemoryRouter>
     );
     const user = userEvent.setup();
@@ -568,17 +566,15 @@ describe("SkillDetail, Usage tab", () => {
 
   it("opens the Usage tab from an old Associations link and rewrites it", async () => {
     useEndpoints();
+    const SearchText: React.FC = () => (
+      <p data-testid="search">{useLocation().search}</p>
+    );
     render(
       <MemoryRouter initialEntries={["/skills/1?tab=associations&from=x"]}>
-        <Route path={DevPaths.skillDetails}>
-          <SkillDetail />
-        </Route>
-        <Route
-          path="*"
-          render={({ location }) => (
-            <p data-testid="search">{location.search}</p>
-          )}
-        />
+        <Routes>
+          <Route path={DevPaths.skillDetails} element={<SkillDetail />} />
+        </Routes>
+        <SearchText />
       </MemoryRouter>
     );
 

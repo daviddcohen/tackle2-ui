@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Content, Stack, StackItem } from "@patternfly/react-core";
@@ -24,6 +23,7 @@ import {
   VerificationStatus,
 } from "@app/agentic";
 import { IconedStatus } from "@app/components/Icons/IconedStatus";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 
 /**
  * The one presentation of agentic statuses: an icon and text through `IconedStatus`, never a colored
@@ -187,7 +187,7 @@ export interface AgenticStatusProps {
    * navigates (the inventory Migration column). The words stay the
    * status label: a check name is its own cell, never the status text.
    */
-  to?: LocationDescriptor;
+  to?: LinkTarget;
   /** Subtle small second line under the status, for example a reason. No separators. */
   supportingText?: React.ReactNode;
 }
@@ -206,7 +206,10 @@ const PresentedStatus: React.FC<
     presentation == null
       ? value
       : t(presentation.labelKey, count != null ? { count } : undefined);
-  const label = to != null ? <Link to={to}>{text}</Link> : text;
+  // IconedStatus middle-truncates a plain string label for narrow table
+  // columns. Agentic statuses wrap instead (their cells are sized for the
+  // text), so the label is always passed as an element.
+  const label = to != null ? <Link {...to}>{text}</Link> : <>{text}</>;
   const iconed =
     presentation == null ? (
       <IconedStatus label={label} />

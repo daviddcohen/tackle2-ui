@@ -1,11 +1,10 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, generatePath, useParams } from "react-router-dom";
 import { Button, List, ListItem, PageSection } from "@patternfly/react-core";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { DevPaths, PlanRunDetailsRoute } from "@app/Paths";
+import { DevPaths } from "@app/Paths";
 import {
   PlanRun,
   getOrderedStageRuns,
@@ -16,7 +15,7 @@ import {
 import { useHasSomeScopes } from "@app/auth";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
+import { LinkTarget, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import {
   EntityDetailLoading,
   EntityDetailUnavailable,
@@ -110,8 +109,8 @@ const PlanRunStatusLine: React.FC<{ planRun: PlanRun }> = ({ planRun }) => {
 const ApplicationsOnProfiles: React.FC<{
   planRun: PlanRun;
   targetProfiles: NonNullable<PlanRun["targetProfiles"]>;
-  applicationTo: (applicationId: number) => LocationDescriptor;
-  linkTo: (pathname: string) => LocationDescriptor;
+  applicationTo: (applicationId: number) => LinkTarget;
+  linkTo: (pathname: string) => LinkTarget;
 }> = ({ planRun, targetProfiles, applicationTo, linkTo }) => {
   const { t } = useTranslation();
   const [isExpanded, setIsExpanded] = React.useState(false);
@@ -128,7 +127,7 @@ const ApplicationsOnProfiles: React.FC<{
     <List isPlain>
       {shown.map((application) => {
         const applicationLink = (
-          <Link to={applicationTo(application.id)}>{application.name}</Link>
+          <Link {...applicationTo(application.id)}>{application.name}</Link>
         );
         const entry = byApplication.get(application.id);
         const { targetProfile, archetype } = entry ?? {};
@@ -154,7 +153,7 @@ const ApplicationsOnProfiles: React.FC<{
                   profileLink:
                     archetype != null ? (
                       <Link
-                        to={linkTo(
+                        {...linkTo(
                           targetProfilePath(archetype.id, targetProfile.id)
                         )}
                       />
@@ -186,7 +185,7 @@ const ApplicationsOnProfiles: React.FC<{
 
 const PlanRunDetail: React.FC = () => {
   const { t } = useTranslation();
-  const { runId } = useParams<PlanRunDetailsRoute>();
+  const { runId = "" } = useParams<"runId">();
 
   const canManageRun = useHasSomeScopes(agenticWorkflowRunsWriteScopes);
 
@@ -263,7 +262,7 @@ const PlanRunDetail: React.FC = () => {
       t("agentic.entity.migrationPlan"),
       <Link
         key="plan"
-        to={runLink(
+        {...runLink(
           generatePath(DevPaths.migrationPlanDetails, {
             planId: planRun.planId,
           }),

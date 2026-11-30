@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import {
@@ -15,6 +14,7 @@ import { DevPaths } from "@app/Paths";
 import type { Archetype, Ref, TargetProfile } from "@app/api/models";
 import { FilterSelectOptionProps } from "@app/components/FilterToolbar/FilterToolbar";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { toRef } from "@app/utils/model-utils";
 
@@ -41,7 +41,7 @@ const FIRST_FIELD = `#${ANALYSIS_PROFILE_FIELD_ID}`;
 export interface AssignAnalysisProfileModalProps {
   archetype: Archetype;
   profile: TargetProfile;
-  linkTo: (pathname: string) => LocationDescriptor;
+  linkTo: (pathname: string) => LinkTarget;
   onClose: () => void;
 }
 

@@ -1,6 +1,5 @@
 import * as React from "react";
 import { AxiosError } from "axios";
-import { LocationDescriptor } from "history";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, generatePath, useLocation } from "react-router-dom";
 import {
@@ -33,7 +32,11 @@ import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ExternalLink } from "@app/components/ExternalLink";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { StateError } from "@app/components/StateError";
-import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
+import {
+  BreadcrumbEntry,
+  LinkTarget,
+  breadcrumbTo,
+} from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { MigrationStatus } from "@app/pages/agentic/components/agentic-status";
 import {
@@ -119,9 +122,8 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
   ).length;
   const planRunsTabSearch = new URLSearchParams(location.search);
   planRunsTabSearch.set("tab", "plan-runs");
-  const planRunsTabTo: LocationDescriptor = {
-    pathname: location.pathname,
-    search: `?${planRunsTabSearch}`,
+  const planRunsTabTo: LinkTarget = {
+    to: { pathname: location.pathname, search: `?${planRunsTabSearch}` },
     state: location.state,
   };
 
@@ -231,7 +233,7 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
   const planLink = (plan: EntityRef | undefined) =>
     plan != null ? (
       <Link
-        to={linkTo(
+        {...linkTo(
           generatePath(DevPaths.migrationPlanDetails, { planId: plan.id })
         )}
       />
@@ -387,8 +389,8 @@ const shownPath = (
  */
 const MigrationPathsFact: React.FC<{
   paths: ApplicationMigrationPath[];
-  to: (path: string) => LocationDescriptor;
-  linkTo: (pathname: string) => LocationDescriptor;
+  to: (path: string) => LinkTarget;
+  linkTo: (pathname: string) => LinkTarget;
 }> = ({ paths, to, linkTo }) => {
   const { t } = useTranslation();
   const runnableCount = paths.filter(({ plan }) => plan != null).length;
@@ -413,13 +415,13 @@ const MigrationPathsFact: React.FC<{
               components={{
                 profileLink: (
                   <Link
-                    to={to(targetProfilePath(archetype.id, targetProfile.id))}
+                    {...to(targetProfilePath(archetype.id, targetProfile.id))}
                   />
                 ),
                 planLink:
                   plan != null ? (
                     <Link
-                      to={linkTo(
+                      {...linkTo(
                         generatePath(DevPaths.migrationPlanDetails, {
                           planId: plan.id,
                         })
@@ -452,7 +454,7 @@ const MigrationFacts: React.FC<{
   migration: ApplicationMigrationView;
   /** The application's archetypes; the target profile's comes first. */
   archetypes: Ref[];
-  linkTo: (pathname: string, search?: string) => LocationDescriptor;
+  linkTo: (pathname: string, search?: string) => LinkTarget;
 }> = ({ migration, archetypes, linkTo }) => {
   const { t } = useTranslation();
   const none = <EmptyTextMessage message={t("agentic.execution.none")} />;
@@ -484,7 +486,7 @@ const MigrationFacts: React.FC<{
       orderedArchetypes.length === 0 ? (
         none
       ) : orderedArchetypes.length === 1 ? (
-        <Link to={to(archetypePath(orderedArchetypes[0].id))}>
+        <Link {...to(archetypePath(orderedArchetypes[0].id))}>
           {orderedArchetypes[0].name}
         </Link>
       ) : (
@@ -514,7 +516,7 @@ const MigrationFacts: React.FC<{
             t("agentic.execution.targetProfile"),
             chainPath != null ? (
               <Link
-                to={to(
+                {...to(
                   targetProfilePath(
                     chainPath.archetype.id,
                     chainPath.targetProfile.id
@@ -534,7 +536,7 @@ const MigrationFacts: React.FC<{
             t("agentic.entity.migrationPlan"),
             migration.plan ? (
               <Link
-                to={linkTo(
+                {...linkTo(
                   generatePath(DevPaths.migrationPlanDetails, {
                     planId: migration.plan.id,
                   })
@@ -565,8 +567,8 @@ const LatestPlanRun: React.FC<{
   applicationId: number;
   /** The plan runs that include the application. */
   runCount: number;
-  planRunsTabTo: LocationDescriptor;
-  linkTo: (pathname: string, search?: string) => LocationDescriptor;
+  planRunsTabTo: LinkTarget;
+  linkTo: (pathname: string, search?: string) => LinkTarget;
   /** Which plan the run ran, when it is not the application's. */
   description?: React.ReactNode;
   children: React.ReactNode;
@@ -586,7 +588,7 @@ const LatestPlanRun: React.FC<{
     runRef != null && runCount > 1 ? (
       <>
         {t("agentic.execution.latestOfPlanRuns", { count: runCount })}{" "}
-        <Link to={planRunsTabTo}>{t("agentic.execution.viewPlanRuns")}</Link>
+        <Link {...planRunsTabTo}>{t("agentic.execution.viewPlanRuns")}</Link>
       </>
     ) : null;
   return (
@@ -626,7 +628,7 @@ const LatestRunFacts: React.FC<{
   migration: ApplicationMigrationView;
   planRun?: PlanRun;
   applicationId: number;
-  linkTo: (pathname: string, search?: string) => LocationDescriptor;
+  linkTo: (pathname: string, search?: string) => LinkTarget;
 }> = ({ runRef, migration, planRun, applicationId, linkTo }) => {
   const { t } = useTranslation();
   // The tab waits for the run, so a value missing here means the run could
@@ -646,7 +648,7 @@ const LatestRunFacts: React.FC<{
   const facts: [string, React.ReactNode][] = [
     [
       t("agentic.entity.planRun"),
-      <Link key="run" to={linkTo(planRunPath(runRef.id))}>
+      <Link key="run" {...linkTo(planRunPath(runRef.id))}>
         {runRef.name}
       </Link>,
     ],
@@ -659,7 +661,7 @@ const LatestRunFacts: React.FC<{
             ) : ranOn.archetype != null ? (
               <Link
                 key="ran-on"
-                to={to(
+                {...to(
                   targetProfilePath(ranOn.archetype.id, ranOn.targetProfile.id)
                 )}
               >
@@ -699,7 +701,7 @@ const LatestRunFacts: React.FC<{
 };
 
 /** The run could not be read, so its alert cannot say what it needs. */
-const RunUnavailableAlert: React.FC<{ to: LocationDescriptor }> = ({ to }) => {
+const RunUnavailableAlert: React.FC<{ to: LinkTarget }> = ({ to }) => {
   const { t } = useTranslation();
   const link = useLinkComponent(to);
   return (
@@ -785,7 +787,7 @@ const CommitsSection: React.FC<{ result: ApplicationMigrationResult }> = ({
 const NoMigrationPlan: React.FC<{
   migration: ApplicationMigrationView;
   archetype?: Ref;
-  linkTo: (pathname: string) => LocationDescriptor;
+  linkTo: (pathname: string) => LinkTarget;
 }> = ({ migration, archetype, linkTo }) => {
   const { t } = useTranslation();
   const link = useLinkComponent(
@@ -842,7 +844,7 @@ export const stageRunTo = (
   runId: EntityId,
   stageId: EntityId,
   applicationId: number,
-  linkTo: (pathname: string, search?: string) => LocationDescriptor
+  linkTo: (pathname: string, search?: string) => LinkTarget
 ) =>
   linkTo(
     generatePath(DevPaths.stageRunDetails, { runId, stageId }),

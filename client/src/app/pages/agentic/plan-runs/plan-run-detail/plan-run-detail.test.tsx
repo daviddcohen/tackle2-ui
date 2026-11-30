@@ -1,5 +1,5 @@
 import { rest } from "msw";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import {
@@ -74,9 +74,9 @@ const useRun = (planRun: PlanRun) =>
 const renderPage = () =>
   render(
     <MemoryRouter initialEntries={["/plan-runs/1"]}>
-      <Route path={DevPaths.planRunDetails}>
-        <PlanRunDetail />
-      </Route>
+      <Routes>
+        <Route path={DevPaths.planRunDetails} element={<PlanRunDetail />} />
+      </Routes>
     </MemoryRouter>
   );
 

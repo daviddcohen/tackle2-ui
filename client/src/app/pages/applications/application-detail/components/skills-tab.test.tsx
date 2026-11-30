@@ -1,8 +1,7 @@
 jest.unmock("react-router-dom");
 
 import userEvent from "@testing-library/user-event";
-import { createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
 import { Skill } from "@app/agentic";
 import { Ref } from "@app/api/models";
@@ -80,11 +79,8 @@ const skills: Skill[] = [
 const onManageSkills = jest.fn();
 
 const renderTab = (archetypes: Ref[] = [javaEe]) => {
-  const history = createMemoryHistory({
-    initialEntries: ["/applications/3?tab=skills"],
-  });
   render(
-    <Router history={history}>
+    <MemoryRouter initialEntries={["/applications/3?tab=skills"]}>
       <SkillsTab
         applicationId={3}
         applicationName="Claims Processing"
@@ -92,9 +88,8 @@ const renderTab = (archetypes: Ref[] = [javaEe]) => {
         archetypes={archetypes}
         onManageSkills={onManageSkills}
       />
-    </Router>
+    </MemoryRouter>
   );
-  return history;
 };
 
 const section = (name: string | RegExp) => screen.getByRole("region", { name });

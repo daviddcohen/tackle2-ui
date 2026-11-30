@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import {
@@ -20,6 +19,8 @@ import {
 import accessibility from "@patternfly/react-styles/css/utilities/Accessibility/accessibility";
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
+
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 
 /*
  * The building blocks of agentic detail and run pages:
@@ -202,7 +203,7 @@ export interface LinkLabelItem {
   id: React.Key;
   name: string;
   /** Without it the label is plain text: the object has no page to open. */
-  to?: LocationDescriptor;
+  to?: LinkTarget;
   /**
    * A property worth seeing at a glance (a skill that is always followed):
    * an icon in the label with `text` as its tooltip and in the label's
@@ -259,7 +260,7 @@ export const LinkLabels: React.FC<{
             isClickable
             icon={icon}
             render={({ className, content }) => (
-              <Link className={className} to={to}>
+              <Link className={className} {...to}>
                 {content}
               </Link>
             )}

@@ -65,7 +65,9 @@ const runs: PlanRun[] = [
   }),
 ];
 
-const linkTo = (pathname: string, search = "") => `${pathname}${search}`;
+const linkTo = (pathname: string, search = "") => ({
+  to: `${pathname}${search}`,
+});
 
 const renderTable = (
   props: Partial<React.ComponentProps<typeof PlanRunsTable>>

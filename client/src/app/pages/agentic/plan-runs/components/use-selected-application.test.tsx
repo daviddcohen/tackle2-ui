@@ -1,7 +1,11 @@
 import * as React from "react";
 import { act, renderHook } from "@testing-library/react";
-import { Location } from "history";
-import { MemoryRouter, Route } from "react-router-dom";
+import {
+  type Location,
+  MemoryRouter,
+  useLocation,
+  useNavigationType,
+} from "react-router-dom";
 
 import { ControllerRunPhase, HubRef, StageAgentRun } from "@app/agentic";
 
@@ -33,8 +37,19 @@ interface Props {
 }
 
 const renderSelection = (initialProps: Props, search = "") => {
-  let location: Location | undefined;
-  let replaces = 0;
+  const recorded: { location?: Location; replaces: number } = { replaces: 0 };
+  const LocationProbe: React.FC = () => {
+    const current = useLocation();
+    const action = useNavigationType();
+    React.useEffect(() => {
+      const previous = recorded.location;
+      if (previous != null && action === "REPLACE") {
+        if (current.key !== previous.key) recorded.replaces += 1;
+      }
+      recorded.location = current;
+    }, [current, action]);
+    return null;
+  };
   const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <MemoryRouter
       initialEntries={[
@@ -46,15 +61,7 @@ const renderSelection = (initialProps: Props, search = "") => {
       ]}
     >
       {children}
-      <Route
-        render={(props) => {
-          if (location != null && props.history.action === "REPLACE") {
-            if (props.location.key !== location.key) replaces += 1;
-          }
-          location = props.location;
-          return null;
-        }}
-      />
+      <LocationProbe />
     </MemoryRouter>
   );
   const hook = renderHook((props: Props) => useSelectedApplication(props), {
@@ -63,9 +70,10 @@ const renderSelection = (initialProps: Props, search = "") => {
   });
   return {
     ...hook,
-    location: () => location,
-    param: () => new URLSearchParams(location?.search).get("application"),
-    replaces: () => replaces,
+    location: () => recorded.location,
+    param: () =>
+      new URLSearchParams(recorded.location?.search).get("application"),
+    replaces: () => recorded.replaces,
   };
 };
 

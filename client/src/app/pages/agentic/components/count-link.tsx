@@ -1,12 +1,12 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { Button } from "@patternfly/react-core";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 
 export interface CountLinkProps {
-  to: LocationDescriptor;
+  to: LinkTarget;
   children: React.ReactNode;
   /**
    * Drops the link's nowrap, for a summary of several counts ("2 agents,

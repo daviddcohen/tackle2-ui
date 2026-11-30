@@ -1,7 +1,6 @@
 import * as React from "react";
-import { parsePath } from "history";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation } from "react-router-dom";
+import { Link, parsePath, useLocation } from "react-router-dom";
 import { Content } from "@patternfly/react-core";
 
 import { Paths } from "@app/Paths";
@@ -43,13 +42,17 @@ const LinkToArchetypeApplications: React.FC<{
 
   const hasApplications = (archetype?.applications?.length ?? 0) > 0;
   const destination = getApplicationsUrl(archetype?.name);
+  const target = to(destination);
 
   return !hasApplications && noApplicationsMessage ? (
     <>{noApplicationsMessage}</>
   ) : !hasApplications && !noApplicationsMessage ? (
     <Content component="p">{t("message.archetypeNoApplications")}</Content>
   ) : (
-    <Link to={{ ...to(destination), search: parsePath(destination).search }}>
+    <Link
+      to={{ ...target.to, search: parsePath(destination).search }}
+      state={target.state}
+    >
       {t("message.archetypeApplicationCount", {
         count: archetype?.applications?.length ?? 0,
       })}

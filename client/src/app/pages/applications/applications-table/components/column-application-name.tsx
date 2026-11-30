@@ -1,8 +1,16 @@
+import "./column-application-name.css";
+
 import * as React from "react";
 import dayjs from "dayjs";
-import { LocationDescriptor } from "history";
 import { Link } from "react-router-dom";
-import { Icon, Popover, PopoverProps, Tooltip } from "@patternfly/react-core";
+import {
+  Alert,
+  Icon,
+  Popover,
+  PopoverProps,
+  Tooltip,
+  Truncate,
+} from "@patternfly/react-core";
 import {
   CheckCircleIcon,
   ExclamationCircleIcon,
@@ -15,7 +23,12 @@ import { Table, Tbody, Td, Thead, Tr } from "@patternfly/react-table";
 
 import { Paths } from "@app/Paths";
 import { TaskDashboard } from "@app/api/models";
-import { IconWithLabel, TaskStateIcon } from "@app/components/Icons";
+import {
+  IconWithLabel,
+  MIDDLE_TRUNCATE_TRAILING_CHARS,
+  TaskStateIcon,
+} from "@app/components/Icons";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { formatPath, universalComparator } from "@app/utils/utils";
 
 import {
@@ -105,56 +118,76 @@ const linkToDetails = (task: TaskDashboard) => {
 
 export const ColumnApplicationName: React.FC<{
   application: DecoratedApplication;
-  linkTo?: LocationDescriptor;
+  linkTo?: LinkTarget;
 }> = ({ application, linkTo }) => {
   const status = statusMap[application.tasksStatus];
   const StatusIcon = status.icon;
 
-  const bodyContent =
-    application.tasksStatus === "None" ? (
-      <></>
-    ) : (
-      <Table variant="compact" borders={false}>
-        <Thead>
-          <Tr>
-            <Td>Id</Td>
-            <Td>Kind</Td>
-            <Td>Started</Td>
-          </Tr>
-        </Thead>
-        <Tbody>
-          {Object.entries(application.tasksByKind)
-            .sort((a, b) => universalComparator(a[0], b[0]))
-            .map(([kind, [task]]) => {
-              const startTime = dayjs(task.started ?? task.createTime);
-              return (
-                <Tr key={`popover-a${application.id}-k${kind}`}>
-                  <Td>{task.id}</Td>
-                  <Td>
-                    <IconWithLabel
-                      icon={<TaskStateIcon state={task.state} />}
-                      label={<Link to={linkToDetails(task)}>{kind}</Link>}
-                    />
-                  </Td>
-                  <Td>
-                    <Tooltip content={startTime.format("ll, LTS")}>
-                      <span>{startTime.fromNow()}</span>
-                    </Tooltip>
-                  </Td>
-                </Tr>
-              );
-            })}
-        </Tbody>
-      </Table>
-    );
+  const bodyContent = (
+    <div>
+      <Alert
+        title={status.headerText}
+        variant={status.popoverVariant}
+        customIcon={<StatusIcon />}
+        isInline
+        isPlain
+      />
+      {application.tasksStatus === "None" ? (
+        <></>
+      ) : (
+        <Table variant="compact" borders={false}>
+          <Thead>
+            <Tr>
+              <Td>Id</Td>
+              <Td>Kind</Td>
+              <Td>Started</Td>
+            </Tr>
+          </Thead>
+          <Tbody>
+            {Object.entries(application.tasksByKind)
+              .sort((a, b) => universalComparator(a[0], b[0]))
+              .map(([kind, [task]]) => {
+                const startTime = dayjs(task.started ?? task.createTime);
+                return (
+                  <Tr key={`popover-a${application.id}-k${kind}`}>
+                    <Td>{task.id}</Td>
+                    <Td>
+                      <IconWithLabel
+                        icon={<TaskStateIcon state={task.state} />}
+                        label={<Link to={linkToDetails(task)}>{kind}</Link>}
+                      />
+                    </Td>
+                    <Td>
+                      <Tooltip content={startTime.format("ll, LTS")}>
+                        <span>{startTime.fromNow()}</span>
+                      </Tooltip>
+                    </Td>
+                  </Tr>
+                );
+              })}
+          </Tbody>
+        </Table>
+      )}
+    </div>
+  );
+
+  /* The popover already shows the full name on this same hover, so
+     `Truncate`'s own tooltip is suppressed to avoid a second overlay. */
+  const name = (
+    <Truncate
+      content={application.name}
+      position="middle"
+      trailingNumChars={MIDDLE_TRUNCATE_TRAILING_CHARS}
+      tooltipProps={{ trigger: "manual", isVisible: false }}
+    />
+  );
 
   return (
     <Popover
+      className="application-name-popover"
       triggerAction="hover"
       aria-label="application task information popover"
-      alertSeverityVariant={status.popoverVariant}
-      headerIcon={<StatusIcon />}
-      headerContent={status.headerText}
+      headerContent={application.name}
       hasAutoWidth
       bodyContent={bodyContent}
       footerContent={
@@ -167,9 +200,14 @@ export const ColumnApplicationName: React.FC<{
         icon={<StatusIcon />}
         label={
           linkTo ? (
-            <Link to={linkTo}>{application.name}</Link>
+            /* The middle truncation splits the name into two spans, which
+               assistive technology reads as two words; the label keeps the
+               link's name whole. */
+            <Link {...linkTo} aria-label={application.name}>
+              {name}
+            </Link>
           ) : (
-            application.name
+            name
           )
         }
       />

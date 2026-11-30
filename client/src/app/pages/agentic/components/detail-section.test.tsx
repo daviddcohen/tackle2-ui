@@ -198,8 +198,8 @@ describe("DetailFacts and LinkLabels", () => {
       <MemoryRouter>
         <LinkLabels
           items={[
-            { id: 1, name: "Code Migrator", to: "/agents/1" },
-            { id: 2, name: "Test Runner", to: "/agents/2" },
+            { id: 1, name: "Code Migrator", to: { to: "/agents/1" } },
+            { id: 2, name: "Test Runner", to: { to: "/agents/2" } },
           ]}
         />
       </MemoryRouter>
@@ -222,7 +222,7 @@ describe("DetailFacts and LinkLabels", () => {
           items={[1, 2, 3, 4, 5, 6, 7].map((id) => ({
             id,
             name: `Skill ${id}`,
-            to: `/skills/${id}`,
+            to: { to: `/skills/${id}` },
           }))}
         />
       </MemoryRouter>
@@ -242,7 +242,7 @@ describe("DetailFacts and LinkLabels", () => {
       <MemoryRouter>
         <LinkLabels
           items={[
-            { id: 1, name: "Code Migrator", to: "/agents/1" },
+            { id: 1, name: "Code Migrator", to: { to: "/agents/1" } },
             { id: 2, name: "Quarkus 3.x" },
           ]}
         />

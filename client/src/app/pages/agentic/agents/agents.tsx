@@ -1,6 +1,5 @@
 import * as React from "react";
 import { AxiosError } from "axios";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import { Link, generatePath } from "react-router-dom";
 import {
@@ -43,7 +42,7 @@ import {
   TableRowContentWithControls,
 } from "@app/components/TableControls";
 import { useLocalTableControls } from "@app/hooks/table-controls";
-import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
+import { LinkTarget, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import {
   useDeleteAgentMutation,
@@ -66,7 +65,7 @@ import { AgentFormModal } from "./components/agent-form-modal";
 import { AgentModel } from "./components/agent-model";
 import { AgentTestModal } from "./components/agent-test-modal";
 
-type LinkTo = (pathname: string, search?: string) => LocationDescriptor;
+type LinkTo = (pathname: string, search?: string) => LinkTarget;
 
 /**
  * One skill and no collection is the skill's name; otherwise the count
@@ -85,7 +84,7 @@ const AgentSkillsCell: React.FC<{ agent: Agent; to: LinkTo }> = ({
   if (agent.skills.length === 1 && !agent.skillCollections?.length) {
     const [skill] = agent.skills;
     return (
-      <Link to={to(generatePath(DevPaths.skillDetails, { skillId: skill.id }))}>
+      <Link {...to(generatePath(DevPaths.skillDetails, { skillId: skill.id }))}>
         {skill.name}
       </Link>
     );
@@ -125,7 +124,7 @@ const AgentPlansCell: React.FC<{
     const [plan] = plans;
     return (
       <Link
-        to={to(
+        {...to(
           generatePath(DevPaths.migrationPlanDetails, { planId: plan.id })
         )}
       >
@@ -422,7 +421,7 @@ export const AgentsPage: React.FC = () => {
                       >
                         <Td {...getTdProps({ columnKey: "name" })}>
                           <Link
-                            to={to(
+                            {...to(
                               generatePath(DevPaths.agentDetails, {
                                 agentId: agent.id,
                               })

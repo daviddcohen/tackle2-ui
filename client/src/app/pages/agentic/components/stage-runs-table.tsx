@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import { Link, generatePath } from "react-router-dom";
 import { Content } from "@patternfly/react-core";
@@ -16,6 +15,7 @@ import {
   stageAgentRunsOf,
 } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { formatDuration, stageRunDurationSeconds } from "@app/utils/agentic";
 import { formatTableDate } from "@app/utils/utils";
 
@@ -79,7 +79,7 @@ interface PlanRunStagesProps {
   stageRuns: StageRun[];
   runId: EntityId;
   /** Builds a link with the caller's breadcrumb trail. */
-  linkTo: (pathname: string, search?: string) => LocationDescriptor;
+  linkTo: (pathname: string, search?: string) => LinkTarget;
   /** `?from=` origin added to the agent links (stages are children of the run). */
   origin?: string;
   /** The stages' agent runs: with them, the table adds the Context column. */
@@ -225,7 +225,7 @@ export const StageRunsTable: React.FC<StageRunsTableProps> = (props) => {
                 <Td dataLabel={columns.order}>{stageRun.order}</Td>
                 <Td dataLabel={columns.stage}>
                   <Link
-                    to={linkTo(
+                    {...linkTo(
                       generatePath(DevPaths.stageRunDetails, {
                         runId,
                         stageId: stageRun.stageId,
@@ -237,7 +237,7 @@ export const StageRunsTable: React.FC<StageRunsTableProps> = (props) => {
                 </Td>
                 <Td dataLabel={columns.agent}>
                   <Link
-                    to={linkTo(
+                    {...linkTo(
                       generatePath(DevPaths.agentDetails, {
                         agentId: stageRun.agent.id,
                       }),
