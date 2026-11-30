@@ -30,8 +30,7 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { breadcrumbTo, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
@@ -111,7 +110,7 @@ const SkillCollectionDetail: React.FC = () => {
   const providerOf = (agent: Agent) =>
     models.find((gateway) => gateway.id === agent.model.id)?.provider.name;
 
-  const { breadcrumbs, linkCrumbs } = useEntityBreadcrumbs(
+  const { breadcrumbs, linkCrumbs } = useBreadcrumbs(
     skillCollection?.name ?? t("agentic.entity.skillCollection"),
     [{ title: t("sidebar.skills"), path: COLLECTIONS_LIST_PATH }]
   );

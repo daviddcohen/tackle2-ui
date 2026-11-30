@@ -20,7 +20,7 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
@@ -93,7 +93,7 @@ const AgentDetail: React.FC = () => {
     ? getPlansUsingAgent(agent.id, migrationPlans)
     : [];
 
-  const { breadcrumbs, linkCrumbs: agentChildCrumbs } = useEntityBreadcrumbs(
+  const { breadcrumbs, linkCrumbs: agentChildCrumbs } = useBreadcrumbs(
     agent?.name ?? t("agentic.entity.agent"),
     [{ title: t("sidebar.agents"), path: DevPaths.agents }]
   );

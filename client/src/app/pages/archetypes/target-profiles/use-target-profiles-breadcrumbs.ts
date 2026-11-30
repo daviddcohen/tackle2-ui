@@ -4,8 +4,7 @@ import { createPath, parsePath, useLocation } from "react-router-dom";
 import { TablePersistenceKeyPrefix } from "@app/Constants";
 import { DevPaths } from "@app/Paths";
 import type { Archetype } from "@app/api/models";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { breadcrumbTo, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { archetypePath } from "@app/pages/archetypes/paths";
 
 /** The archetype whose drawer a crumb opens on the Archetypes list, if any. */
@@ -32,7 +31,7 @@ export const useTargetProfilesBreadcrumbs = (
   const { t } = useTranslation();
   const location = useLocation();
   const leaf = t("terms.targetProfiles");
-  const { breadcrumbs: incomingCrumbs } = useEntityBreadcrumbs(leaf, [
+  const { breadcrumbs: incomingCrumbs } = useBreadcrumbs(leaf, [
     { title: t("sidebar.archetypes"), path: DevPaths.archetypes },
   ]);
   const incomingAncestors = incomingCrumbs.slice(0, -1);

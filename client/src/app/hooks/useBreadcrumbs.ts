@@ -76,6 +76,11 @@ export const breadcrumbTo = (
   };
 };
 
+/**
+ * An entity page's trail: the one carried in history state by in-app
+ * navigation, else `fallback` (the entity's canonical hierarchy). A pasted
+ * URL or a new tab has no history state, so it shows `fallback`.
+ */
 export const useBreadcrumbs = (title: string, fallback: BreadcrumbEntry[]) => {
   const location = useLocation();
   const incoming = useIncomingBreadcrumbs();

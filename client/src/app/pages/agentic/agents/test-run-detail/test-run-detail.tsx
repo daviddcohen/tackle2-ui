@@ -16,8 +16,7 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { breadcrumbTo, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFetchAgentTestRuns } from "@app/queries/agentic";
 import { formatDate } from "@app/utils/utils";
 
@@ -50,7 +49,7 @@ const TestRunDetail: React.FC = () => {
 
   // The agent's Runs tab lists its test runs.
   const agentRunsPath = `${generatePath(DevPaths.agentDetails, { agentId })}?tab=runs`;
-  const { breadcrumbs, linkCrumbs } = useEntityBreadcrumbs(
+  const { breadcrumbs, linkCrumbs } = useBreadcrumbs(
     run?.name ?? t("agentic.testRun.title"),
     [
       { title: t("sidebar.agents"), path: DevPaths.agents },

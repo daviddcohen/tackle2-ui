@@ -32,8 +32,7 @@ import {
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
 import { markdownPFComponents } from "@app/components/markdownPFComponents";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { breadcrumbTo, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
@@ -176,7 +175,7 @@ const SkillDetail: React.FC = () => {
     [skillCollections, skillId]
   );
 
-  const { breadcrumbs, linkCrumbs: childLinkCrumbs } = useEntityBreadcrumbs(
+  const { breadcrumbs, linkCrumbs: childLinkCrumbs } = useBreadcrumbs(
     skill?.name ?? t("agentic.entity.skill"),
     [{ title: t("sidebar.skills"), path: DevPaths.skills }]
   );

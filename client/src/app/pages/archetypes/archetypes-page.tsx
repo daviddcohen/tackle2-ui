@@ -40,7 +40,7 @@ import {
   deserializeFilterUrlParams,
   useLocalTableControls,
 } from "@app/hooks/table-controls";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import {
   ManageSkillsModal,
   ManageSkillsTarget,
@@ -195,7 +195,7 @@ const Archetypes: React.FC = () => {
     activeItemDerivedState: { activeItem, clearActiveItem },
   } = tableControls;
 
-  const { breadcrumbs, to } = useEntityBreadcrumbs(
+  const { breadcrumbs, to } = useBreadcrumbs(
     activeItem?.name ?? t("sidebar.archetypes"),
     activeItem
       ? [{ title: t("sidebar.archetypes"), path: Paths.archetypes }]
