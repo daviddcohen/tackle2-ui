@@ -6,7 +6,6 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { DevPaths } from "@app/Paths";
 import { MigrationPlan, Skill } from "@app/agentic";
 import { Archetype } from "@app/api/models";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { ARCHETYPE_QUERY_KEY } from "@app/queries/archetypes";
 import {
@@ -14,6 +13,13 @@ import {
   plansWriteScopes,
   skillsWriteScopes,
 } from "@app/scopes";
+import {
+  AgenticFixtures,
+  agenticError,
+  defaultReply,
+  recordAgenticWrites,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
 import {
   act,
   createMockNotifications,
@@ -103,18 +109,16 @@ const skills = [
 type Resolver = Parameters<typeof rest.get>[1];
 const serve = ({
   archetypeResolver = (_req, res, ctx) => res(ctx.json(archetype)),
-  plansResolver = (_req, res, ctx) => res(ctx.json(plans)),
-  skillsResolver = (_req, res, ctx) => res(ctx.json(skills)),
+  planList = plans,
+  skillList = skills,
 }: {
   archetypeResolver?: Resolver;
-  plansResolver?: Resolver;
-  skillsResolver?: Resolver;
-} = {}) =>
-  server.use(
-    rest.get("/hub/archetypes/:id", archetypeResolver),
-    rest.get(AGENTIC_ENDPOINTS.plans, plansResolver),
-    rest.get(AGENTIC_ENDPOINTS.skills, skillsResolver)
-  );
+  planList?: AgenticFixtures["plans"];
+  skillList?: AgenticFixtures["skills"];
+} = {}) => {
+  server.use(rest.get("/hub/archetypes/:id", archetypeResolver));
+  stubAgentic(server, { plans: planList, skills: skillList });
+};
 
 const renderPage = (
   path = "/archetypes/1/target-profiles",
@@ -198,10 +202,7 @@ describe("TargetProfilesPage", () => {
 
   it("says once, in the Skills header, when agents use a profile's skills", async () => {
     serve({
-      skillsResolver: (_req, res, ctx) =>
-        res(
-          ctx.json([...skills, skill("6", "Database migration patterns", 12)])
-        ),
+      skillList: [...skills, skill("6", "Database migration patterns", 12)],
     });
     renderPage();
 
@@ -224,8 +225,8 @@ describe("TargetProfilesPage", () => {
 
   it("keeps the Hub columns and says Unavailable when plans and skills fail", async () => {
     serve({
-      plansResolver: (_req, res, ctx) => res(ctx.status(403)),
-      skillsResolver: (_req, res, ctx) => res(ctx.status(403)),
+      planList: agenticError(403),
+      skillList: agenticError(403),
     });
     renderPage();
 
@@ -320,7 +321,7 @@ describe("TargetProfilesPage", () => {
   });
 
   it("keeps Manage skills enabled when skills cannot be loaded: the modal says why", async () => {
-    serve({ skillsResolver: (_req, res, ctx) => res(ctx.status(403)) });
+    serve({ skillList: agenticError(403) });
     renderPage();
 
     const dialog = await openRowAction("Quarkus 3.x", "Manage skills");
@@ -383,7 +384,7 @@ describe("TargetProfilesPage", () => {
   });
 
   it("disables the plan action and Delete when plans fail", async () => {
-    serve({ plansResolver: (_req, res, ctx) => res(ctx.status(403)) });
+    serve({ planList: agenticError(403) });
     renderPage();
 
     await userEvent.click(
@@ -423,17 +424,14 @@ describe("TargetProfilesPage", () => {
   it("says Unavailable and disables the plan action when plans do not report their paths", async () => {
     // The real Hub today: plans come without `migrationPaths`.
     serve({
-      plansResolver: (_req, res, ctx) =>
-        res(
-          ctx.json([
-            {
-              id: "1",
-              name: "Java EE to Quarkus",
-              description: "",
-              stages: [],
-            },
-          ])
-        ),
+      planList: [
+        {
+          id: "1",
+          name: "Java EE to Quarkus",
+          description: "",
+          stages: [],
+        },
+      ],
     });
     renderPage();
 
@@ -454,7 +452,7 @@ describe("TargetProfilesPage", () => {
   });
 
   it("disables Delete when skills fail, even without a plan", async () => {
-    serve({ skillsResolver: (_req, res, ctx) => res(ctx.status(403)) });
+    serve({ skillList: agenticError(403) });
     renderPage();
 
     await userEvent.click(
@@ -828,7 +826,7 @@ describe("TargetProfilesPage", () => {
     it("lists the plans by name", async () => {
       serve({
         // Served in id order reversed: the select sorts by name.
-        plansResolver: (_req, res, ctx) => res(ctx.json([otherPlan, ...plans])),
+        planList: [otherPlan, ...plans],
       });
       renderPage();
 
@@ -849,19 +847,12 @@ describe("TargetProfilesPage", () => {
 
     it("changes the plan with Save, and says so", async () => {
       const notifications = createMockNotifications();
-      const saved = jest.fn();
       serve({
-        plansResolver: (_req, res, ctx) => res(ctx.json([...plans, otherPlan])),
+        planList: [...plans, otherPlan],
       });
-      server.use(
-        rest.put(
-          `${AGENTIC_ENDPOINTS.archetypes}/1/target-profiles/11/plan`,
-          async (req, res, ctx) => {
-            saved(await req.json());
-            return res(ctx.status(204));
-          }
-        )
-      );
+      const writes = recordAgenticWrites(server, "plans", {
+        assign: defaultReply,
+      });
       renderPage(undefined, notifications);
 
       const dialog = await openRowAction(
@@ -890,7 +881,11 @@ describe("TargetProfilesPage", () => {
       );
       await userEvent.click(save);
 
-      await waitFor(() => expect(saved).toHaveBeenCalledWith({ planId: "3" }));
+      await waitFor(() =>
+        expect(writes.assign).toEqual([
+          { archetypeId: 1, targetProfileId: 11, planId: "3" },
+        ])
+      );
       await waitFor(() =>
         expect(notifications.pushNotification).toHaveBeenCalledWith({
           title: "Migration plan for Quarkus 3.x updated",
@@ -900,7 +895,7 @@ describe("TargetProfilesPage", () => {
     });
 
     it("offers the way to plans and only Close when none exist", async () => {
-      serve({ plansResolver: (_req, res, ctx) => res(ctx.json([])) });
+      serve({ planList: [] });
       renderPage();
 
       const dialog = await openRowAction(
@@ -991,7 +986,7 @@ describe("TargetProfilesPage", () => {
     });
 
     it("says the archetype's applications can no longer run the profile's plan on it", async () => {
-      serve({ skillsResolver: (_req, res, ctx) => res(ctx.json([])) });
+      serve({ skillList: [] });
       renderPage();
 
       const dialog = await openRowAction("Quarkus 3.x", "Delete");
@@ -1015,7 +1010,7 @@ describe("TargetProfilesPage", () => {
     });
 
     it("omits the skills sentence when the profile has no skills", async () => {
-      serve({ skillsResolver: (_req, res, ctx) => res(ctx.json([])) });
+      serve({ skillList: [] });
       renderPage();
 
       const dialog = await openRowAction("OpenShift lift and shift", "Delete");

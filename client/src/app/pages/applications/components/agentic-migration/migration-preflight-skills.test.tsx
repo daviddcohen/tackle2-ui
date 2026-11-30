@@ -2,7 +2,6 @@ jest.unmock("react-router-dom");
 
 import { ComponentProps } from "react";
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 import a11yStyles from "@patternfly/react-styles/css/utilities/Accessibility/accessibility";
 
@@ -13,7 +12,11 @@ import {
   ResolvePlanSkillsRequest,
   SkillsByStage,
 } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  agenticError,
+  stubAgentic,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
 import {
   act,
   fireEvent,
@@ -153,31 +156,22 @@ describe("MigrationPreflightModal, skills by stage", () => {
   beforeEach(() => {
     resolveRequests.length = 0;
     resolveStatus = 200;
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.json([plan5, plan6]))
-      ),
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, async (req, res, ctx) => {
-        const body = (await req.json()) as ResolvePlanSkillsRequest;
-        resolveRequests.push(body);
-        if (resolveStatus !== 200) {
-          return res(ctx.status(resolveStatus), ctx.json({}));
-        }
+    stubAgentic(server, {
+      plans: [plan5, plan6],
+      planSkillsResolve: (request) => {
+        resolveRequests.push(request);
+        if (resolveStatus !== 200) return agenticError(resolveStatus);
         const names = new Map(
           [branch, claims, orders].map((app) => [app.id, app.name])
         );
-        return res(
-          ctx.json(
-            resolved(
-              (body.applications ?? []).map(({ id }) => ({
-                id,
-                name: names.get(id) ?? String(id),
-              }))
-            )
-          )
+        return resolved(
+          (request.applications ?? []).map(({ id }) => ({
+            id,
+            name: names.get(id) ?? String(id),
+          }))
         );
-      })
-    );
+      },
+    });
   });
 
   it("says what it runs in the header, and no readiness caption for one ready application", async () => {
@@ -531,13 +525,10 @@ describe("MigrationPreflightModal, skills by stage", () => {
   it("offers a retry of the plans list when it failed to load", async () => {
     const user = userEvent.setup();
     let plansStatus = 400;
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        plansStatus === 200
-          ? res(ctx.json([plan5, plan6]))
-          : res(ctx.status(plansStatus), ctx.json({}))
-      )
-    );
+    stubAgentic(server, {
+      plans: () =>
+        plansStatus === 200 ? [plan5, plan6] : agenticError(plansStatus),
+    });
     renderModal({ 13: view({ skills: undefined }) });
     await openPreview(user);
     expect(
@@ -619,16 +610,13 @@ describe("MigrationPreflightModal, run exclusions and target profiles", () => {
 
   beforeEach(() => {
     resolveRequests.length = 0;
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.json([plan5, plan6]))
-      ),
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, async (req, res, ctx) => {
-        const body = (await req.json()) as ResolvePlanSkillsRequest;
-        resolveRequests.push(body);
-        return res(ctx.json(resolved([branch])));
-      })
-    );
+    stubAgentic(server, {
+      plans: [plan5, plan6],
+      planSkillsResolve: (request) => {
+        resolveRequests.push(request);
+        return resolved([branch]);
+      },
+    });
   });
 
   const runButton = () => screen.getByRole("button", { name: /^Run on / });
@@ -1056,11 +1044,7 @@ describe("MigrationPreflightModal, run exclusions and target profiles", () => {
     it("picks the one profile that uses the plan with one plan for all, without waiting for the plans list", async () => {
       const user = userEvent.setup();
       // The plans list answers late: candidates come from the view.
-      server.use(
-        rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-          res(ctx.delay(5000), ctx.json([]))
-        )
-      );
+      stubAgenticPending(server, "plans");
       const { onStartReady } = renderModal(
         { 13: noDefault() },
         { initialValues: { planSelection: "single", planId: "6" } }

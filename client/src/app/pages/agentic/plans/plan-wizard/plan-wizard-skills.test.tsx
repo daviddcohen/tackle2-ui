@@ -1,16 +1,21 @@
 import { focusManager } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 
 import {
   Agent,
   MigrationPlan,
-  MigrationPlanRequest,
   ResolvePlanSkillsRequest,
   SkillsByStage,
   StageSkill,
 } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  AgenticWriteLog,
+  type AgenticWriteReplies,
+  agenticError,
+  defaultReply,
+  recordAgenticWrites,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
 import {
   act,
   render,
@@ -160,37 +165,27 @@ const holdResponse = () =>
 afterEach(() => heldResponses.splice(0).forEach((release) => release()));
 
 describe("PlanWizard Skills step", () => {
-  let creates: MigrationPlanRequest[];
-  let updates: MigrationPlanRequest[];
+  let writes: AgenticWriteLog<"plans">;
   let resolveRequests: ResolvePlanSkillsRequest[];
 
   beforeEach(() => {
-    creates = [];
-    updates = [];
     resolveRequests = [];
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.json(agents))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.json([plan]))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) => res(ctx.json([]))),
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, async (req, res, ctx) => {
-        const body: ResolvePlanSkillsRequest = await req.json();
-        resolveRequests.push(body);
-        return res(ctx.json(reply(body)));
-      }),
-      rest.post(AGENTIC_ENDPOINTS.plans, async (req, res, ctx) => {
-        creates.push(await req.json());
-        return res(ctx.status(201), ctx.json({ ...plan, id: "9" }));
-      }),
-      rest.put(`${AGENTIC_ENDPOINTS.plans}/:id`, async (req, res, ctx) => {
-        updates.push(await req.json());
-        return res(ctx.status(204));
-      })
-    );
+    stubAgentic(server, {
+      agents,
+      plans: [plan],
+      models: [],
+      planSkillsResolve: (request) => {
+        resolveRequests.push(request);
+        return reply(request);
+      },
+    });
+    expectWrites({});
   });
+
+  /** Records the plan writes; only those in `expected` succeed. */
+  const expectWrites = (expected: AgenticWriteReplies<"plans">) => {
+    writes = recordAgenticWrites(server, "plans", expected);
+  };
 
   // The plan page's Every stage note sits in the intro, after its first
   // sentence: for a plan target profiles use, and for one none uses yet.
@@ -354,21 +349,16 @@ describe("PlanWizard Skills step", () => {
   });
 
   it("names the stages of a skill several stages get", async () => {
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        res(
-          ctx.json(
-            reply({
-              stages: [
-                { agent: { id: "1" } },
-                { agent: { id: "2" } },
-                { agent: { id: "1" } },
-              ],
-            })
-          )
-        )
-      )
-    );
+    stubAgentic(server, {
+      planSkillsResolve: () =>
+        reply({
+          stages: [
+            { agent: { id: "1" } },
+            { agent: { id: "2" } },
+            { agent: { id: "1" } },
+          ],
+        }),
+    });
     const actor = user();
     render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
     await actor.click(stepButton("Skills"));
@@ -390,6 +380,7 @@ describe("PlanWizard Skills step", () => {
   });
 
   it("creates the plan with the excluded skills, and names them on Review", async () => {
+    expectWrites({ create: { ...plan, id: "9" } });
     const actor = user();
     await createToSkills(actor);
     await screen.findByText("No skills excluded.");
@@ -412,21 +403,23 @@ describe("PlanWizard Skills step", () => {
     ]);
 
     await actor.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(creates).toHaveLength(1));
-    expect(creates[0].excludedSkills).toEqual([{ id: "1" }, { id: "9" }]);
+    await waitFor(() => expect(writes.create).toHaveLength(1));
+    expect(writes.create[0].excludedSkills).toEqual([{ id: "1" }, { id: "9" }]);
   });
 
   it("creates the plan without an exclusion list when nothing is excluded", async () => {
+    expectWrites({ create: { ...plan, id: "9" } });
     const actor = user();
     await createToSkills(actor);
     await screen.findByText("No skills excluded.");
     await actor.click(nextButton());
     await actor.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(creates).toHaveLength(1));
-    expect(creates[0]).not.toHaveProperty("excludedSkills");
+    await waitFor(() => expect(writes.create).toHaveLength(1));
+    expect(writes.create[0]).not.toHaveProperty("excludedSkills");
   });
 
   it("seeds the exclusions from the plan, and sends an empty list once they are cleared", async () => {
+    expectWrites({ update: defaultReply });
     const actor = user();
     render(
       <PlanWizard
@@ -468,11 +461,12 @@ describe("PlanWizard Skills step", () => {
       )
     ).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updates).toHaveLength(1));
-    expect(updates[0].excludedSkills).toEqual([]);
+    await waitFor(() => expect(writes.update).toHaveLength(1));
+    expect(writes.update[0].excludedSkills).toEqual([]);
   });
 
   it("groups the edit's changes on Review and drops exclusions that no longer resolve", async () => {
+    expectWrites({ update: defaultReply });
     const actor = user();
     render(
       <PlanWizard
@@ -501,8 +495,8 @@ describe("PlanWizard Skills step", () => {
     ]);
 
     await actor.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updates).toHaveLength(1));
-    expect(updates[0].excludedSkills).toEqual([{ id: "9" }, { id: "1" }]);
+    await waitFor(() => expect(writes.update).toHaveLength(1));
+    expect(writes.update[0].excludedSkills).toEqual([{ id: "9" }, { id: "1" }]);
   });
 
   it("keeps the exclusions when a stage changes, and shows no stale rows while it resolves", async () => {
@@ -521,13 +515,12 @@ describe("PlanWizard Skills step", () => {
 
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolveHeld) => (release = resolveHeld));
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, async (req, res, ctx) => {
-        const body: ResolvePlanSkillsRequest = await req.json();
+    stubAgentic(server, {
+      planSkillsResolve: async (request) => {
         await held;
-        return res(ctx.json(reply(body)));
-      })
-    );
+        return reply(request);
+      },
+    });
     await actor.click(stepButton("Stages"));
     await actor.click(screen.getByRole("button", { name: "Add stage" }));
     const names = screen.getAllByRole("textbox", { name: "Stage name" });
@@ -559,12 +552,13 @@ describe("PlanWizard Skills step", () => {
   });
 
   it("lets the user continue and save while the skills load", async () => {
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, async (_req, res, ctx) => {
+    expectWrites({ update: defaultReply });
+    stubAgentic(server, {
+      planSkillsResolve: async () => {
         await holdResponse();
-        return res(ctx.json(emptyReply));
-      })
-    );
+        return emptyReply;
+      },
+    });
     const actor = user();
     render(
       <PlanWizard
@@ -587,17 +581,14 @@ describe("PlanWizard Skills step", () => {
     const save = screen.getByRole("button", { name: "Save" });
     await waitFor(() => expect(save).toBeEnabled());
     await actor.click(save);
-    await waitFor(() => expect(updates).toHaveLength(1));
+    await waitFor(() => expect(writes.update).toHaveLength(1));
     // Nothing is known about what resolves: the stored exclusions stay.
-    expect(updates[0].excludedSkills).toEqual([{ id: "77" }]);
+    expect(writes.update[0].excludedSkills).toEqual([{ id: "77" }]);
   });
 
   it("says when the skills could not be loaded, keeps Save working and retries", async () => {
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        res(ctx.status(FAILED))
-      )
-    );
+    expectWrites({ update: defaultReply });
+    stubAgentic(server, { planSkillsResolve: agenticError(FAILED) });
     const actor = user();
     render(
       <PlanWizard
@@ -622,22 +613,20 @@ describe("PlanWizard Skills step", () => {
     await actor.click(nextButton());
     expect(within(reviewFact()).getByText("Unavailable")).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updates).toHaveLength(1));
-    expect(updates[0].excludedSkills).toEqual([{ id: "77" }]);
+    await waitFor(() => expect(writes.update).toHaveLength(1));
+    expect(writes.update[0].excludedSkills).toEqual([{ id: "77" }]);
   });
 
   it("retries a failed resolution and keeps keyboard focus in the step", async () => {
     let isFailing = true;
     let release: () => void = () => undefined;
     let held = Promise.resolve();
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, async (req, res, ctx) => {
+    stubAgentic(server, {
+      planSkillsResolve: async (request) => {
         await held;
-        return isFailing
-          ? res(ctx.status(FAILED))
-          : res(ctx.json(reply(await req.json())));
-      })
-    );
+        return isFailing ? agenticError(FAILED) : reply(request);
+      },
+    });
     const actor = user();
     await createToSkills(actor);
     expect(
@@ -671,11 +660,8 @@ describe("PlanWizard Skills step", () => {
   });
 
   it("says once that a server without the resolve endpoint cannot preview the skills, with no retry", async () => {
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        res(ctx.status(404))
-      )
-    );
+    expectWrites({ create: { ...plan, id: "9" } });
+    stubAgentic(server, { planSkillsResolve: agenticError(404) });
     const actor = user();
     await createToSkills(actor);
     expect(
@@ -693,16 +679,15 @@ describe("PlanWizard Skills step", () => {
     await actor.click(nextButton());
     expect(within(reviewFact()).getByText("Unavailable")).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(creates).toHaveLength(1));
-    expect(creates[0].excludedSkills).toBeUndefined();
+    await waitFor(() => expect(writes.create).toHaveLength(1));
+    expect(writes.create[0].excludedSkills).toBeUndefined();
   });
 
   it("reads a server that answers without the per-stage groups as one without the preview", async () => {
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        res(ctx.json({}))
-      )
-    );
+    expectWrites({ update: defaultReply });
+    stubAgentic(server, {
+      planSkillsResolve: {} as SkillsByStage,
+    });
     const actor = user();
     render(
       <PlanWizard
@@ -721,17 +706,14 @@ describe("PlanWizard Skills step", () => {
     await actor.click(stepButton("Review"));
     expect(within(reviewFact()).getByText("Unavailable")).toBeInTheDocument();
     await actor.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updates).toHaveLength(1));
+    await waitFor(() => expect(writes.update).toHaveLength(1));
     // Nothing is known about what resolves: the stored exclusions stay.
-    expect(updates[0].excludedSkills).toEqual([{ id: "77" }]);
+    expect(writes.update[0].excludedSkills).toEqual([{ id: "77" }]);
   });
 
   it("keeps the stored exclusions in edit mode when the server has no resolve endpoint", async () => {
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        res(ctx.status(501))
-      )
-    );
+    expectWrites({ update: defaultReply });
+    stubAgentic(server, { planSkillsResolve: agenticError(501) });
     const actor = user();
     render(
       <PlanWizard
@@ -754,16 +736,12 @@ describe("PlanWizard Skills step", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     await actor.click(stepButton("Review"));
     await actor.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(updates).toHaveLength(1));
-    expect(updates[0].excludedSkills).toEqual([{ id: "77" }]);
+    await waitFor(() => expect(writes.update).toHaveLength(1));
+    expect(writes.update[0].excludedSkills).toEqual([{ id: "77" }]);
   });
 
   it("shows a fast failing retry's progress for at least 500 ms, then says it failed again", async () => {
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        res(ctx.status(FAILED))
-      )
-    );
+    stubAgentic(server, { planSkillsResolve: agenticError(FAILED) });
     const actor = user();
     await createToSkills(actor);
     const retry = await screen.findByRole("button", { name: "Try again" });
@@ -789,11 +767,7 @@ describe("PlanWizard Skills step", () => {
   });
 
   it("says a failed retry failed again in edit mode", async () => {
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        res(ctx.status(FAILED))
-      )
-    );
+    stubAgentic(server, { planSkillsResolve: agenticError(FAILED) });
     const actor = user();
     render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
     await actor.click(stepButton("Skills"));
@@ -809,11 +783,7 @@ describe("PlanWizard Skills step", () => {
   });
 
   it("clears the retry's progress timer when the wizard closes", async () => {
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        res(ctx.status(FAILED))
-      )
-    );
+    stubAgentic(server, { planSkillsResolve: agenticError(FAILED) });
     const actor = user();
     const view = render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
     await actor.click(stepButton("Skills"));
@@ -837,11 +807,9 @@ describe("PlanWizard Skills step", () => {
 
   it("moves focus to the draft's empty state when a retry resolves no stages", async () => {
     let isFailing = true;
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        isFailing ? res(ctx.status(FAILED)) : res(ctx.json(emptyReply))
-      )
-    );
+    stubAgentic(server, {
+      planSkillsResolve: () => (isFailing ? agenticError(FAILED) : emptyReply),
+    });
     const actor = user();
     await createToSkills(actor);
     const retry = await screen.findByRole("button", { name: "Try again" });
@@ -856,14 +824,12 @@ describe("PlanWizard Skills step", () => {
   it("does not move focus on a background refetch after a failed retry", async () => {
     let isFailing = true;
     let calls = 0;
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, async (req, res, ctx) => {
+    stubAgentic(server, {
+      planSkillsResolve: (request) => {
         calls += 1;
-        return isFailing
-          ? res(ctx.status(FAILED))
-          : res(ctx.json(reply(await req.json())));
-      })
-    );
+        return isFailing ? agenticError(FAILED) : reply(request);
+      },
+    });
     const actor = user();
     await createToSkills(actor);
     const retry = await screen.findByRole("button", { name: "Try again" });
@@ -897,17 +863,13 @@ describe("PlanWizard Skills step", () => {
   });
 
   it("says No skills in each group when the draft gets none", async () => {
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        res(
-          ctx.json({
-            stages: [{ order: 1, name: "", agent: coder, skills: [] }],
-            everyStage: [{ skills: [] }],
-            skills: [],
-          })
-        )
-      )
-    );
+    stubAgentic(server, {
+      planSkillsResolve: {
+        stages: [{ order: 1, name: "", agent: coder, skills: [] }],
+        everyStage: [{ skills: [] }],
+        skills: [],
+      } as SkillsByStage,
+    });
     const actor = user();
     render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
     await actor.click(stepButton("Skills"));

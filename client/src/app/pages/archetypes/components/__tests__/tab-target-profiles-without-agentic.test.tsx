@@ -1,8 +1,7 @@
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { Archetype } from "@app/api/models";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { stubAgentic } from "@app/test-config/agentic-stubs";
 import { render, screen, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -37,12 +36,12 @@ const archetype: Archetype = {
 describe("TabTargetProfiles without the agentic API", () => {
   it("keeps the upstream columns and asks for no plans", () => {
     const plansRequested = jest.fn();
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) => {
+    stubAgentic(server, {
+      plans: () => {
         plansRequested();
-        return res(ctx.json([]));
-      })
-    );
+        return [];
+      },
+    });
     render(
       <MemoryRouter>
         <TabTargetProfiles archetype={archetype} />

@@ -1,5 +1,4 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 import {
   DescriptionList,
@@ -9,7 +8,7 @@ import {
 
 import { Skill } from "@app/agentic";
 import { Archetype } from "@app/api/models";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { stubAgentic, stubAgenticError } from "@app/test-config/agentic-stubs";
 import { render, screen, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -63,10 +62,7 @@ const onProfile = {
   resource: { id: 11, name: "Quarkus 3.x" },
 };
 
-const serveSkills = (resolver: Parameters<typeof rest.get>[1]) =>
-  server.use(rest.get(AGENTIC_ENDPOINTS.skills, resolver));
-const serveSkillList = (skills: Skill[]) =>
-  serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+const serveSkillList = (skills: Skill[]) => stubAgentic(server, { skills });
 
 const onManageSkills = jest.fn();
 
@@ -191,7 +187,7 @@ describe("ArchetypeSkills", () => {
   });
 
   it("says Unavailable, not None, when skills cannot be loaded", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.status(403)));
+    stubAgenticError(server, "skills", 403);
     renderFact();
 
     expect(await screen.findByText("Unavailable")).toBeInTheDocument();

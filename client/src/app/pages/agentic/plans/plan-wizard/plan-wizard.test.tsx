@@ -1,10 +1,16 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
-import { Agent, MigrationPlan, MigrationPlanRequest } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { Agent, MigrationPlan, ModelProjection } from "@app/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import {
+  AgenticWriteLog,
+  type AgenticWriteReplies,
+  defaultReply,
+  recordAgenticWrites,
+  stubAgentic,
+  stubAgenticError,
+} from "@app/test-config/agentic-stubs";
 import {
   createMockNotifications,
   render,
@@ -69,44 +75,33 @@ const otherPlan = {
 } as MigrationPlan;
 
 describe("PlanWizard", () => {
-  let updates: MigrationPlanRequest[];
-  let creates: MigrationPlanRequest[];
+  let writes: AgenticWriteLog<"plans">;
 
   beforeEach(() => {
-    updates = [];
-    creates = [];
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.json(agents))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.json([otherPlan, plan]))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-        res(
-          ctx.json([
-            {
-              id: "m1",
-              name: "Claude",
-              provider: { id: "p", name: "Anthropic" },
-              verificationStatus: "pending",
-            },
-          ])
-        )
-      ),
-      rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, (_req, res, ctx) =>
-        res(ctx.json({ stages: [], everyStage: [{ skills: [] }], skills: [] }))
-      ),
-      rest.put(`${AGENTIC_ENDPOINTS.plans}/:id`, async (req, res, ctx) => {
-        updates.push(await req.json());
-        return res(ctx.status(204));
-      }),
-      rest.post(AGENTIC_ENDPOINTS.plans, async (req, res, ctx) => {
-        creates.push(await req.json());
-        return res(ctx.status(201), ctx.json({ ...plan, id: "9" }));
-      })
-    );
+    stubAgentic(server, {
+      agents,
+      plans: [otherPlan, plan],
+      models: [
+        {
+          id: "m1",
+          name: "Claude",
+          provider: { id: "p", name: "Anthropic" },
+          verificationStatus: "pending",
+        },
+      ] as ModelProjection[],
+      planSkillsResolve: {
+        stages: [],
+        everyStage: [{ skills: [] }],
+        skills: [],
+      } as never,
+    });
+    expectWrites({});
   });
+
+  /** Records the plan writes; only those in `expected` succeed. */
+  const expectWrites = (expected: AgenticWriteReplies<"plans">) => {
+    writes = recordAgenticWrites(server, "plans", expected);
+  };
 
   const nameInput = () => screen.getByRole("textbox", { name: /terms\.name/ });
   const nextButton = () => screen.getByRole("button", { name: "Next" });
@@ -134,6 +129,7 @@ describe("PlanWizard", () => {
   });
 
   it("saves an edit with id-only references and keeps existing stage ids", async () => {
+    expectWrites({ update: defaultReply });
     const user = userEvent.setup();
     const onClose = jest.fn();
     render(<PlanWizard isOpen plan={plan} onClose={onClose} />);
@@ -147,8 +143,9 @@ describe("PlanWizard", () => {
       await screen.findByRole("button", { name: "actions.save" })
     );
 
-    await waitFor(() => expect(updates).toHaveLength(1));
-    expect(updates[0]).toEqual({
+    await waitFor(() => expect(writes.update).toHaveLength(1));
+    expect(writes.update[0]).toEqual({
+      id: "2",
       name: "Spring Boot to Quarkus",
       // No target profiles: they are assigned on the target profile side.
       description: "Moves Spring Boot services.",
@@ -220,9 +217,7 @@ describe("PlanWizard", () => {
   });
 
   it("warns when the chosen agent's model is not among the models", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) => res(ctx.json([])))
-    );
+    stubAgentic(server, { models: [] });
     render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
     await waitFor(() => expect(nameInput()).toHaveValue(plan.name));
     const user = userEvent.setup();
@@ -244,20 +239,16 @@ describe("PlanWizard", () => {
   });
 
   it("says the verified model and the agent's skills on one line, without the agent's name", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-        res(
-          ctx.json([
-            {
-              id: "m1",
-              name: "Claude",
-              provider: { id: "p", name: "Anthropic" },
-              verificationStatus: "verified",
-            },
-          ])
-        )
-      )
-    );
+    stubAgentic(server, {
+      models: [
+        {
+          id: "m1",
+          name: "Claude",
+          provider: { id: "p", name: "Anthropic" },
+          verificationStatus: "verified",
+        },
+      ] as ModelProjection[],
+    });
     render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
     await waitFor(() => expect(nameInput()).toHaveValue(plan.name));
     const user = userEvent.setup();
@@ -298,11 +289,7 @@ describe("PlanWizard", () => {
   });
 
   it("keeps Next and Save disabled in edit mode while agents fail to load", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.status(500))
-      )
-    );
+    stubAgenticError(server, "agents", 500);
     const user = userEvent.setup();
     render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
     await user.click(
@@ -322,11 +309,7 @@ describe("PlanWizard", () => {
   }, 10000);
 
   it("keeps Next disabled until migration plans load, to check the name", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.status(500))
-      )
-    );
+    stubAgenticError(server, "plans", 500);
     const user = userEvent.setup();
     render(<PlanWizard isOpen plan={null} onClose={jest.fn()} />);
     await user.type(nameInput(), "New plan");
@@ -354,6 +337,7 @@ describe("PlanWizard", () => {
   });
 
   it("creates a plan without target profiles and says where to assign it", async () => {
+    expectWrites({ create: { ...plan, id: "9" } });
     const user = userEvent.setup();
     const notifications = createMockNotifications();
     const onClose = jest.fn();
@@ -382,8 +366,8 @@ describe("PlanWizard", () => {
       await screen.findByRole("button", { name: "actions.create" })
     );
 
-    await waitFor(() => expect(creates).toHaveLength(1));
-    expect(creates[0]).not.toHaveProperty("migrationPath");
+    await waitFor(() => expect(writes.create).toHaveLength(1));
+    expect(writes.create[0]).not.toHaveProperty("migrationPath");
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const [{ title, message }] = (notifications.pushNotification as jest.Mock)
       .mock.calls[0];

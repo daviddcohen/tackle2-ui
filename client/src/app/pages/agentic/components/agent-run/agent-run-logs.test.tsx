@@ -21,20 +21,9 @@ import {
 
 import { AgentRunLogs } from "./agent-run-logs";
 
-jest.mock("react-i18next", () => {
-  const english = jest.requireActual("@app/test-config/english-i18n");
-  return {
-    ...english,
-    // English text with the markup tags dropped.
-    Trans: ({
-      i18nKey,
-      values,
-    }: {
-      i18nKey: string;
-      values?: Record<string, unknown>;
-    }) => english.englishT(i18nKey, values).replace(/<\/?\w+>/g, ""),
-  };
-});
+jest.mock("react-i18next", () =>
+  jest.requireActual("@app/test-config/english-i18n")
+);
 jest.mock("@patternfly/react-log-viewer", () =>
   jest.requireActual("@app/test-config/fake-log-viewer")
 );
@@ -117,6 +106,12 @@ const scroll = (event: {
 
 const AGENT_LINES = ["agent one", "agent two", "agent three"];
 const LOADER_LINES = ["sources: 2", "2 skill(s) valid"];
+
+// jsdom has no scrollIntoView; a test that stubs it gets the original back.
+const { scrollIntoView: originalScrollIntoView } = Element.prototype;
+afterEach(() => {
+  Element.prototype.scrollIntoView = originalScrollIntoView;
+});
 
 beforeEach(() => {
   resetFakeLogViewer();

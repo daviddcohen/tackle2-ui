@@ -1,9 +1,12 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { Agent, ModelProjection, Provider } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  agenticError,
+  stubAgentic,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
@@ -33,35 +36,29 @@ const unusedModel: ModelProjection = {
   isOrganizationDefault: false,
 };
 
-/** Answers a held ("loading") request; afterEach calls it so no request outlives its test. */
-let releaseRequest = () => {};
-
+/**
+ * Serves the page's reads. A "loading" read is held until the returned
+ * release (it then answers an empty list) or the end of the test.
+ */
 const useEndpoints = ({
   models = [] as ModelProjection[],
   providers = [provider] as Provider[] | "loading",
   agents = [] as Agent[] | "error" | "loading",
-}) =>
-  server.use(
-    rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-      res(ctx.json(models))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.providers, (_req, res, ctx) =>
-      providers === "loading"
-        ? new Promise((resolve) => {
-            releaseRequest = () => resolve(res(ctx.json([])));
-          })
-        : res(ctx.json(providers))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
+}) => {
+  stubAgentic(server, {
+    models,
+    providers: providers === "loading" ? [] : providers,
+    agents:
       agents === "error"
-        ? res(ctx.status(404))
+        ? agenticError(404)
         : agents === "loading"
-          ? new Promise((resolve) => {
-              releaseRequest = () => resolve(res(ctx.json([])));
-            })
-          : res(ctx.json(agents))
-    )
-  );
+          ? []
+          : agents,
+  });
+  if (providers === "loading") return stubAgenticPending(server, "providers");
+  if (agents === "loading") return stubAgenticPending(server, "agents");
+  return () => {};
+};
 
 const renderPage = () =>
   render(
@@ -73,11 +70,6 @@ const renderPage = () =>
 describe("ModelsPage", () => {
   beforeEach(() => {
     mockGrantedScopes.canWrite = true;
-  });
-
-  afterEach(() => {
-    releaseRequest();
-    releaseRequest = () => {};
   });
 
   it("offers Create model in the empty state once a model provider exists", async () => {
@@ -123,7 +115,7 @@ describe("ModelsPage", () => {
   });
 
   it("waits for the model providers before it offers a next step", async () => {
-    useEndpoints({ providers: "loading" });
+    const releaseRequest = useEndpoints({ providers: "loading" });
     renderPage();
     // Without the wait, the empty model list would offer "Create model" here.
     await expect(

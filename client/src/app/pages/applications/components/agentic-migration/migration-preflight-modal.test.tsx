@@ -2,7 +2,6 @@ jest.unmock("react-router-dom");
 
 import { ComponentProps } from "react";
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import {
@@ -10,7 +9,7 @@ import {
   ApplicationMigrationView,
   MigrationPlan,
 } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { stubAgentic } from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -76,11 +75,7 @@ const targetBranch = () =>
 
 describe("MigrationPreflightModal", () => {
   beforeEach(() => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.json(plans))
-      )
-    );
+    stubAgentic(server, { plans });
   });
 
   it("starts only the ready applications with the recommended Plan", async () => {
@@ -284,11 +279,7 @@ describe("MigrationPreflightModal opened from a plan", () => {
     within(screen.getAllByRole("row")[0]).getByRole("checkbox");
 
   beforeEach(() => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.json(plans))
-      )
-    );
+    stubAgentic(server, { plans });
   });
 
   it("names the plan and hides the plan choice and constant columns", () => {
@@ -430,15 +421,12 @@ describe("MigrationPreflightModal opened from a plan", () => {
     const viewsReleased = new Promise<void>((resolve) => {
       releaseViews = resolve;
     });
-    server.use(
-      rest.get(
-        AGENTIC_ENDPOINTS.applicationMigrations,
-        async (_req, res, ctx) => {
-          await viewsReleased;
-          return res(ctx.json(planMigrations));
-        }
-      )
-    );
+    stubAgentic(server, {
+      applicationMigrations: async () => {
+        await viewsReleased;
+        return planMigrations;
+      },
+    });
     const { onStartReady } = renderFromPlan({ migrations: undefined });
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     releaseViews();

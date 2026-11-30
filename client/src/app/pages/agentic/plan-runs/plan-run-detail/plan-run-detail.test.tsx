@@ -1,4 +1,3 @@
-import { rest } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
@@ -9,7 +8,7 @@ import {
   StageRun,
   StageSkill,
 } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { stubAgentic } from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -65,11 +64,7 @@ const run = (overrides: Partial<PlanRun>): PlanRun => ({
 });
 
 const useRun = (planRun: PlanRun) =>
-  server.use(
-    rest.get(`${AGENTIC_ENDPOINTS.planRuns}/:id`, (_req, res, ctx) =>
-      res(ctx.json(planRun))
-    )
-  );
+  stubAgentic(server, { planRuns: [planRun] });
 
 const renderPage = () =>
   render(
@@ -89,11 +84,7 @@ const fact = (term: string) => {
 };
 
 const useAgentRuns = (agentRuns: StageAgentRun[]) =>
-  server.use(
-    rest.get(`${AGENTIC_ENDPOINTS.planRuns}/:id/agent-runs`, (_req, res, ctx) =>
-      res(ctx.json(agentRuns))
-    )
-  );
+  stubAgentic(server, { stageAgentRuns: agentRuns });
 
 beforeEach(() => {
   mockGrantedScopes.all = true;

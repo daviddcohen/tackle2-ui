@@ -1,11 +1,10 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { MigrationPlan } from "@app/agentic";
 import { Archetype } from "@app/api/models";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { recordAgenticWrites } from "@app/test-config/agentic-stubs";
 import {
   createMockNotifications,
   render,
@@ -43,19 +42,13 @@ const plan = (id: string, name: string): MigrationPlan => ({
 
 describe("AssignMigrationPlanModal", () => {
   it("names archetype and profile, focuses the plan and waits while it saves", async () => {
-    const saved = jest.fn();
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
-    server.use(
-      rest.put(
-        `${AGENTIC_ENDPOINTS.archetypes}/1/target-profiles/11/plan`,
-        async (req, res, ctx) => {
-          saved(await req.json());
-          await gate;
-          return res(ctx.status(204));
-        }
-      )
-    );
+    const writes = recordAgenticWrites(server, "plans", {
+      assign: async () => {
+        await gate;
+      },
+    });
     const onClose = jest.fn();
     const notifications = createMockNotifications();
     render(
@@ -86,7 +79,11 @@ describe("AssignMigrationPlanModal", () => {
     await userEvent.selectOptions(select, "1");
     const save = within(dialog).getByRole("button", { name: "Save" });
     await userEvent.click(save);
-    await waitFor(() => expect(saved).toHaveBeenCalledWith({ planId: "1" }));
+    await waitFor(() =>
+      expect(writes.assign).toEqual([
+        { archetypeId: 1, targetProfileId: 11, planId: "1" },
+      ])
+    );
 
     // Save stays focusable, Cancel and Escape wait for the result.
     expect(save).toHaveAttribute("aria-disabled", "true");

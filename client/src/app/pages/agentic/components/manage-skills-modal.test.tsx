@@ -1,13 +1,19 @@
 import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { Skill } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { agenticKeys } from "@app/queries/agentic";
+import {
+  agenticError,
+  defaultReply,
+  recordAgenticWrites,
+  stubAgentic,
+  stubAgenticError,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
 import {
   createMockNotifications,
   render,
@@ -48,7 +54,7 @@ const skill = (
 ): Skill => ({ id, name, description, sourceType: "inline", associations });
 
 // Archetype 1 and target profile 1 share an id: only the scope tells them apart.
-const skills = [
+const skills: Skill[] = [
   skill(
     "3",
     "Jakarta EE namespace migration",
@@ -65,7 +71,7 @@ const skills = [
         resource: { id: 1, name: "Customer Management" },
       },
     ]),
-    loadPolicy: "rule",
+    loadPolicy: "rule" as const,
   },
 ];
 
@@ -86,23 +92,8 @@ const application: ManageSkillsTarget = {
   name: "Customer Management",
 };
 
-type Resolver = Parameters<typeof rest.get>[1];
-const serveSkills = (resolver: Resolver) =>
-  server.use(rest.get(AGENTIC_ENDPOINTS.skills, resolver));
-
-/** Records every PUT body and answers with `status`. */
-const servePut = (path: string, status = 204, body?: object) => {
-  const requests: unknown[] = [];
-  server.use(
-    rest.put(path, async (req, res, ctx) => {
-      requests.push(await req.json());
-      return body
-        ? res(ctx.status(status), ctx.json(body))
-        : res(ctx.status(status));
-    })
-  );
-  return requests;
-};
+const serveSkills = (list: Skill[] = skills) =>
+  stubAgentic(server, { skills: list });
 
 const newQueryClient = () =>
   new QueryClient({
@@ -144,13 +135,13 @@ beforeEach(() => {
 
 describe("ManageSkillsModal", () => {
   it("renders nothing while closed", () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+    serveSkills();
     renderModal(null);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("names the archetype and preselects only its direct skills", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+    serveSkills();
     renderModal(archetype);
 
     const dialog = await screen.findByRole("dialog", {
@@ -181,7 +172,7 @@ describe("ManageSkillsModal", () => {
   });
 
   it("announces the description and links the helper to the picker", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+    serveSkills();
     renderModal(archetype);
 
     const dialog = await screen.findByRole("dialog", {
@@ -198,14 +189,10 @@ describe("ManageSkillsModal", () => {
   });
 
   it("refuses to edit when a skill's associations are unknown", async () => {
-    serveSkills((_req, res, ctx) =>
-      res(
-        ctx.json([
-          ...skills,
-          { ...skill("9", "Unknown usage"), associations: undefined },
-        ])
-      )
-    );
+    serveSkills([
+      ...skills,
+      { ...skill("9", "Unknown usage"), associations: undefined },
+    ]);
     renderModal(archetype);
 
     expect(
@@ -218,7 +205,7 @@ describe("ManageSkillsModal", () => {
   });
 
   it("lists every skill by name with how agents use it, then its description", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+    serveSkills();
     renderModal(archetype);
     await openPicker();
 
@@ -231,7 +218,7 @@ describe("ManageSkillsModal", () => {
   });
 
   it("enables Save only while the selection differs from the saved set", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+    serveSkills();
     renderModal(archetype);
     await openPicker();
 
@@ -242,15 +229,19 @@ describe("ManageSkillsModal", () => {
   });
 
   it("sends the whole selected set for an archetype and confirms with a toast", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
-    const requests = servePut(`${AGENTIC_ENDPOINTS.archetypes}/1/skills`);
+    serveSkills();
+    const requests = recordAgenticWrites(server, "skillAssociations", {
+      archetype: defaultReply,
+    }).archetype;
     const { notifications, onClose } = renderModal(archetype);
     await openPicker();
     await toggleOption("Corporate coding standards");
     await userEvent.click(saveButton());
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(requests).toEqual([{ skills: [{ id: "3" }, { id: "5" }] }]);
+    expect(requests).toEqual([
+      { archetypeId: 1, skills: [{ id: "3" }, { id: "5" }] },
+    ]);
     expect(notifications.pushNotification).toHaveBeenCalledWith({
       title: "Skills for Java EE Application updated",
       variant: "success",
@@ -258,10 +249,10 @@ describe("ManageSkillsModal", () => {
   });
 
   it("writes a target profile under its archetype and names both", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
-    const requests = servePut(
-      `${AGENTIC_ENDPOINTS.archetypes}/7/target-profiles/1/skills`
-    );
+    serveSkills();
+    const requests = recordAgenticWrites(server, "skillAssociations", {
+      targetProfile: defaultReply,
+    }).targetProfile;
     const { notifications } = renderModal(targetProfile);
 
     expect(
@@ -283,7 +274,11 @@ describe("ManageSkillsModal", () => {
     );
     await userEvent.click(saveButton());
 
-    await waitFor(() => expect(requests).toEqual([{ skills: [] }]));
+    await waitFor(() =>
+      expect(requests).toEqual([
+        { archetypeId: 7, targetProfileId: 1, skills: [] },
+      ])
+    );
     expect(notifications.pushNotification).toHaveBeenCalledWith({
       title: "Skills for Quarkus 3.x (Java EE Application) updated",
       variant: "success",
@@ -291,9 +286,9 @@ describe("ManageSkillsModal", () => {
   });
 
   it("keeps the dialog and the selection when an application save fails", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
-    servePut(`${AGENTIC_ENDPOINTS.applications}/1/skills`, 400, {
-      message: "Unknown skill id 9.",
+    serveSkills();
+    recordAgenticWrites(server, "skillAssociations", {
+      application: agenticError(400, "Unknown skill id 9."),
     });
     const { notifications, onClose } = renderModal(application);
 
@@ -328,18 +323,15 @@ describe("ManageSkillsModal", () => {
   });
 
   it("moves focus back to Save when a save fails", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+    serveSkills();
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((resolve) => (answer = resolve));
-    server.use(
-      rest.put(
-        `${AGENTIC_ENDPOINTS.archetypes}/1/skills`,
-        async (_req, res, ctx) => {
-          await answered;
-          return res(ctx.status(500), ctx.json({ message: "Failed." }));
-        }
-      )
-    );
+    recordAgenticWrites(server, "skillAssociations", {
+      archetype: async () => {
+        await answered;
+        return agenticError(500, "Failed.");
+      },
+    });
     const { notifications } = renderModal(archetype);
     await openPicker();
     await toggleOption("Corporate coding standards");
@@ -361,13 +353,13 @@ describe("ManageSkillsModal", () => {
   });
 
   it("keeps the form and the selection when a background refetch fails", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+    serveSkills();
     const { queryClient } = renderModal(archetype);
     await openPicker();
     await toggleOption("Quarkus best practices");
     expect(saveButton()).toBeEnabled();
 
-    serveSkills((_req, res, ctx) => res(ctx.status(403)));
+    stubAgenticError(server, "skills", 403);
     await queryClient.refetchQueries({ queryKey: agenticKeys.list("skills") });
     await waitFor(() =>
       expect(
@@ -396,12 +388,8 @@ describe("ManageSkillsModal", () => {
       agenticKeys.list("skills"),
       skills.map((item) => ({ ...item, associations: [] }))
     );
-    let answer: () => void = () => undefined;
-    const answered = new Promise<void>((resolve) => (answer = resolve));
-    serveSkills(async (_req, res, ctx) => {
-      await answered;
-      return res(ctx.json(skills));
-    });
+    serveSkills();
+    const answer = stubAgenticPending(server, "skills");
     renderModal(archetype, queryClient);
 
     expect(await screen.findByRole("progressbar")).toBeInTheDocument();
@@ -415,18 +403,14 @@ describe("ManageSkillsModal", () => {
   });
 
   it("ignores Escape while a save is running", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+    serveSkills();
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((resolve) => (answer = resolve));
-    server.use(
-      rest.put(
-        `${AGENTIC_ENDPOINTS.archetypes}/1/skills`,
-        async (_req, res, ctx) => {
-          await answered;
-          return res(ctx.status(204));
-        }
-      )
-    );
+    recordAgenticWrites(server, "skillAssociations", {
+      archetype: async () => {
+        await answered;
+      },
+    });
     const { onClose } = renderModal(archetype);
     await openPicker();
     await toggleOption("Corporate coding standards");
@@ -449,12 +433,8 @@ describe("ManageSkillsModal", () => {
 
   it("shows a spinner and a disabled Save while skills load", async () => {
     // Held, not delayed forever: an endless MSW delay keeps Jest from exiting.
-    let answer: () => void = () => undefined;
-    const answered = new Promise<void>((resolve) => (answer = resolve));
-    serveSkills(async (_req, res, ctx) => {
-      await answered;
-      return res(ctx.json(skills));
-    });
+    serveSkills();
+    const answer = stubAgenticPending(server, "skills");
     renderModal(archetype);
 
     expect(await screen.findByRole("progressbar")).toHaveAttribute(
@@ -470,7 +450,7 @@ describe("ManageSkillsModal", () => {
   });
 
   it("says skills could not be loaded and offers only Close", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.status(403)));
+    stubAgenticError(server, "skills", 403);
     const { onClose } = renderModal(archetype);
 
     expect(
@@ -486,7 +466,7 @@ describe("ManageSkillsModal", () => {
   });
 
   it("points to the skills page when no skill exists", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json([])));
+    serveSkills([]);
     const { onClose } = renderModal(application);
 
     expect(
@@ -528,8 +508,10 @@ describe("ManageSkillsModal focus", () => {
   };
 
   it("moves focus to the Manage skills button when the trigger is gone", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
-    servePut(`${AGENTIC_ENDPOINTS.archetypes}/1/skills`);
+    serveSkills();
+    recordAgenticWrites(server, "skillAssociations", {
+      archetype: defaultReply,
+    });
     render(<Placement />);
     await userEvent.click(screen.getByRole("button", { name: "Add skills" }));
     await openPicker();
@@ -597,7 +579,7 @@ describe("ManageSkillsModal return focus per group", () => {
   };
 
   it("returns focus to the group button that opened it", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+    serveSkills();
     render(<Groups />);
     await userEvent.click(
       screen.getByRole("button", { name: "Manage profile skills" })
@@ -616,7 +598,7 @@ describe("ManageSkillsModal return focus per group", () => {
   });
 
   it("falls back to the target's group button when the opener was replaced", async () => {
-    serveSkills((_req, res, ctx) => res(ctx.json(skills)));
+    serveSkills();
     render(<Groups replaceTriggers />);
     await userEvent.click(
       screen.getByRole("button", { name: "Manage profile skills" })

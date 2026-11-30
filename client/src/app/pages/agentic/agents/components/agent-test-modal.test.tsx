@@ -3,10 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
-import { Agent, Skill, SkillCollection } from "@app/agentic";
+import { Agent, AgentTestRun, Skill, SkillCollection } from "@app/agentic";
 import { hub } from "@app/api/rest";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import {
+  AgenticFixtures,
+  agenticError,
+  recordAgenticWrites,
+  stubAgentic,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
 import {
   createMockNotifications,
   render,
@@ -76,52 +82,42 @@ const codeMigrator = makeAgent("2", "Code Migrator", {
 const testRunner = makeAgent("4", "Test Runner");
 const springBoot = skills[0];
 
-type Resolver = Parameters<typeof rest.get>[1];
-const json =
-  (body: object): Resolver =>
-  (_req, res, ctx) =>
-    res(ctx.json(body));
-const failing: Resolver = (_req, res, ctx) => res(ctx.status(403));
-const pending: Resolver = (_req, res, ctx) =>
-  res(ctx.delay(2000), ctx.json([]));
+const failing = agenticError(403);
+/** Reads held until the test ends: still loading. */
+const pending = "pending";
 
 const serve = ({
-  skillsResolver = json(skills),
-  collectionsResolver = json(collections),
-  agentsResolver = json([codeMigrator, testRunner]),
+  skillsResolver = skills,
+  collectionsResolver = collections,
+  agentsResolver = [codeMigrator, testRunner],
 }: {
-  skillsResolver?: Resolver;
-  collectionsResolver?: Resolver;
-  agentsResolver?: Resolver;
+  skillsResolver?: AgenticFixtures["skills"] | typeof pending;
+  collectionsResolver?: AgenticFixtures["skillCollections"];
+  agentsResolver?: AgenticFixtures["agents"];
 } = {}) => {
-  const requests: unknown[] = [];
   server.use(
-    rest.get(
-      hub`/applications`,
-      json([{ id: 1, name: "Customer Management" }])
-    ),
-    rest.get(AGENTIC_ENDPOINTS.skills, skillsResolver),
-    rest.get(AGENTIC_ENDPOINTS.skillCollections, collectionsResolver),
-    rest.get(AGENTIC_ENDPOINTS.agents, agentsResolver),
-    rest.post(AGENTIC_ENDPOINTS.agentRuns, async (req, res, ctx) => {
-      const body = await req.json();
-      requests.push(body);
-      // The created run, as the API answers it.
-      return res(
-        ctx.status(201),
-        ctx.json({
-          id: "9004",
-          name: "Test run #4",
-          agent: { id: body.agentId, name: "" },
-          application: { id: body.applicationId, name: "" },
-          task: body.task,
-          phase: "Running",
-          startedAt: "2026-11-24T10:00:00Z",
-        })
-      );
-    })
+    rest.get(hub`/applications`, (_req, res, ctx) =>
+      res(ctx.json([{ id: 1, name: "Customer Management" }]))
+    )
   );
-  return requests;
+  stubAgentic(server, {
+    skillCollections: collectionsResolver,
+    agents: agentsResolver,
+  });
+  if (skillsResolver === pending) stubAgenticPending(server, "skills");
+  else stubAgentic(server, { skills: skillsResolver });
+  // The created run, as the API answers it.
+  return recordAgenticWrites(server, "agentTestRuns", {
+    start: (request) => ({
+      id: "9004",
+      name: "Test run #4",
+      agent: { id: request.agentId, name: "" },
+      application: { id: request.applicationId, name: "" },
+      task: request.task,
+      phase: "Running" as const,
+      startedAt: "2026-11-24T10:00:00Z",
+    }),
+  }).start;
 };
 
 const renderModal = (target: AgentTestTarget | null) => {
@@ -234,11 +230,9 @@ describe("AgentTestModal", () => {
 
   it("links the toast to the agent's runs when the run comes back without a name", async () => {
     serve();
-    server.use(
-      rest.post(AGENTIC_ENDPOINTS.agentRuns, (_req, res, ctx) =>
-        res(ctx.status(201), ctx.json({ id: "1" }))
-      )
-    );
+    recordAgenticWrites(server, "agentTestRuns", {
+      start: { id: "1" } as AgentTestRun,
+    });
     const { notifications } = renderModal({ agent: codeMigrator });
     await fillRequired();
     await userEvent.click(startButton());
@@ -371,7 +365,7 @@ describe("AgentTestModal", () => {
   });
 
   it("says so when no skills exist", async () => {
-    serve({ skillsResolver: json([]) });
+    serve({ skillsResolver: [] });
     renderModal({ agent: testRunner });
     expect(
       await screen.findByText(

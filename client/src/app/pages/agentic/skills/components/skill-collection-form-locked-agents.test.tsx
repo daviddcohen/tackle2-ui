@@ -2,9 +2,8 @@
  * The locked agents helper in English: it names each managed agent that uses
  * the collection, like the skill form names its locked collections.
  */
-import { rest } from "msw";
-
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { Agent } from "@app/agentic";
+import { stubAgentic } from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -22,26 +21,18 @@ const collection = {
 };
 
 const serveAgents = (agents: unknown[]) =>
-  server.use(
-    rest.get(AGENTIC_ENDPOINTS.skills, (_req, res, ctx) =>
-      res(
-        ctx.json([
-          {
-            id: "1",
-            name: "Corporate coding standards",
-            description: "",
-            sourceType: "inline",
-          },
-        ])
-      )
-    ),
-    rest.get(AGENTIC_ENDPOINTS.skillCollections, (_req, res, ctx) =>
-      res(ctx.json([collection]))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-      res(ctx.json(agents))
-    )
-  );
+  stubAgentic(server, {
+    skills: [
+      {
+        id: "1",
+        name: "Corporate coding standards",
+        description: "",
+        sourceType: "inline",
+      },
+    ],
+    skillCollections: [collection],
+    agents: agents as Agent[],
+  });
 
 const managed = (id: string, name: string, collectionIds: string[]) => ({
   id,

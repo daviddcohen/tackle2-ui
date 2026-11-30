@@ -1,11 +1,23 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 
-import { Skill, SkillCollection } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  Agent,
+  Skill,
+  SkillCollection,
+  SkillCollectionRequest,
+} from "@app/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { agenticKeys } from "@app/queries/agentic";
+import {
+  AgenticWriteLog,
+  AgenticWriteReplies,
+  agenticError,
+  defaultReply,
+  recordAgenticWrites,
+  stubAgentic,
+  stubAgenticError,
+} from "@app/test-config/agentic-stubs";
 import {
   act,
   createMockNotifications,
@@ -51,21 +63,15 @@ const collection: SkillCollection = {
 
 describe("SkillCollectionForm", () => {
   beforeEach(() => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.skills, (_req, res, ctx) =>
-        res(ctx.json(skills))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.skillCollections, (_req, res, ctx) =>
-        res(ctx.json([collection]))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(
-          ctx.json([
-            { id: "1", name: "Code Migrator", skillCollections: [{ id: "1" }] },
-          ])
-        )
-      )
-    );
+    stubAgentic(server, {
+      skills,
+      skillCollections: [collection],
+      agents: [
+        { id: "1", name: "Code Migrator", skillCollections: [{ id: "1" }] },
+      ] as Agent[],
+    });
+    // These tests save nothing.
+    recordAgenticWrites(server, "skillCollections", {});
   });
 
   const nameInput = () => screen.getByRole("textbox", { name: /terms.name/ });
@@ -112,11 +118,7 @@ describe("SkillCollectionForm", () => {
   });
 
   it("never looks unused while the agents load or after they fail", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.status(500))
-      )
-    );
+    stubAgenticError(server, "agents", 500);
     render(<SkillCollectionForm collection={collection} onClose={jest.fn()} />);
     expect(await screen.findByText("terms.loading")).toBeInTheDocument();
     expect(
@@ -172,42 +174,25 @@ describe("SkillCollectionForm agents", () => {
       skillCollections: [],
       operatorManaged: true,
     },
-  ];
-  let agentPuts: { collectionId: string; body: unknown }[];
+  ] as Agent[];
+  let writes: AgenticWriteLog<"skillCollections">;
+  /** Records the writes; only the `expected` operations succeed. */
+  const recordWrites = (expected: AgenticWriteReplies<"skillCollections">) => {
+    writes = recordAgenticWrites(server, "skillCollections", expected);
+  };
+  /** The created collection, as the API answers it: id 77. */
+  const createdAs77 = (request: SkillCollectionRequest) =>
+    ({ ...request, id: "77" }) as SkillCollection;
 
   beforeEach(() => {
     mockGrantedScopes.agents = true;
-    agentPuts = [];
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.skills, (_req, res, ctx) =>
-        res(ctx.json(skills))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.skillCollections, (_req, res, ctx) =>
-        res(ctx.json([collection]))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.json(agents))
-      ),
-      rest.post(AGENTIC_ENDPOINTS.skillCollections, async (req, res, ctx) =>
-        res(
-          ctx.status(201),
-          ctx.json({ ...(await req.json<SkillCollection>()), id: "77" })
-        )
-      ),
-      rest.put(`${AGENTIC_ENDPOINTS.skillCollections}/:id`, (_req, res, ctx) =>
-        res(ctx.status(204))
-      ),
-      rest.put(
-        `${AGENTIC_ENDPOINTS.skillCollections}/:id/agents`,
-        async (req, res, ctx) => {
-          agentPuts.push({
-            collectionId: req.params.id as string,
-            body: await req.json(),
-          });
-          return res(ctx.status(204));
-        }
-      )
-    );
+    stubAgentic(server, {
+      skills,
+      skillCollections: [collection],
+      agents,
+    });
+    // No collection write is expected unless a test names it.
+    recordWrites({});
   });
 
   const nameInput = () => screen.getByRole("textbox", { name: /terms.name/ });
@@ -305,6 +290,7 @@ describe("SkillCollectionForm agents", () => {
   });
 
   it("sends nothing to the agents when they did not change", async () => {
+    recordWrites({ update: defaultReply });
     const user = userEvent.setup();
     const { onClose, notifications } = renderForm(collection);
     await waitFor(() => expect(agentsInput()).toBeEnabled());
@@ -313,7 +299,7 @@ describe("SkillCollectionForm agents", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(agentPuts).toEqual([]);
+    expect(writes.setAgents).toEqual([]);
     expect(notifications.pushNotification).toHaveBeenCalledWith({
       title: "agentic.skillCollection.updated",
       variant: "success",
@@ -335,6 +321,7 @@ describe("SkillCollectionForm agents", () => {
   });
 
   it("sends the whole selected set after the collection when it changed", async () => {
+    recordWrites({ setAgents: defaultReply });
     const user = userEvent.setup();
     const { onClose } = renderForm(collection);
     await waitFor(() => expect(agentsInput()).toBeEnabled());
@@ -344,22 +331,13 @@ describe("SkillCollectionForm agents", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(agentPuts).toEqual([
-      { collectionId: "1", body: { agents: [{ id: "3" }, { id: "2" }] } },
+    expect(writes.setAgents).toEqual([
+      { collectionId: "1", agents: [{ id: "3" }, { id: "2" }] },
     ]);
   });
 
   it("does not rewrite the collection when only its agents changed", async () => {
-    const collectionPuts: unknown[] = [];
-    server.use(
-      rest.put(
-        `${AGENTIC_ENDPOINTS.skillCollections}/:id`,
-        async (req, res, ctx) => {
-          collectionPuts.push(await req.json());
-          return res(ctx.status(204));
-        }
-      )
-    );
+    recordWrites({ setAgents: defaultReply });
     const user = userEvent.setup();
     const { onClose } = renderForm(collection);
     await waitFor(() => expect(agentsInput()).toBeEnabled());
@@ -368,11 +346,12 @@ describe("SkillCollectionForm agents", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(collectionPuts).toEqual([]);
-    expect(agentPuts).toHaveLength(1);
+    expect(writes.update).toEqual([]);
+    expect(writes.setAgents).toHaveLength(1);
   });
 
   it("adds a new collection to the selected agents with the created id", async () => {
+    recordWrites({ create: createdAs77, setAgents: defaultReply });
     const user = userEvent.setup();
     const { onClose, notifications } = renderForm(null);
     await waitFor(() => expect(agentsInput()).toBeEnabled());
@@ -389,8 +368,8 @@ describe("SkillCollectionForm agents", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(agentPuts).toEqual([
-      { collectionId: "77", body: { agents: [{ id: "2" }] } },
+    expect(writes.setAgents).toEqual([
+      { collectionId: "77", agents: [{ id: "2" }] },
     ]);
     expect(notifications.pushNotification).toHaveBeenCalledWith({
       title: "agentic.skillCollection.created",
@@ -400,6 +379,7 @@ describe("SkillCollectionForm agents", () => {
 
   it("keeps the chips and sends nothing without agent write access", async () => {
     mockGrantedScopes.agents = false;
+    recordWrites({ update: defaultReply });
     const user = userEvent.setup();
     const { onClose } = renderForm(collection);
 
@@ -417,15 +397,11 @@ describe("SkillCollectionForm agents", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(agentPuts).toEqual([]);
+    expect(writes.setAgents).toEqual([]);
   });
 
   it("is disabled while the agents load and says so when they fail", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.status(403))
-      )
-    );
+    stubAgenticError(server, "agents", 403);
     renderForm(collection);
 
     // While loading the field never reads as "used by no agent".
@@ -459,12 +435,12 @@ describe("SkillCollectionForm agents", () => {
       agents.map((agent) => ({ ...agent, skillCollections: [] }))
     );
     const answer = held();
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, async (_req, res, ctx) => {
+    stubAgentic(server, {
+      agents: async () => {
         await answer.released;
-        return res(ctx.json(agents));
-      })
-    );
+        return agents;
+      },
+    });
     render(
       <QueryClientProvider client={queryClient}>
         <SkillCollectionForm collection={collection} onClose={jest.fn()} />
@@ -482,6 +458,7 @@ describe("SkillCollectionForm agents", () => {
   });
 
   it("keeps the field and sends the agents when a later refetch fails", async () => {
+    recordWrites({ setAgents: defaultReply });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -494,11 +471,7 @@ describe("SkillCollectionForm agents", () => {
     );
     await waitFor(() => expect(agentsInput()).toBeEnabled());
 
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.status(503))
-      )
-    );
+    stubAgenticError(server, "agents", 503);
     await act(() =>
       queryClient.invalidateQueries({ queryKey: agenticKeys.list("agents") })
     );
@@ -517,10 +490,10 @@ describe("SkillCollectionForm agents", () => {
     await pickAgent(user, "Test Runner");
     await submit(user);
     await waitFor(() =>
-      expect(agentPuts).toEqual([
+      expect(writes.setAgents).toEqual([
         {
           collectionId: "1",
-          body: { agents: [{ id: "1" }, { id: "3" }, { id: "2" }] },
+          agents: [{ id: "1" }, { id: "3" }, { id: "2" }],
         },
       ])
     );
@@ -528,15 +501,11 @@ describe("SkillCollectionForm agents", () => {
 
   it("stays open on Escape while the two writes run", async () => {
     const answer = held();
-    server.use(
-      rest.put(
-        `${AGENTIC_ENDPOINTS.skillCollections}/:id/agents`,
-        async (_req, res, ctx) => {
-          await answer.released;
-          return res(ctx.status(204));
-        }
-      )
-    );
+    recordWrites({
+      setAgents: async () => {
+        await answer.released;
+      },
+    });
     const onClose = jest.fn();
     const user = userEvent.setup();
     render(
@@ -560,19 +529,12 @@ describe("SkillCollectionForm agents", () => {
   });
 
   it("closes with a warning naming what was saved when the agents fail", async () => {
-    server.use(
-      rest.put(
-        `${AGENTIC_ENDPOINTS.skillCollections}/:id/agents`,
-        (_req, res, ctx) =>
-          res(
-            ctx.status(409),
-            ctx.json({
-              message:
-                "Test Runner is managed by Konveyor and cannot be changed here.",
-            })
-          )
-      )
-    );
+    recordWrites({
+      setAgents: agenticError(
+        409,
+        "Test Runner is managed by Konveyor and cannot be changed here."
+      ),
+    });
     const user = userEvent.setup();
     const { onClose, notifications } = renderForm(collection);
     await waitFor(() => expect(agentsInput()).toBeEnabled());
@@ -594,11 +556,7 @@ describe("SkillCollectionForm agents", () => {
   });
 
   it("stays open with focus on Save when the collection itself fails", async () => {
-    server.use(
-      rest.put(`${AGENTIC_ENDPOINTS.skillCollections}/:id`, (_req, res, ctx) =>
-        res(ctx.status(500), ctx.json({ message: "Failed." }))
-      )
-    );
+    recordWrites({ update: agenticError(500, "Failed.") });
     const user = userEvent.setup();
     const { onClose, notifications } = renderForm(collection);
     await waitFor(() => expect(agentsInput()).toBeEnabled());
@@ -613,7 +571,7 @@ describe("SkillCollectionForm agents", () => {
       )
     );
     expect(onClose).not.toHaveBeenCalled();
-    expect(agentPuts).toEqual([]);
+    expect(writes.setAgents).toEqual([]);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "actions.save" })).toHaveFocus()
     );
