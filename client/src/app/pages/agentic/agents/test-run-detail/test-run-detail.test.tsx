@@ -145,6 +145,39 @@ describe("TestRunDetail", () => {
     expect(screen.queryByRole("tab")).toBeNull();
   });
 
+  it("says why a failed run failed, above the facts, and names the branch it pushes to", async () => {
+    useTestRuns([
+      testRun({
+        phase: "Failed",
+        targetBranch: "konveyor/migration-1796041261",
+        failureReason: "config: required env var TARGET_BRANCH is not set",
+      }),
+    ]);
+    renderPage();
+    const alert = await screen.findByRole("heading", {
+      level: 2,
+      name: /Test run failed/,
+    });
+    expect(
+      screen.getByText("config: required env var TARGET_BRANCH is not set")
+    ).toBeInTheDocument();
+    const branch = screen.getByText("konveyor/migration-1796041261");
+    expect(screen.getByText("Target branch")).toBeInTheDocument();
+    expect(
+      alert.compareDocumentPosition(branch) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it("has no failure notice or branch for a run that reports neither", async () => {
+    useTestRuns([testRun({ phase: "Failed" })]);
+    renderPage();
+    expect(await screen.findByText("Failed")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /Test run failed/ })
+    ).toBeNull();
+    expect(screen.queryByText("Target branch")).toBeNull();
+  });
+
   it("says None for a test run that added no skills", async () => {
     useTestRuns([testRun({ addedSkills: undefined })]);
     renderPage();

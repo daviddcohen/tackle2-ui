@@ -649,6 +649,7 @@ export const startAgentTestRun = (
     db.skills,
     "Skill"
   );
+  const targetBranch = optionalString(body, "targetBranch");
   // Numbered across all test runs, in start order (the seeded ones are #1 to #3).
   const run: MockAgentTestRun = {
     id,
@@ -658,6 +659,7 @@ export const startAgentTestRun = (
     task,
     phase: "Running",
     startedAt: nowIso(),
+    ...(targetBranch != null && { targetBranch }),
     ...(addedSkillIds.length > 0 && {
       addedSkills: addedSkillIds.map((id) => resolveSkillRef({ id, name: "" })),
     }),

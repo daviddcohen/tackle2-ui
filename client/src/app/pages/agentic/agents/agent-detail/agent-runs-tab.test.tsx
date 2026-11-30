@@ -267,7 +267,7 @@ describe("AgentRunsTab", () => {
     await screen.findByRole("heading", { name: "Test runs (1)" });
     expect(
       screen.getByText(
-        "Each test runs this agent once on one application, with its own skills. The repository is not changed."
+        "Each test runs this agent once on one application, with its own skills, and pushes its commits to the target branch you choose for the test."
       )
     ).toBeInTheDocument();
     const grid = screen.getByRole("grid", { name: "Test runs" });

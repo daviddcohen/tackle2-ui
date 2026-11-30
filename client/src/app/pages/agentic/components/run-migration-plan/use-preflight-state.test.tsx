@@ -270,4 +270,38 @@ describe("usePreflightState", () => {
     expect(other.current.planBlockers).toEqual([]);
     expect(other.current.isRunnable).toBe(true);
   });
+
+  it("does not count a ready row whose plan cannot run as one that starts", () => {
+    const agent = { id: "9", name: "Migrator" };
+    const blocked = [
+      { ...plans[0], runBlocker: { kind: "noModel" as const, agent } },
+      plans[1],
+    ];
+    const { result } = renderState({ plans: blocked });
+    const [ledger, branch, customer] = result.current.rows;
+    // Customer Management runs Java EE to Quarkus; Account Ledger runs
+    // Spring Boot to Quarkus; Branch Operations is not ready anyway.
+    expect(result.current.rowBlocker(customer)).toEqual({
+      kind: "noModel",
+      agent,
+    });
+    expect(result.current.rowBlocker(ledger)).toBeUndefined();
+    expect(result.current.rowBlocker(branch)).toBeUndefined();
+    expect(result.current.readyCount).toBe(2);
+    expect(result.current.startableCount).toBe(1);
+
+    // From the blocked plan, every ready row runs it, selected or not.
+    const { result: fromPlan } = renderState({
+      plans: blocked,
+      fixedPlan: javaEe,
+    });
+    expect(
+      fromPlan.current.rows.map((row) => fromPlan.current.rowBlocker(row))
+    ).toEqual([
+      { kind: "noModel", agent },
+      undefined,
+      { kind: "noModel", agent },
+    ]);
+    expect(fromPlan.current.startableCount).toBe(0);
+  });
 });

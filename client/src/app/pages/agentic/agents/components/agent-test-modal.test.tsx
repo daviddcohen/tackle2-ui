@@ -110,6 +110,9 @@ const organizationDefault: ModelProjection = {
   isOrganizationDefault: true,
 };
 
+/** The branch the dialog proposes: new on every opening, like the Run dialog's. */
+const freshBranch = expect.stringMatching(/^konveyor\/migration-\d+$/);
+
 const failing = agenticError(403);
 /** Reads held until the test ends: still loading. */
 const pending = "pending";
@@ -124,12 +127,15 @@ const serve = ({
   agentsResolver = [codeMigrator, testRunner],
   models = [organizationDefault],
   applications = "served",
+  sourceBranch,
 }: {
   skillsResolver?: AgenticFixtures["skills"] | typeof pending;
   collectionsResolver?: AgenticFixtures["skillCollections"];
   agentsResolver?: AgenticFixtures["agents"];
   models?: AgenticFixtures["models"];
   applications?: "served" | "failing" | typeof pending;
+  /** The application's source branch, when its repository names one. */
+  sourceBranch?: string;
 } = {}) => {
   server.use(
     rest.get(hub`/applications`, async (_req, res, ctx) => {
@@ -138,7 +144,21 @@ const serve = ({
         await new Promise<void>((resolve) => (releaseApplications = resolve));
         return res(ctx.status(503));
       }
-      return res(ctx.json([{ id: 1, name: "Customer Management" }]));
+      return res(
+        ctx.json([
+          {
+            id: 1,
+            name: "Customer Management",
+            ...(sourceBranch != null && {
+              repository: {
+                kind: "git",
+                url: "https://git.example.com/customers.git",
+                branch: sourceBranch,
+              },
+            }),
+          },
+        ])
+      );
     })
   );
   stubAgentic(server, {
@@ -244,17 +264,37 @@ describe("AgentTestModal", () => {
     ).toBeNull();
   });
 
+  it("names each open select menu after its field, not the form field name", async () => {
+    serve();
+    renderModal({ skill: springBoot });
+    for (const name of ["Agent", "Application"]) {
+      const input = screen.getByRole("combobox", { name });
+      await waitFor(() => expect(input).toBeEnabled());
+      await userEvent.click(input);
+      // PatternFly puts the select's name on its menu, around the listbox.
+      const listbox = await screen.findByRole("listbox");
+      expect(listbox.closest(".pf-v6-c-menu")).toBe(
+        screen
+          .getAllByLabelText(name)
+          .find((element) => element.contains(listbox))
+      );
+      await userEvent.keyboard("{Escape}");
+    }
+    expect(screen.queryByLabelText("agentId")).toBeNull();
+    expect(screen.queryByLabelText("applicationId")).toBeNull();
+  });
+
   it("names the agent in the description and links the toast to the new run", async () => {
     const requests = serve();
     const { notifications } = renderModal({ agent: codeMigrator });
     // The dialog is named by its title and described by its description.
     const dialog = screen.getByRole("dialog", { name: "Test agent" });
     expect(dialog).toHaveAccessibleDescription(
-      "Runs Code Migrator once on one application. Results are for review only; the repository is not changed."
+      "Runs Code Migrator once on one application and pushes its commits to the target branch."
     );
     expect(
       screen.getByText(
-        "Runs Code Migrator once on one application. Results are for review only; the repository is not changed."
+        "Runs Code Migrator once on one application and pushes its commits to the target branch."
       )
     ).toBeVisible();
 
@@ -265,7 +305,12 @@ describe("AgentTestModal", () => {
     );
     // No added skills: the field is left out of the request.
     expect(requests).toEqual([
-      { agentId: "2", applicationId: 1, task: "Run the unit tests" },
+      {
+        agentId: "2",
+        applicationId: 1,
+        task: "Run the unit tests",
+        targetBranch: freshBranch,
+      },
     ]);
     const { title, message, variant } =
       notifications.pushNotification.mock.calls[0][0];
@@ -276,6 +321,66 @@ describe("AgentTestModal", () => {
       "href",
       "/agents/2/test-runs/9004"
     );
+  });
+
+  describe("the target branch", () => {
+    const branchField = () =>
+      screen.getByRole("textbox", { name: /Target branch/ });
+
+    it("proposes a fresh branch, says what it is for, and sends the one typed", async () => {
+      const requests = serve();
+      renderModal({ agent: testRunner });
+      expect((branchField() as HTMLInputElement).value).toMatch(
+        /^konveyor\/migration-\d+$/
+      );
+      expect(branchField()).toHaveAccessibleDescription(
+        "The Git branch the run pushes its commits to. Pick one that is not the repository's default or source branch."
+      );
+
+      await fillRequired();
+      await userEvent.clear(branchField());
+      await userEvent.type(branchField(), "  test/spring-3  ");
+      await userEvent.click(startButton());
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]).toMatchObject({ targetBranch: "test/spring-3" });
+    });
+
+    it("cannot start without a branch", async () => {
+      serve();
+      renderModal({ agent: testRunner });
+      await fillRequired();
+      await userEvent.clear(branchField());
+      expect(
+        await screen.findByText("A target branch is required.")
+      ).toBeInTheDocument();
+      expect(startButton()).toBeDisabled();
+    });
+
+    it("cannot start on a name Git refuses", async () => {
+      serve();
+      renderModal({ agent: testRunner });
+      await fillRequired();
+      await userEvent.clear(branchField());
+      await userEvent.type(branchField(), "release..1");
+      expect(branchField()).toHaveAccessibleDescription(
+        /^Enter a valid Git branch name\./
+      );
+      expect(startButton()).toBeDisabled();
+    });
+
+    it("cannot start on the application's source branch", async () => {
+      serve({ sourceBranch: "main" });
+      renderModal({ agent: testRunner });
+      await fillRequired();
+      await userEvent.clear(branchField());
+      await userEvent.type(branchField(), "main");
+      expect(
+        await screen.findByText(
+          "This is the source branch of Customer Management. Enter another branch."
+        )
+      ).toBeInTheDocument();
+      expect(startButton()).toBeDisabled();
+    });
   });
 
   it("offers added skills after Task, with how agents use each one", async () => {
@@ -356,6 +461,7 @@ describe("AgentTestModal", () => {
       agentId: "2",
       applicationId: 1,
       task: "Run the unit tests",
+      targetBranch: freshBranch,
       addedSkills: [{ id: "1" }, { id: "2" }],
     });
   });
@@ -442,6 +548,7 @@ describe("AgentTestModal", () => {
       agentId: "4",
       applicationId: 1,
       task: "Run the unit tests",
+      targetBranch: freshBranch,
     });
     // The skills list is never read. (The skill collections read reads the
     // skills too, to name their members, so counting requests cannot tell.)
@@ -467,13 +574,19 @@ describe("AgentTestModal", () => {
       const { notifications } = renderModal({ skill: springBoot });
       expect(
         screen.getByText(
-          "Runs an agent once on one application with Spring Boot 3 upgrade added to its skills. Results are for review only; the repository is not changed."
+          "Runs an agent once on one application with Spring Boot 3 upgrade added to its skills, and pushes its commits to the target branch."
         )
       ).toBeVisible();
       const labels = Array.from(
         document.querySelectorAll("#agent-test-form .pf-v6-c-form__label-text")
       ).map((label) => label.textContent);
-      expect(labels).toEqual(["Agent", "Application", "Task", "Added skills"]);
+      expect(labels).toEqual([
+        "Agent",
+        "Application",
+        "Task",
+        "Target branch",
+        "Added skills",
+      ]);
       expect(
         screen.getByRole("button", { name: "Remove Spring Boot 3 upgrade" })
       ).toBeInTheDocument();
@@ -497,6 +610,7 @@ describe("AgentTestModal", () => {
           agentId: "4",
           applicationId: 1,
           task: "Run the unit tests",
+          targetBranch: freshBranch,
           addedSkills: [{ id: "1" }],
         },
       ]);
@@ -538,7 +652,7 @@ describe("AgentTestModal", () => {
       ).toBeInTheDocument();
       expect(
         screen.getByText(
-          "Runs Code Migrator once on one application. Results are for review only; the repository is not changed."
+          "Runs Code Migrator once on one application and pushes its commits to the target branch."
         )
       ).toBeInTheDocument();
       await userEvent.click(addedSkillsInput());
@@ -625,6 +739,7 @@ describe("AgentTestModal", () => {
         agentId: "4",
         applicationId: 1,
         task: "Run the unit tests",
+        targetBranch: freshBranch,
       });
     });
   });
@@ -749,6 +864,7 @@ describe("AgentTestModal", () => {
         agentId: "5",
         applicationId: 1,
         task: "Run the unit tests",
+        targetBranch: freshBranch,
       });
       expect(noModelAlert()).toBeNull();
     });

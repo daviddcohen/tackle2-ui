@@ -1644,6 +1644,10 @@ export const mockProviders: Provider[] = [
 export type MockAgentTestRun = AgentTestRun &
   Required<Pick<AgentTestRun, "application" | "startedAt">>;
 
+/** Why test run #2 fails: what the skills added to run #3 cover. */
+export const TEST_RUN_FAILURE =
+  "The build still fails: the service layer uses Spring annotations that none of this agent's skills convert.";
+
 export const mockAgentTestRuns: MockAgentTestRun[] = [
   {
     id: "9001",
@@ -1653,6 +1657,7 @@ export const mockAgentTestRuns: MockAgentTestRun[] = [
     task: "Analyze the application and generate a migration proposal for moving from Java EE to Quarkus.",
     phase: "Succeeded",
     startedAt: "2026-09-18T14:00:00Z",
+    targetBranch: "konveyor/migration-1789740000",
   },
   {
     id: "9002",
@@ -1662,6 +1667,8 @@ export const mockAgentTestRuns: MockAgentTestRun[] = [
     task: "Apply the Spring Boot to Quarkus conversion patterns to the service layer.",
     phase: "Failed",
     startedAt: "2026-09-19T09:30:00Z",
+    targetBranch: "konveyor/migration-1789810200",
+    failureReason: TEST_RUN_FAILURE,
   },
   {
     // The same task again with skills the agent does not have, to compare.
@@ -1672,6 +1679,7 @@ export const mockAgentTestRuns: MockAgentTestRun[] = [
     task: "Apply the Spring Boot to Quarkus conversion patterns to the service layer.",
     phase: "Succeeded",
     startedAt: "2026-09-19T11:00:00Z",
+    targetBranch: "konveyor/migration-1789815600",
     addedSkills: [
       { id: "16", name: "Spring Boot 3 upgrade" },
       { id: "4", name: "Quarkus best practices" },

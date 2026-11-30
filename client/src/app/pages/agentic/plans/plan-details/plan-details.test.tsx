@@ -147,13 +147,18 @@ const useEndpoints = (
   {
     models = [verifiedModel],
     profileSkills = PROFILE_SKILLS,
-  }: { models?: ModelProjection[]; profileSkills?: EntityRef[] | null } = {}
+    agents = [agent],
+  }: {
+    models?: ModelProjection[];
+    profileSkills?: EntityRef[] | null;
+    agents?: Agent[];
+  } = {}
 ) => {
   stubAgentic(server, {
     planSkillsResolve: () =>
       resolvedSkills(detail, profileSkills) ?? agenticError(404),
     plans: [detail],
-    agents: [agent],
+    agents,
     models,
     planRuns: [],
     applicationMigrations: {},
@@ -268,6 +273,33 @@ describe("PlanDetailsPage", () => {
         .getAllByRole("term")
         .filter((term) => term.textContent === "agentic.plan.configuration")
     ).toHaveLength(0);
+  });
+
+  it("says a stage's agent has no model, never an unverified or Unavailable model", async () => {
+    // As the controller ships its Agents: no gateway.
+    useEndpoints(plan, { agents: [{ ...agent, model: { id: "", name: "" } }] });
+    renderAt();
+    expect(
+      await screen.findByText("agentic.plan.affectedStageNoModel")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("agentic.plan.configurationCheck.agentModels.missing")
+    ).toBeInTheDocument();
+    expect(screen.getByText("agentic.plan.noModelStagesIntro")).toBeVisible();
+    expect(screen.queryByText("agentic.plan.affectedStage")).toBeNull();
+    expect(
+      screen.queryByText("agentic.plan.configurationCheck.models.unavailable")
+    ).toBeNull();
+    // Verifying models would not help.
+    expect(
+      screen.queryByRole("link", { name: "agentic.plan.viewModels" })
+    ).toBeNull();
+    // The stages table's Model cell reads None, with no warning marker.
+    const stages = screen.getByRole("grid", { name: "agentic.plan.stages" });
+    const [, row] = within(stages).getAllByRole("row");
+    const modelCell = within(row).getAllByRole("cell").at(-1) as HTMLElement;
+    expect(modelCell).toHaveTextContent("terms.none");
+    expect(within(modelCell).queryByRole("img")).toBeNull();
   });
 
   it("offers View models only to users who can open Models", async () => {

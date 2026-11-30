@@ -24,6 +24,7 @@ import {
   RUN_ENV,
   WORKFLOW_RUN_LABEL,
   isTerminalPhase,
+  runHubCoordinates,
 } from "@app/api/agentic/contract";
 import type { ProposedAgentRun, RunUsage } from "@app/api/agentic/proposed";
 
@@ -220,7 +221,8 @@ export interface AgentTestRunNames {
  * `application` is omitted when the run carries no application label or
  * `APP_ID`, `startedAt` when it has neither a start nor a creation time,
  * `addedSkills` unless the run has the proposed `spec.skillCards`
- * (`agentTestRunAddedSkills`).
+ * (`agentTestRunAddedSkills`), `targetBranch` without env `TARGET_BRANCH`
+ * and `failureReason` unless the run failed and says why.
  */
 export const toAgentTestRun = (
   run: ProposedAgentRun,
@@ -236,6 +238,8 @@ export const toAgentTestRun = (
   const addedSkills = run.spec.skillCards?.map(({ ref }) =>
     toEntityRef(ref, names.skills)
   );
+  const { targetBranch } = runHubCoordinates(run.spec.env);
+  const failureReason = runFailureReason(run);
   return {
     id,
     name: run.status?.displayName?.trim() || id,
@@ -245,6 +249,8 @@ export const toAgentTestRun = (
     phase: run.status?.phase ?? "Pending",
     ...(startedAt != null ? { startedAt } : {}),
     ...(addedSkills != null && addedSkills.length > 0 ? { addedSkills } : {}),
+    ...(targetBranch ? { targetBranch } : {}),
+    ...(failureReason != null ? { failureReason } : {}),
   };
 };
 

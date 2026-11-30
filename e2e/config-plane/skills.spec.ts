@@ -339,7 +339,7 @@ test.describe("Skill detail", () => {
     ]);
     await page.getByRole("menuitem", { name: "Test with an agent" }).click();
     await expect(dialog(page)).toContainText(
-      "Runs an agent once on one application with Spring Boot 3 upgrade added to its skills."
+      "Runs an agent once on one application with Spring Boot 3 upgrade added to its skills, and pushes its commits to the target branch."
     );
     await expect(
       dialog(page).getByRole("button", { name: "Remove Spring Boot 3 upgrade" })
