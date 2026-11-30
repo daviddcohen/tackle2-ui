@@ -2,7 +2,7 @@ import * as React from "react";
 import { useIsFetching } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { Agent, Skill, SkillCollection, SkillPlan } from "@app/agentic";
@@ -12,6 +12,7 @@ import {
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
@@ -198,11 +199,23 @@ describe("SkillDetail, Details tab", () => {
     // Absent load policy is the CRD default.
     expect(screen.getByText("How agents use it")).toBeInTheDocument();
     expect(screen.getByText("Available when needed")).toBeInTheDocument();
-    expect(
-      await screen.findByRole("link", {
-        name: "1 agent, 1 collection, 1 archetype, 1 target profile, 1 application",
-      })
-    ).toHaveAttribute("href", "/skills/1?tab=usage");
+    // Wraps between counts, like the list (each count is its own span: jsdom
+    // puts a space around every element in a name; browsers do not).
+    const usage = await screen.findByRole("link", {
+      name: (name) =>
+        name.replace(/\s+,/g, ",") ===
+        "1 agent, 1 collection, 1 archetype, 1 target profile, 1 application",
+    });
+    expect(usage).toHaveAttribute("href", "/skills/1?tab=usage");
+    for (const count of [
+      "1 agent",
+      "1 collection",
+      "1 archetype",
+      "1 target profile",
+      "1 application",
+    ]) {
+      expect(within(usage).getByText(count)).toBeInTheDocument();
+    }
     expect(screen.getByText("Created")).toBeInTheDocument();
     expect(screen.getByText("Updated")).toBeInTheDocument();
     expect(
@@ -237,7 +250,7 @@ describe("SkillDetail, Details tab", () => {
     });
 
     await findTitle();
-    const link = await screen.findByRole("link", { name: /^1 agent, / });
+    const link = await screen.findByRole("link", { name: /^1 agent\s*, / });
     expect(link).toHaveAttribute("href", "/skills/1?tab=usage");
     await userEvent.click(link);
 
@@ -254,6 +267,19 @@ describe("SkillDetail, Details tab", () => {
       "href",
       "/skills?tab=collections"
     );
+  });
+
+  it("leaves archetypes, target profiles and applications out of the usage without Hub-scope skills", async () => {
+    withCapabilities({ hubScopeSkills: false });
+    useEndpoints();
+    renderPage();
+
+    await findTitle();
+    expect(
+      await screen.findByRole("link", {
+        name: (name) => name.replace(/\s+,/g, ",") === "1 agent, 1 collection",
+      })
+    ).toHaveAttribute("href", "/skills/1?tab=usage");
   });
 
   it("links a web repository and shows any other one as copyable text", async () => {
@@ -454,6 +480,19 @@ describe("SkillDetail, Details tab", () => {
     ).toEqual(["Edit", "Test with an agent", "Delete"]);
   });
 
+  it("has no Test with an agent where a test run cannot add the skill", async () => {
+    withCapabilities({ agentTestRunAddedSkills: false });
+    useEndpoints();
+    renderPage();
+    const user = userEvent.setup();
+
+    await findTitle();
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent)
+    ).toEqual(["Edit", "Delete"]);
+  });
+
   it("opens the test modal with the skill preselected", async () => {
     useEndpoints();
     stubAgentic(server, {
@@ -592,24 +631,89 @@ describe("SkillDetail, Usage tab", () => {
     expect(section.getAllByText("None")).toHaveLength(3);
   });
 
-  it("opens the Usage tab from an old Associations link and rewrites it", async () => {
+  it("shows only the Agents fact without Hub-scope skills", async () => {
+    withCapabilities({ hubScopeSkills: false });
     useEndpoints();
-    const SearchText: React.FC = () => (
-      <p data-testid="search">{useLocation().search}</p>
-    );
-    render(
-      <MemoryRouter initialEntries={["/skills/1?tab=associations&q=x"]}>
-        <Routes>
-          <Route path={DevPaths.skillDetails} element={<SkillDetail />} />
-        </Routes>
-        <SearchText />
-      </MemoryRouter>
-    );
+    renderPage("/skills/1?tab=usage");
 
+    await findTitle();
+    const section = within(
+      sectionOf(screen.getByRole("heading", { name: "Attached to (1)" }))
+    );
     expect(
-      await screen.findByRole("tab", { name: "Usage", selected: true })
+      section.getByText(
+        "An agent can use this skill in every stage it runs, unless a migration plan excludes it."
+      )
     ).toBeInTheDocument();
-    expect(screen.getByTestId("search")).toHaveTextContent("?tab=usage&q=x");
+    expect(section.getByText("Agents")).toBeInTheDocument();
+    expect(
+      section.getByRole("link", { name: "Code Migrator" })
+    ).toBeInTheDocument();
+    for (const term of ["Archetypes", "Target profiles", "Applications"]) {
+      expect(section.queryByText(term)).toBeNull();
+    }
+  });
+
+  it("names no plan exclusion for agents and skill collections where a plan cannot exclude a skill", async () => {
+    withCapabilities({ hubScopeSkills: false, skillExclusions: false });
+    useEndpoints();
+    renderPage("/skills/1?tab=usage");
+
+    await findTitle();
+    expect(
+      within(
+        sectionOf(screen.getByRole("heading", { name: "Attached to (1)" }))
+      ).getByText("An agent can use this skill in every stage it runs.")
+    ).toBeInTheDocument();
+    expect(
+      within(
+        sectionOf(
+          await screen.findByRole("heading", {
+            name: /^In skill collections \(/,
+          })
+        )
+      ).getByText(
+        "Agents that use these skill collections also use this skill in every stage they run."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/unless a migration plan excludes/)).toBeNull();
+  });
+
+  it("says the skill is not attached to an agent without Hub-scope skills", async () => {
+    withCapabilities({ hubScopeSkills: false });
+    useEndpoints({
+      skill: {
+        ...inlineSkill,
+        associations: [
+          { scope: "archetype", resource: { id: 1, name: "Spring Boot" } },
+        ],
+      },
+    });
+    renderPage("/skills/1?tab=usage");
+
+    await findTitle();
+    expect(
+      await screen.findByText("This skill is not attached to an agent.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Attached to" })
+    ).toBeInTheDocument();
+  });
+
+  it("has no plans section and does not ask for the plans without skill plans", async () => {
+    withCapabilities({ skillPlans: false });
+    const plansReply = jest.fn(() => ({ plans: skillPlans }));
+    useEndpoints({ plans: plansReply });
+    renderPage("/skills/1?tab=usage");
+
+    await findTitle();
+    expect(
+      await screen.findByRole("heading", { name: /^In skill collections/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /^Used in migration plans/ })
+    ).toBeNull();
+    expect(plansReply).not.toHaveBeenCalled();
   });
 
   it("lists the skill collections with the agents that use each", async () => {

@@ -10,7 +10,6 @@ import {
   Panel,
   PanelMain,
   PanelMainBody,
-  Skeleton,
   Tab,
   TabTitleText,
   Tabs,
@@ -21,6 +20,7 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { DevPaths } from "@app/Paths";
 import { Skill, SkillCollection } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ExternalLink } from "@app/components/ExternalLink";
@@ -34,6 +34,7 @@ import {
 import { markdownPFComponents } from "@app/components/markdownPFComponents";
 import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { useFormModalState } from "@app/hooks/useFormModalState";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
@@ -51,26 +52,23 @@ import {
 import { formatDate } from "@app/utils/utils";
 
 import { AgentTestModal } from "../../agents/components/agent-test-modal";
-import { CountLink } from "../../components/count-link";
 import {
   DetailFacts,
   DetailSection,
   DetailSections,
 } from "../../components/detail-section";
-import { SkillModal } from "../components/skill-form";
+import { SkillModal } from "../components/skill-modal";
 import {
   getCollectionsContainingSkill,
-  getSkillDeleteBlockedReason,
-  getSkillUsageParts,
+  useSkillDeleteBlockedReason,
 } from "../skill-usage";
+import { SkillUsageSummary } from "../skill-usage-summary";
 
 import { SkillUsageTab } from "./skill-usage-tab";
 
 const SKILL_DETAIL_TABS = ["details", "usage"] as const;
 type SkillDetailTab = (typeof SKILL_DETAIL_TABS)[number];
 const TAB_PREFIX = "skill-detail";
-/** The Usage tab's old name: links saved before the rename still open it. */
-const LEGACY_USAGE_TAB = "associations";
 
 /**
  * The skill's Markdown headings sit below the page structure: its `# h1`
@@ -127,8 +125,13 @@ const SkillDetail: React.FC = () => {
   const { t } = useTranslation();
   const { skillId = "" } = useParams<"skillId">();
   const navigate = useNavigate();
+  const skillDeleteBlockedReason = useSkillDeleteBlockedReason();
   const canManageSkills = useHasSomeScopes(agenticSkillsWriteScopes);
-  const canTestAgents = useHasSomeScopes(agenticAgentRunsCreateScopes);
+  // The test modal adds this skill to the run; a Hub that cannot add skills
+  // to a test run would run the agent without it.
+  const canTestWithSkill =
+    useHasSomeScopes(agenticAgentRunsCreateScopes) &&
+    capabilities.agentTestRunAddedSkills;
 
   const { skill, isLoading, fetchError, isNotFound } =
     useFetchSkillById(skillId);
@@ -147,32 +150,13 @@ const SkillDetail: React.FC = () => {
     skillPlans,
     isLoading: isLoadingPlans,
     fetchError: plansError,
-  } = useFetchSkillPlans(skillId);
+  } = useFetchSkillPlans(capabilities.skillPlans ? skillId : undefined);
 
-  const location = useLocation();
-  const isLegacyUsageTab =
-    new URLSearchParams(location.search).get("tab") === LEGACY_USAGE_TAB;
-  // Rewrites `?tab=associations` once, keeping the other parameters and the
-  // breadcrumb trail in history state.
-  React.useEffect(() => {
-    if (!isLegacyUsageTab) return;
-    const params = new URLSearchParams(location.search);
-    params.set("tab", "usage");
-    navigate(
-      {
-        pathname: location.pathname,
-        search: `?${params}`,
-        hash: location.hash,
-      },
-      { replace: true, state: location.state }
-    );
-  }, [navigate, isLegacyUsageTab, location]);
-  const [urlTab, setActiveTab] = useUrlTab<SkillDetailTab>(
+  const [activeTab, setActiveTab] = useUrlTab<SkillDetailTab>(
     SKILL_DETAIL_TABS,
     "details"
   );
-  const activeTab = isLegacyUsageTab ? "usage" : urlTab;
-  const [isEditOpen, setIsEditOpen] = React.useState(false);
+  const [editModal, setEditModal, editFormKey] = useFormModalState<"edit">();
   const [isTestOpen, setIsTestOpen] = React.useState(false);
 
   const { requestDelete, deleteDialog } = useDeleteWithConfirm<Skill>({
@@ -217,11 +201,7 @@ const SkillDetail: React.FC = () => {
     isLoadingCollections || collectionsError != null
       ? undefined
       : skillCollections;
-  const deleteBlockedReason = getSkillDeleteBlockedReason(
-    t,
-    skill,
-    knownCollections
-  );
+  const deleteBlockedReason = skillDeleteBlockedReason(skill, knownCollections);
   const managedReason = skill.operatorManaged
     ? t("agentic.common.managedByKonveyor")
     : undefined;
@@ -240,9 +220,9 @@ const SkillDetail: React.FC = () => {
           breadcrumbs={breadcrumbs}
           btnActions={
             <EntityDetailActions
-              onEdit={canManageSkills ? () => setIsEditOpen(true) : undefined}
+              onEdit={canManageSkills ? () => setEditModal("edit") : undefined}
               items={
-                canTestAgents
+                canTestWithSkill
                   ? [
                       {
                         key: "test",
@@ -339,6 +319,7 @@ const SkillDetail: React.FC = () => {
             isLoadingCollections={isLoadingCollections}
             isCollectionsError={collectionsError != null}
             agents={isLoadingAgents || agentsError != null ? undefined : agents}
+            isLoadingAgents={isLoadingAgents}
             plans={skillPlans}
             isLoadingPlans={isLoadingPlans}
             plansError={plansError}
@@ -350,9 +331,10 @@ const SkillDetail: React.FC = () => {
       </DetailTabPanel>
 
       <SkillModal
-        isOpen={isEditOpen}
+        isOpen={editModal != null}
+        formKey={editFormKey}
         skill={skill}
-        onClose={() => setIsEditOpen(false)}
+        onClose={() => setEditModal(null)}
       />
 
       <AgentTestModal
@@ -387,12 +369,6 @@ const SkillFacts: React.FC<{
   isLoadingCollections: boolean;
 }> = ({ skill, collections, isLoadingCollections }) => {
   const { t } = useTranslation();
-  const usageParts = getSkillUsageParts(
-    t,
-    skill,
-    collections &&
-      getCollectionsContainingSkill({ id: skill.id }, collections).length
-  );
   const usageTab = useUsageTabLink();
   const monospace = (value: string) => (
     <span className={textStyles.fontFamilyMonospace}>{value}</span>
@@ -444,32 +420,13 @@ const SkillFacts: React.FC<{
       : []),
     [
       t("agentic.skill.usage"),
-      usageParts == null ? (
-        <EmptyTextMessage
-          key="usage"
-          message={t("agentic.common.unavailable")}
-        />
-      ) : usageParts.length === 0 && isLoadingCollections ? (
-        <Skeleton
-          key="usage"
-          width="6rem"
-          screenreaderText={t("terms.loading")}
-        />
-      ) : usageParts.length === 0 ? (
-        // Not "None" while the collections are unknown.
-        <EmptyTextMessage
-          key="usage"
-          message={
-            collections == null
-              ? t("agentic.common.unavailable")
-              : t("terms.none")
-          }
-        />
-      ) : (
-        <CountLink key="usage" to={usageTab}>
-          {usageParts.join(", ")}
-        </CountLink>
-      ),
+      <SkillUsageSummary
+        key="usage"
+        skill={skill}
+        collections={collections}
+        isLoadingCollections={isLoadingCollections}
+        to={usageTab}
+      />,
     ],
     ...(skill.createTime
       ? ([
