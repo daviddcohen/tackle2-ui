@@ -24,24 +24,11 @@ export const SimplePagination: React.FC<SimplePaginationProps> = ({
   noMargin = false,
   idPrefix = "",
 }) => {
-  const paginationId = `${idPrefix ? `${idPrefix}-` : ""}pagination-${
-    isTop ? "top" : "bottom"
-  }`;
-
-  React.useEffect(() => {
-    const currentPageInput = document
-      .getElementById(paginationId)
-      ?.querySelector<HTMLInputElement>('input[type="number"]');
-
-    if (currentPageInput) {
-      currentPageInput.id = `${paginationId}-current-page`;
-      currentPageInput.name = `${paginationId}-current-page`;
-    }
-  }, [paginationId]);
-
   return (
     <Pagination
-      id={paginationId}
+      id={`${idPrefix ? `${idPrefix}-` : ""}pagination-${
+        isTop ? "top" : "bottom"
+      }`}
       variant={isTop ? PaginationVariant.top : PaginationVariant.bottom}
       className={isTop || noMargin ? "" : spacing.mtMd}
       isCompact={isCompact}

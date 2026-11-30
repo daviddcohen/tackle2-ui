@@ -95,9 +95,11 @@ describe("feature flags", () => {
     expect(routes.agenticRoutes.map((route) => route.path)).toContain(
       Paths.planRuns
     );
+    // Providers also needs its capability, which MOCK off leaves off
+    // (Routes.test.tsx covers it on).
     expect(
       routes.agenticAdministrationRoutes.map((route) => route.path)
-    ).toEqual([Paths.providers, Paths.models]);
+    ).toEqual([Paths.models]);
   });
 
   it("never enables the prototype outside a development bundle", () => {

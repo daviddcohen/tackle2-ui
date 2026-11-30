@@ -6,6 +6,11 @@
   padding-top: 0;
 }
 
+/*
+ * PatternFly 6.7 marks a collapsed sidebar aria-hidden but leaves its links in
+ * the tab order (patternfly/patternfly-react#12693). Hiding its content keeps
+ * keyboard focus out of the hidden navigation.
+ */
 .pf-v6-c-page__sidebar[aria-hidden="true"] > * {
   visibility: hidden;
 }
