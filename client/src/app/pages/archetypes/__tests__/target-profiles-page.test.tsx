@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { MigrationPlan, Skill } from "@app/agentic";
@@ -123,9 +123,12 @@ const renderPage = (
   render(
     <NotificationsContext.Provider value={notifications}>
       <MemoryRouter initialEntries={[path]}>
-        <Route path={DevPaths.archetypeTargetProfiles}>
-          <TargetProfilesPage />
-        </Route>
+        <Routes>
+          <Route
+            path={DevPaths.archetypeTargetProfiles}
+            element={<TargetProfilesPage />}
+          />
+        </Routes>
       </MemoryRouter>
     </NotificationsContext.Provider>
   );
@@ -246,9 +249,12 @@ describe("TargetProfilesPage", () => {
     render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={["/archetypes/1/target-profiles"]}>
-          <Route path={DevPaths.archetypeTargetProfiles}>
-            <TargetProfilesPage />
-          </Route>
+          <Routes>
+            <Route
+              path={DevPaths.archetypeTargetProfiles}
+              element={<TargetProfilesPage />}
+            />
+          </Routes>
         </MemoryRouter>
       </QueryClientProvider>
     );
@@ -611,9 +617,12 @@ describe("TargetProfilesPage", () => {
           },
         ]}
       >
-        <Route path={DevPaths.archetypeTargetProfiles}>
-          <TargetProfilesPage />
-        </Route>
+        <Routes>
+          <Route
+            path={DevPaths.archetypeTargetProfiles}
+            element={<TargetProfilesPage />}
+          />
+        </Routes>
       </MemoryRouter>
     );
 
@@ -756,9 +765,12 @@ describe("TargetProfilesPage", () => {
         <QueryClientProvider client={queryClient}>
           <NotificationsContext.Provider value={notifications}>
             <MemoryRouter initialEntries={["/archetypes/1/target-profiles"]}>
-              <Route path={DevPaths.archetypeTargetProfiles}>
-                <TargetProfilesPage />
-              </Route>
+              <Routes>
+                <Route
+                  path={DevPaths.archetypeTargetProfiles}
+                  element={<TargetProfilesPage />}
+                />
+              </Routes>
             </MemoryRouter>
           </NotificationsContext.Provider>
         </QueryClientProvider>

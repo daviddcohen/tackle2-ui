@@ -1,7 +1,7 @@
 import { useState } from "react";
 import * as React from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { useHistory } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   Button,
   ButtonVariant,
@@ -65,7 +65,8 @@ import { useArchetypeMutations } from "./hooks/useArchetypeMutations";
 
 const Archetypes: React.FC = () => {
   const { t } = useTranslation();
-  const history = useHistory();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const [openCreateArchetype, setOpenCreateArchetype] =
     useState<boolean>(false);
@@ -210,8 +211,12 @@ const Archetypes: React.FC = () => {
     if (matchingAssessment) {
       setArchetypeToAssess(archetype);
     } else {
-      if (archetype?.id != null) {
-        history.push(
+      if (
+        archetype.id != null &&
+        Number.isInteger(archetype.id) &&
+        archetype.id > 0
+      ) {
+        navigate(
           formatPath(Paths.archetypeAssessmentActions, {
             archetypeId: archetype.id,
           })
@@ -222,10 +227,17 @@ const Archetypes: React.FC = () => {
   };
 
   const reviewSelectedArchetype = (archetype: Archetype) => {
+    if (
+      archetype.id == null ||
+      !Number.isInteger(archetype.id) ||
+      archetype.id <= 0
+    ) {
+      return;
+    }
     if (archetype.review) {
       setReviewToEdit(archetype.id);
     } else {
-      history.push(
+      navigate(
         formatPath(Paths.archetypeReview, {
           archetypeId: archetype.id,
         })
@@ -242,10 +254,10 @@ const Archetypes: React.FC = () => {
   );
 
   const clearFilters = () => {
-    const currentPath = history.location.pathname;
-    const newSearch = new URLSearchParams(history.location.search);
-    newSearch.delete("filters");
-    history.push(`${currentPath}`);
+    const currentPath = location.pathname;
+    const newSearch = new URLSearchParams(location.search);
+    newSearch.delete(`${TablePersistenceKeyPrefix.archetypes}:filters`);
+    navigate({ pathname: currentPath, search: newSearch.toString() });
     filterToolbarProps.setFilterValues({});
   };
 
@@ -437,17 +449,25 @@ const Archetypes: React.FC = () => {
                                     archetypeWriteAccess && {
                                       title: t("actions.manageTargetProfiles"),
                                       itemKey: "manageTargetProfiles",
-                                      onClick: () =>
-                                        history.push(
-                                          to(
+                                      onClick: () => {
+                                        if (
+                                          archetype.id != null &&
+                                          Number.isInteger(archetype.id) &&
+                                          archetype.id > 0
+                                        ) {
+                                          const target = to(
                                             formatPath(
                                               Paths.archetypeTargetProfiles,
                                               {
                                                 archetypeId: archetype.id,
                                               }
                                             )
-                                          )
-                                        ),
+                                          );
+                                          navigate(target.to, {
+                                            state: target.state,
+                                          });
+                                        }
+                                      },
                                     },
                                     canManageSkills && {
                                       title: t(
@@ -677,8 +697,12 @@ const Archetypes: React.FC = () => {
         onCancel={() => setArchetypeToAssess(null)}
         onClose={() => setArchetypeToAssess(null)}
         onConfirm={() => {
-          if (archetypeToAssess) {
-            history.push(
+          if (
+            archetypeToAssess?.id != null &&
+            Number.isInteger(archetypeToAssess.id) &&
+            archetypeToAssess.id > 0
+          ) {
+            navigate(
               formatPath(Paths.archetypeAssessmentActions, {
                 archetypeId: archetypeToAssess.id,
               })
@@ -702,11 +726,17 @@ const Archetypes: React.FC = () => {
         onCancel={() => setReviewToEdit(null)}
         onClose={() => setReviewToEdit(null)}
         onConfirm={() => {
-          history.push(
-            formatPath(Paths.archetypeReview, {
-              archetypeId: reviewToEdit,
-            })
-          );
+          if (
+            reviewToEdit != null &&
+            Number.isInteger(reviewToEdit) &&
+            reviewToEdit > 0
+          ) {
+            navigate(
+              formatPath(Paths.archetypeReview, {
+                archetypeId: reviewToEdit,
+              })
+            );
+          }
           setReviewToEdit(null);
         }}
       />

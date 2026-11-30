@@ -321,7 +321,7 @@ export const SkillsTab: React.FC = () => {
                           >
                             <FlexItem>
                               <Link
-                                to={to(
+                                {...to(
                                   generatePath(DevPaths.skillDetails, {
                                     skillId: String(skill.id),
                                   })

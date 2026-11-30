@@ -1,7 +1,6 @@
 jest.unmock("react-router-dom");
 
-import { createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
 import { ApplicationMigrationView, PlanRun, SkillsByStage } from "@app/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
@@ -171,9 +170,9 @@ const renderTab = (
 ) =>
   render(
     <NotificationsContext.Provider value={notifications}>
-      <Router history={createMemoryHistory({ initialEntries: [initialEntry] })}>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <MigrationTab application={app} applicationId={1} linkCrumbs={[]} />
-      </Router>
+      </MemoryRouter>
     </NotificationsContext.Provider>
   );
 

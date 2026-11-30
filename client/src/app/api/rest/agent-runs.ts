@@ -290,6 +290,11 @@ export const getWorkflowRun = (name: string): Promise<AgentWorkflowRun> =>
     .get<AgentWorkflowRun>(`${WORKFLOW_RUNS}/${encodeURIComponent(name)}`)
     .then(({ data }) => data);
 
+export const deleteWorkflowRun = (name: string): Promise<void> =>
+  axios
+    .delete(`${WORKFLOW_RUNS}/${encodeURIComponent(name)}`)
+    .then(() => undefined);
+
 // The workflow run carries the application the same way as an AgentRun: the
 // `konveyor.io/application` label plus APP_ID / TARGET_BRANCH in spec.env
 // (the creating client owns those; the Hub only adds HUB_BASE_URL and the

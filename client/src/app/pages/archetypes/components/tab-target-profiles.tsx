@@ -143,7 +143,7 @@ export const TabTargetProfiles: React.FC<TabTargetProfilesProps> = ({
                         : t("terms.name")
                     }
                   >
-                    <Link to={to(targetProfilePath(archetype.id, profile.id))}>
+                    <Link {...to(targetProfilePath(archetype.id, profile.id))}>
                       {profile.name}
                     </Link>
                   </Td>

@@ -1,7 +1,7 @@
 import userEvent from "@testing-library/user-event";
-import { createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
+import { createLocationProbe } from "@app/test-config/location-probe";
 import { render, screen } from "@app/test-config/test-utils";
 
 import {
@@ -9,6 +9,9 @@ import {
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "./entity-detail";
+
+// The location probe needs the real useLocation, which setupTests stubs.
+jest.mock("react-router-dom", () => jest.requireActual("react-router-dom"));
 
 const openMenu = async () => {
   const user = userEvent.setup();
@@ -171,9 +174,9 @@ const trail = [{ title: "Agents", path: "/agents" }, { title: "Agent" }];
 describe("EntityDetailLoading", () => {
   it("keeps the trail with the noun leaf and shows a title skeleton", () => {
     render(
-      <Router history={createMemoryHistory()}>
+      <MemoryRouter>
         <EntityDetailLoading breadcrumbs={trail} />
-      </Router>
+      </MemoryRouter>
     );
     expect(screen.getByRole("link", { name: "Agents" })).toBeInTheDocument();
     expect(screen.getByText("Agent")).toHaveAttribute("aria-current", "page");
@@ -192,11 +195,12 @@ describe("EntityDetailUnavailable", () => {
   };
 
   it("offers the way back to the list when the entity is not found", async () => {
-    const history = createMemoryHistory({ initialEntries: ["/agents/99"] });
+    const probe = createLocationProbe();
     render(
-      <Router history={history}>
+      <MemoryRouter initialEntries={["/agents/99"]}>
         <EntityDetailUnavailable {...props} isNotFound />
-      </Router>
+        <probe.LocationProbe />
+      </MemoryRouter>
     );
     expect(
       screen.getByRole("heading", { level: 1, name: "Agent not found" })
@@ -205,14 +209,14 @@ describe("EntityDetailUnavailable", () => {
     await userEvent
       .setup()
       .click(screen.getByRole("button", { name: "Back to agents" }));
-    expect(history.location.pathname).toBe("/agents");
+    expect(probe.location().pathname).toBe("/agents");
   });
 
   it("reports an API failure as an error, not as not found", () => {
     render(
-      <Router history={createMemoryHistory()}>
+      <MemoryRouter>
         <EntityDetailUnavailable {...props} isNotFound={false} />
-      </Router>
+      </MemoryRouter>
     );
     // The trail stays, with the noun leaf, above the shared error state.
     expect(screen.getByRole("link", { name: "Agents" })).toBeInTheDocument();

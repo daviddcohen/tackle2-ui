@@ -1,8 +1,7 @@
 jest.unmock("react-router-dom");
 
 import userEvent from "@testing-library/user-event";
-import { createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
 import { ApplicationMigrationView } from "@app/agentic";
 import { Application } from "@app/api/models";
@@ -161,9 +160,9 @@ jest.mock("@app/pages/agentic/components/run-migration-plan-launcher", () => ({
 
 const renderTable = (initialEntry = "/applications") =>
   render(
-    <Router history={createMemoryHistory({ initialEntries: [initialEntry] })}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <ApplicationsTable />
-    </Router>
+    </MemoryRouter>
   );
 
 const runItem = () =>

@@ -1,6 +1,7 @@
+import { useEffect } from "react";
 import userEvent from "@testing-library/user-event";
 import { RestContext, RestRequest, rest } from "msw";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import {
@@ -205,19 +206,21 @@ const agentRunOf = (
 });
 
 let currentSearch = "";
+const SearchProbe = () => {
+  const { search } = useLocation();
+  useEffect(() => {
+    currentSearch = search;
+  }, [search]);
+  return null;
+};
 
 const renderStage = (stageId: string, search = "") =>
   render(
     <MemoryRouter initialEntries={[`/plan-runs/1/stages/${stageId}${search}`]}>
-      <Route path={DevPaths.stageRunDetails}>
-        <StageRunDetail />
-      </Route>
-      <Route
-        render={({ location }) => {
-          currentSearch = location.search;
-          return null;
-        }}
-      />
+      <Routes>
+        <Route path={DevPaths.stageRunDetails} element={<StageRunDetail />} />
+      </Routes>
+      <SearchProbe />
     </MemoryRouter>
   );
 

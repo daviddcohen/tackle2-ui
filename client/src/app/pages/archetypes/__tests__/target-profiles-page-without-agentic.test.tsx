@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { Archetype } from "@app/api/models";
@@ -50,9 +50,12 @@ describe("TargetProfilesPage without the agentic API", () => {
     );
     render(
       <MemoryRouter initialEntries={["/archetypes/1/target-profiles"]}>
-        <Route path={DevPaths.archetypeTargetProfiles}>
-          <TargetProfilesPage />
-        </Route>
+        <Routes>
+          <Route
+            path={DevPaths.archetypeTargetProfiles}
+            element={<TargetProfilesPage />}
+          />
+        </Routes>
       </MemoryRouter>
     );
 

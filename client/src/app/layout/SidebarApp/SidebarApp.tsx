@@ -3,9 +3,9 @@ import { useTranslation } from "react-i18next";
 import {
   NavLink,
   Route,
-  Switch,
-  useHistory,
-  useRouteMatch,
+  Routes,
+  useLocation,
+  useNavigate,
 } from "react-router-dom";
 import {
   Nav,
@@ -24,7 +24,6 @@ import {
   agenticRoutes,
   devtoolRoutes,
   migrationRoutes,
-  toRoutePath,
   universalRoutes,
 } from "@app/Routes";
 import { useHasSomeScopes } from "@app/auth";
@@ -54,39 +53,42 @@ type PersonaType = keyof typeof PersonaDefinition;
 export const SidebarApp: React.FC = () => {
   const [lastPersona, setLastPersona] = useState<PersonaType>();
   return (
-    <Switch>
-      {[...migrationRoutes, ...agenticRoutes].map((route, index) => (
+    <Routes>
+      {migrationRoutes.map(({ path }, index) => (
         <Route
-          path={toRoutePath(route)}
-          exact={route.exact}
+          path={path}
           key={index}
-          render={() => <MigrationSidebar setLastPersona={setLastPersona} />}
+          element={<MigrationSidebar setLastPersona={setLastPersona} />}
+        />
+      ))}
+      {agenticRoutes.map(({ path }, index) => (
+        <Route
+          path={path}
+          key={index}
+          element={<MigrationSidebar setLastPersona={setLastPersona} />}
         />
       ))}
       {[...administrationRoutes, ...agenticAdministrationRoutes].map(
-        (route, index) => (
+        ({ path }, index) => (
           <Route
-            path={toRoutePath(route)}
-            exact={route.exact}
+            path={path}
             key={index}
-            render={() => <AdminSidebar setLastPersona={setLastPersona} />}
+            element={<AdminSidebar setLastPersona={setLastPersona} />}
           />
         )
       )}
-      {devtoolRoutes.map(({ path, exact }, index) => (
+      {devtoolRoutes.map(({ path }, index) => (
         <Route
           path={path}
-          exact={exact}
           key={index}
-          render={() => <DevtoolSidebar setLastPersona={setLastPersona} />}
+          element={<DevtoolSidebar setLastPersona={setLastPersona} />}
         />
       ))}
-      {universalRoutes.map(({ path, exact }, index) => (
+      {universalRoutes.map(({ path }, index) => (
         <Route
           path={path}
-          exact={exact}
           key={index}
-          render={() =>
+          element={
             lastPersona === "ADMINISTRATION" ? (
               <AdminSidebar setLastPersona={setLastPersona} />
             ) : (
@@ -95,25 +97,7 @@ export const SidebarApp: React.FC = () => {
           }
         />
       ))}
-    </Switch>
-  );
-};
-
-/**
- * A sidebar link marked current (PatternFly `pf-m-current` and
- * `aria-current="page"`) while its route, or any route below it, is open.
- * PatternFly's NavItem sets `aria-current` from its own `isActive` prop and
- * overrides the one react-router's NavLink would add.
- */
-const SidebarNavItem: FC<{ to: string; children: ReactNode }> = ({
-  to,
-  children,
-}) => {
-  const isActive = useRouteMatch(to) != null;
-  return (
-    <NavItem isActive={isActive}>
-      <NavLink to={to}>{children}</NavLink>
-    </NavItem>
+    </Routes>
   );
 };
 
@@ -135,7 +119,7 @@ const PersonaSidebar: FC<{
     isDevtoolsEnabled && "DEVTOOL",
   ].filter<PersonaType>(Boolean);
 
-  const history = useHistory();
+  const navigate = useNavigate();
   return (
     <PageSidebar>
       <div className="perspective">
@@ -154,7 +138,7 @@ const PersonaSidebar: FC<{
             const startPath =
               PersonaDefinition[value as PersonaType]?.startPath;
             if (value !== selectedPersona && startPath) {
-              history.push(startPath);
+              navigate(startPath);
             }
           }}
         />
@@ -168,12 +152,25 @@ const PersonaSidebar: FC<{
   );
 };
 
-const MigrationSidebar = ({
+const isNavItemActive = (locationPathname: string, toPathname: string) => {
+  const endSlashPosition =
+    toPathname !== "/" && toPathname.endsWith("/")
+      ? toPathname.length - 1
+      : toPathname.length;
+  return (
+    locationPathname === toPathname ||
+    (locationPathname.startsWith(toPathname) &&
+      locationPathname.charAt(endSlashPosition) === "/")
+  );
+};
+
+export const MigrationSidebar = ({
   setLastPersona,
 }: {
   setLastPersona: (persona: PersonaType) => void;
 }) => {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
   const canViewMigrationAutomation =
     useHasSomeScopes(agenticConfigurationReadScopes) && isAgenticEnabled;
 
@@ -186,15 +183,23 @@ const MigrationSidebar = ({
           groupId="migration-applications"
           isExpanded
         >
-          <SidebarNavItem to={DevPaths.applications}>
-            {t("sidebar.applicationInventory")}
-          </SidebarNavItem>
-          <SidebarNavItem to={DevPaths.archetypes}>
-            {t("sidebar.archetypes")}
-          </SidebarNavItem>
-          <SidebarNavItem to={DevPaths.migrationWaves}>
-            {t("sidebar.migrationWaves")}
-          </SidebarNavItem>
+          <NavItem isActive={isNavItemActive(pathname, DevPaths.applications)}>
+            <NavLink to={DevPaths.applications}>
+              {t("sidebar.applicationInventory")}
+            </NavLink>
+          </NavItem>
+          <NavItem isActive={isNavItemActive(pathname, DevPaths.archetypes)}>
+            <NavLink to={DevPaths.archetypes}>
+              {t("sidebar.archetypes")}
+            </NavLink>
+          </NavItem>
+          <NavItem
+            isActive={isNavItemActive(pathname, DevPaths.migrationWaves)}
+          >
+            <NavLink to={DevPaths.migrationWaves}>
+              {t("sidebar.migrationWaves")}
+            </NavLink>
+          </NavItem>
         </NavExpandable>
         <NavExpandable
           title={t("sidebar.group.analysisResults")}
@@ -202,18 +207,22 @@ const MigrationSidebar = ({
           groupId="migration-analysis-results"
           isExpanded
         >
-          <SidebarNavItem to={DevPaths.reports}>
-            {t("sidebar.reports")}
-          </SidebarNavItem>
-          <SidebarNavItem to={DevPaths.issuesAllTab}>
-            {t("sidebar.issues")}
-          </SidebarNavItem>
-          <SidebarNavItem to={DevPaths.insightsAllTab}>
-            {t("sidebar.insights")}
-          </SidebarNavItem>
-          <SidebarNavItem to={DevPaths.dependencies}>
-            {t("sidebar.dependencies")}
-          </SidebarNavItem>
+          <NavItem isActive={isNavItemActive(pathname, DevPaths.reports)}>
+            <NavLink to={DevPaths.reports}>{t("sidebar.reports")}</NavLink>
+          </NavItem>
+          <NavItem isActive={isNavItemActive(pathname, DevPaths.issues)}>
+            <NavLink to={DevPaths.issuesAllTab}>{t("sidebar.issues")}</NavLink>
+          </NavItem>
+          <NavItem isActive={isNavItemActive(pathname, DevPaths.insights)}>
+            <NavLink to={DevPaths.insightsAllTab}>
+              {t("sidebar.insights")}
+            </NavLink>
+          </NavItem>
+          <NavItem isActive={isNavItemActive(pathname, DevPaths.dependencies)}>
+            <NavLink to={DevPaths.dependencies}>
+              {t("sidebar.dependencies")}
+            </NavLink>
+          </NavItem>
         </NavExpandable>
         <NavExpandable
           title={t("sidebar.group.configuration")}
@@ -221,18 +230,26 @@ const MigrationSidebar = ({
           groupId="migration-configuration"
           isExpanded
         >
-          <SidebarNavItem to={DevPaths.analysisProfiles}>
-            {t("sidebar.analysisProfiles")}
-          </SidebarNavItem>
-          <SidebarNavItem to={DevPaths.controls}>
-            {t("sidebar.controls")}
-          </SidebarNavItem>
-          <SidebarNavItem to={DevPaths.migrationTargets}>
-            {t("sidebar.customMigrationTargets")}
-          </SidebarNavItem>
-          <SidebarNavItem to={UniversalPaths.tasks}>
-            {t("sidebar.tasks")}
-          </SidebarNavItem>
+          <NavItem
+            isActive={isNavItemActive(pathname, DevPaths.analysisProfiles)}
+          >
+            <NavLink to={DevPaths.analysisProfiles}>
+              {t("sidebar.analysisProfiles")}
+            </NavLink>
+          </NavItem>
+          <NavItem isActive={isNavItemActive(pathname, DevPaths.controls)}>
+            <NavLink to={DevPaths.controls}>{t("sidebar.controls")}</NavLink>
+          </NavItem>
+          <NavItem
+            isActive={isNavItemActive(pathname, DevPaths.migrationTargets)}
+          >
+            <NavLink to={DevPaths.migrationTargets}>
+              {t("sidebar.customMigrationTargets")}
+            </NavLink>
+          </NavItem>
+          <NavItem isActive={isNavItemActive(pathname, UniversalPaths.tasks)}>
+            <NavLink to={UniversalPaths.tasks}>{t("sidebar.tasks")}</NavLink>
+          </NavItem>
         </NavExpandable>
         {canViewMigrationAutomation && (
           <NavExpandable
@@ -241,18 +258,22 @@ const MigrationSidebar = ({
             groupId="migration-agentic"
             isExpanded
           >
-            <SidebarNavItem to={DevPaths.migrationPlans}>
-              {t("sidebar.plans")}
-            </SidebarNavItem>
-            <SidebarNavItem to={DevPaths.planRuns}>
-              {t("sidebar.planRuns")}
-            </SidebarNavItem>
-            <SidebarNavItem to={DevPaths.agents}>
-              {t("sidebar.agents")}
-            </SidebarNavItem>
-            <SidebarNavItem to={DevPaths.skills}>
-              {t("sidebar.skills")}
-            </SidebarNavItem>
+            <NavItem
+              isActive={isNavItemActive(pathname, DevPaths.migrationPlans)}
+            >
+              <NavLink to={DevPaths.migrationPlans}>
+                {t("sidebar.plans")}
+              </NavLink>
+            </NavItem>
+            <NavItem isActive={isNavItemActive(pathname, DevPaths.planRuns)}>
+              <NavLink to={DevPaths.planRuns}>{t("sidebar.planRuns")}</NavLink>
+            </NavItem>
+            <NavItem isActive={isNavItemActive(pathname, DevPaths.agents)}>
+              <NavLink to={DevPaths.agents}>{t("sidebar.agents")}</NavLink>
+            </NavItem>
+            <NavItem isActive={isNavItemActive(pathname, DevPaths.skills)}>
+              <NavLink to={DevPaths.skills}>{t("sidebar.skills")}</NavLink>
+            </NavItem>
           </NavExpandable>
         )}
       </NavList>
@@ -266,26 +287,29 @@ const AdminSidebar = ({
   setLastPersona: (persona: PersonaType) => void;
 }) => {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
   return (
     <PersonaSidebar
       selectedPersona="ADMINISTRATION"
       setLastPersona={setLastPersona}
     >
       <NavList title="Admin">
-        <SidebarNavItem to={AdminPaths.general}>
-          {t("terms.general")}
-        </SidebarNavItem>
-        <SidebarNavItem to={AdminPaths.identities}>
-          {t("terms.credentials")}
-        </SidebarNavItem>
+        <NavItem isActive={isNavItemActive(pathname, AdminPaths.general)}>
+          <NavLink to={AdminPaths.general}>{t("terms.general")}</NavLink>
+        </NavItem>
+        <NavItem isActive={isNavItemActive(pathname, AdminPaths.identities)}>
+          <NavLink to={AdminPaths.identities}>{t("terms.credentials")}</NavLink>
+        </NavItem>
         {isAgenticEnabled && (
           <>
-            <SidebarNavItem to={AdminPaths.providers}>
-              {t("sidebar.providers")}
-            </SidebarNavItem>
-            <SidebarNavItem to={AdminPaths.models}>
-              {t("sidebar.models")}
-            </SidebarNavItem>
+            <NavItem isActive={isNavItemActive(pathname, AdminPaths.providers)}>
+              <NavLink to={AdminPaths.providers}>
+                {t("sidebar.providers")}
+              </NavLink>
+            </NavItem>
+            <NavItem isActive={isNavItemActive(pathname, AdminPaths.models)}>
+              <NavLink to={AdminPaths.models}>{t("sidebar.models")}</NavLink>
+            </NavItem>
           </>
         )}
         <NavExpandable
@@ -294,51 +318,75 @@ const AdminSidebar = ({
           groupId="admin-repos"
           isExpanded
         >
-          <SidebarNavItem to={AdminPaths.repositoriesGit}>Git</SidebarNavItem>
-          <SidebarNavItem to={AdminPaths.repositoriesSvn}>
-            Subversion
-          </SidebarNavItem>
-          <SidebarNavItem to={AdminPaths.repositoriesMvn}>Maven</SidebarNavItem>
+          <NavItem
+            isActive={isNavItemActive(pathname, AdminPaths.repositoriesGit)}
+          >
+            <NavLink to={AdminPaths.repositoriesGit}>Git</NavLink>
+          </NavItem>
+          <NavItem
+            isActive={isNavItemActive(pathname, AdminPaths.repositoriesSvn)}
+          >
+            <NavLink to={AdminPaths.repositoriesSvn}>Subversion</NavLink>
+          </NavItem>
+          <NavItem
+            isActive={isNavItemActive(pathname, AdminPaths.repositoriesMvn)}
+          >
+            <NavLink to={AdminPaths.repositoriesMvn}>Maven</NavLink>
+          </NavItem>
         </NavExpandable>
-        <SidebarNavItem to={AdminPaths.proxies}>Proxy</SidebarNavItem>
+        <NavItem isActive={isNavItemActive(pathname, AdminPaths.proxies)}>
+          <NavLink to={AdminPaths.proxies}>Proxy</NavLink>
+        </NavItem>
         <NavExpandable
           title="Issue management"
           srText="SR Link"
           groupId="admin-issue-management"
           isExpanded
         >
-          <SidebarNavItem to={AdminPaths.jira}>Jira</SidebarNavItem>
+          <NavItem isActive={isNavItemActive(pathname, AdminPaths.jira)}>
+            <NavLink to={AdminPaths.jira}>Jira</NavLink>
+          </NavItem>
         </NavExpandable>
-        <SidebarNavItem to={AdminPaths.assessment}>
-          {t("terms.assessmentQuestionnaires")}
-        </SidebarNavItem>
-        <SidebarNavItem to={AdminPaths.sourcePlatforms}>
-          {t("terms.sourcePlatforms")}
-        </SidebarNavItem>
-        <SidebarNavItem to={AdminPaths.assetGenerators}>
-          {t("terms.generators")}
-        </SidebarNavItem>
-        <SidebarNavItem to={UniversalPaths.tasks}>
-          {t("sidebar.tasks")}
-        </SidebarNavItem>
+        <NavItem isActive={isNavItemActive(pathname, AdminPaths.assessment)}>
+          <NavLink to={AdminPaths.assessment}>
+            {t("terms.assessmentQuestionnaires")}
+          </NavLink>
+        </NavItem>
+        <NavItem
+          isActive={isNavItemActive(pathname, AdminPaths.sourcePlatforms)}
+        >
+          <NavLink to={AdminPaths.sourcePlatforms}>
+            {t("terms.sourcePlatforms")}
+          </NavLink>
+        </NavItem>
+        <NavItem
+          isActive={isNavItemActive(pathname, AdminPaths.assetGenerators)}
+        >
+          <NavLink to={AdminPaths.assetGenerators}>
+            {t("terms.generators")}
+          </NavLink>
+        </NavItem>
+        <NavItem isActive={isNavItemActive(pathname, UniversalPaths.tasks)}>
+          <NavLink to={UniversalPaths.tasks}>{t("sidebar.tasks")}</NavLink>
+        </NavItem>
         <NavExpandable
           title={t("sidebar.group.userManagement")}
           srText={t("sidebar.group.userManagement")}
           groupId="admin-user-management"
           isExpanded
         >
-          <SidebarNavItem to={AdminPaths.users}>
-            {t("sidebar.users")}
-          </SidebarNavItem>
-          <SidebarNavItem to={UniversalPaths.tokens}>
-            {t("sidebar.tokens")}
-          </SidebarNavItem>
-          <SidebarNavItem to={AdminPaths.roles}>
-            {t("sidebar.roles")}
-          </SidebarNavItem>
-          <SidebarNavItem to={AdminPaths.scopes}>
-            {t("sidebar.scopes")}
-          </SidebarNavItem>
+          <NavItem isActive={isNavItemActive(pathname, AdminPaths.users)}>
+            <NavLink to={AdminPaths.users}>{t("sidebar.users")}</NavLink>
+          </NavItem>
+          <NavItem isActive={isNavItemActive(pathname, UniversalPaths.tokens)}>
+            <NavLink to={UniversalPaths.tokens}>{t("sidebar.tokens")}</NavLink>
+          </NavItem>
+          <NavItem isActive={isNavItemActive(pathname, AdminPaths.roles)}>
+            <NavLink to={AdminPaths.roles}>{t("sidebar.roles")}</NavLink>
+          </NavItem>
+          <NavItem isActive={isNavItemActive(pathname, AdminPaths.scopes)}>
+            <NavLink to={AdminPaths.scopes}>{t("sidebar.scopes")}</NavLink>
+          </NavItem>
         </NavExpandable>
       </NavList>
     </PersonaSidebar>
@@ -351,12 +399,20 @@ const DevtoolSidebar = !isDevtoolsEnabled
       setLastPersona,
     }: {
       setLastPersona: (persona: PersonaType) => void;
-    }) => (
-      <PersonaSidebar selectedPersona="DEVTOOL" setLastPersona={setLastPersona}>
-        <NavList title="Devtool">
-          <SidebarNavItem to={DevtoolPaths.schemaDefined}>
-            SDF Playground
-          </SidebarNavItem>
-        </NavList>
-      </PersonaSidebar>
-    );
+    }) => {
+      const { pathname } = useLocation();
+      return (
+        <PersonaSidebar
+          selectedPersona="DEVTOOL"
+          setLastPersona={setLastPersona}
+        >
+          <NavList title="Devtool">
+            <NavItem
+              isActive={isNavItemActive(pathname, DevtoolPaths.schemaDefined)}
+            >
+              <NavLink to={DevtoolPaths.schemaDefined}>SDF Playground</NavLink>
+            </NavItem>
+          </NavList>
+        </PersonaSidebar>
+      );
+    };

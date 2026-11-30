@@ -1,6 +1,5 @@
 import * as React from "react";
 import { AxiosError } from "axios";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import {
   Alert,
@@ -23,6 +22,7 @@ import { DevPaths } from "@app/Paths";
 import type { EntityId, MigrationPlan } from "@app/agentic";
 import type { Archetype, TargetProfile } from "@app/api/models";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { useAssignPlanToTargetProfileMutation } from "@app/queries/agentic";
 import { getAxiosErrorMessage } from "@app/utils/utils";
@@ -40,7 +40,7 @@ export interface AssignMigrationPlanModalProps {
   /** Every migration plan: any plan can be assigned to any target profile. */
   plans: MigrationPlan[];
   isPlansError: boolean;
-  linkTo: (pathname: string) => LocationDescriptor;
+  linkTo: (pathname: string) => LinkTarget;
   onClose: () => void;
 }
 

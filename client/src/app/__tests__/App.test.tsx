@@ -1,10 +1,9 @@
-import { matchPath } from "react-router-dom";
+import { matchRoutes } from "react-router-dom";
 
 import { render, screen, waitFor } from "@app/test-config/test-utils";
 
 import App from "../App";
 import { Paths } from "../Paths";
-import { toRoutePath } from "../Routes";
 
 describe("App shell", () => {
   beforeEach(() => window.history.pushState({}, "", Paths.applications));
@@ -57,34 +56,34 @@ describe("App shell", () => {
   });
 });
 
-describe("feature flags", () => {
-  const loadWithEnv = (env: Record<string, string>) => {
-    let modules:
-      | {
-          constants: typeof import("../Constants");
-          routes: typeof import("../Routes");
-        }
-      | undefined;
-    jest.isolateModules(() => {
-      jest.doMock("../env", () => ({
-        ENV: {
-          NODE_ENV: "production",
-          MOCK: "off",
-          AUTH_REQUIRED: "false",
-          AGENTIC_ENABLED: "false",
-          ...env,
-        },
-      }));
-      modules = {
-        constants: jest.requireActual("../Constants"),
-        routes: jest.requireActual("../Routes"),
-      };
-    });
-    jest.dontMock("../env");
-    if (modules == null) throw new Error("modules not loaded");
-    return modules;
-  };
+const loadWithEnv = (env: Record<string, string>) => {
+  let modules:
+    | {
+        constants: typeof import("../Constants");
+        routes: typeof import("../Routes");
+      }
+    | undefined;
+  jest.isolateModules(() => {
+    jest.doMock("../env", () => ({
+      ENV: {
+        NODE_ENV: "production",
+        MOCK: "off",
+        AUTH_REQUIRED: "false",
+        AGENTIC_ENABLED: "false",
+        ...env,
+      },
+    }));
+    modules = {
+      constants: jest.requireActual("../Constants"),
+      routes: jest.requireActual("../Routes"),
+    };
+  });
+  jest.dontMock("../env");
+  if (modules == null) throw new Error("modules not loaded");
+  return modules;
+};
 
+describe("feature flags", () => {
   it("registers no agentic routes without AGENTIC_ENABLED", () => {
     const { routes } = loadWithEnv({ AGENTIC_ENABLED: "false" });
     expect(routes.agenticRoutes).toHaveLength(0);
@@ -113,39 +112,36 @@ describe("feature flags", () => {
   });
 });
 
-describe("route patterns", () => {
-  const applicationDetails = toRoutePath({
-    path: Paths.applicationDetails,
-    comp: () => null,
-    numericIds: true,
-  });
-
-  it("matches numeric ids only when numericIds is set", () => {
-    expect(applicationDetails).toBe("/applications/:applicationId(\\d+)");
-    expect(
-      matchPath("/applications/12", { path: applicationDetails, exact: true })
-    ).not.toBeNull();
-    expect(
-      matchPath("/applications/analysis-tab", {
-        path: applicationDetails,
-        exact: true,
-      })
-    ).toBeNull();
-  });
-
-  it("constrains every id param of a nested path", () => {
-    expect(
-      toRoutePath({
-        path: Paths.stageRunDetails,
-        comp: () => null,
-        numericIds: true,
-      })
-    ).toBe("/plan-runs/:runId(\\d+)/stages/:stageId(\\d+)");
-  });
-
-  it("leaves other routes untouched", () => {
-    expect(toRoutePath({ path: Paths.skills, comp: () => null })).toBe(
-      Paths.skills
+describe("route matching", () => {
+  // React Router 6 ranks routes by specificity, so a fixed segment wins over
+  // an id param at the same position.
+  let routes: { path: string }[] = [];
+  beforeAll(() => {
+    const loaded = loadWithEnv({ AGENTIC_ENABLED: "true" }).routes;
+    routes = [...loaded.migrationRoutes, ...loaded.agenticRoutes].map(
+      ({ path }) => ({ path })
     );
+  });
+  const matchedPath = (pathname: string) =>
+    matchRoutes(routes, pathname)?.[0].route.path;
+
+  it("prefers the inventory's fixed pages over the application id", () => {
+    expect(matchedPath("/applications/application-imports")).toBe(
+      Paths.applicationsImports
+    );
+    expect(matchedPath("/applications/12")).toBe(Paths.applicationDetails);
+    // Any other segment is an application id; the detail page sends one that
+    // is not a number to the inventory.
+    expect(matchedPath("/applications/analysis-tab")).toBe(
+      Paths.applicationDetails
+    );
+  });
+
+  it("matches nested agentic detail pages by their full path", () => {
+    expect(matchedPath("/plan-runs/1/stages/2")).toBe(Paths.stageRunDetails);
+    expect(matchedPath("/skills/collections/1")).toBe(
+      Paths.skillCollectionDetails
+    );
+    expect(matchedPath("/skills/1")).toBe(Paths.skillDetails);
   });
 });

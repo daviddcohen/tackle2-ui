@@ -24,10 +24,9 @@ export const SimplePagination: React.FC<SimplePaginationProps> = ({
   noMargin = false,
   idPrefix = "",
 }) => {
-  const generatedId = React.useId().replaceAll(":", "");
-  const paginationId = `${
-    idPrefix || `pagination-${generatedId}`
-  }-pagination-${isTop ? "top" : "bottom"}`;
+  const paginationId = `${idPrefix ? `${idPrefix}-` : ""}pagination-${
+    isTop ? "top" : "bottom"
+  }`;
 
   React.useEffect(() => {
     const currentPageInput = document
@@ -47,7 +46,7 @@ export const SimplePagination: React.FC<SimplePaginationProps> = ({
       className={isTop || noMargin ? "" : spacing.mtMd}
       isCompact={isCompact}
       {...paginationProps}
-      widgetId={paginationId}
+      widgetId="pagination-id"
     />
   );
 };

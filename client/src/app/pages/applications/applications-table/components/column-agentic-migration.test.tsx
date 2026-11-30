@@ -1,7 +1,6 @@
 jest.unmock("react-router-dom");
 
-import { createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
 import { ApplicationMigrationView } from "@app/agentic";
 import { render, screen } from "@app/test-config/test-utils";
@@ -24,14 +23,14 @@ const renderCell = (
   isLoading = false
 ) =>
   render(
-    <Router history={createMemoryHistory()}>
+    <MemoryRouter>
       <ColumnAgenticMigration
         migration={migration}
         isLoading={isLoading}
         applicationId={7}
-        linkTo={(pathname, search = "") => `${pathname}${search}`}
+        linkTo={(pathname, search = "") => ({ to: `${pathname}${search}` })}
       />
-    </Router>
+    </MemoryRouter>
   );
 
 describe("ColumnAgenticMigration", () => {

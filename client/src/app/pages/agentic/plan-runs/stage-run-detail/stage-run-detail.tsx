@@ -22,7 +22,7 @@ import {
 import { RhUiQuestionMarkCircleIcon } from "@patternfly/react-icons";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { DevPaths, StageRunDetailsRoute } from "@app/Paths";
+import { DevPaths } from "@app/Paths";
 import {
   ControllerRunPhase,
   HubRef,
@@ -237,7 +237,7 @@ const useAgentRunFacts = ({
 
 const StageRunDetail: React.FC = () => {
   const { t } = useTranslation();
-  const { runId, stageId } = useParams<StageRunDetailsRoute>();
+  const { runId = "", stageId = "" } = useParams<"runId" | "stageId">();
 
   const canManageRun = useHasSomeScopes(agenticWorkflowRunsWriteScopes);
 
@@ -339,8 +339,7 @@ const StageRunDetail: React.FC = () => {
   const logsSearch = new URLSearchParams(location.search);
   logsSearch.set("tab", "logs");
   const viewLogsTo = {
-    pathname: location.pathname,
-    search: `?${logsSearch.toString()}`,
+    to: { pathname: location.pathname, search: `?${logsSearch.toString()}` },
     state: location.state,
   };
 
@@ -456,7 +455,7 @@ const StageRunDetail: React.FC = () => {
   // (Agents > agent > stage).
   const runLink = (
     <Link
-      to={breadcrumbTo(
+      {...breadcrumbTo(
         generatePath(DevPaths.planRunDetails, { runId: planRun.id }),
         "",
         stageChildCrumbs
@@ -475,7 +474,7 @@ const StageRunDetail: React.FC = () => {
       t("agentic.entity.agent"),
       <Link
         key="agent"
-        to={breadcrumbTo(
+        {...breadcrumbTo(
           generatePath(DevPaths.agentDetails, { agentId: stage.agent.id }),
           `?from=run-${runId}`,
           stageChildCrumbs

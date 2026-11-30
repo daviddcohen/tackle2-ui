@@ -1,7 +1,7 @@
 import * as React from "react";
 import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
-import { useHistory, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   ButtonVariant,
   Content,
@@ -11,7 +11,7 @@ import {
   Tabs,
 } from "@patternfly/react-core";
 
-import { AgentDetailsRoute, DevPaths } from "@app/Paths";
+import { DevPaths } from "@app/Paths";
 import { useHasSomeScopes } from "@app/auth";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { NotificationsContext } from "@app/components/NotificationsContext";
@@ -52,8 +52,8 @@ const TAB_PREFIX = "agent-detail";
 
 const AgentDetail: React.FC = () => {
   const { t } = useTranslation();
-  const { agentId } = useParams<AgentDetailsRoute>();
-  const history = useHistory();
+  const { agentId = "" } = useParams<"agentId">();
+  const navigate = useNavigate();
   const { pushNotification } = React.useContext(NotificationsContext);
   const canManageAgents = useHasSomeScopes(agentsWriteScopes);
   const canTestAgents = useHasSomeScopes(agenticAgentRunsWriteScopes);
@@ -95,7 +95,7 @@ const AgentDetail: React.FC = () => {
 
   const onDeleteSuccess = () => {
     pushNotification({ title: t("agentic.agent.deleted"), variant: "success" });
-    history.push(DevPaths.agents);
+    navigate(DevPaths.agents);
   };
   const onDeleteError = (error: AxiosError) => {
     pushNotification({ title: getAxiosErrorMessage(error), variant: "danger" });

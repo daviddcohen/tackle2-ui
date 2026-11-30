@@ -1,9 +1,8 @@
 jest.unmock("react-router-dom");
 
 import userEvent from "@testing-library/user-event";
-import { createMemoryHistory } from "history";
 import { rest } from "msw";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
 import {
   ApplicationMigrationPath,
@@ -425,7 +424,7 @@ describe("Run migration plan: the preview covers exactly what Run sends", () => 
     const user = userEvent.setup();
     const onStartReady = jest.fn<void, [StartApplicationMigrationsRequest]>();
     render(
-      <Router history={createMemoryHistory()}>
+      <MemoryRouter>
         <MigrationPreflightModal
           applications={rows.map((row) => row.application)}
           migrations={Object.fromEntries(
@@ -435,7 +434,7 @@ describe("Run migration plan: the preview covers exactly what Run sends", () => 
           onClose={jest.fn()}
           onStartReady={onStartReady}
         />
-      </Router>
+      </MemoryRouter>
     );
     await user.click(
       await screen.findByRole("button", { name: "Review skills by stage" })
@@ -492,7 +491,7 @@ describe("Run migration plan: the preview covers exactly what Run sends", () => 
       ...rows.slice(1),
     ];
     render(
-      <Router history={createMemoryHistory()}>
+      <MemoryRouter>
         <MigrationPreflightModal
           applications={planRows.map((row) => row.application)}
           migrations={Object.fromEntries(
@@ -502,7 +501,7 @@ describe("Run migration plan: the preview covers exactly what Run sends", () => 
           onClose={jest.fn()}
           onStartReady={onStartReady}
         />
-      </Router>
+      </MemoryRouter>
     );
     const policyRow = screen
       .getByRole("rowheader", { name: "Policy Administration" })
@@ -550,7 +549,7 @@ describe("Run migration plan: the preview covers exactly what Run sends", () => 
   it("with the plan fixed and nothing selected, no preview and no Run", async () => {
     const user = userEvent.setup();
     render(
-      <Router history={createMemoryHistory()}>
+      <MemoryRouter>
         <MigrationPreflightModal
           applications={rows.slice(2).map((row) => row.application)}
           migrations={Object.fromEntries(
@@ -560,7 +559,7 @@ describe("Run migration plan: the preview covers exactly what Run sends", () => 
           onClose={jest.fn()}
           onStartReady={jest.fn()}
         />
-      </Router>
+      </MemoryRouter>
     );
     expect(
       await screen.findByRole("button", { name: "Review skills by stage" })
@@ -589,7 +588,7 @@ describe("Run migration plan: the preview covers exactly what Run sends", () => 
       )
     );
     render(
-      <Router history={createMemoryHistory()}>
+      <MemoryRouter>
         <MigrationPreflightModal
           applications={rows.slice(2).map((row) => row.application)}
           migrations={Object.fromEntries(
@@ -599,7 +598,7 @@ describe("Run migration plan: the preview covers exactly what Run sends", () => 
           onClose={jest.fn()}
           onStartReady={jest.fn()}
         />
-      </Router>
+      </MemoryRouter>
     );
     const policy = screen
       .getByRole("rowheader", { name: "Policy Administration" })
@@ -618,14 +617,14 @@ describe("Run migration plan: the preview covers exactly what Run sends", () => 
     // Ready but without a plan: it starts nothing, so Run does not count it.
     const odd = { id: 9, name: "Odd" };
     render(
-      <Router history={createMemoryHistory()}>
+      <MemoryRouter>
         <MigrationPreflightModal
           applications={[rows[0].application, odd]}
           migrations={{ 15: rows[0].migration, 9: view(undefined) }}
           onClose={jest.fn()}
           onStartReady={onStartReady}
         />
-      </Router>
+      </MemoryRouter>
     );
     const runButton = await screen.findByRole("button", {
       name: "Run on 1 application",

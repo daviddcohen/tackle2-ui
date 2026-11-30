@@ -1,7 +1,7 @@
 import * as React from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { generatePath, useHistory, useParams } from "react-router-dom";
+import { generatePath, useNavigate, useParams } from "react-router-dom";
 import {
   Alert,
   AlertActionLink,
@@ -70,10 +70,6 @@ import { getRunBlocker, preflightPlanOf } from "../components/plan-run-blocker";
 import { StagesTable } from "../components/stages-table";
 import { PlanWizard } from "../plan-wizard/plan-wizard";
 
-interface PlanDetailsRouteParams {
-  planId: string;
-}
-
 /**
  * "View models" appears only for users who can open Models: the route needs `adminViewScopes`
  * (`Routes.tsx`) and the page reads gateways. Architects hold neither admin view scope, so they get no link.
@@ -133,8 +129,8 @@ const PlanDetailsPage: React.FC = () => {
   const canOpenAdministration = useHasSomeScopes(adminViewScopes);
   const canReadModels = useHasSomeScopes(modelsReadScopes);
   const canViewModels = canOpenAdministration && canReadModels;
-  const history = useHistory();
-  const { planId } = useParams<PlanDetailsRouteParams>();
+  const navigate = useNavigate();
+  const { planId = "" } = useParams<"planId">();
   const { migrationPlan, isLoading, fetchError, isNotFound } =
     useFetchMigrationPlanById(planId);
   const {
@@ -178,7 +174,7 @@ const PlanDetailsPage: React.FC = () => {
   const [isEditOpen, setIsEditOpen] = React.useState(false);
   // Leave before the next render: this page would refetch the deleted plan (404).
   const { requestDelete, dialog: deleteDialog } = useDeletePlanDialog(() =>
-    flushSync(() => history.push(DevPaths.migrationPlans))
+    flushSync(() => navigate(DevPaths.migrationPlans))
   );
 
   const [activeTab, setActiveTab] = useUrlTab(PLAN_DETAIL_TABS, "details");

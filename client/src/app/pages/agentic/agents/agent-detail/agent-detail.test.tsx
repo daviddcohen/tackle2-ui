@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { Agent, MigrationPlan } from "@app/agentic";
@@ -78,9 +78,9 @@ const renderAt = (id: string, notifications = createMockNotifications()) => {
   render(
     <NotificationsContext.Provider value={notifications}>
       <MemoryRouter initialEntries={[`/agents/${id}`]}>
-        <Route path={DevPaths.agentDetails}>
-          <AgentDetail />
-        </Route>
+        <Routes>
+          <Route path={DevPaths.agentDetails} element={<AgentDetail />} />
+        </Routes>
       </MemoryRouter>
     </NotificationsContext.Provider>
   );

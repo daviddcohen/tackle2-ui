@@ -7,7 +7,7 @@ import {
   PageSection,
 } from "@patternfly/react-core";
 
-import { AgentTestRunDetailsRoute, DevPaths } from "@app/Paths";
+import { DevPaths } from "@app/Paths";
 import { testRunAgentRun } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
@@ -43,7 +43,7 @@ const FullHeightView: React.FC<{
  */
 const TestRunDetail: React.FC = () => {
   const { t } = useTranslation();
-  const { agentId, runId } = useParams<AgentTestRunDetailsRoute>();
+  const { agentId = "", runId = "" } = useParams<"agentId" | "runId">();
   const { agentTestRuns, isLoading, isFetching, fetchError } =
     useFetchAgentTestRuns(agentId);
   const run = agentTestRuns.find((candidate) => candidate.id === runId);
@@ -91,7 +91,7 @@ const TestRunDetail: React.FC = () => {
       t("terms.application"),
       run.application.id !== 0 ? (
         <Link
-          to={breadcrumbTo(
+          {...breadcrumbTo(
             generatePath(DevPaths.applicationDetails, {
               applicationId: String(run.application.id),
             }),

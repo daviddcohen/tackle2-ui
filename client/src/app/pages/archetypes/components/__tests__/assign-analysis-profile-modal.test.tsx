@@ -78,7 +78,7 @@ const renderModal = (
         <AssignAnalysisProfileModal
           archetype={current}
           profile={profile}
-          linkTo={(pathname) => pathname}
+          linkTo={(pathname) => ({ to: pathname })}
           onClose={onClose}
         />
       </MemoryRouter>

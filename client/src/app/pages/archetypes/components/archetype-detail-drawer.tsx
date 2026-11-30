@@ -1,6 +1,6 @@
 import * as React from "react";
-import { parsePath } from "history";
 import { useTranslation } from "react-i18next";
+import { parsePath } from "react-router-dom";
 import {
   Content,
   Stack,

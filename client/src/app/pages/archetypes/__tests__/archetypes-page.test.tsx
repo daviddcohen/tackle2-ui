@@ -1,8 +1,7 @@
 jest.unmock("react-router-dom");
 
 import userEvent from "@testing-library/user-event";
-import { createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
 import { Archetype } from "@app/api/models";
 import { ManageSkillsModal } from "@app/pages/agentic/components/manage-skills-modal";
@@ -68,9 +67,9 @@ jest.mock("@app/queries/archetypes", () => ({
 
 const renderPage = () =>
   render(
-    <Router history={createMemoryHistory()}>
+    <MemoryRouter>
       <Archetypes />
-    </Router>
+    </MemoryRouter>
   );
 
 const openRowActions = (user: ReturnType<typeof userEvent.setup>) =>

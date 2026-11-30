@@ -1,8 +1,8 @@
 # Navigation context handoff
 
-Breadcrumbs use the existing PatternFly component and React Router 5 history state. The frontend needs no new backend endpoint or navigation service.
+Breadcrumbs use the existing PatternFly component and React Router 6 location state. The frontend needs no new backend endpoint or navigation service.
 
-`useBreadcrumbs(title, fallback)` returns the displayed `breadcrumbs`, the current page's `linkCrumbs`, and a `to(path, search?)` descriptor for related entity links. Child tables receive `linkCrumbs` instead of reconstructing their parent's context. `BreadCrumbPath` restores the ancestor's URL and carries only the preceding trail. Navigating to an entity already in the trail truncates descendants and restores that entity's previous view.
+`useBreadcrumbs(title, fallback)` returns the displayed `breadcrumbs`, the current page's `linkCrumbs`, and a `to(path, search?)` link target for related entity links. A link target is `{ to, state }`: links spread it (`<Link {...target}>`) and imperative navigation passes both parts (`navigate(target.to, { state: target.state })`), because React Router 6 takes the state separately from the path. Child tables receive `linkCrumbs` instead of reconstructing their parent's context. `BreadCrumbPath` restores the ancestor's URL and carries only the preceding trail. Navigating to an entity already in the trail truncates descendants and restores that entity's previous view.
 
 History state stores a flat array of `{ title, path }` entries under `breadcrumbs`. Paths retain tab, filter, sorting, pagination, drawer selection, and fragment parameters. They contain no nested history state or entity records. The current breadcrumb is plain text with `aria-current="page"`. Browser Back, Forward, and reload use their own native history entries. Sidebar navigation starts a new trail.
 
@@ -12,7 +12,7 @@ Explicit persona changes and Reset start a fresh trail and clear the previous vi
 
 Sidebar = route, breadcrumb = origin. The sidebar highlights the section of the current route; the breadcrumb shows where the user came from. A plan run opened from an application keeps the Plan runs item highlighted while its trail starts at Application inventory. This is intentional, not a mismatch to fix. The sidebar perspective follows the route too: an agent opened from the Models "Used by" popover shows the Migration perspective while its trail reads Models > {agent} (the popover builds its links with `useBreadcrumbs(t("sidebar.models"), [])`, no new `?from=` origin). A trail's root crumb is the sidebar label of the section where the trail started, so every root title comes from a `sidebar.*` key. While an entity is loading, missing, or failed, its leaf crumb is the entity noun ("Agent", "Plan run"), never the raw ID.
 
-The `history` dependency is declared directly because the shared helper uses its path parser and formatter. Its version matches the existing React Router dependency.
+The shared helper parses and formats paths with React Router's own `parsePath` and `createPath`, so there is no direct `history` dependency.
 
 ## Entity destinations
 

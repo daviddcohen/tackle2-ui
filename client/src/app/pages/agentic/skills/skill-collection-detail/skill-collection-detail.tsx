@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import {
   Link,
   generatePath,
-  useHistory,
   useLocation,
+  useNavigate,
   useParams,
 } from "react-router-dom";
 import {
@@ -21,7 +21,7 @@ import {
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
-import { DevPaths, SkillCollectionDetailsRoute } from "@app/Paths";
+import { DevPaths } from "@app/Paths";
 import { Agent } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
@@ -63,8 +63,8 @@ const COLLECTIONS_LIST_PATH = `${DevPaths.skills}?tab=collections`;
 
 const SkillCollectionDetail: React.FC = () => {
   const { t } = useTranslation();
-  const { collectionId } = useParams<SkillCollectionDetailsRoute>();
-  const history = useHistory();
+  const { collectionId = "" } = useParams<"collectionId">();
+  const navigate = useNavigate();
   const { hash } = useLocation();
   const { pushNotification } = React.useContext(NotificationsContext);
   const canManageCollections = useHasSomeScopes(skillCollectionsWriteScopes);
@@ -94,7 +94,7 @@ const SkillCollectionDetail: React.FC = () => {
       });
       // Leave before the invalidated queries re-render this page, which
       // would refetch the deleted collection and log a 404.
-      flushSync(() => history.push(COLLECTIONS_LIST_PATH));
+      flushSync(() => navigate(COLLECTIONS_LIST_PATH));
     },
     (error: AxiosError) =>
       pushNotification({
@@ -242,7 +242,7 @@ const SkillCollectionDetail: React.FC = () => {
                             >
                               <FlexItem>
                                 <Link
-                                  to={childLink(
+                                  {...childLink(
                                     generatePath(DevPaths.skillDetails, {
                                       skillId: String(member.id),
                                     })
@@ -330,7 +330,7 @@ const SkillCollectionDetail: React.FC = () => {
                           <Tr key={agent.id}>
                             <Td dataLabel={t("agentic.entity.agent")}>
                               <Link
-                                to={childLink(
+                                {...childLink(
                                   generatePath(DevPaths.agentDetails, {
                                     agentId: String(agent.id),
                                   })
