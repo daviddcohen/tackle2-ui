@@ -838,7 +838,7 @@ describe("MigrationTab", () => {
       renderTab(
         application(),
         createMockNotifications(),
-        "/applications/1?tab=migration&protoStage=1"
+        "/applications/1?tab=migration&keep=1"
       );
       const section = latestRun();
       expect(
@@ -850,7 +850,7 @@ describe("MigrationTab", () => {
         within(section).getByRole("link", {
           name: "agentic.execution.viewPlanRuns",
         })
-      ).toHaveAttribute("href", "/applications/1?tab=plan-runs&protoStage=1");
+      ).toHaveAttribute("href", "/applications/1?tab=plan-runs&keep=1");
     });
 
     it("says nothing about other runs when there is one", () => {

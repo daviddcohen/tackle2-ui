@@ -9,7 +9,7 @@ import {
   dialog,
   expect,
   expectHealthy,
-  gotoProto,
+  gotoWorld,
   main,
   pickMenuOption,
   rowActions,
@@ -42,7 +42,7 @@ test.describe("Target profile row actions", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, PAGE);
+    await gotoWorld(page, PAGE);
     await rowActions(rowByText(page, PROFILE)).click();
     await expect(page.getByRole("menuitem")).toHaveText([
       "Rename",
@@ -60,7 +60,7 @@ test.describe("Target profile row actions", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, PAGE);
+    await gotoWorld(page, PAGE);
     // The row by its id: its text changes.
     const row = page.locator("#target-profile-11");
     const kebab = rowActions(row);
@@ -90,7 +90,7 @@ test.describe("Target profile row actions", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, PAGE);
+    await gotoWorld(page, PAGE);
     const row = rowByText(page, PROFILE);
     const kebab = rowActions(row);
     await openAction(page, kebab, "Manage generators");
@@ -125,7 +125,7 @@ test.describe("Target profile row actions", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, PAGE);
+    await gotoWorld(page, PAGE);
     const row = rowByText(page, PROFILE);
     const kebab = rowActions(row);
     await openAction(page, kebab, "Change analysis profile");
@@ -173,7 +173,7 @@ test.describe("Target profile row actions", () => {
     test(`${action}: Cancel and Escape close without saving and return focus to the kebab`, async ({
       page,
     }) => {
-      await gotoProto(page, PAGE);
+      await gotoWorld(page, PAGE);
       const kebab = rowActions(rowByText(page, PROFILE));
 
       await openAction(page, kebab, action);
@@ -195,7 +195,7 @@ test.describe("Target profile row actions", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, PAGE);
+    await gotoWorld(page, PAGE);
     // A profile of its own, so the fixture profiles stay for other checks.
     const create = main(page).getByRole("button", {
       name: "Create target profile",
@@ -228,7 +228,7 @@ test.describe("Target profile row actions", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, PAGE);
+    await gotoWorld(page, PAGE);
     await main(page)
       .getByRole("button", { name: "Create target profile" })
       .click();
@@ -262,7 +262,7 @@ test.describe("Target profile row actions", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, PAGE);
+    await gotoWorld(page, PAGE);
     const profile = "OpenJDK 21 on OpenShift";
     const row = rowByText(page, profile);
     await expect(cell(row, "Migration plan")).toHaveText(SHARED_PLAN);
@@ -295,7 +295,7 @@ test.describe("Target profile row actions", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, PAGE);
+    await gotoWorld(page, PAGE);
     const create = main(page).getByRole("button", {
       name: "Create target profile",
     });
@@ -348,7 +348,7 @@ test.describe("Target profile row actions", () => {
     page,
     diagnostics,
   }) => {
-    await gotoProto(page, PAGE);
+    await gotoWorld(page, PAGE);
     const row = rowByText(page, PROFILE);
     await expect(cell(row, "Migration plan")).toHaveText("Java EE to Quarkus");
     await openAction(page, rowActions(row), "Change migration plan");

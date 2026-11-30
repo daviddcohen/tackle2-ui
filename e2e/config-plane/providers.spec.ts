@@ -2,13 +2,14 @@
  * Administration > Model providers (pages/administration/providers).
  */
 import {
+  afterClock,
   dataRows,
   dialog,
   expect,
   expectHealthy,
   expectTooltipOnHover,
   field,
-  gotoProto,
+  gotoWorld,
   main,
   nextFrames,
   openRowActions,
@@ -19,7 +20,7 @@ import {
 
 test.describe("Providers list", () => {
   test.beforeEach(async ({ page }) => {
-    await gotoProto(page, "/providers", { persona: "platformEngineer" });
+    await gotoWorld(page, "/providers", { role: "admin" });
     // Every Model references a Provider by id (data-foundation), so the fixtures
     // include one Provider per Model brand.
     await expect(dataRows(page)).toHaveCount(5);
@@ -95,8 +96,8 @@ test.describe("Providers list", () => {
   });
 
   test("initial scenario shows the empty state", async ({ page }) => {
-    await gotoProto(page, "/providers", {
-      persona: "platformEngineer",
+    await gotoWorld(page, "/providers", {
+      role: "admin",
       scenario: "initial",
     });
     await expect(page.getByText("No model providers yet")).toBeVisible();
@@ -125,7 +126,9 @@ test.describe("Providers list", () => {
 
 test.describe("Provider form", () => {
   test.beforeEach(async ({ page }) => {
-    await gotoProto(page, "/providers", { persona: "platformEngineer" });
+    // Time flows as usual; a test moves it on to see the list poll.
+    await page.clock.install();
+    await gotoWorld(page, "/providers", { role: "admin" });
     // Every Model references a Provider by id (data-foundation), so the fixtures
     // include one Provider per Model brand.
     await expect(dataRows(page)).toHaveCount(5);
@@ -175,9 +178,11 @@ test.describe("Provider form", () => {
     await dialog(page)
       .getByRole("button", { name: "Create", exact: true })
       .click();
-    await expect(rowByText(page, "QA Polling")).toContainText("Verified", {
-      timeout: 10000,
-    });
+    await expect
+      .poll(
+        afterClock(page, 3, () => rowByText(page, "QA Polling").textContent())
+      )
+      .toContain("Verified");
   });
 
   // Regression guard: provider-form.tsx uses useState instead of react-hook-form + yup; no duplicateNameCheck

@@ -9,11 +9,10 @@ import {
   breadcrumb,
   breadcrumbTitles,
   expect,
+  gotoWorld,
   main,
   mainHeading,
-  protoUrl,
   test,
-  withBase,
 } from "../support";
 
 const state = { scenario: "completed" } as const;
@@ -80,7 +79,7 @@ for (const [path, crumbs] of coldLinks) {
   test(`cold ${path} shows ${crumbs.slice(0, -1).join(" > ")}`, async ({
     page,
   }) => {
-    await page.goto(protoUrl(path, state));
+    await gotoWorld(page, path, state);
     await expect.poll(() => breadcrumbTitles(page)).toEqual(crumbs);
     // The origin crumb opens the origin entity.
     if (crumbs.length > 2) {
@@ -100,17 +99,17 @@ test("detail pages tag outgoing entity links with their own origin", async ({
       .locator(selector)
       .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
 
-  await page.goto(protoUrl("/agents/1", state));
+  await gotoWorld(page, "/agents/1", state);
   await expect(mainHeading(page)).toHaveText("Migration Proposal Agent");
   for (const href of await hrefs(
-    `a[href^="${withBase("/migration-plans/")}"], a[href^="${withBase("/skills/")}"]`
+    `a[href^="/migration-plans/"], a[href^="/skills/"]`
   ))
     expect(href).toMatch(/[?&]from=agent-1(&|$)/);
 
-  await page.goto(protoUrl("/plan-runs/1", state));
+  await gotoWorld(page, "/plan-runs/1", state);
   await expect(mainHeading(page)).toHaveText("Run #1: Java EE to Quarkus");
   const runLinks = await hrefs(
-    `a[href^="${withBase("/migration-plans/")}"], a[href^="${withBase("/agents/")}"], a[href^="${withBase("/skills/")}"]`
+    `a[href^="/migration-plans/"], a[href^="/agents/"], a[href^="/skills/"]`
   );
   expect(runLinks.length).toBeGreaterThan(3);
   for (const href of runLinks) expect(href).toMatch(/[?&]from=run-1(&|$)/);

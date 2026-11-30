@@ -8,7 +8,7 @@ import {
   agenticGet,
   dialog,
   expect,
-  gotoProto,
+  gotoWorld,
   main,
   mainHeading,
   spaNavigate,
@@ -27,8 +27,8 @@ interface PlanWithStages extends Named {
 test("skill detail: the plans-resolving-skill table refreshes after its associations are cleared", async ({
   page,
 }) => {
-  await gotoProto(page, "/skills/3?tab=usage", {
-    persona: "platformEngineer",
+  await gotoWorld(page, "/skills/3?tab=usage", {
+    role: "admin",
   });
   const plansTable = page.getByRole("grid", {
     name: "Used in migration plans",
@@ -77,7 +77,7 @@ test("skill detail: the plans-resolving-skill table refreshes after its associat
 test("editing a plan keeps its stage ids, so its runs keep their stage runs", async ({
   page,
 }) => {
-  await gotoProto(page, "/plan-runs/2");
+  await gotoWorld(page, "/plan-runs/2");
   await expect(mainHeading(page)).toHaveText(/^Run #2/);
   const viewRunLinks = stageLinks(page);
   await expect(viewRunLinks.first()).toBeVisible();

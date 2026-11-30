@@ -11,18 +11,18 @@
 import type { Locator, Page } from "@playwright/test";
 
 import {
+  afterClock,
   agenticGet,
   agenticRequest,
-  appPath,
   bootMockApi,
   dialog,
   expect,
   main,
   openBulkRunMigration,
-  personaSelect,
   pickMenuOption,
   pickRunTargetProfile,
   spaNavigate,
+  switchRole,
   test,
   waitForInventory,
 } from "../support";
@@ -240,8 +240,8 @@ test.describe("Skills in the run dialog and on the run pages", () => {
     await preflight
       .getByRole("button", { name: "Run on 1 application" })
       .click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
-    const runPath = appPath(new URL(page.url()).pathname);
+    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+    const runPath = new URL(page.url()).pathname;
     await expect(
       main(page).getByRole("heading", {
         level: 2,
@@ -273,8 +273,8 @@ test.describe("Skills in the run dialog and on the run pages", () => {
     ).toHaveCount(0);
 
     // Without the write scopes the run page shows the same rows, read-only.
-    await spaNavigate(page, `${runPath}?protoPersona=hubMigrator`);
-    await expect(personaSelect(page)).toHaveValue("hubMigrator");
+    await switchRole(page, "migrator");
+    await spaNavigate(page, runPath);
     await expectExcludedStageRows(
       main(page),
       skillName,
@@ -452,8 +452,8 @@ const runAndOpen = async (page: Page, preflight: Locator) => {
   await preflight
     .getByRole("button", { name: /^Run on 1 application/ })
     .click();
-  await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
-  const runId = appPath(new URL(page.url()).pathname).split("/")[2];
+  await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+  const runId = new URL(page.url()).pathname.split("/")[2];
   return agenticGet<RunWithExclusions>(page, `/plan-runs/${runId}`);
 };
 
@@ -461,6 +461,8 @@ test.describe("Excluding skills and picking the target profile for a run", () =>
   test("a skill cleared in the dialog is left out of the run and its skill loader", async ({
     page,
   }) => {
+    // The fake clock moves the started run to its first stage.
+    await page.clock.install();
     await bootMockApi(page);
     const preflight = await openRunDialog(page);
     const toggle = preflight.getByRole("button", {
@@ -508,7 +510,13 @@ test.describe("Excluding skills and picking the target profile for a run", () =>
       .getByRole("grid", { name: /Stages/ })
       .locator("tbody tr")
       .first();
-    await expect(firstStage).toContainText(/\d+%/, { timeout: 30_000 });
+    await expect
+      .poll(
+        afterClock(page, 5, async () =>
+          /\d+%/.test(await firstStage.innerText())
+        )
+      )
+      .toBe(true);
     await firstStage.getByRole("link").first().click();
     await expect(page).toHaveURL(/\/stages\//);
     await page.getByRole("tab", { name: "Logs", exact: true }).click();

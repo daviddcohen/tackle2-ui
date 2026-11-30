@@ -7,10 +7,11 @@ import type { Page } from "@playwright/test";
 
 import {
   AGENTIC_STATUS,
+  afterClock,
   approveButton,
   expect,
+  gotoWorld,
   migrationCell,
-  protoUrl,
   test,
   waitForInventory,
 } from "../support";
@@ -34,7 +35,7 @@ test.describe("Migration next actions", () => {
   test("Run migration plan in the row actions opens preflight for that application", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     // Order Service has one target profile with a migration plan, so it
     // runs without a pick.
@@ -54,9 +55,7 @@ test.describe("Migration next actions", () => {
   });
 
   test("Blocked opens the Migration tab with the blocker", async ({ page }) => {
-    await page.goto(
-      protoUrl("/applications", { scenario: "preflightBlocked" })
-    );
+    await gotoWorld(page, "/applications", { scenario: "preflightBlocked" });
     await waitForInventory(page);
     await statusLink(page, "Branch Operations", "Blocked").click();
     await expectMigrationTab(page, "Branch Operations");
@@ -68,7 +67,7 @@ test.describe("Migration next actions", () => {
   test("Running opens the Migration tab, which links to the plan run", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "running" }));
+    await gotoWorld(page, "/applications", { scenario: "running" });
     await waitForInventory(page);
     await statusLink(page, "Customer Management", "Running").click();
     await expectMigrationTab(page, "Customer Management");
@@ -77,7 +76,7 @@ test.describe("Migration next actions", () => {
       .getByRole("link", { name: /^Run #\d+/ })
       .first()
       .click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
       "Run #"
     );
@@ -94,7 +93,7 @@ test.describe("Migration next actions", () => {
   test("Succeeded opens the Migration tab, which links to the plan run", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "completed" }));
+    await gotoWorld(page, "/applications", { scenario: "completed" });
     await waitForInventory(page);
     await statusLink(page, "Customer Management", "Succeeded").click();
     await expectMigrationTab(page, "Customer Management");
@@ -103,11 +102,11 @@ test.describe("Migration next actions", () => {
       .getByRole("link", { name: /^Run #\d+/ })
       .first()
       .click();
-    await expect(page).toHaveURL(/\/plan-runs\/\d+\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
   });
 
   test("Action required: approve on the Migration tab", async ({ page }) => {
-    await page.goto(protoUrl("/applications", { scenario: "actionRequired" }));
+    await gotoWorld(page, "/applications", { scenario: "actionRequired" });
     await waitForInventory(page);
     await statusLink(page, "Customer Management", "Action required").click();
     await expectMigrationTab(page, "Customer Management");
@@ -131,12 +130,10 @@ test.describe("Migration next actions", () => {
   test("Action required: reject on the Migration tab fails the run", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/applications/1", {
-        scenario: "actionRequired",
-        params: { tab: "migration" },
-      })
-    );
+    await gotoWorld(page, "/applications/1", {
+      scenario: "actionRequired",
+      params: { tab: "migration" },
+    });
     await page
       .getByRole("main")
       .getByRole("button", { name: "Reject", exact: true })
@@ -155,7 +152,7 @@ test.describe("Migration next actions", () => {
   test("Show applications lists each request and its status opens the Migration tab", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "actionRequired" }));
+    await gotoWorld(page, "/applications", { scenario: "actionRequired" });
     await waitForInventory(page);
     await page.getByRole("button", { name: "Show applications" }).click();
     const statuses = page
@@ -177,7 +174,7 @@ test.describe("Migration next actions", () => {
   test("Failed: evidence and Run migration plan on the Migration tab", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "failed" }));
+    await gotoWorld(page, "/applications", { scenario: "failed" });
     await waitForInventory(page);
     await statusLink(page, "Customer Management", "Failed").click();
     await expectMigrationTab(page, "Customer Management");
@@ -211,12 +208,10 @@ test.describe("Migration next actions", () => {
     test(`${scenario}: the Migration tab leads with the attention alert`, async ({
       page,
     }) => {
-      await page.goto(
-        protoUrl("/applications/1", {
-          scenario,
-          params: { tab: "migration" },
-        })
-      );
+      await gotoWorld(page, "/applications/1", {
+        scenario,
+        params: { tab: "migration" },
+      });
       // What needs the user comes first, so no link has to move focus to it.
       await expect(
         page.getByRole("tabpanel").getByRole("heading").first()
@@ -227,7 +222,7 @@ test.describe("Migration next actions", () => {
   test("a failed plan run starts a new run prefilled with its Plan and branch", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/plan-runs/2", { scenario: "failed" }));
+    await gotoWorld(page, "/plan-runs/2", { scenario: "failed" });
     await page.getByRole("button", { name: "Run migration plan" }).click();
     const dialog = page.getByRole("dialog", { name: "Run migration plan" });
     // Every application still resolves to the run's plan: keep their own.
@@ -251,7 +246,8 @@ test.describe("Migration next actions", () => {
   test("an application without a migration path opens its Migration tab", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await page.clock.install();
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     await page.evaluate(() =>
       fetch("/hub/applications", {
@@ -265,9 +261,14 @@ test.describe("Migration next actions", () => {
       })
     );
     const cell = migrationCell(page, "Aardvark Unmapped Service");
-    await expect(cell.locator(AGENTIC_STATUS)).toHaveText("Not configured", {
-      timeout: 20000,
-    });
+    // The inventory picks the new application up on its next poll.
+    await expect
+      .poll(
+        afterClock(page, 5, async () =>
+          (await cell.locator(AGENTIC_STATUS).textContent())?.trim()
+        )
+      )
+      .toBe("Not configured");
     await statusLink(
       page,
       "Aardvark Unmapped Service",
@@ -290,12 +291,10 @@ test.describe("Migration next actions", () => {
   test("an application whose archetype has no plan links to its target profiles", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/applications/1", {
-        scenario: "initial",
-        params: { tab: "migration" },
-      })
-    );
+    await gotoWorld(page, "/applications/1", {
+      scenario: "initial",
+      params: { tab: "migration" },
+    });
     await expect(
       page.getByRole("heading", { name: "No migration plan" })
     ).toBeVisible();

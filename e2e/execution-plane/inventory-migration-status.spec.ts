@@ -9,10 +9,11 @@ import {
   countWithMigrationStatus,
   expect,
   expectNoBrokenText,
+  expectVisibleAfterClock,
+  gotoWorld,
   main,
   migrationCell,
   openBulkRunMigration,
-  protoUrl,
   test,
   waitForInventory,
 } from "../support";
@@ -56,9 +57,9 @@ test.describe("Inventory migration column", () => {
       page,
       pageErrors,
     }) => {
-      await page.goto(
-        protoUrl("/applications", { scenario: scenario as Scenario })
-      );
+      await gotoWorld(page, "/applications", {
+        scenario: scenario as Scenario,
+      });
       await waitForInventory(page);
       for (const [application, status] of Object.entries(expectations)) {
         const cell = migrationCell(page, application);
@@ -92,7 +93,7 @@ test.describe("Inventory migration column", () => {
       ["running", "Running"],
       ["completed", "Succeeded"],
     ] as const) {
-      await page.goto(protoUrl("/applications", { scenario }));
+      await gotoWorld(page, "/applications", { scenario });
       await waitForInventory(page);
       await expect(
         page.getByRole("button", { name: "1 - 10 of 13" }).first()
@@ -104,9 +105,7 @@ test.describe("Inventory migration column", () => {
   test("Migration status filter offers every display status, most urgent first", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/applications", { scenario: "preflightBlocked" })
-    );
+    await gotoWorld(page, "/applications", { scenario: "preflightBlocked" });
     await waitForInventory(page);
     await page.getByRole("button", { name: "Name" }).first().click();
     await page
@@ -147,9 +146,7 @@ test.describe("Inventory migration column", () => {
   test("row action Start is disabled with its reason for blocked applications and enabled for ready ones", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/applications", { scenario: "preflightBlocked" })
-    );
+    await gotoWorld(page, "/applications", { scenario: "preflightBlocked" });
     await waitForInventory(page);
     await page
       .getByRole("row", { name: /Branch Operations/ })
@@ -175,7 +172,7 @@ test.describe("Inventory migration column", () => {
   test("bulk Run migration plan sits in the toolbar kebab and needs a selection", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     // No selection-only toggle appears next to Analyze.
     await expect(
@@ -198,7 +195,7 @@ test.describe("Inventory migration column", () => {
   test("initial scenario renders the inventory (not an endless spinner)", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "initial" }));
+    await gotoWorld(page, "/applications", { scenario: "initial" });
     await expect(page.getByRole("button", { name: "Create New" })).toBeVisible({
       timeout: 8000,
     });
@@ -209,7 +206,7 @@ test.describe("Inventory migration column", () => {
   test("action required scenario surfaces application requests", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "actionRequired" }));
+    await gotoWorld(page, "/applications", { scenario: "actionRequired" });
     await waitForInventory(page);
     await expect(
       main(page).getByRole("heading", {
@@ -226,7 +223,7 @@ test.describe("Inventory attention alert", () => {
   test("counts every application that needs action and filters to them", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "actionRequired" }));
+    await gotoWorld(page, "/applications", { scenario: "actionRequired" });
     await waitForInventory(page);
     const alert = main(page).locator(".pf-v6-c-alert", {
       hasText: /^.*\d+ applications? needs? action/,
@@ -252,7 +249,7 @@ test.describe("Inventory attention alert", () => {
     test(`is absent when nothing needs action (${scenario})`, async ({
       page,
     }) => {
-      await page.goto(protoUrl("/applications", { scenario }));
+      await gotoWorld(page, "/applications", { scenario });
       await waitForInventory(page);
       await expect(
         migrationCell(page, "Customer Management").locator(AGENTIC_STATUS)
@@ -286,11 +283,13 @@ test.describe("Inventory attention alert", () => {
         );
       } as typeof XMLHttpRequest.prototype.open;
     });
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await page.clock.install();
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
-    await expect(
+    await expectVisibleAfterClock(
+      page,
       main(page).getByText("Migration status could not be loaded")
-    ).toBeVisible({ timeout: 20000 });
+    );
     await expect(main(page).getByText(/need action/)).toHaveCount(0);
     await expect(migrationCell(page, "Customer Management")).toHaveText(
       "Unavailable"
@@ -314,9 +313,7 @@ test.describe("Preflight modal", () => {
   test("mixed outcomes: only ready applications start; blocked and review-required are excluded", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/applications", { scenario: "preflightBlocked" })
-    );
+    await gotoWorld(page, "/applications", { scenario: "preflightBlocked" });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, [
       "Advisor Workbench API",
@@ -350,9 +347,9 @@ test.describe("Preflight modal", () => {
   test("all-blocked selection cannot be started: it says why and offers only Close", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/applications", { scenario: "partialConfiguration" })
-    );
+    await gotoWorld(page, "/applications", {
+      scenario: "partialConfiguration",
+    });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, [
       "Order Service",
@@ -380,7 +377,7 @@ test.describe("Preflight modal", () => {
   test("form validation: one plan for all requires a plan and the target branch is required", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     // One target profile with a plan: it runs without a pick.
     const dialog = await openBulkRunMigration(page, ["Order Service"]);
@@ -406,7 +403,7 @@ test.describe("Preflight modal", () => {
   });
 
   test("cancel closes the modal and keeps the selection", async ({ page }) => {
-    await page.goto(protoUrl("/applications", { scenario: "configured" }));
+    await gotoWorld(page, "/applications", { scenario: "configured" });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -423,7 +420,7 @@ test.describe("Preflight modal", () => {
   test("applications with an active or finished run are not offered as ready", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/applications", { scenario: "running" }));
+    await gotoWorld(page, "/applications", { scenario: "running" });
     await waitForInventory(page);
     const dialog = await openBulkRunMigration(page, ["Customer Management"]);
     const row = dialog.getByRole("row", { name: /Customer Management/ });

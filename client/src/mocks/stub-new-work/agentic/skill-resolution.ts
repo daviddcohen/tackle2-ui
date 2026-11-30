@@ -52,7 +52,7 @@ import {
   resolveCollectionRef,
   resolveSkillRef,
 } from "./db";
-import { getPrototypeScenario } from "./prototype-state";
+import { getMockWorld } from "./mock-world";
 
 // ---------------------------------------------------------------------------
 // Input
@@ -142,7 +142,7 @@ export const assignedPlanFor = (
 ): StoredPlan | undefined => {
   const planId = db.targetProfilePlans[targetProfileId];
   if (planId == null) return undefined;
-  if (getPrototypeScenario() === "initial" && isSeeded("plans", planId)) {
+  if (getMockWorld().scenario === "initial" && isSeeded("plans", planId)) {
     return undefined;
   }
   return db.plans.find((plan) => plan.id === planId);

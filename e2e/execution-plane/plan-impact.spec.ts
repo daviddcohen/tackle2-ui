@@ -1,8 +1,8 @@
 import {
   expect,
+  gotoWorld,
   inventoryRow,
   pickMenuOption,
-  protoUrl,
   test,
   waitForInventory,
 } from "../support";
@@ -13,7 +13,7 @@ test.describe("Plan impact and lifecycle", () => {
   test("the Applications count matches the applications shown", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/migration-plans/1", { scenario: "configured" }));
+    await gotoWorld(page, "/migration-plans/1", { scenario: "configured" });
     const link = page
       .getByRole("main")
       .locator("dl")
@@ -32,9 +32,9 @@ test.describe("Plan impact and lifecycle", () => {
   test("an unverified model is named with the stages it affects", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/migration-plans/1", { scenario: "partialConfiguration" })
-    );
+    await gotoWorld(page, "/migration-plans/1", {
+      scenario: "partialConfiguration",
+    });
     const configuration = page
       .getByRole("main")
       .locator("dl")
@@ -58,19 +58,17 @@ test.describe("Plan impact and lifecycle", () => {
       0
     );
 
-    await page.goto(
-      protoUrl("/migration-plans/1", {
-        persona: "platformEngineer",
-        scenario: "partialConfiguration",
-      })
-    );
+    await gotoWorld(page, "/migration-plans/1", {
+      role: "admin",
+      scenario: "partialConfiguration",
+    });
     await alert.getByRole("link", { name: "View models" }).click();
     await expect(page).toHaveURL(/\/models(\?|$)/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Models" })
     ).toBeVisible();
 
-    await page.goto(protoUrl("/migration-plans/1", { scenario: "configured" }));
+    await gotoWorld(page, "/migration-plans/1", { scenario: "configured" });
     await expect(configuration).toContainText("Checks passed");
     await expect(page.locator(".pf-v6-c-alert.pf-m-warning")).toHaveCount(0);
   });
@@ -83,9 +81,9 @@ test.describe("Plan impact and lifecycle", () => {
   }) => {
     // With unverified models some plans get a marker: once one shows, the
     // checks have run, and none names the missing target profile.
-    await page.goto(
-      protoUrl("/migration-plans", { scenario: "partialConfiguration" })
-    );
+    await gotoWorld(page, "/migration-plans", {
+      scenario: "partialConfiguration",
+    });
     await expect(
       page
         .getByRole("row", { name: /Java EE to Quarkus/ })
@@ -96,7 +94,7 @@ test.describe("Plan impact and lifecycle", () => {
     await expect(row).toContainText("Not assigned");
     await expect(row.getByLabel(/target profile/i)).toHaveCount(0);
 
-    await page.goto(protoUrl("/migration-plans/4", { scenario: "configured" }));
+    await gotoWorld(page, "/migration-plans/4", { scenario: "configured" });
     await expect(
       page.getByRole("heading", {
         level: 1,
@@ -134,7 +132,7 @@ test.describe("Plan impact and lifecycle", () => {
   test("all fixture plans are protected from deletion while in use", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/migration-plans", { scenario: "configured" }));
+    await gotoWorld(page, "/migration-plans", { scenario: "configured" });
     const kebabs = page.getByRole("button", { name: /Kebab toggle/ });
     await expect(kebabs).toHaveCount(8);
     await kebabs.first().click();
@@ -146,7 +144,7 @@ test.describe("Plan impact and lifecycle", () => {
   // Regression guard: delete was guarded only by the plan's target profiles, not by plan runs. Deleting a
   // Plan used by a run flips the run to Pending and its Plan link to "Plan not found".
   test("a Plan used by a plan run cannot be deleted", async ({ page }) => {
-    await page.goto(protoUrl("/migration-plans", { scenario: "configured" }));
+    await gotoWorld(page, "/migration-plans", { scenario: "configured" });
     await page
       .getByRole("main")
       .getByRole("button", { name: "Create migration plan" })

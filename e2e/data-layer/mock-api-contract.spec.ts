@@ -368,7 +368,7 @@ test("201: a created plan gets server-computed fields and resolves its skills", 
 test("503: the apiError scenario fails every agentic endpoint alike", async ({
   page,
 }) => {
-  await bootMockApi(page, "apiError");
+  await bootMockApi(page, { apiError: true });
   for (const path of [
     "/skills",
     "/agents",

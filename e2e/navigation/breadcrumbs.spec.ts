@@ -4,12 +4,11 @@ import {
   breadcrumb,
   breadcrumbTitles,
   expect,
+  gotoWorld,
   main,
   mainHeading,
-  protoUrl,
   stageLinks,
   test,
-  withBase,
 } from "../support";
 
 interface Visit {
@@ -39,13 +38,11 @@ test("an eight-level cross-entity journey keeps a coherent trail and every crumb
   page,
 }) => {
   test.setTimeout(120_000);
-  await page.goto(
-    protoUrl("/applications", {
-      persona: "enterpriseArchitect",
-      scenario: "completed",
-      stage: 4,
-    })
-  );
+  await gotoWorld(page, "/applications", {
+    role: "architect",
+    scenario: "completed",
+    stage: 4,
+  });
   await expect(mainHeading(page)).toHaveText("Application inventory");
   const visits: Visit[] = [];
 
@@ -81,9 +78,7 @@ test("an eight-level cross-entity journey keeps a coherent trail and every crumb
 
   // agent -> skill
   const skillLink = main(page)
-    .locator(
-      `a[href^="${withBase("/skills/")}"]:not([href^="${withBase("/skills/collections")}"])`
-    )
+    .locator(`a[href^="/skills/"]:not([href^="/skills/collections"])`)
     .first();
   // An always-followed skill's label adds "(Always followed)" for screen
   // readers; the skill's name is the text before it.
@@ -97,9 +92,7 @@ test("an eight-level cross-entity journey keeps a coherent trail and every crumb
   visits.push(await visit(page));
 
   // skill -> plan
-  const planLink = main(page)
-    .locator(`a[href^="${withBase("/migration-plans/")}"]`)
-    .first();
+  const planLink = main(page).locator(`a[href^="/migration-plans/"]`).first();
   const planName = (await planLink.innerText()).trim();
   await planLink.click();
   await expect(mainHeading(page)).toHaveText(planName);
@@ -165,18 +158,14 @@ test("an eight-level cross-entity journey keeps a coherent trail and every crumb
 test("returning to an entity already in the trail truncates the cycle", async ({
   page,
 }) => {
-  await page.goto(
-    protoUrl("/agents/2", {
-      persona: "enterpriseArchitect",
-      scenario: "completed",
-      stage: 4,
-    })
-  );
+  await gotoWorld(page, "/agents/2", {
+    role: "architect",
+    scenario: "completed",
+    stage: 4,
+  });
   await expect(mainHeading(page)).toHaveText("Code Migrator");
   const skillLink = main(page)
-    .locator(
-      `a[href^="${withBase("/skills/")}"]:not([href^="${withBase("/skills/collections")}"])`
-    )
+    .locator(`a[href^="/skills/"]:not([href^="/skills/collections"])`)
     .first();
   await skillLink.click();
   await page.getByRole("tab", { name: /Usage/ }).click();
@@ -204,10 +193,10 @@ test("cold deep links use the canonical hierarchy and each crumb works", async (
       ["Archetypes", "Java EE Application", "Target profiles"],
     ],
   ] as const) {
-    await page.goto(protoUrl(path));
+    await gotoWorld(page, path);
     await expect.poll(() => breadcrumbTitles(page)).toEqual([...crumbs]);
     for (let i = crumbs.length - 2; i >= 0; i--) {
-      await page.goto(protoUrl(path));
+      await gotoWorld(page, path);
       await expect.poll(() => breadcrumbTitles(page)).toEqual([...crumbs]);
       await breadcrumb(page)
         .getByRole("link", { name: crumbs[i], exact: true })
@@ -221,7 +210,7 @@ test("cold deep links use the canonical hierarchy and each crumb works", async (
 test("an archetype crumb on the target-profiles page reopens that archetype's drawer", async ({
   page,
 }) => {
-  await page.goto(protoUrl("/archetypes/1/target-profiles"));
+  await gotoWorld(page, "/archetypes/1/target-profiles");
   await breadcrumb(page)
     .getByRole("link", { name: "Java EE Application", exact: true })
     .click();
@@ -236,49 +225,54 @@ test("an archetype crumb on the target-profiles page reopens that archetype's dr
 test("a not-found detail keeps the trail it was reached from", async ({
   page,
 }) => {
-  await page.goto(
-    protoUrl("/plan-runs/1", {
-      persona: "enterpriseArchitect",
-      scenario: "completed",
-      stage: 4,
-    })
-  );
+  await gotoWorld(page, "/plan-runs/1", {
+    role: "architect",
+    scenario: "completed",
+    stage: 4,
+  });
   await expect(mainHeading(page)).toHaveText(/^Run #1: /);
-  // Simulate the stage disappearing: navigate within the SPA with the run's trail.
+  // Simulate the stage disappearing: navigate within the SPA to a missing
+  // stage with a trail from an agent's Runs tab. React Router 6 keeps the
+  // app's state under `usr` and its own position under `idx`. The trail differs
+  // from the page's fallback (Plan runs, the run), so the check fails unless
+  // the page reads the trail it was given.
   await page.evaluate((stagePath) => {
-    const crumbs = [
-      { title: "Plan runs", path: "/plan-runs" },
-      { title: "Run #1: Java EE to Quarkus", path: "/plan-runs/1" },
+    const breadcrumbs = [
+      { title: "Agents", path: "/agents" },
+      { title: "Code Migrator", path: "/agents/9?tab=runs" },
     ];
-    window.history.pushState({ state: { breadcrumbs: crumbs } }, "", stagePath);
-    window.dispatchEvent(
-      new PopStateEvent("popstate", {
-        state: { state: { breadcrumbs: crumbs } },
-      })
+    const idx = ((window.history.state?.idx as number | undefined) ?? 0) + 1;
+    window.history.pushState(
+      { usr: { breadcrumbs }, key: "e2e-trail", idx },
+      "",
+      stagePath
     );
-  }, withBase("/plan-runs/1/stages/99999"));
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, "/plan-runs/1/stages/99999");
   await expect(page.getByText("Stage not found").first()).toBeVisible();
   await expect
     .poll(() => breadcrumbTitles(page))
-    .toEqual(["Plan runs", "Run #1: Java EE to Quarkus", "Stage"]);
+    .toEqual(["Agents", "Code Migrator", "Stage"]);
 });
 
 test("run and stage pages name their nouns in the trail while the run loads", async ({
   page,
 }) => {
   // The loading scenario delays every response by 10 s.
-  await page.goto(protoUrl("/plan-runs/1", { scenario: "loading" }));
+  await gotoWorld(page, "/plan-runs/1", { loading: true });
   await expect
     .poll(() => breadcrumbTitles(page))
     .toEqual(["Plan runs", "Plan run"]);
 
-  await page.goto(protoUrl("/plan-runs/1/stages/2", { scenario: "loading" }));
+  await gotoWorld(page, "/plan-runs/1/stages/2", { loading: true });
   await expect
     .poll(() => breadcrumbTitles(page))
     .toEqual(["Plan runs", "Plan run", "Stage"]);
   await expect(
     breadcrumb(page).getByRole("link", { name: "Plan run", exact: true })
-  ).toHaveAttribute("href", withBase("/plan-runs/1"));
+  ).toHaveAttribute("href", "/plan-runs/1");
+  // Past the loading delay. The mock service worker waits it out, so the
+  // page's fake clock cannot shorten it.
   await expect
     .poll(() => breadcrumbTitles(page), { timeout: 20_000 })
     .toEqual(["Plan runs", "Run #1: Java EE to Quarkus", "Migrate"]);

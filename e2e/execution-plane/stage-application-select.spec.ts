@@ -16,7 +16,7 @@
  */
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, main, protoUrl, searchParam, test } from "../support";
+import { expect, gotoWorld, main, searchParam, test } from "../support";
 
 const CUSTOMER = "Customer Management";
 const CLAIMS = "Claims Processing";
@@ -63,9 +63,10 @@ test.describe("Stage page of a run on several applications", () => {
   test("opens on the failed application, written to the URL, and switches the header and Details", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/plan-runs/1/stages/1", { scenario: "failed", stage: 1 })
-    );
+    await gotoWorld(page, "/plan-runs/1/stages/1", {
+      scenario: "failed",
+      stage: 1,
+    });
     await expect(applicationToggle(page, CUSTOMER)).toBeVisible();
     await expect.poll(() => searchParam(page, "application")).toBe("1");
     await expect(statusLine(page)).toContainText("Failed");
@@ -134,13 +135,11 @@ test.describe("Stage page of a run on several applications", () => {
   test("shows each application's transcript, and keeps the selection across tabs", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/plan-runs/1/stages/2", {
-        scenario: "failed",
-        stage: 2,
-        params: { tab: "transcript" },
-      })
-    );
+    await gotoWorld(page, "/plan-runs/1/stages/2", {
+      scenario: "failed",
+      stage: 2,
+      params: { tab: "transcript" },
+    });
     await expect(applicationToggle(page, CUSTOMER)).toBeVisible();
     await expect(tabPanel(page)).toContainText(`I work on ${CUSTOMER}`);
     await pickApplication(page, CLAIMS);
@@ -156,9 +155,10 @@ test.describe("Stage page of a run on several applications", () => {
   });
 
   test("shows each application's live log", async ({ page }) => {
-    await page.goto(
-      protoUrl("/plan-runs/1/stages/2", { scenario: "running", stage: 2 })
-    );
+    await gotoWorld(page, "/plan-runs/1/stages/2", {
+      scenario: "running",
+      stage: 2,
+    });
     await expect(applicationToggle(page, CUSTOMER)).toBeVisible();
     const customerPod = (await fact(page, "Pod").textContent()) ?? "";
     await pickApplication(page, CLAIMS);
@@ -175,12 +175,10 @@ test.describe("Stage page of a run on several applications", () => {
   test("points from an application that succeeded to the one that waits, which keeps Approve", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/plan-runs/1/stages/1", {
-        scenario: "actionRequired",
-        params: { application: "8" },
-      })
-    );
+    await gotoWorld(page, "/plan-runs/1/stages/1", {
+      scenario: "actionRequired",
+      params: { application: "8" },
+    });
     await expect(applicationToggle(page, UNDERWRITING)).toBeVisible();
     await expect(statusLine(page)).toContainText("Succeeded");
     await expect(
@@ -205,9 +203,9 @@ test.describe("Stage page of a run on several applications", () => {
       tabPanel(page).getByRole("button", { name: "Approve and continue" })
     ).toBeVisible();
     // The default without a parameter is the application that waits.
-    await page.goto(
-      protoUrl("/plan-runs/1/stages/1", { scenario: "actionRequired" })
-    );
+    await gotoWorld(page, "/plan-runs/1/stages/1", {
+      scenario: "actionRequired",
+    });
     await expect(applicationToggle(page, CUSTOMER)).toBeVisible();
     await expect(statusLine(page)).toContainText("Action required");
   });
@@ -215,9 +213,10 @@ test.describe("Stage page of a run on several applications", () => {
   test("lists this stage's skills and the selected application's Every stage group only", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/plan-runs/1/stages/1", { scenario: "failed", stage: 1 })
-    );
+    await gotoWorld(page, "/plan-runs/1/stages/1", {
+      scenario: "failed",
+      stage: 1,
+    });
     const skills = main(page).getByRole("region", { name: "Skills" });
     await expect(skills).toContainText(
       "Worked out when the run started. If the agent's skills changed before this stage started, the agent got the new ones."
@@ -248,28 +247,24 @@ test.describe("Stage page of a run on several applications", () => {
   test("opens on the application of the Migration tab link, not the default", async ({
     page,
   }) => {
-    await page.goto(
-      protoUrl("/applications/3", {
-        scenario: "failed",
-        stage: 1,
-        params: { tab: "migration" },
-      })
-    );
+    await gotoWorld(page, "/applications/3", {
+      scenario: "failed",
+      stage: 1,
+      params: { tab: "migration" },
+    });
     // The failed run's alert leads to the stage, on this application.
     await main(page).getByRole("link", { name: "Review stage" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/1\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/1(\?|$)/);
     await expect(applicationToggle(page, CLAIMS)).toBeVisible();
     expect(searchParam(page, "application")).toBe("3");
     await expect(statusLine(page)).toContainText("Succeeded");
   });
 
   test("lists each application's own commits", async ({ page }) => {
-    await page.goto(
-      protoUrl("/plan-runs/1/stages/1", {
-        scenario: "completed",
-        params: { application: "1" },
-      })
-    );
+    await gotoWorld(page, "/plan-runs/1/stages/1", {
+      scenario: "completed",
+      params: { application: "1" },
+    });
     const commits = tabPanel(page).getByRole("grid", { name: "Commits" });
     await expect(commits.getByRole("row")).toHaveCount(2);
     const customerHash = await commits.getByRole("row").nth(1).textContent();
@@ -283,12 +278,12 @@ test.describe("Stage page of a run on several applications", () => {
   test("names the failed application on the plan run, and reviews its agent run", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/plan-runs/1", { scenario: "failed", stage: 2 }));
+    await gotoWorld(page, "/plan-runs/1", { scenario: "failed", stage: 2 });
     await expect(
       alertHeading(main(page), "Danger", `Migrate failed for ${CUSTOMER}`)
     ).toBeVisible();
     await main(page).getByRole("link", { name: "Review stage" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/2\?/);
+    await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/2(\?|$)/);
     expect(searchParam(page, "application")).toBe("1");
     expect(searchParam(page, "tab")).toBe("logs");
     await expect(applicationToggle(page, CUSTOMER)).toBeVisible();
@@ -297,7 +292,7 @@ test.describe("Stage page of a run on several applications", () => {
   test("opens the plan run's stage links on the default application", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/plan-runs/1", { scenario: "failed", stage: 1 }));
+    await gotoWorld(page, "/plan-runs/1", { scenario: "failed", stage: 1 });
     await main(page)
       .getByRole("grid", { name: "Stages" })
       .getByRole("link", { name: "Prepare proposal", exact: true })
@@ -311,7 +306,7 @@ test.describe("Stage page of a run on one application", () => {
   test("keeps the application link, no Select, and leaves the URL alone", async ({
     page,
   }) => {
-    await page.goto(protoUrl("/plan-runs/2/stages/4"));
+    await gotoWorld(page, "/plan-runs/2/stages/4");
     await expect(main(page).getByRole("tablist")).toBeVisible();
     const row = header(page).getByText(/^Application: /);
     await expect(row).toBeVisible();

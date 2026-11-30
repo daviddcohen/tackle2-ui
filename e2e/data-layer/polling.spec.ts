@@ -11,7 +11,7 @@ import {
   AGENTIC_STATUS,
   dialog,
   expect,
-  gotoProto,
+  gotoWorld,
   main,
   migrationCell,
   rowActions,
@@ -70,7 +70,7 @@ test("the models list polls while a model is pending and stops once none is", as
     page,
     /\/hub\/prototype\/agentic\/models(\?|$)/
   );
-  await gotoProto(page, "/models", { persona: "platformEngineer" });
+  await gotoWorld(page, "/models", { role: "admin" });
   // "Gemini 2.5 Pro" is pending verification, so the list polls.
   await expect(rowByText(page, "Gemini 2.5 Pro")).toContainText("Pending");
   await expectPolling(page, models);
@@ -94,13 +94,13 @@ test("the inventory polls application migrations only while runs are active", as
   page,
 }) => {
   const migrations = recordRequests(page, /\/application-migrations/);
-  await gotoProto(page, "/applications", { scenario: "running" });
+  await gotoWorld(page, "/applications", { scenario: "running" });
   await expect(
     migrationCell(page, "Customer Management").locator(AGENTIC_STATUS)
   ).toHaveText("Running");
   await expectPolling(page, migrations);
 
-  await gotoProto(page, "/applications", { scenario: "completed" });
+  await gotoWorld(page, "/applications", { scenario: "completed" });
   await expect(
     migrationCell(page, "Customer Management").locator(AGENTIC_STATUS)
   ).toHaveText("Succeeded");
@@ -114,11 +114,11 @@ test("the plan runs list polls while runs are active and stops while errored", a
     page,
     /\/hub\/prototype\/agentic\/plan-runs(\?|$)/
   );
-  await gotoProto(page, "/plan-runs", { scenario: "running" });
+  await gotoWorld(page, "/plan-runs", { scenario: "running" });
   await expect(main(page).getByRole("link", { name: /^Run #1/ })).toBeVisible();
   await expectPolling(page, runs);
 
-  await gotoProto(page, "/plan-runs", { scenario: "apiError" });
+  await gotoWorld(page, "/plan-runs", { apiError: true });
   // Retries are bounded; then the error state is shown and polling pauses.
   await expect(async () => {
     await page.clock.runFor(5_000);

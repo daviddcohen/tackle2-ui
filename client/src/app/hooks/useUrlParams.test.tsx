@@ -7,10 +7,10 @@ import { BrowserRouter } from "react-router-dom";
 
 import { useUrlParams } from "./useUrlParams";
 
-const renderUnder = (basename: string, url: string) => {
-  window.history.replaceState(null, "", url);
+const renderAt = (url: string, state: unknown = null) => {
+  window.history.replaceState(state, "", url);
   const wrapper: React.FC<React.PropsWithChildren> = ({ children }) => (
-    <BrowserRouter basename={basename}>{children}</BrowserRouter>
+    <BrowserRouter>{children}</BrowserRouter>
   );
   return renderHook(
     () =>
@@ -27,22 +27,20 @@ const renderUnder = (basename: string, url: string) => {
 afterEach(() => window.history.replaceState(null, "", "/"));
 
 describe("useUrlParams", () => {
-  it.each([
-    ["", "/applications"],
-    ["/tackle2-ui", "/tackle2-ui/applications"],
-  ])(
-    "keeps the page path when updating params (basename %j)",
-    (basename, url) => {
-      const { result } = renderUnder(basename, `${url}?other=1`);
-      act(() => result.current[1]({ filter: "name" }));
-      expect(window.location.pathname).toBe(url);
-      expect(new URLSearchParams(window.location.search).get("filter")).toBe(
-        "name"
-      );
-      expect(new URLSearchParams(window.location.search).get("other")).toBe(
-        "1"
-      );
-      expect(result.current[0]).toEqual({ filter: "name" });
-    }
-  );
+  it("keeps the page path, the other params, the hash and the navigation state", () => {
+    const state = {
+      usr: { breadcrumbs: [{ title: "Agents", path: "/agents" }] },
+      key: "k",
+      idx: 0,
+    };
+    const { result } = renderAt("/applications?other=1#top", state);
+    act(() => result.current[1]({ filter: "name" }));
+    expect(window.location.pathname).toBe("/applications");
+    expect(window.location.hash).toBe("#top");
+    const search = new URLSearchParams(window.location.search);
+    expect(search.get("filter")).toBe("name");
+    expect(search.get("other")).toBe("1");
+    expect(window.history.state.usr).toEqual(state.usr);
+    expect(result.current[0]).toEqual({ filter: "name" });
+  });
 });
