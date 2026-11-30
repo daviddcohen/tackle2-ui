@@ -2,11 +2,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
 
-import { Skill, SkillCollection, SkillRequest } from "@app/agentic";
+import { Agent, Skill, SkillCollection, SkillRequest } from "@app/agentic";
 import { hub } from "@app/api/rest";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { agenticKeys } from "@app/queries/agentic";
+import {
+  AgenticWriteLog,
+  AgenticWriteReplies,
+  agenticError,
+  defaultReply,
+  recordAgenticWrites,
+  stubAgentic,
+  stubAgenticError,
+} from "@app/test-config/agentic-stubs";
 import {
   act,
   createMockNotifications,
@@ -72,32 +80,29 @@ const archetypes = [
   },
 ];
 
-let updated: SkillRequest[];
+let writes: AgenticWriteLog<"skills">;
+/** Records the skill writes; only the `expected` operations succeed. */
+const recordWrites = (expected: AgenticWriteReplies<"skills">) => {
+  writes = recordAgenticWrites(server, "skills", expected);
+};
+/** The created skill, as the API answers it: id 99. */
+const createdAs99 = (request: SkillRequest) =>
+  ({ ...request, id: "99" }) as Skill;
 
 beforeEach(() => {
   mockGrantedScopes.agents = true;
   mockGrantedScopes.collections = true;
-  updated = [];
+  stubAgentic(server, {
+    skills: [skill],
+    skillCollections: collections,
+    agents: [
+      { id: "2", name: "Code Migrator" },
+      { id: "3", name: "Test Runner" },
+    ] as Agent[],
+  });
+  // No skill write is expected unless a test names it.
+  recordWrites({});
   server.use(
-    rest.get(AGENTIC_ENDPOINTS.skills, (_req, res, ctx) =>
-      res(ctx.json([skill]))
-    ),
-    rest.put(`${AGENTIC_ENDPOINTS.skills}/:id`, async (req, res, ctx) => {
-      const body = await req.json();
-      updated.push(body);
-      return res(ctx.json({ ...skill, ...body }));
-    }),
-    rest.get(AGENTIC_ENDPOINTS.skillCollections, (_req, res, ctx) =>
-      res(ctx.json(collections))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-      res(
-        ctx.json([
-          { id: "2", name: "Code Migrator" },
-          { id: "3", name: "Test Runner" },
-        ])
-      )
-    ),
     rest.get("/hub/archetypes", (_req, res, ctx) => res(ctx.json(archetypes))),
     rest.get(hub`/applications`, (_req, res, ctx) => res(ctx.json([])))
   );
@@ -151,6 +156,7 @@ describe("SkillForm", () => {
   });
 
   it("sends the load policy it changed to", async () => {
+    recordWrites({ update: defaultReply });
     const user = userEvent.setup();
     const onClose = jest.fn();
     render(<SkillForm skill={skill} onClose={onClose} />);
@@ -165,7 +171,7 @@ describe("SkillForm", () => {
     fireEvent.submit(document.getElementById("skill-form")!);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(updated[0].loadPolicy).toBe("rule");
+    expect(writes.update[0].loadPolicy).toBe("rule");
   });
 
   it("starts from a rule's load policy on edit", async () => {
@@ -223,6 +229,7 @@ describe("SkillForm", () => {
 
   it("keeps the agents and sends them back without agent write access", async () => {
     mockGrantedScopes.agents = false;
+    recordWrites({ update: defaultReply });
     const user = userEvent.setup();
     const onClose = jest.fn();
     render(<SkillForm skill={skill} onClose={onClose} />);
@@ -253,7 +260,7 @@ describe("SkillForm", () => {
     fireEvent.submit(document.getElementById("skill-form")!);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(updated[0].associations).toEqual([
+    expect(writes.update[0].associations).toEqual([
       { scope: "agent", resource: { id: "2" } },
       { scope: "targetProfile", resource: { id: 11 } },
     ]);
@@ -293,31 +300,8 @@ describe("SkillForm skill collections", () => {
       operatorManaged: true,
     },
   ];
-  let membershipPuts: { skillId: string; body: unknown }[];
-
   beforeEach(() => {
-    membershipPuts = [];
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.skillCollections, (_req, res, ctx) =>
-        res(ctx.json(memberships))
-      ),
-      rest.post(AGENTIC_ENDPOINTS.skills, async (req, res, ctx) =>
-        res(
-          ctx.status(201),
-          ctx.json({ ...(await req.json<SkillRequest>()), id: "99" })
-        )
-      ),
-      rest.put(
-        `${AGENTIC_ENDPOINTS.skills}/:id/collections`,
-        async (req, res, ctx) => {
-          membershipPuts.push({
-            skillId: req.params.id as string,
-            body: await req.json(),
-          });
-          return res(ctx.status(204));
-        }
-      )
-    );
+    stubAgentic(server, { skillCollections: memberships });
   });
 
   const collectionsInput = () =>
@@ -423,25 +407,21 @@ describe("SkillForm skill collections", () => {
   });
 
   it("names the locked collections once per reason", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.skillCollections, (_req, res, ctx) =>
-        res(
-          ctx.json([
-            ...memberships.slice(0, 3),
-            {
-              ...memberships[3],
-              skills: [...memberships[3].skills, { id: "1", name: skill.name }],
-            },
-            {
-              id: "5",
-              name: "Quarkus essentials",
-              description: "",
-              skills: [{ id: "1", name: skill.name }],
-            },
-          ])
-        )
-      )
-    );
+    stubAgentic(server, {
+      skillCollections: [
+        ...memberships.slice(0, 3),
+        {
+          ...memberships[3],
+          skills: [...memberships[3].skills, { id: "1", name: skill.name }],
+        },
+        {
+          id: "5",
+          name: "Quarkus essentials",
+          description: "",
+          skills: [{ id: "1", name: skill.name }],
+        },
+      ],
+    });
     renderForm(skill);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
 
@@ -458,6 +438,7 @@ describe("SkillForm skill collections", () => {
   });
 
   it("sends nothing to the collections when they did not change", async () => {
+    recordWrites({ update: defaultReply });
     const user = userEvent.setup();
     const { onClose, notifications } = renderForm(skill);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
@@ -469,8 +450,8 @@ describe("SkillForm skill collections", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(updated).toHaveLength(1);
-    expect(membershipPuts).toEqual([]);
+    expect(writes.update).toHaveLength(1);
+    expect(writes.setCollections).toEqual([]);
     expect(notifications.pushNotification).toHaveBeenCalledWith({
       title: "Skill updated",
       variant: "success",
@@ -479,19 +460,15 @@ describe("SkillForm skill collections", () => {
 
   it("keeps Save off when the collections are back to their starting set", async () => {
     // Skill 1 in two collections that can both lose it.
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.skillCollections, (_req, res, ctx) =>
-        res(
-          ctx.json([
-            memberships[1],
-            {
-              ...memberships[2],
-              skills: [...memberships[2].skills, { id: "1", name: skill.name }],
-            },
-          ])
-        )
-      )
-    );
+    stubAgentic(server, {
+      skillCollections: [
+        memberships[1],
+        {
+          ...memberships[2],
+          skills: [...memberships[2].skills, { id: "1", name: skill.name }],
+        },
+      ],
+    });
     const user = userEvent.setup();
     renderForm(skill);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
@@ -512,6 +489,7 @@ describe("SkillForm skill collections", () => {
   });
 
   it("sends the whole selected set after the skill when it changed", async () => {
+    recordWrites({ update: defaultReply, setCollections: defaultReply });
     const user = userEvent.setup();
     const { onClose } = renderForm(skill);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
@@ -531,13 +509,14 @@ describe("SkillForm skill collections", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(updated).toHaveLength(1);
-    expect(membershipPuts).toEqual([
-      { skillId: "1", body: { collections: [{ id: "1" }, { id: "3" }] } },
+    expect(writes.update).toHaveLength(1);
+    expect(writes.setCollections).toEqual([
+      { skillId: "1", collections: [{ id: "1" }, { id: "3" }] },
     ]);
   });
 
   it("does not rewrite the skill when only its collections changed", async () => {
+    recordWrites({ setCollections: defaultReply });
     const user = userEvent.setup();
     const { onClose, notifications } = renderForm(skill);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
@@ -548,11 +527,11 @@ describe("SkillForm skill collections", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(updated).toEqual([]);
-    expect(membershipPuts).toEqual([
+    expect(writes.update).toEqual([]);
+    expect(writes.setCollections).toEqual([
       {
         skillId: "1",
-        body: { collections: [{ id: "1" }, { id: "2" }, { id: "3" }] },
+        collections: [{ id: "1" }, { id: "2" }, { id: "3" }],
       },
     ]);
     expect(notifications.pushNotification).toHaveBeenCalledWith({
@@ -562,6 +541,7 @@ describe("SkillForm skill collections", () => {
   });
 
   it("keeps locked collections when the selection is cleared", async () => {
+    recordWrites({ setCollections: defaultReply });
     const user = userEvent.setup();
     const { onClose } = renderForm(skill);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
@@ -578,12 +558,13 @@ describe("SkillForm skill collections", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(membershipPuts).toEqual([
-      { skillId: "1", body: { collections: [{ id: "1" }] } },
+    expect(writes.setCollections).toEqual([
+      { skillId: "1", collections: [{ id: "1" }] },
     ]);
   });
 
   it("adds a new skill to the selected collections with the created id", async () => {
+    recordWrites({ create: createdAs99, setCollections: defaultReply });
     const user = userEvent.setup();
     const { onClose, notifications } = renderForm(null);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
@@ -599,8 +580,8 @@ describe("SkillForm skill collections", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(membershipPuts).toEqual([
-      { skillId: "99", body: { collections: [{ id: "3" }] } },
+    expect(writes.setCollections).toEqual([
+      { skillId: "99", collections: [{ id: "3" }] },
     ]);
     expect(notifications.pushNotification).toHaveBeenCalledWith({
       title: "Skill created",
@@ -610,6 +591,7 @@ describe("SkillForm skill collections", () => {
 
   it("keeps the chips and sends nothing without collection write access", async () => {
     mockGrantedScopes.collections = false;
+    recordWrites({ update: defaultReply });
     const user = userEvent.setup();
     const { onClose } = renderForm(skill);
 
@@ -632,15 +614,11 @@ describe("SkillForm skill collections", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(membershipPuts).toEqual([]);
+    expect(writes.setCollections).toEqual([]);
   });
 
   it("is disabled while the collections load and says so when they fail", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.skillCollections, (_req, res, ctx) =>
-        res(ctx.status(403))
-      )
-    );
+    stubAgenticError(server, "skillCollections", 403);
     renderForm(skill);
 
     // While loading the field never reads as "in no collection".
@@ -672,12 +650,12 @@ describe("SkillForm skill collections", () => {
       memberships.map((collection) => ({ ...collection, skills: [] }))
     );
     const answer = held();
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.skillCollections, async (_req, res, ctx) => {
+    stubAgentic(server, {
+      skillCollections: async () => {
         await answer.released;
-        return res(ctx.json(memberships));
-      })
-    );
+        return memberships;
+      },
+    });
     render(
       <QueryClientProvider client={queryClient}>
         <SkillForm skill={skill} onClose={jest.fn()} />
@@ -695,6 +673,7 @@ describe("SkillForm skill collections", () => {
   });
 
   it("keeps the field and sends the memberships when a later refetch fails", async () => {
+    recordWrites({ setCollections: defaultReply });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -707,11 +686,7 @@ describe("SkillForm skill collections", () => {
     );
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
 
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.skillCollections, (_req, res, ctx) =>
-        res(ctx.status(503))
-      )
-    );
+    stubAgenticError(server, "skillCollections", 503);
     await act(() =>
       queryClient.invalidateQueries({
         queryKey: agenticKeys.list("skillCollections"),
@@ -734,10 +709,10 @@ describe("SkillForm skill collections", () => {
     await user.keyboard("{Escape}");
     await submit(user);
     await waitFor(() =>
-      expect(membershipPuts).toEqual([
+      expect(writes.setCollections).toEqual([
         {
           skillId: "1",
-          body: { collections: [{ id: "1" }, { id: "2" }, { id: "3" }] },
+          collections: [{ id: "1" }, { id: "2" }, { id: "3" }],
         },
       ])
     );
@@ -745,15 +720,12 @@ describe("SkillForm skill collections", () => {
 
   it("stays open on Escape while the two writes run", async () => {
     const answer = held();
-    server.use(
-      rest.put(
-        `${AGENTIC_ENDPOINTS.skills}/:id/collections`,
-        async (_req, res, ctx) => {
-          await answer.released;
-          return res(ctx.status(204));
-        }
-      )
-    );
+    recordWrites({
+      update: defaultReply,
+      setCollections: async () => {
+        await answer.released;
+      },
+    });
     const onClose = jest.fn();
     const user = userEvent.setup();
     render(<SkillModal isOpen skill={skill} onClose={onClose} />);
@@ -768,7 +740,7 @@ describe("SkillForm skill collections", () => {
     await user.keyboard("{Escape}");
     await submit(user);
 
-    await waitFor(() => expect(updated).toHaveLength(1));
+    await waitFor(() => expect(writes.update).toHaveLength(1));
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     await user.keyboard("{Escape}");
     expect(onClose).not.toHaveBeenCalled();
@@ -778,19 +750,13 @@ describe("SkillForm skill collections", () => {
   });
 
   it("closes with a warning naming what was saved when the collections fail", async () => {
-    server.use(
-      rest.put(
-        `${AGENTIC_ENDPOINTS.skills}/:id/collections`,
-        (_req, res, ctx) =>
-          res(
-            ctx.status(409),
-            ctx.json({
-              message:
-                "Managed pack is managed by Konveyor and cannot be changed here.",
-            })
-          )
-      )
-    );
+    recordWrites({
+      update: defaultReply,
+      setCollections: agenticError(
+        409,
+        "Managed pack is managed by Konveyor and cannot be changed here."
+      ),
+    });
     const user = userEvent.setup();
     const { onClose, notifications } = renderForm(skill);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
@@ -805,7 +771,7 @@ describe("SkillForm skill collections", () => {
     await submit(user);
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(updated).toHaveLength(1);
+    expect(writes.update).toHaveLength(1);
     expect(notifications.pushNotification).toHaveBeenCalledWith(
       expect.objectContaining({
         title: "Some skill collection changes could not be saved",
@@ -820,11 +786,7 @@ describe("SkillForm skill collections", () => {
   });
 
   it("stays open and sends nothing else when the skill itself fails", async () => {
-    server.use(
-      rest.put(`${AGENTIC_ENDPOINTS.skills}/:id`, (_req, res, ctx) =>
-        res(ctx.status(500))
-      )
-    );
+    recordWrites({ update: agenticError(500) });
     const user = userEvent.setup();
     const { onClose, notifications } = renderForm(skill);
     await waitFor(() => expect(collectionsInput()).toBeEnabled());
@@ -847,7 +809,7 @@ describe("SkillForm skill collections", () => {
       )
     );
     expect(onClose).not.toHaveBeenCalled();
-    expect(membershipPuts).toEqual([]);
+    expect(writes.setCollections).toEqual([]);
     // Focus stays in the dialog, on the button that retries.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Save" })).toHaveFocus()

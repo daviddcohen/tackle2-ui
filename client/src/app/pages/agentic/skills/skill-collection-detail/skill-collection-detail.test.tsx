@@ -1,10 +1,14 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
-import { Agent, Gateway, Skill, SkillCollection } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { Agent, ModelProjection, Skill, SkillCollection } from "@app/agentic";
+import {
+  AgenticFixtures,
+  agenticError,
+  recordAgenticWrites,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
 import { render, screen, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -68,26 +72,15 @@ const gateways = [
     name: "Claude 3.7 Sonnet",
     provider: { id: "1", name: "Anthropic Production" },
   },
-] as unknown as Gateway[];
+] as unknown as ModelProjection[];
 
-const useEndpoints = (
-  overrides: { agents?: Parameters<typeof rest.get>[1] } = {}
-) =>
-  server.use(
-    rest.get(`${AGENTIC_ENDPOINTS.skillCollections}/:id`, (_req, res, ctx) =>
-      res(ctx.json(collection))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.skills, (_req, res, ctx) =>
-      res(ctx.json(skills))
-    ),
-    rest.get(
-      AGENTIC_ENDPOINTS.agents,
-      overrides.agents ?? ((_req, res, ctx) => res(ctx.json(agents)))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-      res(ctx.json(gateways))
-    )
-  );
+const useEndpoints = (overrides: { agents?: AgenticFixtures["agents"] } = {}) =>
+  stubAgentic(server, {
+    skillCollections: [collection],
+    skills,
+    agents: overrides.agents ?? agents,
+    models: gateways,
+  });
 
 const renderPage = () =>
   render(
@@ -175,7 +168,7 @@ describe("SkillCollectionDetail", () => {
 
   it("does not claim the collection is unused when the agents fail to load", async () => {
     useEndpoints({
-      agents: (_req, res, ctx) => res(ctx.status(500)),
+      agents: agenticError(500),
     });
     renderPage();
     const user = userEvent.setup();
@@ -203,25 +196,20 @@ describe("SkillCollectionDetail", () => {
     let readsAfterDelete = 0;
     useEndpoints({
       // No agent uses the collection, so Delete is enabled.
-      agents: (_req, res, ctx) => res(ctx.json([])),
+      agents: [],
     });
-    server.use(
-      rest.get(
-        `${AGENTIC_ENDPOINTS.skillCollections}/:id`,
-        (_req, res, ctx) => {
-          if (!isDeleted) return res(ctx.json(collection));
-          readsAfterDelete++;
-          return res(ctx.status(404));
-        }
-      ),
-      rest.delete(
-        `${AGENTIC_ENDPOINTS.skillCollections}/:id`,
-        (_req, res, ctx) => {
-          isDeleted = true;
-          return res(ctx.status(204));
-        }
-      )
-    );
+    stubAgentic(server, {
+      skillCollections: ({ id }) => {
+        if (!isDeleted || id == null) return [collection];
+        readsAfterDelete++;
+        return agenticError(404);
+      },
+    });
+    recordAgenticWrites(server, "skillCollections", {
+      delete: () => {
+        isDeleted = true;
+      },
+    });
     render(
       <MemoryRouter initialEntries={["/skills/collections/1"]}>
         <Routes>

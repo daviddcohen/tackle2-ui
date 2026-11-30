@@ -1,9 +1,12 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { ModelProjection, Provider } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import {
+  stubAgentic,
+  stubAgenticError,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -32,27 +35,18 @@ const modelOf = (id: string, name: string): ModelProjection => ({
   isOrganizationDefault: false,
 });
 
-/** Answers a held ("loading") request; afterEach calls it so no request outlives its test. */
-let releaseRequest = () => {};
-
 const useEndpoints = ({
   providers = [provider],
   models = [] as ModelProjection[] | "error" | "loading",
-}) =>
-  server.use(
-    rest.get(AGENTIC_ENDPOINTS.providers, (_req, res, ctx) =>
-      res(ctx.json(providers))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-      models === "error"
-        ? res(ctx.status(404))
-        : models === "loading"
-          ? new Promise((resolve) => {
-              releaseRequest = () => resolve(res(ctx.json([])));
-            })
-          : res(ctx.json(models))
-    )
-  );
+}) => {
+  stubAgentic(server, {
+    providers,
+    models: Array.isArray(models) ? models : [],
+  });
+  if (models === "error") stubAgenticError(server, "models", 404);
+  // A held read is answered after the test, so none outlives it.
+  if (models === "loading") stubAgenticPending(server, "models");
+};
 
 const renderPage = () =>
   render(
@@ -67,11 +61,6 @@ const providerRow = async () =>
 describe("ProvidersPage", () => {
   beforeEach(() => {
     mockGrantedScopes.canWrite = true;
-  });
-
-  afterEach(() => {
-    releaseRequest();
-    releaseRequest = () => {};
   });
 
   it("offers Create model provider in the empty state", async () => {

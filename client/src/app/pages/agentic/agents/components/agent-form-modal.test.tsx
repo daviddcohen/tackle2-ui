@@ -1,8 +1,7 @@
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { Agent, MigrationPlan } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { stubAgentic, stubAgenticError } from "@app/test-config/agentic-stubs";
 import { render, screen, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -32,19 +31,13 @@ const plan = (id: string, agentId: string) =>
 
 describe("AgentFormModal", () => {
   beforeEach(() =>
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.json([plan("1", "7"), plan("2", "7"), plan("3", "8")]))
-      ),
-      ...[
-        AGENTIC_ENDPOINTS.agents,
-        AGENTIC_ENDPOINTS.models,
-        AGENTIC_ENDPOINTS.skills,
-        AGENTIC_ENDPOINTS.skillCollections,
-      ].map((endpoint) =>
-        rest.get(endpoint, (_req, res, ctx) => res(ctx.json([])))
-      )
-    )
+    stubAgentic(server, {
+      plans: [plan("1", "7"), plan("2", "7"), plan("3", "8")],
+      agents: [],
+      models: [],
+      skills: [],
+      skillCollections: [],
+    })
   );
 
   it("creates with a description, no warning and the actions in the footer", async () => {
@@ -88,11 +81,7 @@ describe("AgentFormModal", () => {
   });
 
   it("never looks unused while the plans load or after they fail", async () => {
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.status(500))
-      )
-    );
+    stubAgenticError(server, "plans", 500);
     render(
       <MemoryRouter>
         <AgentFormModal agent={agent} isOpen formKey={1} onClose={jest.fn()} />

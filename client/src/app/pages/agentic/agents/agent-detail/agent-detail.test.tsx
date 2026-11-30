@@ -5,8 +5,13 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { DevPaths } from "@app/Paths";
 import { Agent, MigrationPlan } from "@app/agentic";
 import { hub } from "@app/api/rest";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import {
+  AgenticError,
+  agenticError,
+  recordAgenticWrites,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
 import {
   createMockNotifications,
   render,
@@ -56,23 +61,25 @@ const planUsingAgent = {
   ],
 } as unknown as MigrationPlan;
 
+/** The agent (served by id), or the failure its read gets. */
 const useEndpoints = ({
   detail,
   plans = [],
 }: {
-  detail: Parameters<typeof rest.get>[1];
+  detail: Agent | AgenticError;
   plans?: MigrationPlan[];
-}) =>
+}) => {
+  stubAgentic(server, {
+    agents: detail instanceof AgenticError ? detail : [detail],
+    plans,
+    planRuns: [],
+    agentTestRuns: [],
+    models: [],
+  });
   server.use(
-    rest.get(`${AGENTIC_ENDPOINTS.agents}/:id`, detail),
-    rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) => res(ctx.json(plans))),
-    rest.get(AGENTIC_ENDPOINTS.planRuns, (_req, res, ctx) => res(ctx.json([]))),
-    rest.get(AGENTIC_ENDPOINTS.agentRuns, (_req, res, ctx) =>
-      res(ctx.json([]))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) => res(ctx.json([]))),
     rest.get(hub`/applications`, (_req, res, ctx) => res(ctx.json([])))
   );
+};
 
 const renderAt = (id: string, notifications = createMockNotifications()) => {
   render(
@@ -95,8 +102,7 @@ describe("AgentDetail", () => {
 
   it("shows a not-found page (not the list empty state) for a 404", async () => {
     useEndpoints({
-      detail: (_req, res, ctx) =>
-        res(ctx.status(404), ctx.json({ message: "Agent not found" })),
+      detail: agenticError(404, "Agent not found"),
     });
     renderAt("99999");
     expect(
@@ -108,7 +114,7 @@ describe("AgentDetail", () => {
 
   it("shows the API error state (not not-found) for a 503", async () => {
     useEndpoints({
-      detail: (_req, res, ctx) => res(ctx.status(503)),
+      detail: agenticError(503),
     });
     renderAt("7");
     expect(
@@ -122,7 +128,7 @@ describe("AgentDetail", () => {
   it("disables Delete while a Plan uses the Agent", async () => {
     const user = userEvent.setup();
     useEndpoints({
-      detail: (_req, res, ctx) => res(ctx.json(agent)),
+      detail: agent,
       plans: [planUsingAgent],
     });
     renderAt("7");
@@ -143,15 +149,10 @@ describe("AgentDetail", () => {
 
   it("surfaces the server's 409 message when a delete is rejected", async () => {
     const user = userEvent.setup();
-    useEndpoints({ detail: (_req, res, ctx) => res(ctx.json(agent)) });
-    server.use(
-      rest.delete(`${AGENTIC_ENDPOINTS.agents}/:id`, (_req, res, ctx) =>
-        res(
-          ctx.status(409),
-          ctx.json({ message: 'Agent "Code Migrator" is used by 1 Plan(s).' })
-        )
-      )
-    );
+    useEndpoints({ detail: agent });
+    recordAgenticWrites(server, "agents", {
+      delete: agenticError(409, 'Agent "Code Migrator" is used by 1 Plan(s).'),
+    });
     const notifications = renderAt("7");
     await screen.findByRole("heading", { name: "Code Migrator" });
     await user.click(
@@ -170,7 +171,7 @@ describe("AgentDetail", () => {
   it("offers no Edit/Delete without the Agent write scopes", async () => {
     mockGrantedScopes.all = false;
     mockGrantedScopes.scopes = ["agentic.agents:get"];
-    useEndpoints({ detail: (_req, res, ctx) => res(ctx.json(agent)) });
+    useEndpoints({ detail: agent });
     renderAt("7");
     await screen.findByRole("heading", { name: "Code Migrator" });
     expect(
@@ -182,7 +183,7 @@ describe("AgentDetail", () => {
 
   it("lists Edit, Test agent and Delete, and opens the test modal", async () => {
     const user = userEvent.setup();
-    useEndpoints({ detail: (_req, res, ctx) => res(ctx.json(agent)) });
+    useEndpoints({ detail: agent });
     renderAt("7");
     await screen.findByRole("heading", { name: "Code Migrator" });
     expect(screen.getByText("Migrates code.")).toBeInTheDocument();
@@ -204,7 +205,7 @@ describe("AgentDetail", () => {
     const user = userEvent.setup();
     mockGrantedScopes.all = false;
     mockGrantedScopes.scopes = ["agentic.agents:get", "agentic.agentruns:post"];
-    useEndpoints({ detail: (_req, res, ctx) => res(ctx.json(agent)) });
+    useEndpoints({ detail: agent });
     renderAt("7");
     await screen.findByRole("heading", { name: "Code Migrator" });
     await user.click(
@@ -218,8 +219,7 @@ describe("AgentDetail", () => {
   it("disables Edit and Delete of an operator-managed agent", async () => {
     const user = userEvent.setup();
     useEndpoints({
-      detail: (_req, res, ctx) =>
-        res(ctx.json({ ...agent, operatorManaged: true })),
+      detail: { ...agent, operatorManaged: true },
     });
     renderAt("7");
     await screen.findByRole("heading", { name: "Code Migrator" });
@@ -236,20 +236,12 @@ describe("AgentDetail", () => {
 
   it("keeps Delete disabled until the plans show the agent is unused", async () => {
     const user = userEvent.setup();
-    server.use(
-      rest.get(`${AGENTIC_ENDPOINTS.agents}/:id`, (_req, res, ctx) =>
-        res(ctx.json(agent))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-        res(ctx.status(500))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.planRuns, (_req, res, ctx) =>
-        res(ctx.json([]))
-      ),
-      rest.get(AGENTIC_ENDPOINTS.agentRuns, (_req, res, ctx) =>
-        res(ctx.json([]))
-      )
-    );
+    stubAgentic(server, {
+      agents: [agent],
+      plans: agenticError(500),
+      planRuns: [],
+      agentTestRuns: [],
+    });
     renderAt("7");
     await screen.findByRole("heading", { name: "Code Migrator" });
     await user.click(
@@ -269,7 +261,7 @@ describe("AgentDetail", () => {
     };
 
     it("says None and shows the section empty states for a sparse agent", async () => {
-      useEndpoints({ detail: (_req, res, ctx) => res(ctx.json(sparse)) });
+      useEndpoints({ detail: sparse });
       renderAt("7");
       await screen.findByRole("heading", { name: "Code Migrator" });
       // Skills, Skill collections, Capabilities; created and updated are unknown.
@@ -294,22 +286,19 @@ describe("AgentDetail", () => {
 
     it("lists the skills, collections, parameters and plans using the agent", async () => {
       useEndpoints({
-        detail: (_req, res, ctx) =>
-          res(
-            ctx.json({
-              ...agent,
-              skills: [{ id: "3", name: "Skill A" }],
-              skillCollections: [{ id: "4", name: "Collection B" }],
-              capabilities: ["Code transformation"],
-              parameters: [
-                {
-                  name: "instructions",
-                  type: "string",
-                  description: "Optional.",
-                },
-              ],
-            })
-          ),
+        detail: {
+          ...agent,
+          skills: [{ id: "3", name: "Skill A" }],
+          skillCollections: [{ id: "4", name: "Collection B" }],
+          capabilities: ["Code transformation"],
+          parameters: [
+            {
+              name: "instructions",
+              type: "string",
+              description: "Optional.",
+            },
+          ],
+        },
         plans: [planUsingAgent],
       });
       renderAt("7");
@@ -345,23 +334,13 @@ describe("AgentDetail", () => {
     });
 
     it("never says the agent is unused when the plans fail to load", async () => {
-      server.use(
-        rest.get(`${AGENTIC_ENDPOINTS.agents}/:id`, (_req, res, ctx) =>
-          res(ctx.json(sparse))
-        ),
-        rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-          res(ctx.status(500))
-        ),
-        rest.get(AGENTIC_ENDPOINTS.planRuns, (_req, res, ctx) =>
-          res(ctx.json([]))
-        ),
-        rest.get(AGENTIC_ENDPOINTS.agentRuns, (_req, res, ctx) =>
-          res(ctx.json([]))
-        ),
-        rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) =>
-          res(ctx.json([]))
-        )
-      );
+      stubAgentic(server, {
+        agents: [sparse],
+        plans: agenticError(500),
+        planRuns: [],
+        agentTestRuns: [],
+        models: [],
+      });
       renderAt("7");
       await screen.findByRole("heading", { name: "Code Migrator" });
       expect(

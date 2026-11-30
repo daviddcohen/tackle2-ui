@@ -1,9 +1,8 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { Agent, ModelProjection, Skill, SkillCollection } from "@app/agentic";
-import { hub } from "@app/api/rest";
+import { stubAgentic, stubAgenticError } from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -61,21 +60,12 @@ const skillCollections: SkillCollection[] = [
 
 describe("AgentForm", () => {
   beforeEach(() => {
-    server.use(
-      rest.get(hub`/prototype/agentic/agents`, (_req, res, ctx) =>
-        res(ctx.json([agent]))
-      ),
-      rest.get(hub`/prototype/agentic/models`, (_req, res, ctx) =>
-        res(ctx.json(models))
-      ),
-      rest.get(hub`/prototype/agentic/skills`, (_req, res, ctx) =>
-        res(ctx.json(skills))
-      ),
-
-      rest.get(hub`/prototype/agentic/skill-collections`, (_req, res, ctx) =>
-        res(ctx.json(skillCollections))
-      )
-    );
+    stubAgentic(server, {
+      agents: [agent],
+      models,
+      skills,
+      skillCollections,
+    });
   });
 
   it("names the Model typeahead input after its field", async () => {
@@ -238,20 +228,12 @@ describe("AgentForm model", () => {
     isOrganizationDefault,
   });
   const useModels = (list: ModelProjection[]) =>
-    server.use(
-      rest.get(hub`/prototype/agentic/agents`, (_req, res, ctx) =>
-        res(ctx.json([agent]))
-      ),
-      rest.get(hub`/prototype/agentic/models`, (_req, res, ctx) =>
-        res(ctx.json(list))
-      ),
-      rest.get(hub`/prototype/agentic/skills`, (_req, res, ctx) =>
-        res(ctx.json([]))
-      ),
-      rest.get(hub`/prototype/agentic/skill-collections`, (_req, res, ctx) =>
-        res(ctx.json([]))
-      )
-    );
+    stubAgentic(server, {
+      agents: [agent],
+      models: list,
+      skills: [],
+      skillCollections: [],
+    });
   const renderInRouter = (ui: React.ReactElement) =>
     render(<MemoryRouter>{ui}</MemoryRouter>);
   const modelInput = () =>
@@ -292,11 +274,7 @@ describe("AgentForm model", () => {
 
   it("says the models could not be loaded instead of none verified", async () => {
     useModels([]);
-    server.use(
-      rest.get(hub`/prototype/agentic/models`, (_req, res, ctx) =>
-        res(ctx.status(500))
-      )
-    );
+    stubAgenticError(server, "models", 500);
     renderInRouter(<AgentForm agent={null} onClose={jest.fn()} />);
     expect(
       await screen.findByText("agentic.agent.modelsUnavailable", undefined, {

@@ -1,10 +1,15 @@
 import userEvent from "@testing-library/user-event";
-import { rest } from "msw";
 import { BrowserRouter } from "react-router-dom";
 
 import { Agent, Skill, SkillCollection } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { skillCollectionsWriteScopes, skillsWriteScopes } from "@app/scopes";
+import {
+  AgenticFixtures,
+  agenticError,
+  stubAgentic,
+  stubAgenticError,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -95,24 +100,15 @@ const agents = [
 const useEndpoints = ({
   skillList = skills,
   collectionList = collections,
-  collectionsResolver,
 }: {
   skillList?: Skill[];
-  collectionList?: SkillCollection[];
-  collectionsResolver?: Parameters<typeof rest.get>[1];
+  collectionList?: AgenticFixtures["skillCollections"];
 } = {}) =>
-  server.use(
-    rest.get(AGENTIC_ENDPOINTS.skills, (_req, res, ctx) =>
-      res(ctx.json(skillList))
-    ),
-    rest.get(
-      AGENTIC_ENDPOINTS.skillCollections,
-      collectionsResolver ?? ((_req, res, ctx) => res(ctx.json(collectionList)))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-      res(ctx.json(agents))
-    )
-  );
+  stubAgentic(server, {
+    skills: skillList,
+    skillCollections: collectionList,
+    agents,
+  });
 
 // The tables persist to the URL through document.location, so use the
 // browser history rather than a MemoryRouter.
@@ -199,7 +195,8 @@ describe("SkillsPage", () => {
   });
 
   it("shows a skeleton, not None, while the collections load", async () => {
-    useEndpoints({ collectionsResolver: () => new Promise(() => {}) });
+    useEndpoints();
+    stubAgenticPending(server, "skillCollections");
     renderAt();
 
     const unused = await rowOf("Unused skill");
@@ -208,9 +205,7 @@ describe("SkillsPage", () => {
   });
 
   it("says Unavailable, not None, when the collections fail", async () => {
-    useEndpoints({
-      collectionsResolver: (_req, res, ctx) => res(ctx.status(403)),
-    });
+    useEndpoints({ collectionList: agenticError(403) });
     renderAt();
 
     const unused = await rowOf("Unused skill");
@@ -265,15 +260,8 @@ describe("SkillsPage", () => {
   });
 
   it("shows a skeleton in the Agents cell while agents load", async () => {
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
     useEndpoints();
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, async (_req, res, ctx) => {
-        await gate;
-        return res(ctx.json(agents));
-      })
-    );
+    const release = stubAgenticPending(server, "agents");
     renderAt("?tab=collections");
 
     const single = await rowOf("Single skill pack");
@@ -285,11 +273,7 @@ describe("SkillsPage", () => {
 
   it("says Unavailable and blocks Delete when agents fail to load", async () => {
     useEndpoints();
-    server.use(
-      rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-        res(ctx.status(500))
-      )
-    );
+    stubAgenticError(server, "agents", 500);
     renderAt("?tab=collections");
     const user = userEvent.setup();
 

@@ -10,8 +10,8 @@ import {
   SkillsByStage,
   StageSkill,
 } from "@app/agentic";
-import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { agenticError, stubAgentic } from "@app/test-config/agentic-stubs";
 import {
   createMockNotifications,
   render,
@@ -128,36 +128,31 @@ type Reply = SkillsByStage | "error" | "missing" | "pending" | "noStages";
 const useEndpoints = (
   detail: MigrationPlan,
   resolveReply: (request: ResolvePlanSkillsRequest) => Reply
-) =>
-  server.use(
-    rest.get(`${AGENTIC_ENDPOINTS.plans}/:id`, (_req, res, ctx) =>
-      res(ctx.json(detail))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.plans, (_req, res, ctx) =>
-      res(ctx.json([detail]))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.agents, (_req, res, ctx) =>
-      res(ctx.json([agent]))
-    ),
-    rest.get(AGENTIC_ENDPOINTS.models, (_req, res, ctx) => res(ctx.json([]))),
-    rest.get(AGENTIC_ENDPOINTS.planRuns, (_req, res, ctx) => res(ctx.json([]))),
-    rest.get("/hub/archetypes", (_req, res, ctx) => res(ctx.json([]))),
-    rest.post(AGENTIC_ENDPOINTS.planSkillsResolve, async (req, res, ctx) => {
-      const body: ResolvePlanSkillsRequest = await req.json();
-      resolveRequests.push(body);
-      const reply = resolveReply(body);
+) => {
+  stubAgentic(server, {
+    plans: [detail],
+    agents: [agent],
+    models: [],
+    planRuns: [],
+    planSkillsResolve: async (request) => {
+      resolveRequests.push(request);
+      const reply = resolveReply(request);
       if (reply === "pending") {
         await holdResponse();
-        return res(ctx.json(preview()));
+        return preview();
       }
       // A client error is not retried.
-      if (reply === "error") return res(ctx.status(400));
-      if (reply === "missing") return res(ctx.status(404));
+      if (reply === "error") return agenticError(400);
+      if (reply === "missing") return agenticError(404);
       // A server that answers without the per-stage groups.
-      if (reply === "noStages") return res(ctx.json({}));
-      return res(ctx.json(reply));
-    })
+      if (reply === "noStages") return {} as SkillsByStage;
+      return reply;
+    },
+  });
+  server.use(
+    rest.get("/hub/archetypes", (_req, res, ctx) => res(ctx.json([])))
   );
+};
 
 const renderPlan = () =>
   render(
