@@ -130,12 +130,6 @@ describe("StagesTable", () => {
         screen.getByRole("button", { name: `${name} Details` })
       ).toBeVisible();
     }
-    expect(document.getElementById("simple-node200")).toHaveTextContent(
-      "Migrate renamed"
-    );
-    expect(document.getElementById("simple-node201")).toHaveTextContent(
-      "Validate renamed"
-    );
   });
 
   it("names each toggle after its stage", () => {
@@ -143,10 +137,10 @@ describe("StagesTable", () => {
     expect(
       screen
         .getAllByRole("button", { name: /Details$/ })
-        .map((toggle) => toggle.getAttribute("aria-labelledby"))
+        .map((toggle) => toggle.closest("tr")?.textContent)
     ).toEqual([
-      expect.stringMatching(/^simple-node0 /),
-      expect.stringMatching(/^simple-node1 /),
+      expect.stringContaining("Migrate"),
+      expect.stringContaining("Validate"),
     ]);
     expect(
       screen.getByRole("button", { name: "Migrate Details" })
@@ -163,6 +157,20 @@ describe("StagesTable", () => {
     expect(
       within(row).getByLabelText("agentic.plan.modelNotVerified")
     ).toBeInTheDocument();
+  });
+
+  it("opens the marker's tooltip from the keyboard", async () => {
+    const user = userEvent.setup();
+    renderTable({ rows: [rows[0]] });
+    const marker = screen.getByRole("img", {
+      name: "agentic.plan.modelNotVerified",
+    });
+    await user.tab();
+    await user.tab();
+    expect(marker).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "agentic.plan.modelNotVerified"
+    );
   });
 
   it("has no marker when the models query failed", () => {

@@ -1,5 +1,5 @@
 import { EntityId, SkillsByStage, StageSkill } from "@app/agentic";
-import { isAttachedToApplication } from "@app/pages/agentic/components/stage-skills-table";
+import { isAttachedToApplication } from "@app/pages/agentic/components/stage-skills-groups";
 
 const allEntries = (skills: SkillsByStage): StageSkill[] => [
   ...skills.stages.flatMap((group) => group.skills),

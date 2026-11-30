@@ -16,6 +16,7 @@ import {
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   act,
   render,
@@ -266,10 +267,10 @@ describe("PlanWizard Skills step", () => {
     // Plain names in the wizard: a link would leave the draft. No marker.
     expect(within(table).queryByRole("link")).toBeNull();
     expect(within(table).queryByText("Excluded")).toBeNull();
-    // Its toggles are named apart from the plan page's and Review's tables.
+    // Its toggles are named after their groups.
     expect(
-      within(table).getByRole("heading", { name: "Stage 1: Migrate" })
-    ).toHaveAttribute("id", "simple-node300");
+      within(table).getByRole("button", { name: "Stage 1: Migrate Details" })
+    ).toBeInTheDocument();
     // The request holds what decides the skills, not the names or
     // exclusions; a new plan has no target profiles.
     expect(resolveRequests.at(-1)).toEqual({
@@ -782,26 +783,30 @@ describe("PlanWizard Skills step", () => {
     ).toBeInTheDocument();
   });
 
-  it("clears the retry's progress timer when the wizard closes", async () => {
-    stubAgentic(server, { planSkillsResolve: agenticError(FAILED) });
+  it("changes nothing when the wizard closes during a retry", async () => {
+    let calls = 0;
+    stubAgentic(server, {
+      planSkillsResolve: () => {
+        calls += 1;
+        return agenticError(FAILED);
+      },
+    });
     const actor = user();
     const view = render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
     await actor.click(stepButton("Skills"));
     const retry = await screen.findByRole("button", { name: "Try again" });
-    const setTimeoutSpy = jest.spyOn(global, "setTimeout");
-    const clearTimeoutSpy = jest.spyOn(global, "clearTimeout");
+    const callsBeforeRetry = calls;
+    jest.useFakeTimers();
     try {
-      await actor.click(retry);
-      const call = setTimeoutSpy.mock.calls.findIndex(
-        ([, delay]) => delay === 500
-      );
-      expect(call).toBeGreaterThanOrEqual(0);
-      const timer = setTimeoutSpy.mock.results[call].value;
+      act(() => retry.click());
+      await waitFor(() => expect(calls).toBe(callsBeforeRetry + 1));
       view.unmount();
-      expect(clearTimeoutSpy).toHaveBeenCalledWith(timer);
+      // The retry's progress time runs out after the wizard closed.
+      act(() => jest.advanceTimersByTime(1000));
+      expect(document.body).toHaveFocus();
+      expect(screen.queryByRole("dialog")).toBeNull();
     } finally {
-      setTimeoutSpy.mockRestore();
-      clearTimeoutSpy.mockRestore();
+      jest.useRealTimers();
     }
   });
 
@@ -879,5 +884,66 @@ describe("PlanWizard Skills step", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     await actor.click(stepButton("Review"));
     expect(within(reviewFact()).getByText("None")).toBeInTheDocument();
+  });
+
+  it("shows the skills without Include checkboxes and writes no exclusions without skill exclusions", async () => {
+    withCapabilities({ skillExclusions: false });
+    expectWrites({ update: defaultReply });
+    const actor = user();
+    await editToSkills(
+      actor,
+      withExclusions([{ id: "9", name: "EJB to CDI conversion patterns" }])
+    );
+    const table = await screen.findByRole("grid", { name: "Skills by stage" });
+    expect(
+      within(table).getAllByRole("row", {
+        name: /EJB to CDI conversion patterns/,
+      })
+    ).toHaveLength(2);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    // Nothing to count or change: no live line, no exclusion sentence.
+    expect(
+      screen.queryByText(/excluded from this plan|No skills excluded/)
+    ).toBeNull();
+    expect(
+      screen.getByText(
+        `Each stage gets its agent's skills and the skills in Every stage. ${usedNote}`
+      )
+    ).toBeInTheDocument();
+
+    await actor.click(stepButton("Review"));
+    expect(screen.queryByText("Excluded skills")).toBeNull();
+    await actor.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes.update).toHaveLength(1));
+    expect(writes.update[0]).not.toHaveProperty("excludedSkills");
+  });
+
+  it("says the server cannot preview the skills without skill resolution, and asks for none", async () => {
+    withCapabilities({ planSkillResolve: false });
+    const actor = user();
+    await editToSkills(actor);
+    expect(
+      screen.getByText(
+        "This server cannot preview the skills of a migration plan."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("You can still save the plan.")
+    ).toBeInTheDocument();
+    await actor.click(stepButton("Review"));
+    expect(within(reviewFact()).getByText("Unavailable")).toBeInTheDocument();
+    expect(resolveRequests).toHaveLength(0);
+  });
+
+  it("leaves the Every stage note out without target profile plans", async () => {
+    withCapabilities({ targetProfilePlans: false });
+    const actor = user();
+    await editToSkills(actor);
+    await screen.findByRole("grid", { name: "Skills by stage" });
+    expect(
+      screen.getByText(
+        "Each stage gets its agent's skills and the skills in Every stage. Clear a skill to exclude it from this plan; it is then left out of every stage. Skills attached to an application stay included: a plan cannot exclude them, only a run can."
+      )
+    ).toBeInTheDocument();
   });
 });

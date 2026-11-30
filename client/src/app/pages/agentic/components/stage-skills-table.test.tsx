@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import { SkillsByStage, StageSkill } from "@app/agentic";
-import { render, screen, within } from "@app/test-config/test-utils";
+import { act, render, screen, within } from "@app/test-config/test-utils";
 
 import {
   EVERY_STAGE_COLLAPSE_AFTER,
@@ -253,9 +253,10 @@ describe("StageSkillsTable", () => {
         name: "Every stage: Claims Processing Details",
       })
     ).toBeVisible();
+    // The group title is the heading that names the toggle.
     expect(
       screen.getByRole("heading", { name: "Stage 2: Migrate" })
-    ).toHaveAttribute("id", "simple-node1");
+    ).toBeVisible();
 
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -268,13 +269,38 @@ describe("StageSkillsTable", () => {
     expect(toggle).toHaveFocus();
   });
 
-  it("keeps ids unique on a page with rowIndexOffset", () => {
-    renderTable({ rowIndexOffset: 100 });
+  it("names each table's toggles after its own titles with rowIndexOffset", () => {
+    render(
+      <MemoryRouter>
+        <StageSkillsTable
+          skills={runSkills}
+          context="run"
+          aria-label="Plan skills"
+        />
+        <StageSkillsTable
+          skills={{
+            stages: [{ ...runSkills.stages[1], name: "Review" }],
+            everyStage: [],
+          }}
+          context="plan"
+          aria-label="Draft skills"
+          rowIndexOffset={100}
+        />
+      </MemoryRouter>
+    );
+    // Without its own range the second table's toggle would read the first
+    // table's "Stage 1: Prepare proposal".
     expect(
-      screen.getByRole("heading", { name: "Stage 1: Prepare proposal" })
-    ).toHaveAttribute("id", "simple-node100");
+      within(screen.getByRole("grid", { name: "Draft skills" })).getByRole(
+        "button",
+        { name: "Stage 1: Review Details" }
+      )
+    ).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Stage 1: Prepare proposal Details" })
+      within(screen.getByRole("grid", { name: "Plan skills" })).getByRole(
+        "button",
+        { name: "Stage 1: Prepare proposal Details" }
+      )
     ).toBeVisible();
   });
 
@@ -402,6 +428,17 @@ describe("StageSkillsTable", () => {
     const label = screen.getByText("Excluded by plan");
     await userEvent.hover(label);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Edit the plan to include it."
+    );
+    await userEvent.unhover(label);
+
+    // A keyboard user reaches the label, which then reads with its
+    // explanation.
+    const labelElement = label.closest<HTMLElement>('[tabindex="0"]');
+    expect(labelElement).not.toBeNull();
+    act(() => labelElement?.focus());
+    expect(await screen.findByRole("tooltip")).toBeInTheDocument();
+    expect(labelElement).toHaveAccessibleDescription(
       "Edit the plan to include it."
     );
 

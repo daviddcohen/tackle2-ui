@@ -130,6 +130,8 @@ export const PlanConfigurationAlert: React.FC<PlanConfigurationAlertProps> = ({
     <Alert
       variant="warning"
       isInline
+      // Directly under the page title, like the page's sections.
+      component="h2"
       title={
         issues.length === 1
           ? only.title
