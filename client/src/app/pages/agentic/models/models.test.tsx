@@ -4,10 +4,13 @@ import { MemoryRouter } from "react-router-dom";
 import { Agent, ModelProjection, Provider } from "@app/agentic";
 import {
   agenticError,
+  defaultReply,
+  recordAgenticWrites,
   stubAgentic,
   stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -247,5 +250,65 @@ describe("ModelsPage", () => {
     expect(
       screen.getByRole("menuitem", { name: "actions.delete" })
     ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  describe("modals opened from the row kebab", () => {
+    /** The unused model's row kebab, once Delete is enabled. */
+    const unusedModelKebab = async () => {
+      const row = (await screen.findByText("Granite Code 20B")).closest("tr")!;
+      await waitFor(() =>
+        expect(
+          within(row).getByText("agentic.model.notUsed")
+        ).toBeInTheDocument()
+      );
+      return within(row).getByRole("button", { name: "Kebab toggle" });
+    };
+
+    it("is named and described by the form's title and description", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ models: [unusedModel] });
+      renderPage();
+      await chooseFromMenu(user, await unusedModelKebab(), "actions.edit");
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog).toHaveAccessibleName("agentic.model.edit");
+      expect(dialog).toHaveAccessibleDescription(
+        "agentic.model.editDescription"
+      );
+    });
+
+    it("returns focus to the row kebab when Edit, Set as default or Delete closes", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ models: [unusedModel] });
+      renderPage();
+      const toggle = await unusedModelKebab();
+      for (const item of [
+        "actions.edit",
+        "agentic.model.setDefault",
+        "actions.delete",
+      ]) {
+        await chooseFromMenu(user, toggle, item);
+        await screen.findByRole("dialog");
+        await user.keyboard("{Escape}");
+        expect(toggle).toHaveFocus();
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      }
+    });
+
+    it("moves focus to Create model once a delete is confirmed", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ models: [unusedModel] });
+      const writes = recordAgenticWrites(server, "models", {
+        delete: defaultReply,
+      });
+      renderPage();
+      await chooseFromMenu(user, await unusedModelKebab(), "actions.delete");
+      const dialog = await screen.findByRole("dialog");
+      within(dialog).getByRole("button", { name: "actions.delete" }).focus();
+      await user.keyboard("{Enter}");
+      expect(
+        screen.getByRole("button", { name: "agentic.model.create" })
+      ).toHaveFocus();
+      await waitFor(() => expect(writes.delete).toEqual(["m2"]));
+    });
   });
 });

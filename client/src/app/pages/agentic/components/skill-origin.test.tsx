@@ -5,12 +5,7 @@ import { SkillOrigin } from "@app/agentic";
 import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { render, screen } from "@app/test-config/test-utils";
 
-import {
-  SkillOriginList,
-  formatSkillOrigin,
-  linkToPath,
-  searchWithFrom,
-} from "./skill-origin";
+import { SkillOriginList, formatSkillOrigin, linkToPath } from "./skill-origin";
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
@@ -100,21 +95,6 @@ describe("linkToPath", () => {
   });
 });
 
-describe("searchWithFrom", () => {
-  it("adds the origin and keeps the drawer query and the anchor", () => {
-    expect(searchWithFrom("", "run-4")).toBe("?from=run-4");
-    expect(searchWithFrom("?ar%3AactiveItem=1", "run-4")).toBe(
-      "?ar%3AactiveItem=1&from=run-4"
-    );
-    expect(searchWithFrom("#target-profile-11", "plan-1")).toBe(
-      "?from=plan-1#target-profile-11"
-    );
-    expect(searchWithFrom("?tab=skills&from=old", "run-4")).toBe(
-      "?tab=skills&from=run-4"
-    );
-  });
-});
-
 describe("SkillOriginList", () => {
   const linkTo = (pathname: string, search = "") => ({
     to: `${pathname}${search}`,
@@ -148,24 +128,26 @@ describe("SkillOriginList", () => {
     );
   });
 
-  it("keeps the drawer query and the anchor with a from-merging linkTo", () => {
-    // How a run page links: its own ?from= merged with the path's search.
-    const fromLinkTo = (pathname: string, search: string) =>
-      breadcrumbTo(pathname, searchWithFrom(search, "run-4"), []);
+  it("keeps the drawer query and the anchor with a breadcrumb linkTo", () => {
+    // How a run page links: the path's search goes to breadcrumbTo as is.
+    const trailLinkTo = (pathname: string, search: string) =>
+      breadcrumbTo(pathname, search, [
+        { title: "Plan runs", path: "/plan-runs" },
+      ]);
     render(
       <MemoryRouter>
         <SkillOriginList
           origins={[archetype, targetProfile]}
-          linkTo={fromLinkTo}
+          linkTo={trailLinkTo}
         />
       </MemoryRouter>
     );
     expect(
       screen.getByRole("link", { name: "Java EE Application" })
-    ).toHaveAttribute("href", "/archetypes?ar%3AactiveItem=1&from=run-4");
+    ).toHaveAttribute("href", "/archetypes?ar%3AactiveItem=1");
     expect(screen.getByRole("link", { name: "Quarkus 3.x" })).toHaveAttribute(
       "href",
-      "/archetypes/1/target-profiles?from=run-4#target-profile-11"
+      "/archetypes/1/target-profiles#target-profile-11"
     );
   });
 

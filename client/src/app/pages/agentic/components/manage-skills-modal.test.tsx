@@ -491,10 +491,15 @@ describe("ManageSkillsModal focus", () => {
     return (
       <QueryClientProvider client={newQueryClient()}>
         <MemoryRouter>
+          {/* Keys make the trigger a new element, not the same one renamed. */}
           {isSaved ? (
-            <button id={manageSkillsButtonId(archetype)}>Manage skills</button>
+            <button key="manage" id={manageSkillsButtonId(archetype)}>
+              Manage skills
+            </button>
           ) : (
-            <button onClick={() => setTarget(archetype)}>Add skills</button>
+            <button key="add" onClick={() => setTarget(archetype)}>
+              Add skills
+            </button>
           )}
           <ManageSkillsModal
             target={target}

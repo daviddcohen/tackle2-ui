@@ -12,7 +12,7 @@ import {
 } from "@app/scopes";
 import { stubAgentic } from "@app/test-config/agentic-stubs";
 import { createLocationProbe } from "@app/test-config/location-probe";
-import { render, screen, within } from "@app/test-config/test-utils";
+import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { formatPath } from "@app/utils/utils";
 import { server } from "@mocks/server";
 
@@ -230,27 +230,33 @@ const renderDetail = () => {
   return probe;
 };
 
-const openRowActions = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(
-    within(screen.getByRole("row", { name: /Customer Management/ })).getByRole(
-      "button",
-      { name: "actions.rowActions" }
-    )
+const rowActionsToggle = () =>
+  within(screen.getByRole("row", { name: /Customer Management/ })).getByRole(
+    "button",
+    { name: "actions.rowActions" }
   );
 
+const detailActionsToggle = () =>
+  screen.getByRole("button", { name: "terms.actions" });
+
+const openRowActions = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(rowActionsToggle());
+
 const openDetailActions = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole("button", { name: "terms.actions" }));
+  user.click(detailActionsToggle());
 
 const MENUS = [
   {
     menu: "the inventory row kebab",
     renderPage: renderInventory,
     openMenu: openRowActions,
+    toggle: rowActionsToggle,
   },
   {
     menu: "the details page",
     renderPage: renderDetail,
     openMenu: openDetailActions,
+    toggle: detailActionsToggle,
   },
 ];
 
@@ -377,4 +383,20 @@ describe("Application action menus", () => {
     expect(mockState.deleteApplications).toHaveBeenCalledWith([1]);
     expect(probe.location().pathname).toBe(DevPaths.applications);
   });
+
+  it.each(MENUS)(
+    "gives focus back to $menu's toggle when a dialog it opened closes",
+    async ({ renderPage, openMenu, toggle }) => {
+      const user = userEvent.setup();
+      await renderPage();
+      for (const item of ["actions.manageDependencies", "actions.delete"]) {
+        await openMenu(user);
+        await user.click(screen.getByRole("menuitem", { name: item }));
+        expect(await screen.findByRole("dialog")).toBeVisible();
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(toggle()).toHaveFocus();
+      }
+    }
+  );
 });

@@ -78,7 +78,7 @@ describe("useSelectedApplication", () => {
   it("waits for the agent runs, then writes the default once, keeping the other parameters and the trail", () => {
     const view = renderSelection(
       { applications, stageAgentRuns: [], isReady: false },
-      "?tab=logs&from=agent-4"
+      "?tab=logs&other=1"
     );
     expect(view.result.current.selectedId).toBeUndefined();
     expect(view.param()).toBeNull();
@@ -96,7 +96,7 @@ describe("useSelectedApplication", () => {
     expect(view.param()).toBe(String(underwriting.id));
     const search = new URLSearchParams(view.location()?.search);
     expect(search.get("tab")).toBe("logs");
-    expect(search.get("from")).toBe("agent-4");
+    expect(search.get("other")).toBe("1");
     expect(
       (view.location()?.state as { breadcrumbs: unknown[] }).breadcrumbs
     ).toHaveLength(1);

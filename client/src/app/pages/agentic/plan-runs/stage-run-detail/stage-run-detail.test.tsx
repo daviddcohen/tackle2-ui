@@ -134,11 +134,13 @@ const agentRunOf = (
 });
 
 let currentSearch = "";
-const SearchProbe = () => {
-  const { search } = useLocation();
+let currentLocation: { pathname: string; state: unknown } | null = null;
+const LocationProbe = () => {
+  const { pathname, search, state } = useLocation();
   useEffect(() => {
     currentSearch = search;
-  }, [search]);
+    currentLocation = { pathname, state };
+  }, [pathname, search, state]);
   return null;
 };
 
@@ -147,8 +149,9 @@ const renderStage = (stageId: string, search = "") =>
     <MemoryRouter initialEntries={[`/plan-runs/1/stages/${stageId}${search}`]}>
       <Routes>
         <Route path={DevPaths.stageRunDetails} element={<StageRunDetail />} />
+        <Route path={DevPaths.agentDetails} element={<p>Agent page</p>} />
       </Routes>
-      <SearchProbe />
+      <LocationProbe />
     </MemoryRouter>
   );
 
@@ -226,6 +229,29 @@ describe("StageRunDetail", () => {
     );
   });
 
+  it("links its agent with the stage page's trail", async () => {
+    const user = userEvent.setup();
+    useRun(awaiting);
+    renderStage("1");
+    await screen.findByRole("heading", { level: 1, name: "Prepare proposal" });
+    await user.click(
+      within(fact("Agent")).getByRole("link", {
+        name: "Prepare proposal Agent",
+      })
+    );
+    expect(await screen.findByText("Agent page")).toBeInTheDocument();
+    expect(currentLocation).toEqual({
+      pathname: "/agents/1",
+      state: {
+        breadcrumbs: [
+          { title: "Plan runs", path: "/plan-runs" },
+          { title: "Run #1: Java EE to Quarkus", path: "/plan-runs/1" },
+          { title: "Prepare proposal", path: "/plan-runs/1/stages/1" },
+        ],
+      },
+    });
+  });
+
   it("has the stage facts and the facts of its agent run", async () => {
     useRun(awaiting);
     useAgentRuns([agentRunOf("1", { phase: "Succeeded" })]);
@@ -266,7 +292,7 @@ describe("StageRunDetail", () => {
       within(fact("Agent")).getByRole("link", {
         name: "Prepare proposal Agent",
       })
-    ).toHaveAttribute("href", "/agents/1?from=run-1");
+    ).toHaveAttribute("href", "/agents/1");
     expect(fact("Model ID")).toHaveTextContent("claude-3-7-sonnet");
     expect(fact("Duration")).toHaveTextContent("9m");
     expect(fact("Approval")).toHaveTextContent("Required after this stage");
@@ -1302,7 +1328,7 @@ describe("StageRunDetail", () => {
     it("opens on the application whose agent run needs attention, written once to the URL", async () => {
       useRun(severalRun("Failed"));
       useSeveralAgentRuns("Succeeded", "Failed");
-      renderStage("1", "?tab=details&from=agent-4");
+      renderStage("1", "?tab=details&other=1");
       const head = await header();
       expect(
         await within(head).findByRole("button", {
@@ -1311,7 +1337,7 @@ describe("StageRunDetail", () => {
       ).toBeVisible();
       expect(searchParam("application")).toBe("2");
       expect(searchParam("tab")).toBe("details");
-      expect(searchParam("from")).toBe("agent-4");
+      expect(searchParam("other")).toBe("1");
       // The status line is Inventory Service's agent run.
       expect(within(head).getByText("Failed")).toBeVisible();
       expect(within(head).getByText(/^Stage 1 of 2 in/)).toHaveTextContent(

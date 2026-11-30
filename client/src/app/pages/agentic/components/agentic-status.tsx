@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { Content, Stack, StackItem } from "@patternfly/react-core";
+import { Content, Icon, Stack, StackItem } from "@patternfly/react-core";
 import {
   BanIcon,
   CheckCircleIcon,
@@ -11,6 +11,7 @@ import {
   MinusCircleIcon,
   NotStartedIcon,
   PendingIcon,
+  UnknownIcon,
 } from "@patternfly/react-icons";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
@@ -22,15 +23,15 @@ import {
   RunStatus as RunStatusValue,
   VerificationStatus,
 } from "@app/agentic";
-import { IconedStatus } from "@app/components/Icons/IconedStatus";
+import { IconWithLabel } from "@app/components/Icons/IconWithLabel";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 
 /**
- * The one presentation of agentic statuses: an icon and text through `IconedStatus`, never a colored
- * `Label`. `status` is the PF `Icon` status; without one the icon stays grey,
- * which is how every state that needs no attention reads (Pending, Ready to
- * start, Blocked, Not configured, Not evaluated). Danger is reserved for
- * failures.
+ * The one presentation of agentic statuses: an icon beside the text, laid out
+ * as `IconedStatus` does it, never a colored `Label`. `status` is the PF
+ * `Icon` status; without one the icon stays grey, which is how every state
+ * that needs no attention reads (Pending, Ready to start, Blocked, Not
+ * configured, Not evaluated). Danger is reserved for failures.
  */
 
 export interface StatusPresentation {
@@ -77,7 +78,7 @@ export const statusPresentation: {
     StatusPresentation
   >;
 } = {
-  // 5.1 Run and stage. "Action required" is the only name for "a human must act".
+  // Run and stage. "Action required" is the only name for "a human must act".
   run: {
     Pending: pending,
     Running: running,
@@ -85,7 +86,7 @@ export const statusPresentation: {
     Failed: failed,
     AwaitingApproval: actionRequired,
   },
-  // 5.2 Application migration.
+  // Application migration.
   migration: {
     notConfigured: {
       labelKey: "agentic.migrationStatus.notConfigured",
@@ -110,7 +111,7 @@ export const statusPresentation: {
     succeeded,
     failed,
   },
-  // 5.3 Verification (models and model providers).
+  // Verification (models and model providers).
   verification: {
     verified: {
       labelKey: "agentic.verificationStatus.verified",
@@ -127,7 +128,7 @@ export const statusPresentation: {
       icon: ExclamationCircleIcon,
     },
   },
-  // 5.4 Configuration checks, one check and the aggregate.
+  // Configuration checks, one check and the aggregate.
   configuration: {
     passed: {
       labelKey: "agentic.configurationStatus.passed",
@@ -201,25 +202,23 @@ const PresentedStatus: React.FC<
   }
 > = ({ presentation, value, count, to, supportingText }) => {
   const { t } = useTranslation();
-  // An unknown value reads as itself with IconedStatus's unknown icon.
+  // An unknown value reads as itself with the unknown icon.
   const text =
     presentation == null
       ? value
       : t(presentation.labelKey, count != null ? { count } : undefined);
-  // IconedStatus middle-truncates a plain string label for narrow table
-  // columns. Agentic statuses wrap instead (their cells are sized for the
-  // text), so the label is always passed as an element.
-  const label = to != null ? <Link {...to}>{text}</Link> : <>{text}</>;
-  const iconed =
-    presentation == null ? (
-      <IconedStatus label={label} />
-    ) : (
-      <IconedStatus
-        status={presentation.status}
-        icon={<presentation.icon />}
-        label={label}
-      />
-    );
+  const StatusIcon = presentation?.icon ?? UnknownIcon;
+  // The label is never truncated: status cells are sized for the text.
+  const iconed = (
+    <IconWithLabel
+      icon={
+        <Icon status={presentation?.status}>
+          <StatusIcon />
+        </Icon>
+      }
+      label={to != null ? <Link {...to}>{text}</Link> : text}
+    />
+  );
   if (supportingText == null || supportingText === "") return iconed;
   return (
     <Stack>
@@ -233,7 +232,7 @@ const PresentedStatus: React.FC<
   );
 };
 
-/** Run, stage and agent test run status (5.1). */
+/** Run, stage and agent test run status. */
 export const RunStatus: React.FC<
   AgenticStatusProps & { status: RunStatusValue }
 > = ({ status, ...props }) => (
@@ -245,7 +244,7 @@ export const RunStatus: React.FC<
 );
 
 /**
- * Application migration status (5.2). Blocked and Review before start take
+ * Application migration status. Blocked and Review before start take
  * the server's reason as `supportingText` when the caller has one.
  */
 export const MigrationStatus: React.FC<
@@ -258,7 +257,7 @@ export const MigrationStatus: React.FC<
   />
 );
 
-/** Model and model provider verification (5.3); `statusReason` goes in `supportingText`. */
+/** Model and model provider verification; `statusReason` goes in `supportingText`. */
 export const VerificationStatusText: React.FC<
   AgenticStatusProps & { status: VerificationStatus }
 > = ({ status, ...props }) => (
@@ -269,7 +268,7 @@ export const VerificationStatusText: React.FC<
   />
 );
 
-/** One configuration check (`status`) or the aggregate of a plan's checks (`checks`) (5.4). */
+/** One configuration check (`status`) or the aggregate of a plan's checks (`checks`). */
 export const ConfigurationStatus: React.FC<
   AgenticStatusProps &
     (

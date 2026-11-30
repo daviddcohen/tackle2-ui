@@ -7,12 +7,16 @@ import {
   OverflowActionMenuItemProps,
 } from "../overflow-action-menu";
 
-const renderMenu = (items: OverflowActionMenuItemProps[]) =>
+const renderMenu = (
+  items: OverflowActionMenuItemProps[],
+  shouldFocusToggleOnSelect?: boolean
+) =>
   render(
     <OverflowActionMenu
       toggleId="row-actions"
       toggleAriaLabel="Row actions"
       items={items}
+      shouldFocusToggleOnSelect={shouldFocusToggleOnSelect}
     />
   );
 
@@ -42,5 +46,27 @@ describe("OverflowActionMenu", () => {
     ).not.toBeNull();
     expect(screen.getByRole("button", { name: "Edit" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Row actions" })).toBeVisible();
+  });
+
+  it("focuses the kebab before the chosen item's action runs, when asked to", async () => {
+    let focusedOnClick: Element | null = null;
+    renderMenu(
+      [
+        {
+          itemKey: "delete",
+          title: "Delete",
+          onClick: () => {
+            focusedOnClick = document.activeElement;
+          },
+        },
+      ],
+      true
+    );
+    const kebab = screen.getByRole("button", { name: "Row actions" });
+    await userEvent.click(kebab);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    // A modal the action opens then returns focus to the kebab.
+    expect(focusedOnClick).toBe(kebab);
+    expect(kebab).toHaveFocus();
   });
 });

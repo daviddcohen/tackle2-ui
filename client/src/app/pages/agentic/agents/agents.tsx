@@ -1,5 +1,4 @@
 import * as React from "react";
-import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 import { Link, generatePath } from "react-router-dom";
 import {
@@ -29,11 +28,9 @@ import { Agent, MigrationPlan } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
-import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { FilterToolbar, FilterType } from "@app/components/FilterToolbar";
 import { NoDataEmptyState } from "@app/components/NoDataEmptyState";
-import { NotificationsContext } from "@app/components/NotificationsContext";
 import { PageHeader } from "@app/components/PageHeader";
 import { SimplePagination } from "@app/components/SimplePagination";
 import {
@@ -48,6 +45,8 @@ import {
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { LinkTarget, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
+import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
+import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteAgentMutation,
   useFetchAgents,
@@ -58,10 +57,6 @@ import {
   agenticAgentRunsCreateScopes,
   agenticAgentsWriteScopes,
 } from "@app/scopes";
-import {
-  getAxiosErrorMessage,
-  openModalAfterMenuClose,
-} from "@app/utils/utils";
 
 import { CountLink } from "../components/count-link";
 
@@ -152,12 +147,6 @@ export const AgentsPage: React.FC = () => {
   const { to } = useBreadcrumbs(t("sidebar.agents"), []);
   const canManageAgents = useHasSomeScopes(agenticAgentsWriteScopes);
   const canTestAgents = useHasSomeScopes(agenticAgentRunsCreateScopes);
-  const { pushNotification } = React.useContext(NotificationsContext);
-
-  const [isConfirmDialogOpen, setIsConfirmDialogOpen] =
-    React.useState<boolean>(false);
-
-  const [agentToDelete, setAgentToDelete] = React.useState<Agent>();
   const [agentToTest, setAgentToTest] = React.useState<Agent | null>(null);
 
   const [createUpdateModalState, setCreateUpdateModalState, formKey] =
@@ -166,26 +155,17 @@ export const AgentsPage: React.FC = () => {
   const agentToUpdate =
     createUpdateModalState !== "create" ? createUpdateModalState : null;
 
-  const onDeleteSuccess = () => {
-    pushNotification({
-      title: t("agentic.agent.deleted"),
-      variant: "success",
-    });
-  };
+  const createButtonRef = React.useRef<HTMLButtonElement>(null);
+  const { requestDelete, deleteDialog } = useDeleteWithConfirm<Agent>({
+    useDeleteMutation: useDeleteAgentMutation,
+    title: t("agentic.agent.deleteTitle"),
+    message: (agent) =>
+      t("agentic.agent.deleteDescription", { agent: agent.name }),
+    deletedMessage: t("agentic.agent.deleted"),
+    focusAfterDelete: createButtonRef,
+  });
 
-  const onDeleteError = (error: AxiosError) => {
-    pushNotification({
-      title: getAxiosErrorMessage(error),
-      variant: "danger",
-    });
-  };
-
-  const { mutate: deleteAgent } = useDeleteAgentMutation(
-    onDeleteSuccess,
-    onDeleteError
-  );
-
-  const { agents, isFetching, fetchError, refetch } = useFetchAgents();
+  const { agents, isFetching, fetchError } = useFetchAgents();
   const {
     migrationPlans,
     isLoading: isLoadingPlans,
@@ -210,8 +190,7 @@ export const AgentsPage: React.FC = () => {
       ? [
           {
             title: t("actions.edit"),
-            onClick: () =>
-              openModalAfterMenuClose(() => setCreateUpdateModalState(agent)),
+            onClick: () => setCreateUpdateModalState(agent),
             ...disabledActionProps(
               managedReason,
               undefined,
@@ -224,7 +203,7 @@ export const AgentsPage: React.FC = () => {
       ? [
           {
             title: t("agentic.agent.test"),
-            onClick: () => openModalAfterMenuClose(() => setAgentToTest(agent)),
+            onClick: () => setAgentToTest(agent),
           },
         ]
       : [];
@@ -237,7 +216,7 @@ export const AgentsPage: React.FC = () => {
       { isSeparator: true },
       {
         title: t("actions.delete"),
-        onClick: () => openModalAfterMenuClose(() => deleteRow(agent)),
+        onClick: () => requestDelete(agent),
         ...deleteActionProps(
           managedReason ??
             deleteBlockedReason(
@@ -304,16 +283,6 @@ export const AgentsPage: React.FC = () => {
     expansionDerivedState: { isCellExpanded },
   } = tableControls;
 
-  const deleteRow = (row: Agent) => {
-    setAgentToDelete(row);
-    setIsConfirmDialogOpen(true);
-  };
-
-  const closeCreateUpdateModal = () => {
-    setCreateUpdateModalState(null);
-    refetch();
-  };
-
   return (
     <>
       <PageSection hasBodyWrapper={false}>
@@ -345,6 +314,7 @@ export const AgentsPage: React.FC = () => {
                       <Button
                         type="button"
                         id="create-agent"
+                        ref={createButtonRef}
                         variant={ButtonVariant.primary}
                         onClick={() => setCreateUpdateModalState("create")}
                       >
@@ -472,7 +442,10 @@ export const AgentsPage: React.FC = () => {
                         </Td>
                         {hasRowActions && (
                           <Td isActionCell>
-                            <ActionsColumn items={rowActions(agent)} />
+                            <ActionsColumn
+                              items={rowActions(agent)}
+                              {...rowActionsFocusProps}
+                            />
                           </Td>
                         )}
                       </TableRowContentWithControls>
@@ -494,33 +467,13 @@ export const AgentsPage: React.FC = () => {
         agent={agentToUpdate}
         isOpen={isCreateUpdateModalOpen}
         formKey={formKey}
-        onClose={closeCreateUpdateModal}
+        onClose={() => setCreateUpdateModalState(null)}
       />
       <AgentTestModal
         target={agentToTest != null ? { agent: agentToTest } : null}
         onClose={() => setAgentToTest(null)}
       />
-      {isConfirmDialogOpen && (
-        <ConfirmDialog
-          title={t("agentic.agent.deleteTitle")}
-          message={t("agentic.agent.deleteDescription", {
-            agent: agentToDelete?.name,
-          })}
-          isOpen={true}
-          confirmBtnVariant={ButtonVariant.danger}
-          confirmBtnLabel={t("actions.delete")}
-          cancelBtnLabel={t("actions.cancel")}
-          onCancel={() => setIsConfirmDialogOpen(false)}
-          onClose={() => setIsConfirmDialogOpen(false)}
-          onConfirm={() => {
-            if (agentToDelete) {
-              deleteAgent(agentToDelete.id);
-              setAgentToDelete(undefined);
-            }
-            setIsConfirmDialogOpen(false);
-          }}
-        />
-      )}
+      {deleteDialog}
     </>
   );
 };

@@ -224,7 +224,7 @@ describe("PlanDetailsPage Skills by stage", () => {
     });
   });
 
-  it("links names with the plan as origin, keeping their own query and anchor", async () => {
+  it("links names keeping their own query and anchor", async () => {
     useEndpoints(plan, () => preview());
     renderPlan();
     const table = await within(await skillsSection()).findByRole("grid", {
@@ -232,16 +232,16 @@ describe("PlanDetailsPage Skills by stage", () => {
     });
     expect(
       within(table).getByRole("link", { name: "Quarkus best practices" })
-    ).toHaveAttribute("href", "/skills/3?from=plan-1");
+    ).toHaveAttribute("href", "/skills/3");
     expect(
       within(table).getByRole("link", { name: "Quarkus 3.x" })
     ).toHaveAttribute(
       "href",
-      "/archetypes/1/target-profiles?from=plan-1#target-profile-11"
+      "/archetypes/1/target-profiles#target-profile-11"
     );
     expect(
       within(table).getByRole("link", { name: "Java Code Migrator" })
-    ).toHaveAttribute("href", "/agents/7?from=plan-1");
+    ).toHaveAttribute("href", "/agents/7");
   });
 
   it("gives its toggles names of their own, apart from the Stages table", async () => {

@@ -101,7 +101,6 @@ export const PlanRunsTab: React.FC<PlanRunsTabProps> = ({
               linkTo={(pathname, search = "") =>
                 breadcrumbTo(pathname, search, linkCrumbs)
               }
-              origin={`?from=app-${applicationId}`}
               currentApplicationId={applicationId}
             />
           </DetailSection>

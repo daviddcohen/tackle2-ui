@@ -1,9 +1,10 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Modal, ModalHeader, Skeleton } from "@patternfly/react-core";
+import { Alert, Skeleton } from "@patternfly/react-core";
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
 import { Agent } from "@app/agentic";
+import { FormModal } from "@app/pages/agentic/components/form-modal";
 import { useFetchMigrationPlans } from "@app/queries/agentic";
 
 import { getPlansUsingAgent } from "../agent-usage";
@@ -67,24 +68,15 @@ export const AgentFormModal: React.FC<AgentFormModalProps> = ({
   }
 
   return (
-    <Modal
+    <FormModal
       id="agent-form-modal"
-      variant="medium"
       isOpen={isOpen}
+      formKey={formKey}
+      title={agent ? t("agentic.agent.edit") : t("agentic.agent.create")}
+      description={t("agentic.agent.formDescription")}
       onClose={onClose}
-      aria-labelledby="agent-form-modal-title"
     >
-      <ModalHeader
-        labelId="agent-form-modal-title"
-        title={agent ? t("agentic.agent.edit") : t("agentic.agent.create")}
-        description={t("agentic.agent.formDescription")}
-      />
-      <AgentForm
-        key={formKey}
-        agent={agent}
-        onClose={onClose}
-        notice={notice}
-      />
-    </Modal>
+      <AgentForm agent={agent} onClose={onClose} notice={notice} />
+    </FormModal>
   );
 };

@@ -18,6 +18,7 @@ import {
   isTerminalRunPhase,
   planStagesInOrder,
   preflightStatus,
+  startedSortValue,
 } from "@app/agentic";
 
 const plan: MigrationPlan = {
@@ -249,6 +250,18 @@ describe("run helpers", () => {
     );
     expect(durationFallbackKey("Succeeded")).toBe("agentic.common.unavailable");
     expect(durationFallbackKey("Failed")).toBe("agentic.common.unavailable");
+  });
+
+  it("sorts a pending run as the newest and a run without a start as the oldest", () => {
+    const started = "2026-11-10T10:06:00Z";
+    expect(startedSortValue("Running", started)).toBe(Date.parse(started));
+    // A pending run has not started, whatever its startedAt says.
+    expect(startedSortValue("Pending", started)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(startedSortValue("Pending")).toBe(Number.MAX_SAFE_INTEGER);
+    expect(startedSortValue("Failed")).toBe(0);
+    expect(startedSortValue("Succeeded", started)).toBeGreaterThan(
+      startedSortValue("Failed")
+    );
   });
 
   it("orders plan stages by their order, leaving the plan as it was", () => {

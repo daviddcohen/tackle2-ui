@@ -16,6 +16,8 @@ import { useStartMigrations } from "@app/pages/applications/components/agentic-m
 import { useFetchApplicationMigrations } from "@app/queries/agentic";
 import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
 
+import { useModalReturnFocus } from "./menu-return-focus";
+
 /**
  * Preflight values to run a failed run again for `targets`
  * (the run's applications, or some of them): its target branch, and each
@@ -84,6 +86,9 @@ export const useRunMigrationPlanLauncher = ({
     plan?: PreflightFixedPlan;
   }>();
   const isOpen = opened != null;
+  // The modal can open over a list that refetches meanwhile, which replaces
+  // the row kebab it opened from.
+  useModalReturnFocus(isOpen);
   const { startMigrations, isStarting } = useStartMigrations(linkCrumbs, () => {
     setOpened(undefined);
     onStarted?.();

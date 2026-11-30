@@ -1,14 +1,10 @@
 import * as React from "react";
-import { AxiosError } from "axios";
 import { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { ButtonVariant } from "@patternfly/react-core";
 
 import { MigrationPlan } from "@app/agentic";
-import { ConfirmDialog } from "@app/components/ConfirmDialog";
-import { NotificationsContext } from "@app/components/NotificationsContext";
+import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import { useDeleteMigrationPlanMutation } from "@app/queries/agentic";
-import { getAxiosErrorMessage } from "@app/utils/utils";
 
 /**
  * Why `plan` cannot be deleted, or undefined when it can: the list row and
@@ -50,44 +46,23 @@ export const getPlanDeleteBlocker = (
 };
 
 /**
- * The delete confirm (no title icon, no consequence
- * sentence) and its mutation. The mutation lives in the page, not in the
- * dialog, so its toast survives the dialog closing.
+ * The plan delete confirm (no title icon, no consequence sentence), its
+ * mutation and its toasts. `onDeleted` and `focusAfterDelete` are
+ * `useDeleteWithConfirm`'s: a detail page navigates to the list, a list
+ * moves focus to its Create button.
  */
-export const useDeletePlanDialog = (onDeleted?: () => void) => {
+export const useDeletePlanDialog = (
+  onDeleted?: () => void,
+  focusAfterDelete?: React.RefObject<HTMLElement>
+) => {
   const { t } = useTranslation();
-  const { pushNotification } = React.useContext(NotificationsContext);
-  const [plan, setPlan] = React.useState<MigrationPlan>();
-  const { mutate: deletePlan } = useDeleteMigrationPlanMutation(
-    () => {
-      onDeleted?.();
-      pushNotification({
-        title: t("agentic.plan.deleted"),
-        variant: "success",
-      });
-    },
-    (error: AxiosError) =>
-      pushNotification({
-        title: getAxiosErrorMessage(error),
-        variant: "danger",
-      })
-  );
-  const dialog =
-    plan == null ? null : (
-      <ConfirmDialog
-        isOpen
-        title={t("agentic.plan.deleteTitle")}
-        message={t("agentic.plan.deleteDescription", { plan: plan.name })}
-        confirmBtnVariant={ButtonVariant.danger}
-        confirmBtnLabel={t("actions.delete")}
-        cancelBtnLabel={t("actions.cancel")}
-        onCancel={() => setPlan(undefined)}
-        onClose={() => setPlan(undefined)}
-        onConfirm={() => {
-          deletePlan(plan.id);
-          setPlan(undefined);
-        }}
-      />
-    );
-  return { requestDelete: setPlan, dialog };
+  const { requestDelete, deleteDialog } = useDeleteWithConfirm<MigrationPlan>({
+    useDeleteMutation: useDeleteMigrationPlanMutation,
+    title: t("agentic.plan.deleteTitle"),
+    message: (plan) => t("agentic.plan.deleteDescription", { plan: plan.name }),
+    deletedMessage: t("agentic.plan.deleted"),
+    onDeleted,
+    focusAfterDelete,
+  });
+  return { requestDelete, dialog: deleteDialog };
 };

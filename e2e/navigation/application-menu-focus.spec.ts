@@ -1,13 +1,9 @@
 /**
  * Keyboard: a dialog opened from an application menu gives focus back to
  * the menu's toggle when it closes, on the inventory row kebab, the
- * inventory toolbar kebab and the details page's Actions menu.
- *
- * Known defect (see e2e/README.md "Known open issues"): the shared row and
- * details menu items open their dialogs straight from the menu, so when the
- * dialog closes focus falls back to the page instead of the toggle. Manage
- * skills, which opens its dialog after the menu has closed, already gets it
- * right. Those cases are marked `test.fail`.
+ * inventory toolbar kebab and the details page's Actions menu. Each menu
+ * puts focus back on its toggle when an item is chosen, so the dialog the
+ * item opens returns focus there.
  */
 import type { Locator, Page } from "@playwright/test";
 
@@ -24,16 +20,6 @@ import {
 } from "../support";
 
 const APPLICATION = "Customer Management";
-const FOCUS_LOST = "focus falls back to the page when the dialog closes";
-
-/** The shared menu items that do not give focus back yet. */
-const LOSES_FOCUS = new Set([
-  "Edit",
-  "Run migration plan",
-  "Manage dependencies",
-  "Manage credentials",
-  "Delete",
-]);
 
 /** Opens `item` from the menu `toggle` opens, all from the keyboard, then closes the dialog with Escape. */
 const openAndClose = async (page: Page, toggle: Locator, item: string) => {
@@ -58,7 +44,6 @@ test.describe("Application inventory row kebab", () => {
     "Delete",
   ]) {
     test(`${item} gives focus back to the kebab`, async ({ page }) => {
-      test.fail(LOSES_FOCUS.has(item), FOCUS_LOST);
       await gotoWorld(page, "/applications");
       await waitForInventory(page);
       await openAndClose(page, rowActions(rowByText(page, APPLICATION)), item);
@@ -90,7 +75,6 @@ test.describe("Application details Actions menu", () => {
     "Delete",
   ]) {
     test(`${item} gives focus back to the Actions toggle`, async ({ page }) => {
-      test.fail(LOSES_FOCUS.has(item), FOCUS_LOST);
       await gotoWorld(page, "/applications/1");
       await expect(mainHeading(page)).toHaveText(APPLICATION);
       await openAndClose(

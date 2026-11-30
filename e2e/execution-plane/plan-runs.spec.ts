@@ -245,12 +245,12 @@ test.describe("Plan run detail", () => {
         }),
       })
     ).toContainText("Archetype, target profile and application skills");
-    // Links keep their own query, with the run as origin.
+    // Links keep their own query.
     await expect(
       table
         .getByRole("heading", { name: "Every stage: Claims Processing" })
         .getByRole("link")
-    ).toHaveAttribute("href", /\/applications\/\d+\?tab=skills&from=run-1$/);
+    ).toHaveAttribute("href", /\/applications\/\d+\?tab=skills$/);
     await expect(table.getByRole("checkbox")).toHaveCount(0);
   });
 

@@ -3,7 +3,13 @@ import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { Agent, MigrationPlan, ModelProjection } from "@app/agentic";
-import { agenticError, stubAgentic } from "@app/test-config/agentic-stubs";
+import {
+  agenticError,
+  defaultReply,
+  recordAgenticWrites,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -305,6 +311,70 @@ describe("MigrationPlansPage", () => {
     expect(
       await within(dialog).findByText("Inventory Service")
     ).toBeInTheDocument();
+  });
+
+  describe("modals opened from the row kebab", () => {
+    /** Not run and not used by a target profile, so Delete is enabled. */
+    const unusedPlan: MigrationPlan = {
+      ...basePlan,
+      id: "2",
+      name: "Unused plan",
+      migrationPaths: [],
+      applicationImpact: { matching: 0, applications: [] },
+      runCount: 0,
+    };
+    // Hidden too: an open modal hides the page from the accessibility tree.
+    const kebabIn = (plan: HTMLElement) =>
+      within(plan).getByRole("button", { name: /Kebab toggle/, hidden: true });
+
+    it("returns focus to the row kebab when Edit or Run migration plan closes", async () => {
+      const user = userEvent.setup();
+      useEndpoints({});
+      renderList();
+      // Closing the wizard refetches the list, which renders a new kebab.
+      const toggle = async () => kebabIn(await row("Java EE to Quarkus"));
+      for (const item of ["actions.edit", "agentic.execution.startMigration"]) {
+        await chooseFromMenu(user, await toggle(), item);
+        await screen.findByRole("dialog");
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await waitFor(async () => expect(await toggle()).toHaveFocus());
+      }
+    });
+
+    it("returns focus to the row kebab when Delete is cancelled", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ plans: [unusedPlan] });
+      renderList();
+      const toggle = kebabIn(await row("Unused plan"));
+      await chooseFromMenu(user, toggle, "actions.delete");
+      const dialog = await screen.findByRole("dialog");
+      await user.click(
+        within(dialog).getByRole("button", { name: "actions.cancel" })
+      );
+      expect(toggle).toHaveFocus();
+    });
+
+    it("moves focus to Create migration plan once a delete is confirmed", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ plans: [basePlan, unusedPlan] });
+      const writes = recordAgenticWrites(server, "plans", {
+        delete: defaultReply,
+      });
+      renderList();
+      const toggle = kebabIn(await row("Unused plan"));
+      await chooseFromMenu(user, toggle, "actions.delete");
+      const dialog = await screen.findByRole("dialog");
+      within(dialog).getByRole("button", { name: "actions.delete" }).focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(writes.delete).toEqual(["2"]));
+      expect(
+        screen.getByRole("button", {
+          name: "agentic.plan.createTitle",
+          hidden: true,
+        })
+      ).toHaveFocus();
+    });
   });
 
   it("disables Run migration plan with the reason", async () => {

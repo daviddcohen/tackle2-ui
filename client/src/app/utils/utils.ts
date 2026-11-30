@@ -303,15 +303,6 @@ export function isNotEmptyString(value: string | undefined | null): boolean {
   return value !== undefined && value !== null && value.trim() !== "";
 }
 
-export const openModalAfterMenuClose = (openModal: () => void) => {
-  window.setTimeout(() => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-    openModal();
-  }, 0);
-};
-
 /** Whether two id lists hold the same ids, in any order; a repeated id counts once. */
 export const isSameSet = (a: string[], b: string[]): boolean => {
   const setB = new Set(b);

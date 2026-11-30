@@ -6,7 +6,6 @@ import {
   ManageSkillsTarget,
   useCanManageSkills,
 } from "@app/pages/agentic/components/manage-skills-modal";
-import { openModalAfterMenuClose } from "@app/utils/utils";
 
 import { ApplicationAction } from "../../application-actions/use-application-actions";
 import { DecoratedApplication } from "../../useDecoratedApplications";
@@ -37,7 +36,7 @@ export const useManageApplicationSkills = () => {
       canManageSkills && {
         title: t("agentic.skill.manageSkills.title"),
         itemKey: "manageSkills",
-        onClick: () => openModalAfterMenuClose(() => open(application)),
+        onClick: () => open(application),
       },
     modal: canManageSkills && (
       <ManageSkillsModal target={target} onClose={() => setTarget(null)} />

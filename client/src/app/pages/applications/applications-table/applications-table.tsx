@@ -936,6 +936,7 @@ export const ApplicationsTable: FC = () => {
                       <OverflowActionMenu
                         toggleId="row-actions"
                         toggleAriaLabel={t("actions.rowActions")}
+                        shouldFocusToggleOnSelect
                         items={addSeparatorForOverflow(
                           (index, isShared) => ({
                             isSeparator: true,

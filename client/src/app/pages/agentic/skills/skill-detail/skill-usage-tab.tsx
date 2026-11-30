@@ -24,7 +24,6 @@ import {
 import { Archetype } from "@app/api/models";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ConditionalTableBody } from "@app/components/TableControls";
-import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import {
   SkillLinkTo,
   SkillOriginList,
@@ -76,11 +75,6 @@ export interface SkillUsageTabProps {
    * own query and hash.
    */
   linkTo: SkillLinkTo;
-  /**
-   * The same, plus `?from=` this skill (for entity pages that read it), then
-   * an optional `#hash`.
-   */
-  childLinkTo: (path: string, hash?: string) => LinkTarget;
 }
 
 /**
@@ -101,7 +95,7 @@ export const SkillUsageTab: React.FC<SkillUsageTabProps> = (props) => (
       isLoading={props.isLoadingCollections}
       isError={props.isCollectionsError}
       agents={props.agents}
-      childLinkTo={props.childLinkTo}
+      linkTo={props.linkTo}
     />
     <UsedInPlansSection
       skill={props.skill}
@@ -109,7 +103,6 @@ export const SkillUsageTab: React.FC<SkillUsageTabProps> = (props) => (
       isLoading={props.isLoadingPlans}
       error={props.plansError}
       linkTo={props.linkTo}
-      childLinkTo={props.childLinkTo}
     />
   </DetailSections>
 );
@@ -189,8 +182,8 @@ const InCollectionsSection: React.FC<{
   isLoading: boolean;
   isError: boolean;
   agents: Agent[] | undefined;
-  childLinkTo: (path: string, hash?: string) => LinkTarget;
-}> = ({ collections, isLoading, isError, agents, childLinkTo }) => {
+  linkTo: SkillLinkTo;
+}> = ({ collections, isLoading, isError, agents, linkTo }) => {
   const { t } = useTranslation();
   const hasRows = collections != null && collections.length > 0;
   const collectionPath = (id: string) =>
@@ -205,8 +198,9 @@ const InCollectionsSection: React.FC<{
     if (using.length === 1)
       return (
         <Link
-          {...childLinkTo(
-            generatePath(DevPaths.agentDetails, { agentId: using[0].id })
+          {...linkTo(
+            generatePath(DevPaths.agentDetails, { agentId: using[0].id }),
+            ""
           )}
         >
           {using[0].name}
@@ -214,7 +208,7 @@ const InCollectionsSection: React.FC<{
       );
     return (
       <CountLink
-        to={childLinkTo(collectionPath(collection.id), `#${USED_BY_AGENTS_ID}`)}
+        to={linkTo(collectionPath(collection.id), `#${USED_BY_AGENTS_ID}`)}
       >
         {t("agentic.skillCollection.agentCount", { count: using.length })}
       </CountLink>
@@ -259,7 +253,7 @@ const InCollectionsSection: React.FC<{
               {(collections ?? []).map((collection) => (
                 <Tr key={collection.id}>
                   <Td dataLabel={t("agentic.entity.skillCollection")}>
-                    <Link {...childLinkTo(collectionPath(collection.id))}>
+                    <Link {...linkTo(collectionPath(collection.id), "")}>
                       {collection.name}
                     </Link>
                   </Td>
@@ -295,8 +289,7 @@ const UsedInPlansSection: React.FC<{
   isLoading: boolean;
   error: unknown;
   linkTo: SkillLinkTo;
-  childLinkTo: (path: string) => LinkTarget;
-}> = ({ skill, plans, isLoading, error, linkTo, childLinkTo }) => {
+}> = ({ skill, plans, isLoading, error, linkTo }) => {
   const { t } = useTranslation();
   const count = plans?.length;
   // Application attachments reach a plan only when it runs, so the list
@@ -353,10 +346,11 @@ const UsedInPlansSection: React.FC<{
         {plans.map(({ plan, placements }) => {
           const planLink = (
             <Link
-              {...childLinkTo(
+              {...linkTo(
                 generatePath(DevPaths.migrationPlanDetails, {
                   planId: String(plan.id),
-                })
+                }),
+                ""
               )}
             >
               {plan.name}
@@ -421,10 +415,11 @@ const UsedInPlansSection: React.FC<{
                             components={{
                               agentLink: (
                                 <Link
-                                  {...childLinkTo(
+                                  {...linkTo(
                                     generatePath(DevPaths.agentDetails, {
                                       agentId: agent.id,
-                                    })
+                                    }),
+                                    ""
                                   )}
                                 />
                               ),

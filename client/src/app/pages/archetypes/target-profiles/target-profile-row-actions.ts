@@ -14,12 +14,12 @@ export type TargetProfileRowAction =
 export const CREATE_BUTTON_ID = "create-target-profile";
 export const EMPTY_STATE_CREATE_BUTTON_ID = "create-target-profile-empty-state";
 
+/**
+ * The row's actions cell. A row kebab is found again by this id when a
+ * re-render replaced it (`useReturnFocus`).
+ */
 export const rowActionsCellId = (profileId: number) =>
   `target-profile-${profileId}-actions`;
-
-/** Where focus goes back to when a row's modal closes: the row's kebab. */
-export const rowKebabSelector = (profile: TargetProfile) =>
-  `#${rowActionsCellId(profile.id)} button`;
 
 export interface TargetProfileRowActionsOptions {
   t: TFunction;

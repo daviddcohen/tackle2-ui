@@ -12,7 +12,6 @@ import {
   Form,
   ModalBody,
   ModalFooter,
-  ModalHeader,
   Skeleton,
   Stack,
 } from "@patternfly/react-core";
@@ -37,10 +36,6 @@ import {
   getAxiosErrorMessage,
   isValidStandardUrl,
 } from "@app/utils/utils";
-
-/** Ids of the form's modal title and description, for the Modal that hosts the form. */
-export const PROVIDER_FORM_TITLE_ID = "provider-form-title";
-export const PROVIDER_FORM_DESCRIPTION_ID = "provider-form-description";
 
 export const PROVIDER_TYPES: readonly ProviderType[] = [
   "anthropic",
@@ -271,21 +266,6 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
 
   return (
     <>
-      <ModalHeader
-        labelId={PROVIDER_FORM_TITLE_ID}
-        descriptorId={PROVIDER_FORM_DESCRIPTION_ID}
-        title={
-          provider ? t("agentic.provider.edit") : t("agentic.provider.create")
-        }
-        description={
-          !provider
-            ? t("agentic.provider.createDescription")
-            : provider.verificationStatus === "verified"
-              ? t("agentic.provider.editVerifiedDescription")
-              : // the status alert already says to save to verify it again
-                t("agentic.provider.editDescription")
-        }
-      />
       <ModalBody>
         {statusAlert ? (
           <Stack hasGutter>
