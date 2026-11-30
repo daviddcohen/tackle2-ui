@@ -1,10 +1,12 @@
 /**
  * The one skill resolver of the agentic mock server, keyed by stage. The plan
- * preview (`POST /plans/skills/resolve`), the application migration view, run
+ * preview (`POST /hub/agentic/workflows/skills/resolve`), the application
+ * migration view, run
  * creation (and the seeded runs), the skill page plans list and the plan
  * check all read it, so they cannot disagree.
  *
- * Rules (docs/agentic-handoff.md, "Skill resolution"):
+ * Rules (the proposed `workflowSkillsResolve` route, `docs/agentic-handoff.md`
+ * section 5):
  * - A stage gets its agent's own skills and the skills of the collections
  *   that agent uses. Only that stage: nothing is pooled across stages.
  * - Every stage also gets the context skills, listed once in an `everyStage`

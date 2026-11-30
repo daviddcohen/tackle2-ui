@@ -21,7 +21,7 @@ import {
 test.describe("Providers list", () => {
   test.beforeEach(async ({ page }) => {
     await gotoWorld(page, "/providers", { role: "admin" });
-    // Every Model references a Provider by id (data-foundation), so the fixtures
+    // Every Model references a Provider by id, so the fixtures
     // include one Provider per Model brand.
     await expect(dataRows(page)).toHaveCount(5);
   });
@@ -113,7 +113,8 @@ test.describe("Providers list", () => {
     await expect(dialog(page)).toContainText("Create model provider");
   });
 
-  // Regression guard: providers.tsx Delete has no in-use guard and mock DELETE /providers/:id has no 409; models keep a dangling provider name
+  // Guards: Delete is held for a provider that models use, so no model is left with a
+  // provider that no longer exists.
   test("a provider referenced by models cannot be deleted", async ({
     page,
   }) => {
@@ -134,7 +135,7 @@ test.describe("Provider form", () => {
     // Time flows as usual; a test moves it on to see the list poll.
     await page.clock.install();
     await gotoWorld(page, "/providers", { role: "admin" });
-    // Every Model references a Provider by id (data-foundation), so the fixtures
+    // Every Model references a Provider by id, so the fixtures
     // include one Provider per Model brand.
     await expect(dataRows(page)).toHaveCount(5);
     await main(page)
@@ -157,7 +158,7 @@ test.describe("Provider form", () => {
     await expect(submit).toBeEnabled();
   });
 
-  // Regression guard: provider-form.tsx sets validated='error' whenever the value is empty, so both inputs are red as soon as the modal opens
+  // Guards: an untouched provider form shows no field in error.
   test("pristine form does not show fields in error state", async ({
     page,
   }) => {
@@ -174,7 +175,8 @@ test.describe("Provider form", () => {
     await expect(rowByText(page, "QA Provider")).toContainText("Pending");
   });
 
-  // Regression guard: useFetchProviders has no refetchInterval (models poll every 3s); status stays Pending until the page is revisited
+  // Guards: the providers list polls, so a new provider moves from Pending to Verified
+  // without a reload.
   test("new provider status updates to Verified without a manual refresh", async ({
     page,
   }) => {
@@ -190,7 +192,7 @@ test.describe("Provider form", () => {
       .toContain("Verified");
   });
 
-  // Regression guard: provider-form.tsx uses useState instead of react-hook-form + yup; no duplicateNameCheck
+  // Guards: the provider form rejects a name another provider has.
   test("duplicate provider names are rejected", async ({ page }) => {
     await field(dialog(page), "Name").fill("Anthropic Production");
     await field(dialog(page), "API endpoint").fill("https://qa.example.com/v1");
@@ -199,7 +201,7 @@ test.describe("Provider form", () => {
     ).toBeDisabled();
   });
 
-  // Regression guard: provider-form.tsx only checks endpoint is non-empty
+  // Guards: the endpoint must be a valid URL, not only filled in.
   test("endpoint must be a valid URL", async ({ page }) => {
     await field(dialog(page), "Name").fill("QA Bad URL");
     await field(dialog(page), "API endpoint").fill("not a url");
@@ -208,7 +210,7 @@ test.describe("Provider form", () => {
     ).toBeDisabled();
   });
 
-  // Regression guard: provider-form.tsx <Form> has no onSubmit and the primary button is not type=submit
+  // Guards: Enter in a field submits the provider form.
   test("Enter in a field submits the form", async ({ page }) => {
     await field(dialog(page), "Name").fill("QA Enter");
     await field(dialog(page), "API endpoint").fill("https://qa.example.com/v1");

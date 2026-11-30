@@ -127,8 +127,8 @@ test.describe("Plan run approval", () => {
     );
   });
 
-  // Regression guard: plan-run-detail offers Approve for any AwaitingApproval stage, stage-run-detail only
-  // when stage.requiresApproval; Migrate (requiresApproval=false) shows no action on its own page.
+  // Guards: the stage run page offers Approve for every stage the plan run page does,
+  // including Migrate, whose plan stage does not ask for approval.
   test("stage run detail offers approval whenever the run detail does", async ({
     page,
   }) => {

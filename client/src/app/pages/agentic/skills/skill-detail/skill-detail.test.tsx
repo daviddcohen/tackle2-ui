@@ -91,7 +91,7 @@ const collections: SkillCollection[] = [
   },
 ];
 
-/** GET /skills/1/plans: the server's plan skill resolution, in plan name order. */
+/** GET /hub/agentic/skills/1/workflows: the server's plan skill resolution, in plan name order. */
 const skillPlans: SkillPlan[] = [
   {
     plan: { id: "1", name: ".NET Framework to .NET 8" },
@@ -1013,7 +1013,7 @@ describe("SkillDetail, Usage tab", () => {
   });
 
   it("says the plans are not available when the server has no endpoint for them", async () => {
-    // A backend without the endpoint answers 404 (hand-off doc, step 8).
+    // A backend without the endpoint answers 404.
     useEndpoints({ plans: agenticError(404) });
     renderPage("/skills/1?tab=usage");
 

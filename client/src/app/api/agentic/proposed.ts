@@ -54,7 +54,8 @@ export interface RunUsage {
 }
 
 /**
- * `AgentRunStatus` with the proposed typed usage (PR 282) and
+ * `AgentRunStatus` with the proposed typed usage (`konveyor/agentic-controller`
+ * PR 282) and
  * `displayName` (`entityDescriptions`): the name the Hub gives a run it
  * numbers ("Test run #9001"). Absent, a run is shown by its name.
  */
@@ -257,8 +258,9 @@ export interface WorkflowRunSessionMessage {
  * - `startTime`, `completionTime`: the stage AgentRun's, so a list of runs
  *   needs no AgentRun reads. Absent, the times come from the AgentRun.
  * - `awaitingDecision` (`stageApproval`): the stage waits for a decision on
- *   a permission request, parked durably since `since` (hand-off design
- *   question A). Read only while `stageApproval` is on.
+ *   a permission request, parked durably since `since`
+ *   (`docs/agentic-handoff.md` section 6A). Read only while `stageApproval`
+ *   is on.
  * - `approvedAt` (`stageApproval`): when the decision approved it.
  * - `commits` (`runResults`): what the stage pushed.
  * - `sessionMessages` (`agentRunTranscript`): the stage's ACP session so

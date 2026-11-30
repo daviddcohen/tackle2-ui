@@ -1133,7 +1133,7 @@ describe("execution: one source of truth", () => {
   });
 });
 
-describe("prototype scenarios", () => {
+describe("mock scenarios", () => {
   it("answers every read with 503 under apiError", async () => {
     setMockWorld({ apiError: true });
     expect(await statusOf(getSkills())).toBe(503);

@@ -65,7 +65,7 @@ The agentic migration UI for tackle2-ui, on the Hub's agentic API (section 2) wi
   (`servedByMock` in `client/src/app/agentic/capabilities.ts`) work only in a development bundle
   (`process.env.NODE_ENV === "development"`, as `client/src/index.tsx` starts the mock).
 - **Dev server:** `AGENTIC_ENABLED` defaults to `true` when `MOCK` stubs the `agentic` group
-  (`client/config/rspack.dev.mts`), for the mock demo.
+  (`client/config/rspack.dev.mts`), for development against the mock.
 - **`AGENTIC_STEER_ENABLED`** has no effect: this UI has no steering (section 10).
 
 ### The capability model in five lines
@@ -840,11 +840,11 @@ Also for upstream, outside the series:
 
 These stay in the fork and are left out of every upstream PR:
 
-- the fork's notes in `CLAUDE.md` and `AGENTS.md` (the branch section and the "Product context" section);
+- the fork's notes in `CLAUDE.md` and `AGENTS.md` (the branch section and the "Product context" section), and the
+  "Agentic migration UI (this fork)" section of `README.md`;
 - the `MOCK`-derived `AGENTIC_ENABLED` default of the dev server (`client/config/rspack.dev.mts`);
 - the task details breadcrumb to the application details page, which goes with PR 4, not with PR 2 (upstream still
-  has the drawer and `?activeItem=`);
-- the GitHub Pages demo: a fork-only branch, with the base-path commits it needs in its history.
+  has the drawer and `?activeItem=`).
 
 Upstream decides on:
 
@@ -854,7 +854,7 @@ Upstream decides on:
 
 ## 12. Real-Hub behaviour differences
 
-With `MOCK=stub`, every capability is on and the demo shows every surface. On today's Hub, every capability is off.
+With `MOCK=stub`, every capability is on and the mock shows every surface. On today's Hub, every capability is off.
 The mock answers in the Hub's wire format and with the Hub's semantics (section 9), so the error and naming behaviour
 below is the same in both. "Checked" means checked on a local Hub at the commits named at the top of this document.
 Section 3 lists every key. The table shows what a user notices first.

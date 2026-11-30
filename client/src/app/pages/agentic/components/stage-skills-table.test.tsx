@@ -541,7 +541,7 @@ describe("StageSkillsTable", () => {
     ).toBeVisible();
   });
 
-  it("gives every Every stage title the same subtitle in a run, after the application", () => {
+  it('gives every "Every stage" title the same subtitle in a run, after the application', () => {
     renderTable();
     for (const name of ["Claims Processing", "Underwriting Workbench"]) {
       const titleRow = screen

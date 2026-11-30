@@ -104,7 +104,7 @@ const withEndpoint = async (request: ModelRequest): Promise<ModelRequest> => {
 };
 
 /**
- * Creates a Gateway with the adapter defaults (`toNewGatewaySpec`). Its
+ * Creates a Gateway with the new-model defaults (`toNewGatewaySpec`). Its
  * credential must be a Hub identity the Hub turns into the Secret, so a
  * create needs `modelCredentials`; without it the UI offers no Create.
  */

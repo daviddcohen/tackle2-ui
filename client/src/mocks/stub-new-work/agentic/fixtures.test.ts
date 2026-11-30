@@ -26,7 +26,7 @@ import { migrationPathsOf } from "./skill-resolution";
 const ids = <T extends { id: number | string }>(items: T[]) =>
   new Set<number | string>(items.map((item) => item.id));
 
-describe("agentic prototype fixtures", () => {
+describe("agentic mock fixtures", () => {
   const archetypes = Object.values(mockArchetypes);
   const targetProfiles = archetypes.flatMap(
     (archetype) => archetype.profiles ?? []

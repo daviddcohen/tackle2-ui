@@ -166,7 +166,7 @@ export const toGatewaySpec = (
 };
 
 /**
- * The spec of a new Gateway: `toGatewaySpec` over the adapter defaults
+ * The spec of a new Gateway: `toGatewaySpec` over the new-model defaults
  * (`DEFAULT_CONTEXT_WINDOW`), with no `credentialRef`: on create the
  * credential is the proposed `identity`, from which the Hub makes the
  * Secret (`modelCredentials`; without it the UI does not offer Create).

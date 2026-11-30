@@ -308,7 +308,7 @@ const handlers = [
     if (world.apiError) {
       return res(
         ctx.status(503),
-        ctx.json({ message: "The prototype API dependency is unavailable." })
+        ctx.json({ message: "The applications API dependency is unavailable." })
       );
     }
     const applications = selectPortfolio(mockApplicationArray);
@@ -329,7 +329,7 @@ const handlers = [
     if (world.apiError) {
       return res(
         ctx.status(503),
-        ctx.json({ message: "The prototype API dependency is unavailable." })
+        ctx.json({ message: "The applications API dependency is unavailable." })
       );
     }
     if (mockApplication) {

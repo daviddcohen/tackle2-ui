@@ -1,7 +1,7 @@
 /**
  * Hub semantics for one agentic resource collection (`/hub/agentic/<plural>`),
- * as the real Hub answers (tackle2-hub `internal/api/agentic.go`, verified
- * against a running Hub in realhub/smoke-result.txt):
+ * as the real Hub answers (tackle2-hub `internal/api/agentic.go`, checked
+ * against a running Hub):
  *
  * - GET list: 200 with every item, each with `kind` and `apiVersion`. Agents
  *   and workflows take `?filter=managed:true|false`; another value is 400.

@@ -90,7 +90,7 @@ test("a run with an excluded skill: skills, context and the skill loader agree",
   expect(excluded).toHaveLength(1);
   expect(used.length).toBeGreaterThan(0);
 
-  // Feature 2's Skills by stage and feature 3's Context column, side by side.
+  // The Skills by stage section and the Stages table's Context column, side by side.
   await expect(
     main(page).getByRole("heading", { level: 2, name: "Skills by stage" })
   ).toBeVisible();

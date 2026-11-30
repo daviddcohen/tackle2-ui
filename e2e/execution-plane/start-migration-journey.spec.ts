@@ -1,5 +1,6 @@
 /**
- * Journey 1 (configured): pick apps -> preflight -> start -> plan run detail, all via clicks.
+ * The start journey (configured scenario): pick apps -> preflight -> start ->
+ * plan run detail, all via clicks.
  * Customer Management (Java EE Application) has two target profiles with a
  * migration plan, so with "Use the migration plan of each target profile" the
  * journey picks the one it runs on (Quarkus 3.x, Java EE to Quarkus).
@@ -138,8 +139,8 @@ test.describe("Start migration journey", () => {
     );
   });
 
-  // Regression guard: with "Use the migration plan of each target profile", each app resolves to its own Plan but the mock creates a
-  // single PlanRun for the first Plan whose archetype matches ANY selected app.
+  // Guards: with "Use the migration plan of each target profile", each application runs on
+  // the plan the preflight resolved for it.
   test("recommended Plan run matches the Plan resolved in preflight", async ({
     page,
   }) => {
@@ -181,7 +182,7 @@ test.describe("Start migration journey", () => {
     );
   });
 
-  // Regression guard: list rows show raw fixture status; detail rows are re-projected by scenario.
+  // Guards: a new run shows the same status in the Plan runs list and on its detail page.
   test("new run shows the same status in the Plan Runs list and the run detail", async ({
     page,
   }) => {
