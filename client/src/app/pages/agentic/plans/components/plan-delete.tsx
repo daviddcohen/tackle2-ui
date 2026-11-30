@@ -3,6 +3,7 @@ import { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { MigrationPlan } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import { useDeleteMigrationPlanMutation } from "@app/queries/agentic";
 
@@ -11,12 +12,21 @@ import { useDeleteMigrationPlanMutation } from "@app/queries/agentic";
  * the detail Actions menu say the same thing. In the server's order: a plan
  * with runs, then a plan that target profiles use (with how many
  * applications it can migrate, when it has any). Usage the server did not
- * report blocks the delete.
+ * report blocks the delete. Without `targetProfilePlans` no target profile
+ * can use a plan, so only its runs are checked.
  */
 export const getPlanDeleteBlocker = (
   plan: MigrationPlan,
   t: TFunction
 ): string | undefined => {
+  if (!capabilities.targetProfilePlans) {
+    if (plan.runCount == null) {
+      return t("agentic.common.usageUnchecked");
+    }
+    return plan.runCount > 0
+      ? t("agentic.plan.deleteUsedByRuns", { count: plan.runCount })
+      : undefined;
+  }
   if (
     plan.runCount == null ||
     plan.applicationImpact == null ||

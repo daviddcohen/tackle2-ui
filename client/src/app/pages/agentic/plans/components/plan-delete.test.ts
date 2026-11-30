@@ -1,6 +1,7 @@
 import { TFunction } from "i18next";
 
 import { MigrationPlan } from "@app/agentic";
+import { withCapabilities } from "@app/test-config/capabilities";
 
 import { getPlanDeleteBlocker } from "./plan-delete";
 
@@ -68,5 +69,43 @@ describe("getPlanDeleteBlocker", () => {
     expect(getPlanDeleteBlocker(shared, t)).toBe(
       `agentic.plan.deleteAssigned ${JSON.stringify({ count: 2, profiles })}`
     );
+  });
+
+  describe("without target profile plans on the server", () => {
+    beforeEach(() => withCapabilities({ targetProfilePlans: false }));
+
+    it("checks the runs only", () => {
+      // The Hub reports neither target profiles nor applications.
+      const hubPlan: MigrationPlan = {
+        ...plan,
+        migrationPaths: undefined,
+        applicationImpact: undefined,
+      };
+      expect(getPlanDeleteBlocker(hubPlan, t)).toBeUndefined();
+      expect(getPlanDeleteBlocker({ ...hubPlan, runCount: 2 }, t)).toBe(
+        'agentic.plan.deleteUsedByRuns {"count":2}'
+      );
+      expect(getPlanDeleteBlocker({ ...hubPlan, runCount: undefined }, t)).toBe(
+        "agentic.common.usageUnchecked"
+      );
+    });
+
+    it("ignores target profiles even when the plan carries them", () => {
+      expect(
+        getPlanDeleteBlocker(
+          {
+            ...plan,
+            migrationPaths: [
+              {
+                archetype: { id: 1, name: "Java EE Application" },
+                targetProfile: { id: 12, name: "OpenJDK 21 on OpenShift" },
+              },
+            ],
+            applicationImpact: { matching: 3 },
+          },
+          t
+        )
+      ).toBeUndefined();
+    });
   });
 });

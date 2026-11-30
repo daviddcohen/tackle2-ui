@@ -1,25 +1,17 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Link, generatePath } from "react-router-dom";
 import {
   Button,
   ButtonVariant,
   Content,
-  Icon,
   PageSection,
-  Stack,
-  StackItem,
   Toolbar,
   ToolbarContent,
   ToolbarGroup,
   ToolbarItem,
-  Tooltip,
 } from "@patternfly/react-core";
-import { ExclamationTriangleIcon } from "@patternfly/react-icons";
-import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import {
   ActionsColumn,
-  IAction,
   Table,
   Tbody,
   Td,
@@ -28,16 +20,17 @@ import {
   Tr,
 } from "@patternfly/react-table";
 
-import { DevPaths } from "@app/Paths";
-import {
-  ConfigurationCheck,
-  MigrationPlan,
-  getPlanConfigurationChecks,
-} from "@app/agentic";
+import { TablePersistenceKeyPrefix } from "@app/Constants";
+import { MigrationPlan, getPlanConfigurationChecks } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
-import { FilterToolbar, FilterType } from "@app/components/FilterToolbar";
+import {
+  FilterCategory,
+  FilterToolbar,
+  FilterType,
+} from "@app/components/FilterToolbar";
 import { NoDataEmptyState } from "@app/components/NoDataEmptyState";
 import { PageHeader } from "@app/components/PageHeader";
 import { SimplePagination } from "@app/components/SimplePagination";
@@ -46,90 +39,25 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
-import {
-  deleteActionProps,
-  disabledActionProps,
-  managedActionProps,
-} from "@app/components/action-props";
 import { useLocalTableControls } from "@app/hooks/table-controls";
-import { LinkTarget, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
+import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
-import {
-  useFetchAgents,
-  useFetchMigrationPlans,
-  useFetchModels,
-} from "@app/queries/agentic";
+import { useFetchMigrationPlans } from "@app/queries/agentic";
 import { agenticWorkflowsWriteScopes } from "@app/scopes";
-import { universalComparator } from "@app/utils/utils";
 
 import { useRunMigrationPlanLauncher } from "../components/run-migration-plan-launcher";
 
+import { useDeletePlanDialog } from "./components/plan-delete";
 import {
-  getPlanDeleteBlocker,
-  useDeletePlanDialog,
-} from "./components/plan-delete";
-import { getRunBlocker, preflightPlanOf } from "./components/plan-run-blocker";
-import { TargetProfilesCell } from "./components/target-profiles-cell";
+  archetypeFilterOptions,
+  matchesArchetypeFilter,
+  planNameValue,
+} from "./components/plan-filters";
+import { PlanNameCell } from "./components/plan-name-cell";
+import { TargetProfilesCell } from "./components/target-profiles";
+import { useLoadedAgentsAndModels } from "./components/use-loaded-agents-and-models";
+import { usePlanRowActions } from "./components/use-plan-row-actions";
 import { PlanWizard } from "./plan-wizard/plan-wizard";
-
-type LinkTo = (pathname: string) => LinkTarget;
-
-/** Page-unique id of a row menu item, so its disabled reason shows on focus. */
-const rowActionId = (plan: MigrationPlan, action: string) =>
-  `migration-plans-table-row-${plan.id}-${action}`;
-
-/** Archetype filter value of the plans no target profile uses. */
-const NOT_ASSIGNED = "notAssigned";
-
-/**
- * Name with the attention marker: a warning icon after the name
- * whose tooltip names each failing check. The icon is joined to the name
- * with a non-breaking space so it wraps with the last word (plans residual).
- */
-const PlanNameCell: React.FC<{
-  plan: MigrationPlan;
-  issues: ConfigurationCheck[];
-  linkTo: LinkTo;
-}> = ({ plan, issues, linkTo }) => {
-  const { t } = useTranslation();
-  const details = issues.map((check) => t(check.detailKey, check.detailValues));
-  return (
-    <>
-      <Link
-        {...linkTo(
-          generatePath(DevPaths.migrationPlanDetails, { planId: plan.id })
-        )}
-      >
-        {plan.name}
-      </Link>
-      {details.length > 0 && (
-        // No break between the name and the icon: the non-breaking spaces
-        // and the icon sit in one nowrap span (plans residual).
-        <span className={textStyles.textNowrap}>
-          {"\u00a0\u00a0"}
-          <Tooltip
-            position="right"
-            content={
-              details.length === 1 ? (
-                details[0]
-              ) : (
-                <Stack>
-                  {details.map((detail) => (
-                    <StackItem key={detail}>{detail}</StackItem>
-                  ))}
-                </Stack>
-              )
-            }
-          >
-            <Icon status="warning" isInline aria-label={details.join(". ")}>
-              <ExclamationTriangleIcon />
-            </Icon>
-          </Tooltip>
-        </span>
-      )}
-    </>
-  );
-};
 
 const MigrationPlansPage: React.FC = () => {
   const { t } = useTranslation();
@@ -150,52 +78,46 @@ const MigrationPlansPage: React.FC = () => {
     null
   );
 
-  const { migrationPlans, isFetching, fetchError, refetch } =
-    useFetchMigrationPlans();
-  const {
-    agents,
-    isLoading: isLoadingAgents,
-    fetchError: agentsFetchError,
-  } = useFetchAgents();
-  const {
-    models,
-    isLoading: isLoadingModels,
-    fetchError: modelsFetchError,
-  } = useFetchModels();
-  // The marker needs both secondary queries: no marker until they load.
-  const canCheckConfiguration =
-    !isLoadingAgents &&
-    !isLoadingModels &&
-    agentsFetchError == null &&
-    modelsFetchError == null;
+  const { migrationPlans, isFetching, fetchError } = useFetchMigrationPlans();
+  // The marker needs both secondary lists: no marker until they load, and
+  // none if either fails.
+  const { agents, models } = useLoadedAgentsAndModels();
   const issuesOf = (plan: MigrationPlan) =>
-    canCheckConfiguration
+    agents != null && models != null
       ? getPlanConfigurationChecks(plan, agents, models).filter(
           (check) => check.status === "issue"
         )
       : [];
 
-  // The archetypes of the target profiles that use the listed plans, by
-  // name: the filter matches what the Target profiles column shows.
-  const archetypeOptions = [
-    ...new Map(
-      migrationPlans.flatMap((plan) =>
-        (plan.migrationPaths ?? []).map(({ archetype }) => [
-          archetype.id,
-          archetype,
-        ])
-      )
-    ).values(),
-  ]
-    .sort((a, b) => universalComparator(a.name, b.name))
-    .map((archetype) => ({
-      value: String(archetype.id),
-      label: archetype.name,
-    }));
+  const filterCategories: FilterCategory<MigrationPlan, string>[] = [
+    {
+      categoryKey: "name",
+      title: t("terms.name"),
+      type: FilterType.search,
+      placeholderText: t("agentic.plan.filterByName"),
+      getItemValue: planNameValue,
+    },
+    // Without target profile plans no plan reports its archetypes.
+    ...(capabilities.targetProfilePlans
+      ? [
+          {
+            categoryKey: "archetype",
+            title: t("terms.archetype"),
+            type: FilterType.multiselect,
+            placeholderText: t("agentic.plan.filterByArchetype"),
+            selectOptions: archetypeFilterOptions(
+              migrationPlans,
+              t("agentic.execution.notAssigned")
+            ),
+            matcher: matchesArchetypeFilter,
+          },
+        ]
+      : []),
+  ];
 
   const tableControls = useLocalTableControls({
     persistTo: "urlParams",
-    persistenceKeyPrefix: "plans",
+    persistenceKeyPrefix: TablePersistenceKeyPrefix.plans,
     tableName: "migration-plans-table",
     idProperty: "id",
     dataNameProperty: "name",
@@ -204,43 +126,21 @@ const MigrationPlansPage: React.FC = () => {
       name: t("terms.name"),
       targetProfiles: t("terms.targetProfiles"),
     },
+    // Without target profile plans no plan reports them: rather than a
+    // column that reads Unavailable in every row, the column is left out.
+    forceNumRenderedColumns: capabilities.targetProfilePlans
+      ? undefined
+      : 1 + (hasRowActions ? 1 : 0),
     isFilterEnabled: true,
     isSortEnabled: true,
     isPaginationEnabled: true,
     hasActionsColumn: hasRowActions,
-    filterCategories: [
-      {
-        categoryKey: "name",
-        title: t("terms.name"),
-        type: FilterType.search,
-        placeholderText: t("agentic.plan.filterByName"),
-        getItemValue: (item) => item?.name || "",
-      },
-      {
-        categoryKey: "archetype",
-        title: t("terms.archetype"),
-        type: FilterType.multiselect,
-        placeholderText: t("agentic.plan.filterByArchetype"),
-        selectOptions: [
-          ...archetypeOptions,
-          { value: NOT_ASSIGNED, label: t("agentic.execution.notAssigned") },
-        ],
-        matcher: (filter: string, item: MigrationPlan) => {
-          // Unknown paths (not reported) match neither an archetype nor
-          // Not assigned.
-          const paths = item.migrationPaths;
-          if (paths == null) return false;
-          return filter === NOT_ASSIGNED
-            ? paths.length === 0
-            : paths.some(({ archetype }) => String(archetype.id) === filter);
-        },
-      },
-    ],
+    filterCategories,
     initialItemsPerPage: 10,
     sortableColumns: ["name"],
     initialSort: { columnKey: "name", direction: "asc" },
     getSortValues: (item) => ({
-      name: item?.name || "",
+      name: planNameValue(item),
     }),
     isLoading: isFetching,
   });
@@ -261,63 +161,20 @@ const MigrationPlansPage: React.FC = () => {
     expansionDerivedState: { isCellExpanded },
   } = tableControls;
 
-  // Edit, Run migration plan, a separator and Delete; each only with its scope.
-  const rowActions = (plan: MigrationPlan): IAction[] => [
-    ...(canManagePlans
-      ? [
-          {
-            title: t("actions.edit"),
-            onClick: () => {
-              setPlanToEdit(plan);
-              setIsWizardOpen(true);
-            },
-            ...managedActionProps(
-              plan.operatorManaged,
-              t("agentic.common.managedByKonveyor"),
-              undefined,
-              rowActionId(plan, "edit")
-            ),
-          },
-        ]
-      : []),
-    ...(launcher.open != null
-      ? [
-          {
-            title: t("agentic.execution.startMigration"),
-            onClick: () =>
-              launcher.open?.(
-                plan.applicationImpact?.applications ?? [],
-                preflightPlanOf(plan)
-              ),
-            ...disabledActionProps(
-              getRunBlocker(plan, canManagePlans, t),
-              "left",
-              rowActionId(plan, "run")
-            ),
-          },
-        ]
-      : []),
-    ...(canManagePlans
-      ? [
-          { isSeparator: true },
-          {
-            title: t("actions.delete"),
-            onClick: () => requestDelete(plan),
-            ...deleteActionProps(
-              plan.operatorManaged
-                ? t("agentic.common.managedByKonveyor")
-                : getPlanDeleteBlocker(plan, t),
-              rowActionId(plan, "delete")
-            ),
-          },
-        ]
-      : []),
-  ];
+  const rowActions = usePlanRowActions({
+    canManagePlans,
+    openRun: launcher.open,
+    onEdit: (plan) => {
+      setPlanToEdit(plan);
+      setIsWizardOpen(true);
+    },
+    onDelete: requestDelete,
+  });
 
+  // The plan mutations invalidate the plans list: closing refetches nothing.
   const closeWizard = () => {
     setIsWizardOpen(false);
     setPlanToEdit(null);
-    refetch();
   };
 
   return (
@@ -379,19 +236,21 @@ const MigrationPlansPage: React.FC = () => {
                 <Tr>
                   <TableHeaderContentWithControls {...tableControls}>
                     <Th {...getThProps({ columnKey: "name" })} />
-                    <Th
-                      {...getThProps({ columnKey: "targetProfiles" })}
-                      info={{
-                        popover: t("agentic.plan.targetProfilesHelp"),
-                        ariaLabel: t("agentic.plan.targetProfilesHelpLabel"),
-                        popoverProps: {
-                          closeBtnAriaLabel: t("actions.close"),
-                          "aria-label": t(
-                            "agentic.plan.targetProfilesHelpLabel"
-                          ),
-                        },
-                      }}
-                    />
+                    {capabilities.targetProfilePlans && (
+                      <Th
+                        {...getThProps({ columnKey: "targetProfiles" })}
+                        info={{
+                          popover: t("agentic.plan.targetProfilesHelp"),
+                          ariaLabel: t("agentic.plan.targetProfilesHelpLabel"),
+                          popoverProps: {
+                            closeBtnAriaLabel: t("actions.close"),
+                            "aria-label": t(
+                              "agentic.plan.targetProfilesHelpLabel"
+                            ),
+                          },
+                        }}
+                      />
+                    )}
                     {hasRowActions && (
                       <Th screenReaderText={t("actions.rowActions")} />
                     )}
@@ -451,16 +310,18 @@ const MigrationPlansPage: React.FC = () => {
                         </Td>
                         {/* The width sits on the cell: on a Th with info, PF
                             also applies it to the header text, which truncates. */}
-                        <Td
-                          {...getTdProps({ columnKey: "targetProfiles" })}
-                          width={50}
-                        >
-                          <TargetProfilesCell
-                            planName={plan.name}
-                            migrationPaths={plan.migrationPaths}
-                            linkTo={to}
-                          />
-                        </Td>
+                        {capabilities.targetProfilePlans && (
+                          <Td
+                            {...getTdProps({ columnKey: "targetProfiles" })}
+                            width={50}
+                          >
+                            <TargetProfilesCell
+                              planName={plan.name}
+                              migrationPaths={plan.migrationPaths}
+                              linkTo={to}
+                            />
+                          </Td>
+                        )}
                         {hasRowActions && (
                           <Td isActionCell>
                             <ActionsColumn

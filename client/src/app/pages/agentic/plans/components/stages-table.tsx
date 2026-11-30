@@ -118,8 +118,15 @@ export const StagesTable: React.FC<StagesTableProps> = ({
           {isUnverified && (
             <span className={textStyles.textNowrap}>
               {"\u00a0"}
+              {/* Focusable, so the tooltip opens from the keyboard too. */}
               <Tooltip content={marker}>
-                <Icon status="warning" aria-label={marker} isInline>
+                <Icon
+                  status="warning"
+                  role="img"
+                  aria-label={marker}
+                  tabIndex={0}
+                  isInline
+                >
                   <ExclamationTriangleIcon />
                 </Icon>
               </Tooltip>

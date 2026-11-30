@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Control, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -12,7 +13,6 @@ import {
   Flex,
   FlexItem,
   Form,
-  FormGroup,
   FormHelperText,
   HelperText,
   HelperTextItem,
@@ -21,8 +21,6 @@ import {
   Select,
   SelectList,
   SelectOption,
-  TextArea,
-  TextInput,
   Tooltip,
 } from "@patternfly/react-core";
 import {
@@ -32,24 +30,24 @@ import {
 } from "@patternfly/react-icons";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { Agent, EntityId, ModelProjection } from "@app/agentic";
+import { Agent, ModelProjection } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
+import { claimEscapeForOpenMenu } from "@app/components/FilterToolbar/components/selectUtils";
+import {
+  HookFormPFGroupController,
+  HookFormPFTextArea,
+  HookFormPFTextInput,
+} from "@app/components/HookFormPFFields";
 
 import { useAgentSkillsSummary } from "../../agents/agent-skills-summary";
-
-export interface StageFormData {
-  /** Server id of an existing stage; undefined for a stage added in the form. */
-  id?: EntityId;
-  /** Stable while the wizard is open (React key and expansion); never sent. */
-  formKey: string;
-  name: string;
-  agentId: EntityId | null;
-  instructions: string;
-  requiresApproval: boolean;
-  order: number;
-}
+import { PlanFormValues } from "../plan-wizard/plan-form";
 
 export interface StageCardProps {
-  stage: StageFormData;
+  control: Control<PlanFormValues>;
+  /** The stage's position in the form; its number is `index + 1`. */
+  index: number;
+  /** Stable while the wizard is open: the ids of the card's elements. */
+  formKey: string;
   /** Undefined while the agents query loads or after it failed. */
   agents: Agent[] | undefined;
   isLoadingAgents: boolean;
@@ -57,7 +55,6 @@ export interface StageCardProps {
   models: ModelProjection[] | undefined;
   isExpanded: boolean;
   onExpand: () => void;
-  onChange: (updated: StageFormData) => void;
   onRemove: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
@@ -75,13 +72,14 @@ export interface StageCardProps {
  * holds plain Move up, Move down and Remove buttons.
  */
 export const StageCard: React.FC<StageCardProps> = ({
-  stage,
+  control,
+  index,
+  formKey,
   agents,
   isLoadingAgents,
   models,
   isExpanded,
   onExpand,
-  onChange,
   onRemove,
   onMoveUp,
   onMoveDown,
@@ -92,7 +90,17 @@ export const StageCard: React.FC<StageCardProps> = ({
 }) => {
   const { t } = useTranslation();
   const [isAgentSelectOpen, setIsAgentSelectOpen] = React.useState(false);
-  const idPrefix = `stage-${stage.formKey}`;
+  const agentToggleRef = React.useRef<HTMLButtonElement>(null);
+  // Escape in the open agent menu closes the menu, not the wizard.
+  const onAgentEscape = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (claimEscapeForOpenMenu(event, isAgentSelectOpen)) {
+      setIsAgentSelectOpen(false);
+      agentToggleRef.current?.focus();
+    }
+  };
+  const idPrefix = `stage-${formKey}`;
+  const stage = useWatch({ control, name: `stages.${index}` });
+  const number = index + 1;
 
   const selectedAgent = agents?.find((agent) => agent.id === stage.agentId);
   const selectedModel = models?.find(
@@ -100,12 +108,12 @@ export const StageCard: React.FC<StageCardProps> = ({
   );
   const title = stage.name.trim()
     ? t("agentic.plan.stageTitle", {
-        number: stage.order,
+        number,
         stage: stage.name.trim(),
       })
-    : t("agentic.plan.stageNumber", { number: stage.order });
+    : t("agentic.plan.stageNumber", { number });
   const stageLabel =
-    stage.name.trim() || t("agentic.plan.stageNumber", { number: stage.order });
+    stage.name.trim() || t("agentic.plan.stageNumber", { number });
 
   const sortedAgents = [...(agents ?? [])].sort((a, b) =>
     a.name.localeCompare(b.name)
@@ -252,98 +260,106 @@ export const StageCard: React.FC<StageCardProps> = ({
       <CardExpandableContent>
         <CardBody>
           <Form onSubmit={(event) => event.preventDefault()}>
-            <FormGroup
+            <HookFormPFTextInput
+              control={control}
+              name={`stages.${index}.name`}
               label={t("agentic.plan.stageName")}
-              isRequired
               fieldId={`${idPrefix}-name`}
-            >
-              <TextInput
-                id={`${idPrefix}-name`}
-                isRequired
-                value={stage.name}
-                onChange={(_event, value) =>
-                  onChange({ ...stage, name: value })
-                }
-              />
-            </FormGroup>
-            <FormGroup
-              label={t("agentic.entity.agent")}
               isRequired
+            />
+            <HookFormPFGroupController
+              control={control}
+              name={`stages.${index}.agentId`}
+              label={t("agentic.entity.agent")}
               fieldId={`${idPrefix}-agent`}
-            >
-              <Select
-                id={`${idPrefix}-agent-select`}
-                popperProps={{ appendTo: menuAppendTo }}
-                isScrollable
-                maxMenuHeight="16rem"
-                isOpen={isAgentSelectOpen}
-                onOpenChange={setIsAgentSelectOpen}
-                selected={stage.agentId ?? undefined}
-                onSelect={(_event, value) => {
-                  onChange({ ...stage, agentId: String(value) });
-                  setIsAgentSelectOpen(false);
-                }}
-                toggle={(toggleRef) => (
-                  <MenuToggle
-                    ref={toggleRef}
-                    id={`${idPrefix}-agent`}
-                    onClick={() => setIsAgentSelectOpen(!isAgentSelectOpen)}
-                    isExpanded={isAgentSelectOpen}
-                    isDisabled={agents == null}
-                    isFullWidth
+              isRequired
+              // The helper below says why an agent is missing.
+              errorsSuppressed
+              renderInput={({ field: { value, onChange } }) => (
+                <>
+                  <Select
+                    id={`${idPrefix}-agent-select`}
+                    popperProps={{ appendTo: menuAppendTo }}
+                    isScrollable
+                    maxMenuHeight="16rem"
+                    isOpen={isAgentSelectOpen}
+                    onOpenChange={setIsAgentSelectOpen}
+                    selected={value ?? undefined}
+                    onSelect={(_event, selected) => {
+                      onChange(String(selected));
+                      setIsAgentSelectOpen(false);
+                    }}
+                    toggle={{
+                      toggleRef: agentToggleRef,
+                      toggleNode: (
+                        <MenuToggle
+                          ref={agentToggleRef}
+                          id={`${idPrefix}-agent`}
+                          onClick={() =>
+                            setIsAgentSelectOpen(!isAgentSelectOpen)
+                          }
+                          onKeyDownCapture={onAgentEscape}
+                          isExpanded={isAgentSelectOpen}
+                          isDisabled={agents == null}
+                          isFullWidth
+                        >
+                          {selectedAgent?.name ?? t("agentic.plan.selectAgent")}
+                        </MenuToggle>
+                      ),
+                    }}
                   >
-                    {selectedAgent?.name ?? t("agentic.plan.selectAgent")}
-                  </MenuToggle>
-                )}
-              >
-                <SelectList aria-label={t("agentic.plan.agentsList")}>
-                  {sortedAgents.map((agent) => (
-                    <SelectOption
-                      key={agent.id}
-                      value={agent.id}
-                      description={t("agentic.plan.agentOption", {
-                        model: modelName(agent),
-                        skills: skillsSummary(agent),
-                      })}
+                    <SelectList
+                      aria-label={t("agentic.plan.agentsList")}
+                      onKeyDownCapture={onAgentEscape}
                     >
-                      {agent.name}
-                    </SelectOption>
-                  ))}
-                </SelectList>
-              </Select>
-              <FormHelperText>
-                <HelperText>{agentHelper}</HelperText>
-              </FormHelperText>
-            </FormGroup>
-            <FormGroup
+                      {sortedAgents.map((agent) => (
+                        <SelectOption
+                          key={agent.id}
+                          value={agent.id}
+                          description={t("agentic.plan.agentOption", {
+                            model: modelName(agent),
+                            skills: skillsSummary(agent),
+                          })}
+                        >
+                          {agent.name}
+                        </SelectOption>
+                      ))}
+                    </SelectList>
+                  </Select>
+                  <FormHelperText>
+                    <HelperText>{agentHelper}</HelperText>
+                  </FormHelperText>
+                </>
+              )}
+            />
+            <HookFormPFTextArea
+              control={control}
+              name={`stages.${index}.instructions`}
               label={t("agentic.plan.instructions")}
               fieldId={`${idPrefix}-instructions`}
-            >
-              <TextArea
-                id={`${idPrefix}-instructions`}
-                value={stage.instructions}
-                onChange={(_event, value) =>
-                  onChange({ ...stage, instructions: value })
-                }
-                rows={3}
-                resizeOrientation="vertical"
-              />
-              <FormHelperText>
-                <HelperText>
-                  <HelperTextItem>
-                    {t("agentic.plan.instructionsHelper")}
-                  </HelperTextItem>
-                </HelperText>
-              </FormHelperText>
-            </FormGroup>
-            <Checkbox
-              id={`${idPrefix}-approval`}
-              label={t("agentic.plan.requireApproval")}
-              description={t("agentic.plan.requireApprovalDescription")}
-              isChecked={stage.requiresApproval}
-              onChange={(_event, checked) =>
-                onChange({ ...stage, requiresApproval: checked })
-              }
+              helperText={t("agentic.plan.instructionsHelper")}
+              rows={3}
+              resizeOrientation="vertical"
+            />
+            <HookFormPFGroupController
+              control={control}
+              name={`stages.${index}.requiresApproval`}
+              fieldId={`${idPrefix}-approval`}
+              renderInput={({ field: { value, onChange } }) => (
+                <Checkbox
+                  id={`${idPrefix}-approval`}
+                  label={t("agentic.plan.requireApproval")}
+                  // Without durable approvals the ask lives in the stage's
+                  // live session, and one no one answers in time is denied.
+                  description={
+                    capabilities.stageApproval
+                      ? t("agentic.plan.requireApprovalDescription")
+                      : t("agentic.plan.requireApprovalDescriptionLive")
+                  }
+                  isChecked={value}
+                  onChange={(_event, checked) => onChange(checked)}
+                />
+              )}
             />
           </Form>
         </CardBody>

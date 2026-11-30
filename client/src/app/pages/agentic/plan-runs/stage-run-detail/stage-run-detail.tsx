@@ -74,6 +74,7 @@ import {
   DetailSection,
   SectionEmpty,
 } from "../../components/detail-section";
+import { expandRowRanges } from "../../components/expand-row-ranges";
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
 import { StageAttentionAlert } from "../../components/stage-attention-alert";
 import { StageSkillsTable } from "../../components/stage-skills-table";
@@ -876,8 +877,7 @@ const StageRunDetail: React.FC = () => {
               linkTo={(pathname, search) =>
                 breadcrumbTo(pathname, search, stageChildCrumbs)
               }
-              // The Run migration plan dialog's tables start at 400.
-              rowIndexOffset={100}
+              rowIndexOffset={expandRowRanges.stageRunSkills}
               // Until the application is chosen the filter would keep every
               // application's Every stage group.
               isLoading={

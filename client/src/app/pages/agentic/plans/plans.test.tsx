@@ -1,14 +1,17 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { Agent, MigrationPlan, ModelProjection } from "@app/agentic";
+import { agenticKeys } from "@app/queries/agentic/keys";
 import {
   agenticError,
   defaultReply,
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
@@ -29,11 +32,16 @@ jest.mock("@app/auth", () => ({
     required.some((scope) => mockGrantedScopes.scopes.includes(scope)),
 }));
 
-const agent = {
+const agent: Agent = {
   id: "7",
   name: "Code Migrator",
+  description: "",
   model: { id: "1", name: "Claude" },
-} as Agent;
+  skills: [],
+  prompt: "",
+  capabilities: [],
+  parameters: [],
+};
 
 const model = {
   id: "1",
@@ -91,12 +99,20 @@ const useEndpoints = ({
   );
 };
 
-const renderList = () =>
-  render(
+const renderList = (queryClient?: QueryClient) => {
+  const page = (
     <MemoryRouter initialEntries={["/migration-plans"]}>
       <MigrationPlansPage />
     </MemoryRouter>
   );
+  return render(
+    queryClient != null ? (
+      <QueryClientProvider client={queryClient}>{page}</QueryClientProvider>
+    ) : (
+      page
+    )
+  );
+};
 
 const row = async (name: string) =>
   (await screen.findByRole("link", { name })).closest("tr") as HTMLElement;
@@ -266,11 +282,18 @@ describe("MigrationPlansPage", () => {
         return agenticError(500);
       },
     });
-    renderList();
+    const queryClient = new QueryClient();
+    renderList(queryClient);
     const failed = await row("Java EE to Quarkus");
-    // The request and its one retry have both failed.
-    await waitFor(() => expect(agentRequests).toBe(2), { timeout: 5000 });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The request and its one retry have both failed, and every query has
+    // settled.
+    await waitFor(
+      () => {
+        expect(agentRequests).toBe(2);
+        expect(queryClient.isFetching()).toBe(0);
+      },
+      { timeout: 5000 }
+    );
     expect(within(failed).queryByLabelText(/configurationCheck/)).toBeNull();
   });
 
@@ -331,7 +354,7 @@ describe("MigrationPlansPage", () => {
       const user = userEvent.setup();
       useEndpoints({});
       renderList();
-      // Closing the wizard refetches the list, which renders a new kebab.
+      // Found again on each pass, in case a refetch rendered a new kebab.
       const toggle = async () => kebabIn(await row("Java EE to Quarkus"));
       for (const item of ["actions.edit", "agentic.execution.startMigration"]) {
         await chooseFromMenu(user, await toggle(), item);
@@ -340,6 +363,29 @@ describe("MigrationPlansPage", () => {
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         await waitFor(async () => expect(await toggle()).toHaveFocus());
       }
+    });
+
+    it("returns focus to the row kebab after an edit is saved", async () => {
+      const user = userEvent.setup();
+      useEndpoints({});
+      const writes = recordAgenticWrites(server, "plans", {
+        update: defaultReply,
+      });
+      renderList();
+      const toggle = async () => kebabIn(await row("Java EE to Quarkus"));
+      await chooseFromMenu(user, await toggle(), "actions.edit");
+      const wizard = await screen.findByRole("dialog");
+      const next = () => within(wizard).getByRole("button", { name: "Next" });
+      for (let step = 0; step < 3; step++) {
+        await waitFor(() => expect(next()).toBeEnabled());
+        await user.click(next());
+      }
+      await user.click(
+        await within(wizard).findByRole("button", { name: "actions.save" })
+      );
+      await waitFor(() => expect(writes.update).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await waitFor(async () => expect(await toggle()).toHaveFocus());
     });
 
     it("returns focus to the row kebab when Delete is cancelled", async () => {
@@ -657,5 +703,136 @@ describe("MigrationPlansPage", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /createTitle/ })).toBeNull()
     );
+  });
+
+  it("opens the warning marker's tooltip from the keyboard", async () => {
+    const user = userEvent.setup();
+    useEndpoints({ models: [{ ...model, verificationStatus: "pending" }] });
+    renderList();
+    const marker = await within(await row("Java EE to Quarkus")).findByRole(
+      "img",
+      { name: "agentic.plan.configurationCheck.models.unavailable" }
+    );
+    // Tab from the start of the page until the marker, or past every stop.
+    for (let i = 0; i < 20 && document.activeElement !== marker; i++) {
+      await user.tab();
+    }
+    expect(marker).toHaveFocus();
+    expect(
+      await screen.findByText(
+        "agentic.plan.configurationCheck.models.unavailable",
+        { selector: '[role="tooltip"] *' }
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("refetches nothing when the wizard closes without saving", async () => {
+    const plansKey = agenticKeys.list("plans");
+    const user = userEvent.setup();
+    let listRequests = 0;
+    useEndpoints({});
+    stubAgentic(server, {
+      plans: ({ id }) => {
+        if (id == null) listRequests += 1;
+        return [basePlan];
+      },
+    });
+    const queryClient = new QueryClient();
+    renderList(queryClient);
+    await row("Java EE to Quarkus");
+    await user.click(
+      screen.getByRole("button", { name: "agentic.plan.createTitle" })
+    );
+    const wizard = await screen.findByRole("dialog");
+    // The wizard reads the plans too (the name check): count from here.
+    await waitFor(() =>
+      expect(queryClient.isFetching({ queryKey: plansKey })).toBe(0)
+    );
+    const before = listRequests;
+    await user.click(
+      within(wizard).getByRole("button", { name: "agentic.plan.closeWizard" })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(queryClient.isFetching({ queryKey: plansKey })).toBe(0);
+    expect(listRequests).toBe(before);
+    expect(
+      screen.getByRole("link", { name: "Java EE to Quarkus" })
+    ).toBeVisible();
+  });
+
+  describe("without target profile plans on the server", () => {
+    beforeEach(() => withCapabilities({ targetProfilePlans: false }));
+
+    // The Hub reports neither target profiles nor applications.
+    const hubPlan: MigrationPlan = {
+      ...basePlan,
+      migrationPaths: undefined,
+      applicationImpact: undefined,
+      runCount: 0,
+    };
+
+    it("has no Target profiles column and offers no archetype filter", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ plans: [{ ...hubPlan, migrationPaths: [] }] });
+      renderList();
+      const plan = await row("Java EE to Quarkus");
+      // A column that would read Unavailable in every row is left out.
+      expect(
+        screen.queryByRole("columnheader", { name: /terms\.targetProfiles/ })
+      ).toBeNull();
+      expect(within(plan).getAllByRole("cell")).toHaveLength(2);
+      expect(within(plan).queryByText("agentic.common.unavailable")).toBeNull();
+      expect(
+        within(plan).queryByText("agentic.execution.notAssigned")
+      ).toBeNull();
+      // The category menu offers the name filter alone.
+      const categories = screen
+        .getAllByRole("button", { name: "terms.name" })
+        .find((button) => button.getAttribute("aria-haspopup") === "menu");
+      await user.click(categories as HTMLElement);
+      expect(
+        (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+      ).toEqual(["terms.name"]);
+    });
+
+    it("offers Delete for a plan without runs, and Run only from the Application inventory", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ plans: [hubPlan] });
+      renderList();
+      const plan = await row("Java EE to Quarkus");
+      await user.click(
+        within(plan).getByRole("button", { name: /Kebab toggle/ })
+      );
+      expect(
+        screen.getByRole("menuitem", { name: "actions.delete" })
+      ).not.toHaveAttribute("aria-disabled", "true");
+      // The plan has no applications of its own to run.
+      const runItem = screen.getByRole("menuitem", {
+        name: "agentic.execution.startMigration",
+      });
+      expect(runItem).toHaveAttribute("aria-disabled", "true");
+      expect(runItem).toHaveAccessibleDescription(
+        "agentic.plan.runBlocked.fromApplications"
+      );
+      await user.click(runItem);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("blocks the delete of a plan with runs", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ plans: [{ ...hubPlan, runCount: 2 }] });
+      renderList();
+      const plan = await row("Java EE to Quarkus");
+      await user.click(
+        within(plan).getByRole("button", { name: /Kebab toggle/ })
+      );
+      const deleteItem = screen.getByRole("menuitem", {
+        name: "actions.delete",
+      });
+      expect(deleteItem).toHaveAttribute("aria-disabled", "true");
+      expect(deleteItem).toHaveAccessibleDescription(
+        "agentic.plan.deleteUsedByRuns"
+      );
+    });
   });
 });

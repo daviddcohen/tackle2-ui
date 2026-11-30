@@ -6,11 +6,14 @@ import { NotificationsContext } from "@app/components/NotificationsContext";
 import {
   AgenticWriteLog,
   type AgenticWriteReplies,
+  agenticError,
   defaultReply,
   recordAgenticWrites,
   stubAgentic,
   stubAgenticError,
+  stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   createMockNotifications,
   render,
@@ -21,6 +24,23 @@ import {
 import { server } from "@mocks/server";
 
 import { PlanWizard } from "./plan-wizard";
+
+// A create fails classified, as the Hub's calls do (hubCall). Plan calls are
+// not classified yet; drop this once they are.
+jest.mock("@app/api/rest/agentic/plans", () => {
+  const actual = jest.requireActual<
+    typeof import("@app/api/rest/agentic/plans")
+  >("@app/api/rest/agentic/plans");
+  const { hubCall } = jest.requireActual<
+    typeof import("@app/api/rest/agentic/errors")
+  >("@app/api/rest/agentic/errors");
+  return {
+    ...actual,
+    createMigrationPlan: (
+      request: Parameters<typeof actual.createMigrationPlan>[0]
+    ) => hubCall(() => actual.createMigrationPlan(request)),
+  };
+});
 
 const agents = [
   {
@@ -105,27 +125,104 @@ describe("PlanWizard", () => {
 
   const nameInput = () => screen.getByRole("textbox", { name: /terms\.name/ });
   const nextButton = () => screen.getByRole("button", { name: "Next" });
+  const descriptionInput = () =>
+    screen.getByRole("textbox", { name: /terms\.description/ });
 
-  it("rejects a name that matches another Plan, ignoring case and spaces", async () => {
+  it("rejects a new name that gives another Plan's resource name", async () => {
     const user = userEvent.setup();
+    render(<PlanWizard isOpen plan={null} onClose={jest.fn()} />);
+    await waitFor(() =>
+      expect(screen.queryByText("agentic.plan.loadingPlans")).toBeNull()
+    );
+
+    for (const taken of ["  java ee TO quarkus ", "java-ee-to-quarkus!"]) {
+      await user.clear(nameInput());
+      await user.type(nameInput(), taken);
+      expect(
+        await screen.findByText("agentic.plan.validation.nameDuplicate")
+      ).toBeInTheDocument();
+      expect(nextButton()).toBeDisabled();
+    }
+
+    await user.clear(nameInput());
+    await user.type(nameInput(), "Java EE to Quarkus 3");
+    await waitFor(() => expect(nextButton()).toBeEnabled());
+    expect(
+      screen.queryByText("agentic.plan.validation.nameDuplicate")
+    ).toBeNull();
+
+    await user.clear(nameInput());
+    expect(nextButton()).toBeDisabled();
+  });
+
+  it("keeps the name of an edit read-only", async () => {
     render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
     await waitFor(() => expect(nameInput()).toHaveValue(plan.name));
+    expect(nameInput()).toBeDisabled();
+    expect(screen.getByText("agentic.plan.nameReadOnly")).toBeInTheDocument();
     await waitFor(() => expect(nextButton()).toBeEnabled());
+  });
 
-    await user.clear(nameInput());
-    await user.type(nameInput(), "  java ee TO quarkus ");
+  it("fetches the plans list for a new plan's name only, not for an edit", async () => {
+    // On the Hub the list is every workflow and every run.
+    let listRequests = 0;
+    stubAgentic(server, {
+      plans: ({ id }) => {
+        if (id == null) listRequests += 1;
+        return [otherPlan, plan];
+      },
+    });
+    const { unmount } = render(
+      <PlanWizard isOpen plan={plan} onClose={jest.fn()} />
+    );
+    await waitFor(() => expect(nextButton()).toBeEnabled());
+    expect(listRequests).toBe(0);
+    unmount();
+
+    render(<PlanWizard isOpen plan={null} onClose={jest.fn()} />);
+    await waitFor(() => expect(listRequests).toBe(1));
+  });
+
+  it("says, in order, that plans failed, that they load, then what is wrong with the name", async () => {
+    stubAgenticError(server, "plans", 500);
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <PlanWizard isOpen plan={null} onClose={jest.fn()} />
+    );
+    await user.type(nameInput(), "a".repeat(121));
+    await screen.findByText("agentic.plan.plansLoadFailed", undefined, {
+      timeout: 5000,
+    });
+    // The load error describes the field, as an error (PF's error status
+    // text), in place of the field's own error.
+    expect(nameInput()).toHaveAccessibleDescription(
+      "agentic.plan.plansLoadFailed : error status;"
+    );
     expect(
-      await screen.findByText("agentic.plan.validation.nameDuplicate")
+      screen.queryByText("agentic.plan.validation.nameMaximum")
+    ).toBeNull();
+    unmount();
+
+    stubAgenticPending(server, "plans");
+    render(<PlanWizard isOpen plan={null} onClose={jest.fn()} />);
+    await user.type(nameInput(), "a".repeat(121));
+    expect(screen.getByText("agentic.plan.loadingPlans")).toBeInTheDocument();
+    expect(
+      screen.queryByText("agentic.plan.validation.nameMaximum")
+    ).toBeNull();
+  }, 10000);
+
+  it("shows the name's own error once the plans load", async () => {
+    const user = userEvent.setup();
+    render(<PlanWizard isOpen plan={null} onClose={jest.fn()} />);
+    await user.type(nameInput(), "a".repeat(121));
+    expect(
+      await screen.findByText("agentic.plan.validation.nameMaximum")
     ).toBeInTheDocument();
-    expect(nextButton()).toBeDisabled();
-
-    // Its own name is not a duplicate.
-    await user.clear(nameInput());
-    await user.type(nameInput(), "Spring Boot to Quarkus");
-    await waitFor(() => expect(nextButton()).toBeEnabled());
-
-    await user.clear(nameInput());
-    expect(nextButton()).toBeDisabled();
+    expect(screen.queryByText("agentic.plan.loadingPlans")).toBeNull();
+    expect(nameInput()).toHaveAccessibleDescription(
+      expect.stringContaining("agentic.plan.validation.nameMaximum")
+    );
   });
 
   it("saves an edit with id-only references and keeps existing stage ids", async () => {
@@ -278,14 +375,16 @@ describe("PlanWizard", () => {
     );
     await waitFor(() => expect(nameInput()).toHaveValue(plan.name));
     const user = userEvent.setup();
-    await user.clear(nameInput());
-    await user.type(nameInput(), "Renamed plan");
+    await user.clear(descriptionInput());
+    await user.type(descriptionInput(), "Edited description");
     rerender(<PlanWizard isOpen plan={{ ...plan }} onClose={jest.fn()} />);
-    expect(nameInput()).toHaveValue("Renamed plan");
+    expect(descriptionInput()).toHaveValue("Edited description");
 
     rerender(<PlanWizard isOpen={false} plan={plan} onClose={jest.fn()} />);
     rerender(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
-    await waitFor(() => expect(nameInput()).toHaveValue(plan.name));
+    await waitFor(() =>
+      expect(descriptionInput()).toHaveValue(plan.description)
+    );
   });
 
   it("keeps Next and Save disabled in edit mode while agents fail to load", async () => {
@@ -379,5 +478,275 @@ describe("PlanWizard", () => {
     expect(
       screen.getByRole("link", { name: "agentic.execution.goToArchetypes" })
     ).toHaveAttribute("href", "/archetypes");
+  });
+  /** Create mode through every step to Review, with one stage. */
+  const createToReview = async (
+    user: ReturnType<typeof userEvent.setup>,
+    name = "New plan"
+  ) => {
+    await user.type(nameInput(), name);
+    await waitFor(() => expect(nextButton()).toBeEnabled());
+    await user.click(nextButton());
+    await user.type(
+      screen.getByRole("textbox", { name: /stageName/ }),
+      "Migrate"
+    );
+    await user.click(
+      screen.getByRole("button", { name: /agentic\.entity\.agent/ })
+    );
+    await user.click(
+      await screen.findByRole("option", { name: /Code Migrator/ })
+    );
+    await waitFor(() => expect(nextButton()).toBeEnabled());
+    await user.click(nextButton());
+    await user.click(nextButton());
+  };
+
+  it("shows a name the Hub says exists on the Name field, on Plan details", async () => {
+    expectWrites({
+      create: agenticError(
+        500,
+        'agentworkflows.konveyor.io "new-plan" already exists'
+      ),
+    });
+    const user = userEvent.setup();
+    const notifications = createMockNotifications();
+    render(
+      <NotificationsContext.Provider value={notifications}>
+        <PlanWizard isOpen plan={null} onClose={jest.fn()} />
+      </NotificationsContext.Provider>
+    );
+    await createToReview(user);
+    await user.click(
+      await screen.findByRole("button", { name: "actions.create" })
+    );
+
+    expect(
+      await screen.findByText("agentic.plan.validation.nameDuplicate")
+    ).toBeInTheDocument();
+    expect(nameInput()).toHaveValue("New plan");
+    expect(nextButton()).toBeDisabled();
+    expect(writes.create).toHaveLength(1);
+    expect(notifications.pushNotification).not.toHaveBeenCalled();
+  });
+
+  it("shows a name the server refuses on the Name field, with its reason", async () => {
+    expectWrites({
+      create: agenticError(
+        500,
+        'AgentWorkflow.konveyor.io "new-plan" is invalid: metadata.name: Invalid value: "new-plan": must be no more than 63 characters'
+      ),
+    });
+    const user = userEvent.setup();
+    const notifications = createMockNotifications();
+    render(
+      <NotificationsContext.Provider value={notifications}>
+        <PlanWizard isOpen plan={null} onClose={jest.fn()} />
+      </NotificationsContext.Provider>
+    );
+    await createToReview(user);
+    await user.click(
+      await screen.findByRole("button", { name: "actions.create" })
+    );
+
+    expect(
+      await screen.findByText("agentic.plan.validation.nameRejected")
+    ).toBeInTheDocument();
+    expect(nameInput()).toHaveValue("New plan");
+    expect(writes.create).toHaveLength(1);
+    expect(notifications.pushNotification).not.toHaveBeenCalled();
+  });
+
+  it("keeps the danger toast for other create errors", async () => {
+    expectWrites({ create: agenticError(500, "internal error") });
+    const user = userEvent.setup();
+    const notifications = createMockNotifications();
+    const onClose = jest.fn();
+    render(
+      <NotificationsContext.Provider value={notifications}>
+        <PlanWizard isOpen plan={null} onClose={onClose} />
+      </NotificationsContext.Provider>
+    );
+    await createToReview(user);
+    await user.click(
+      await screen.findByRole("button", { name: "actions.create" })
+    );
+    await waitFor(() =>
+      expect(notifications.pushNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ variant: "danger" })
+      )
+    );
+    expect(
+      screen.getByRole("button", { name: "actions.create" })
+    ).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes only the open agent menu on Escape", async () => {
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(<PlanWizard isOpen plan={null} onClose={onClose} />);
+    await user.type(nameInput(), "New plan");
+    await waitFor(() => expect(nextButton()).toBeEnabled());
+    await user.click(nextButton());
+    const toggle = screen.getByRole("button", {
+      name: /agentic\.entity\.agent/,
+    });
+    await user.click(toggle);
+    await screen.findByRole("option", { name: /Code Migrator/ });
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+    expect(toggle).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes on Escape from an expanded stage toggle", async () => {
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(<PlanWizard isOpen plan={plan} onClose={onClose} />);
+    await user.click(
+      screen.getByRole("button", { name: "agentic.plan.stages" })
+    );
+    const [toggle] = await screen.findAllByRole("button", {
+      name: "agentic.plan.stageDetails",
+      expanded: false,
+    });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("says under an emptied stage name that it is required", async () => {
+    const user = userEvent.setup();
+    render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
+    await user.click(
+      screen.getByRole("button", { name: "agentic.plan.stages" })
+    );
+    const [toggle] = await screen.findAllByRole("button", {
+      name: "agentic.plan.stageDetails",
+      expanded: false,
+    });
+    await user.click(toggle);
+    const [stageName] = await screen.findAllByRole("textbox", {
+      name: /agentic\.plan\.stageName/,
+    });
+    await user.clear(stageName);
+    expect(
+      await screen.findByText("agentic.plan.validation.stageNameRequired")
+    ).toBeInTheDocument();
+  });
+
+  it("says the run pauses after a stage that requires approval", async () => {
+    const user = userEvent.setup();
+    render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
+    await user.click(
+      screen.getByRole("button", { name: "agentic.plan.stages" })
+    );
+    const [toggle] = await screen.findAllByRole("button", {
+      name: "agentic.plan.stageDetails",
+      expanded: false,
+    });
+    await user.click(toggle);
+    expect(
+      await screen.findByText("agentic.plan.requireApprovalDescription")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("agentic.plan.requireApprovalDescriptionLive")
+    ).toBeNull();
+  });
+
+  it("says approval is asked in the live session without durable approvals", async () => {
+    withCapabilities({ stageApproval: false });
+    const user = userEvent.setup();
+    render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
+    await user.click(
+      screen.getByRole("button", { name: "agentic.plan.stages" })
+    );
+    const [toggle] = await screen.findAllByRole("button", {
+      name: "agentic.plan.stageDetails",
+      expanded: false,
+    });
+    await user.click(toggle);
+    expect(
+      await screen.findByText("agentic.plan.requireApprovalDescriptionLive")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("agentic.plan.requireApprovalDescription")
+    ).toBeNull();
+  });
+
+  it("closes on Escape from an expanded Review row toggle", async () => {
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(<PlanWizard isOpen plan={plan} onClose={onClose} />);
+    await user.click(
+      screen.getByRole("button", { name: "agentic.plan.reviewStep" })
+    );
+    const review = await screen.findByRole("grid", {
+      name: "agentic.plan.stagesToReview",
+    });
+    const toggle = within(review).getByRole("button", {
+      name: "Analyze Details",
+    });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no description without plan descriptions, and sends none", async () => {
+    withCapabilities({ entityDescriptions: false });
+    expectWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
+    await waitFor(() => expect(nameInput()).toHaveValue(plan.name));
+    expect(
+      screen.queryByRole("textbox", { name: /terms\.description/ })
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "agentic.plan.reviewStep" })
+    );
+    expect(screen.queryByText("terms.description")).toBeNull();
+    const save = screen.getByRole("button", { name: "actions.save" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    await waitFor(() => expect(writes.update).toHaveLength(1));
+    expect(writes.update[0].description).toBe("");
+  });
+
+  it("has no usage warning and no assign hint without target profile plans", async () => {
+    withCapabilities({ targetProfilePlans: false });
+    const { unmount } = render(
+      <PlanWizard isOpen plan={plan} onClose={jest.fn()} />
+    );
+    await waitFor(() => expect(nameInput()).toHaveValue(plan.name));
+    expect(screen.queryByText("agentic.plan.usedByTargetProfiles")).toBeNull();
+    unmount();
+
+    expectWrites({ create: { ...plan, id: "9" } });
+    const user = userEvent.setup();
+    const notifications = createMockNotifications();
+    render(
+      <NotificationsContext.Provider value={notifications}>
+        <PlanWizard isOpen plan={null} onClose={jest.fn()} />
+      </NotificationsContext.Provider>
+    );
+    await createToReview(user);
+    await user.click(
+      await screen.findByRole("button", { name: "actions.create" })
+    );
+    await waitFor(() =>
+      expect(notifications.pushNotification).toHaveBeenCalledWith({
+        title: "agentic.plan.created",
+        message: undefined,
+        variant: "success",
+      })
+    );
   });
 });
