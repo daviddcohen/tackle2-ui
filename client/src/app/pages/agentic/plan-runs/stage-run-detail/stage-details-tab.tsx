@@ -5,6 +5,7 @@ import { Content, ExpandableSection } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
 import { PlanRun, PlanStage, StageRun, isTerminalRunPhase } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { formatDate } from "@app/utils/utils";
@@ -40,6 +41,8 @@ export interface StageDetailsTabProps {
   /** The status and duration the page shows for the selected application. */
   shown: ShownRun;
   attention: ReturnType<typeof useStageAttention>;
+  /** The live session's notice, while the page cannot approve the agent's requests. */
+  liveNotice?: React.ReactNode;
   /** The decision alert's actions and its way into the Logs tab. */
   decision: Pick<
     StageAttentionAlertProps,
@@ -49,6 +52,7 @@ export interface StageDetailsTabProps {
     | "isDeciding"
     | "onDecided"
     | "onRunMigrationPlan"
+    | "permissionRequest"
   >;
 }
 
@@ -65,6 +69,7 @@ export const StageDetailsTab: React.FC<StageDetailsTabProps> = ({
   selection,
   shown,
   attention: { attention, alertMode, attentionName, pointer },
+  liveNotice,
   decision,
 }) => {
   const { t } = useTranslation();
@@ -75,7 +80,8 @@ export const StageDetailsTab: React.FC<StageDetailsTabProps> = ({
   // The approval gate is ahead of a gated stage until it succeeds, and of
   // any stage waiting for approval. A gated stage that succeeded without an
   // approval record (for example in an unattended run) says so, never "Not
-  // required".
+  // required". With live approvals the agent asks before each action
+  // while the stage runs, not after it.
   const isGateAhead =
     stageRun.status === "AwaitingApproval" ||
     (stage.requiresApproval && stageRun.status !== "Succeeded");
@@ -106,7 +112,11 @@ export const StageDetailsTab: React.FC<StageDetailsTabProps> = ({
           date: formatDate(new Date(stageRun.approvedAt)),
         })
       ) : isGateAhead ? (
-        t("agentic.stageRun.approvalRequired")
+        capabilities.liveApprovals ? (
+          t("agentic.stageRun.approvalRequiredLive")
+        ) : (
+          t("agentic.stageRun.approvalRequired")
+        )
       ) : stage.requiresApproval ? (
         <EmptyTextMessage message={t("agentic.stageRun.approvalNotRecorded")} />
       ) : (
@@ -122,6 +132,7 @@ export const StageDetailsTab: React.FC<StageDetailsTabProps> = ({
 
   return (
     <RunPageBody>
+      {liveNotice}
       {attention != null &&
         attention.kind !== "pending" &&
         (alertMode === "pointer" || alertMode === "plain") && (

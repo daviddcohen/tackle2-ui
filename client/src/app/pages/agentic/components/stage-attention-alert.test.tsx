@@ -719,6 +719,107 @@ describe("StageAttentionAlert, one application of several", () => {
   });
 });
 
+describe("StageAttentionAlert, live permission request", () => {
+  // A stage in approve mode while its agent runs, on a real Hub.
+  const running = planRun("Running", [
+    stage(1, "Prepare proposal", "Running", { requiresApproval: true }),
+    stage(2, "Migrate", "Pending"),
+  ]);
+  const runningOne = planRun(
+    "Running",
+    [stage(1, "Prepare proposal", "Running", { requiresApproval: true })],
+    1
+  );
+
+  it("asks to let the agent go on with its action, and confirms first", async () => {
+    const user = userEvent.setup();
+    const onApprove = jest.fn().mockResolvedValue(undefined);
+    renderAlert({
+      surface: "stage",
+      planRun: runningOne,
+      stageRun: runningOne.stageRuns[0],
+      permissionRequest: { title: "shell · mvn verify" },
+      viewLogsTo: { to: "?tab=logs" },
+      onApprove,
+    });
+
+    expect(
+      screen.getByRole("heading", {
+        name: "Warning alert: Prepare proposal needs approval",
+      })
+    ).toBeInTheDocument();
+    expect(alertBox()).toHaveTextContent(
+      "Prepare proposal Agent asks for approval to continue with: shell · mvn verify. A request nobody answers in time is denied."
+    );
+    expect(screen.getByRole("link", { name: "View logs" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reject" })
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Approve and continue" })
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(
+      "Prepare proposal Agent continues with this action. It may ask again for its next one."
+    );
+    expect(dialog).not.toHaveTextContent("This decision applies");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Approve and continue" })
+    );
+    expect(onApprove).toHaveBeenCalledWith(runningOne.stageRuns[0]);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    );
+  });
+
+  it("says the agent asks to continue when the request names no action", () => {
+    renderAlert({
+      surface: "stage",
+      planRun: runningOne,
+      stageRun: runningOne.stageRuns[0],
+      permissionRequest: {},
+      onApprove: jest.fn(),
+    });
+    expect(alertBox()).toHaveTextContent(
+      "Prepare proposal Agent asks for approval to continue. A request nobody answers in time is denied."
+    );
+  });
+
+  it("answers for the shown application only in a run on several", async () => {
+    const user = userEvent.setup();
+    renderAlert({
+      surface: "stage",
+      planRun: running,
+      stageRun: running.stageRuns[0],
+      applicationName: "App 2",
+      permissionRequest: { title: "shell · mvn verify" },
+      onApprove: jest.fn(),
+    });
+    expect(
+      screen.getByRole("heading", {
+        name: "Warning alert: Prepare proposal needs approval for App 2",
+      })
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Approve and continue" })
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Prepare proposal Agent continues with this action. It may ask again for its next one. This answers the request for App 2 only."
+    );
+  });
+
+  it("shows nothing for the running stage without a request", () => {
+    const { container } = renderAlert({
+      surface: "stage",
+      planRun: running,
+      stageRun: running.stageRuns[0],
+      onApprove: jest.fn(),
+    });
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
 describe("StageAttentionAlert, pending stage", () => {
   it("is a plain info title on the stage page", () => {
     renderAlert({
