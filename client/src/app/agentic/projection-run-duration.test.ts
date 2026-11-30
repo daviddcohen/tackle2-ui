@@ -1,15 +1,11 @@
-import { PlanRun, StageMessage, StageRun } from "@app/agentic";
+import { PlanRun, StageRun } from "@app/agentic";
 import { formatDuration } from "@app/utils/agentic";
 
 import { planRunDurationSeconds, stageRunDurationSeconds } from "./projection";
 
 const start = "2026-11-10T10:06:00Z";
 const now = Date.parse("2026-11-10T10:15:30Z");
-const messages: StageMessage[] = [
-  "2026-11-10T10:07:00Z",
-  "2026-11-10T10:15:00Z",
-  "2026-11-10T10:10:00Z",
-].map((timestamp) => ({ role: "agent", content: "", timestamp }));
+const awaitingSince = "2026-11-10T10:15:00Z";
 
 describe("stageRunDurationSeconds", () => {
   it("measures a finished stage from start to completion", () => {
@@ -25,52 +21,22 @@ describe("stageRunDurationSeconds", () => {
     expect(formatDuration(seconds)).toBe("2h 15m");
   });
 
-  it("measures a running stage up to now, whatever its messages say", () => {
+  it("measures a running stage up to now", () => {
     expect(
       stageRunDurationSeconds({ status: "Running", startedAt: start }, now)
     ).toBe(570);
-    expect(
-      stageRunDurationSeconds(
-        { status: "Running", startedAt: start, messages },
-        now
-      )
-    ).toBe(570);
   });
 
-  it("stops a stage awaiting approval at its agent's last message", () => {
+  it("stops a stage awaiting approval when it began to wait", () => {
     expect(
       stageRunDurationSeconds(
-        { status: "AwaitingApproval", startedAt: start, messages },
+        { status: "AwaitingApproval", startedAt: start, awaitingSince },
         now
       )
     ).toBe(540);
     expect(
       stageRunDurationSeconds(
         { status: "AwaitingApproval", startedAt: start },
-        now
-      )
-    ).toBeUndefined();
-  });
-
-  it("ignores what people wrote while the stage waits", () => {
-    const reply: StageMessage = {
-      role: "user",
-      content: "",
-      timestamp: "2026-11-10T10:15:20Z",
-    };
-    expect(
-      stageRunDurationSeconds(
-        {
-          status: "AwaitingApproval",
-          startedAt: start,
-          messages: [...messages, reply],
-        },
-        now
-      )
-    ).toBe(540);
-    expect(
-      stageRunDurationSeconds(
-        { status: "AwaitingApproval", startedAt: start, messages: [reply] },
         now
       )
     ).toBeUndefined();
@@ -118,7 +84,7 @@ describe("planRunDurationSeconds", () => {
         {
           status: "Running",
           startedAt: start,
-          stageRuns: [{ status: "Succeeded", messages }, { status: "Running" }],
+          stageRuns: [{ status: "Succeeded" }, { status: "Running" }],
         },
         now
       )
@@ -127,13 +93,13 @@ describe("planRunDurationSeconds", () => {
 
   it("stops a run awaiting approval where its awaiting stage stopped", () => {
     const run: Pick<PlanRun, "status" | "startedAt"> & {
-      stageRuns: Pick<StageRun, "status" | "messages">[];
+      stageRuns: Pick<StageRun, "status" | "awaitingSince">[];
     } = {
       status: "AwaitingApproval",
       startedAt: start,
       stageRuns: [
-        { status: "Succeeded", messages: [messages[0]] },
-        { status: "AwaitingApproval", messages },
+        { status: "Succeeded" },
+        { status: "AwaitingApproval", awaitingSince },
         { status: "Pending" },
       ],
     };

@@ -2,7 +2,7 @@ import { type RestHandler } from "msw";
 
 import { config } from "../config";
 
-import { agenticHandlers } from "./agentic/handlers";
+import { agenticHandlers } from "./agentic/crd/handlers";
 import applications from "./applications";
 import archetypes from "./archetypes";
 import assessments from "./assessments";

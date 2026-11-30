@@ -1,6 +1,6 @@
 /**
- * Agent (domain) <-> Agent (konveyor.io/v1alpha1, `/hub/agentic/agents`), and
- * Agent test run <-> AgentRun (`/hub/agentic/agentruns`).
+ * Agent (domain) <-> Agent (konveyor.io/v1alpha1, `/hub/agentic/agents`).
+ * Agent test runs are in `agent-runs.ts`.
  */
 import type * as Crd from "@app/api/agentic/contract";
 import type {
@@ -8,16 +8,9 @@ import type {
   ProposedAgentSpec,
 } from "@app/api/agentic/proposed";
 
-import {
-  Agent,
-  AgentParameter,
-  AgentRequest,
-  AgentTestRun,
-  AgentTestRunRequest,
-} from "../types";
+import { Agent, AgentParameter, AgentRequest } from "../types";
 
 import {
-  ApplicationNameIndex,
   NameIndex,
   ProposedFields,
   isOperatorManaged,
@@ -25,7 +18,6 @@ import {
   toDisplayName,
   toEntityId,
   toEntityRef,
-  toRunApplication,
   toUpdateTime,
 } from "./common";
 
@@ -41,13 +33,6 @@ export interface AgentNames {
   models?: NameIndex;
   skillCollections?: NameIndex;
 }
-
-/**
- * Label the agentic controller stamps on the AgentRuns it creates for
- * workflow stages (agentic-controller `internal/controller/doc.go`,
- * `labelAgentWorkflowRun`). Test runs are the AgentRuns without it.
- */
-export const WORKFLOW_RUN_LABEL = "konveyor.io/agentworkflowrun";
 
 const toParameter = (param: Crd.AgentParam): AgentParameter => ({
   name: param.name,
@@ -163,49 +148,3 @@ export const toAgentSpec = (
     ),
   };
 };
-
-/** True for an AgentRun started directly (not as a workflow stage). */
-export const isAgentTestRun = (run: Crd.AgentRun) =>
-  run.metadata.labels?.[WORKFLOW_RUN_LABEL] == null;
-
-/**
- * AgentRun -> Agent test run. `application` is omitted when the run carries
- * no application label or `APP_ID`, `startedAt` when it has neither a start
- * nor a creation time.
- */
-export const toAgentTestRun = (
-  run: Crd.AgentRun,
-  applicationNames?: ApplicationNameIndex
-): AgentTestRun => {
-  const application = toRunApplication(
-    run.metadata,
-    run.spec.env,
-    applicationNames
-  );
-  const startedAt = run.status?.startTime ?? run.metadata.creationTimestamp;
-  return {
-    id: toEntityId(run.metadata),
-    name: toEntityId(run.metadata),
-    agent: toEntityRef(run.spec.agentRef),
-    ...(application != null ? { application } : {}),
-    task: run.spec.instructions ?? "",
-    phase: run.status?.phase ?? "Pending",
-    ...(startedAt != null ? { startedAt } : {}),
-  };
-};
-
-/**
- * Agent test run request -> input for `createAgentRun` (`api/rest/agent-runs`).
- * `modelId` becomes `spec.gateway`, `targetBranch` the `TARGET_BRANCH` env and
- * `params` `spec.params`; each is omitted when the request leaves it out.
- */
-export const toCreateRunInput = (
-  request: AgentTestRunRequest
-): Crd.CreateRunInput => ({
-  agentRef: request.agentId,
-  applicationRef: String(request.applicationId),
-  instructions: request.task,
-  gateway: request.modelId || undefined,
-  targetBranch: request.targetBranch || undefined,
-  params: request.params,
-});

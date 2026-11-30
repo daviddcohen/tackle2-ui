@@ -90,7 +90,10 @@ test("the models list polls while a model is pending and stops once none is", as
 test("the inventory polls application migrations only while runs are active", async ({
   page,
 }) => {
-  const migrations = recordRequests(page, /\/application-migrations/);
+  const migrations = recordRequests(
+    page,
+    /\/hub\/agentic\/applicationmigrations(\?|$)/
+  );
   await gotoWorld(page, "/applications", { scenario: "running" });
   await expect(
     migrationCell(page, "Customer Management").locator(AGENTIC_STATUS)
@@ -107,10 +110,7 @@ test("the inventory polls application migrations only while runs are active", as
 test("the plan runs list polls while runs are active and stops while errored", async ({
   page,
 }) => {
-  const runs = recordRequests(
-    page,
-    /\/hub\/prototype\/agentic\/plan-runs(\?|$)/
-  );
+  const runs = recordRequests(page, /\/hub\/agentic\/workflowruns(\?|$)/);
   await gotoWorld(page, "/plan-runs", { scenario: "running" });
   await expect(main(page).getByRole("link", { name: /^Run #1/ })).toBeVisible();
   await expectPolling(page, runs);

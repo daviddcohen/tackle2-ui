@@ -1,15 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 
 import {
-  ApplicationMigrationView,
   StartApplicationMigrationsRequest,
   StartApplicationMigrationsResponse,
 } from "@app/agentic";
 import {
+  Translate,
   getApplicationMigrations,
   resolveApplicationMigrationRequest,
   startApplicationMigrations,
 } from "@app/api/rest/agentic";
+import i18n from "@app/i18n";
 
 import { pollUnlessErrored } from "../polling";
 import { agenticRetry } from "../retry";
@@ -17,6 +18,14 @@ import { agenticRetry } from "../retry";
 import { agenticKeys } from "./keys";
 import { useAgenticMutation } from "./mutation";
 import { OnError, migrationsPollInterval } from "./policy";
+
+/**
+ * The words the client itself gives a composed preflight or a refused
+ * start or decision: the app's translations (the instance react-i18next
+ * renders with).
+ */
+/** The app's translations, for the messages the REST layer words. */
+export const translate: Translate = (key, values) => i18n.t(key, values ?? {});
 
 /**
  * Migration views for the given applications. The query is independent of the
@@ -28,7 +37,7 @@ export const useFetchApplicationMigrations = (applicationIds: number[]) => {
     queryKey: agenticKeys.list("applicationMigrations", {
       applicationIds: [...applicationIds].sort((a, b) => a - b),
     }),
-    queryFn: () => getApplicationMigrations(applicationIds),
+    queryFn: () => getApplicationMigrations(applicationIds, translate),
     enabled: applicationIds.length > 0,
     retry: agenticRetry,
     keepPreviousData: true,
@@ -44,12 +53,14 @@ export const useFetchApplicationMigrations = (applicationIds: number[]) => {
   };
 };
 
+/** Approves or rejects what an application's latest run waits for; refetches. */
 export const useResolveApplicationMigrationRequestMutation = (
-  onSuccess: (migration: ApplicationMigrationView) => void,
+  onSuccess: () => void,
   onError: OnError
 ) =>
   useAgenticMutation(
-    resolveApplicationMigrationRequest,
+    (request: Parameters<typeof resolveApplicationMigrationRequest>[0]) =>
+      resolveApplicationMigrationRequest(request, translate),
     "runDecision",
     onSuccess,
     onError
@@ -63,7 +74,8 @@ export const useStartApplicationMigrationsMutation = (
   onError: OnError
 ) =>
   useAgenticMutation(
-    startApplicationMigrations,
+    (request: StartApplicationMigrationsRequest) =>
+      startApplicationMigrations(request, translate),
     "startMigrations",
     onSuccess,
     onError

@@ -30,9 +30,11 @@
  * usage is the frames folded by that adapter, the logs are the lines, the
  * AgentRun's status follows the stage. A recorded stage's own
  * messages (the plan run's activity, including a running stage's live
- * progress messages) are part of its transcript; an approve mode stage is
- * not recorded, so the UI shows its `StageRun.messages` instead. A stage's
- * output is its AgentRun's `terminationData.stopReason`.
+ * progress messages, kept by `execution.ts` as `MockStageRun.messages`) are
+ * part of its transcript; an approve mode stage is not recorded, so the UI
+ * shows the session messages its workflow run reports instead
+ * (`crd/execution-codec.ts`). A stage's output is its AgentRun's
+ * `terminationData.stopReason`.
  *
  * Growth over time: while a stage is Running, only the part of the script up
  * to the time since the stage became live (`execution.getStageLiveSince`,
@@ -63,9 +65,10 @@
  * without a push (a test run changes no repository).
  */
 import {
-  AgentRunLogChunk,
+  AgentRunLogSource,
   AgentRunRecordingStatus,
   AgentRunTranscript,
+  AgentRunUsage,
   EntityId,
   HubRef,
   ModelProjection,
@@ -75,7 +78,6 @@ import {
   SkillLoadPolicy,
   StageAgentRun,
   StageMessage,
-  StageRun,
   StageSkill,
   isCommitOf,
   isTerminalRunPhase,
@@ -95,12 +97,15 @@ import {
   MANAGED_BY_LABEL,
   RUN_ENV,
 } from "@app/api/agentic/contract";
+import type { ProposedAgentRun, RunUsage } from "@app/api/agentic/proposed";
 
 import { getAgentTestRun } from "./catalog";
 import { badRequest, db, findApplication, notFound } from "./db";
 import * as execution from "./execution";
 import {
   type MockAgentTestRun,
+  type MockPlanRun,
+  type MockStageRun,
   mockAgentTestRuns,
   mockAgents,
   mockGateways,
@@ -205,8 +210,8 @@ interface Timeline {
 }
 
 interface StageContext {
-  run: PlanRun;
-  stage: StageRun;
+  run: MockPlanRun;
+  stage: MockStageRun;
   index: number;
   name: string;
   /** The application this agent run works on (none for a run without any). */
@@ -287,7 +292,7 @@ const agentRunNames = (run: PlanRun): string[][] => {
  * has one decision. Any other stage status is every agent run's.
  */
 const applicationPhase = (
-  stage: StageRun,
+  stage: MockStageRun,
   applicationIndex: number
 ): RunStatus =>
   applicationIndex > 0 &&
@@ -303,7 +308,7 @@ const applicationPhase = (
  */
 const stagedSkills = (
   run: PlanRun,
-  stage: StageRun,
+  stage: MockStageRun,
   applicationId: number | undefined
 ): { name: string; loadPolicy: SkillLoadPolicy }[] => {
   const rows = [
@@ -325,10 +330,10 @@ const stagedSkills = (
   return [...staged.values()];
 };
 
-const isStarted = (stage: StageRun) =>
+const isStarted = (stage: MockStageRun) =>
   stage.status !== "Pending" && stage.startedAt != null;
 
-const gatewayFor = (stage: StageRun): StageGateway => {
+const gatewayFor = (stage: MockStageRun): StageGateway => {
   const agent =
     mockAgents.find((candidate) => candidate.id === stage.agent.id) ??
     db.agents.find((candidate) => candidate.id === stage.agent.id);
@@ -362,7 +367,7 @@ const gatewayFor = (stage: StageRun): StageGateway => {
 };
 
 /** The stage's last message time, of those at or before `limit` if given. */
-const lastMessageAt = (stage: StageRun, limit?: string) =>
+const lastMessageAt = (stage: MockStageRun, limit?: string) =>
   stage.messages?.reduce<string | undefined>(
     (latest, message) =>
       (limit == null || message.timestamp <= limit) &&
@@ -379,7 +384,7 @@ const lastMessageAt = (stage: StageRun, limit?: string) =>
  * then). Pinned there, so approving or rejecting the first application's
  * proposal later never moves it. Other stages: the stage's end.
  */
-const otherApplicationEnd = (stage: StageRun) => {
+const otherApplicationEnd = (stage: MockStageRun) => {
   if (stage.approvedAt != null) {
     return lastMessageAt(stage, stage.approvedAt) ?? stage.completedAt;
   }
@@ -391,7 +396,7 @@ const otherApplicationEnd = (stage: StageRun) => {
 
 const timelineFor = (
   run: PlanRun,
-  stage: StageRun,
+  stage: MockStageRun,
   phase: RunStatus,
   completedAt: string | undefined,
   now: number
@@ -426,7 +431,7 @@ const timelineFor = (
 };
 
 const contextFor = (
-  run: PlanRun,
+  run: MockPlanRun,
   index: number,
   applicationIndex: number,
   name: string,
@@ -460,7 +465,7 @@ const contextFor = (
  * Every started stage of a run, one agent run per application: stage order,
  * then the run's application order.
  */
-const startedStages = (run: PlanRun, now: number): StageContext[] => {
+const startedStages = (run: MockPlanRun, now: number): StageContext[] => {
   const names = agentRunNames(run);
   return run.stageRuns.flatMap((stage, index) =>
     isStarted(stage)
@@ -518,7 +523,7 @@ const testRunContext = (
       excluded: false,
     })
   );
-  const stage: StageRun = {
+  const stage: MockStageRun = {
     stageId: TEST_RUN_STAGE_ID,
     name,
     agent: testRun.agent,
@@ -530,7 +535,7 @@ const testRunContext = (
     completedAt,
     ...(testRun.phase === "Failed" ? { output: TEST_RUN_FAILURE } : {}),
   };
-  const run: PlanRun = {
+  const run: MockPlanRun = {
     id: `test-${testRun.id}`,
     name,
     planId: "",
@@ -550,7 +555,7 @@ const testRunContext = (
 };
 
 const findAgentRun = (name: string, now = Date.now()): StageContext => {
-  for (const run of execution.listPlanRuns()) {
+  for (const run of execution.listRunsWithMessages()) {
     const names = agentRunNames(run);
     for (let index = 0; index < names.length; index++) {
       const applicationIndex = names[index].indexOf(name);
@@ -1467,18 +1472,47 @@ const condition = (
   observedGeneration: 1,
 });
 
-const agentRunResource = (ctx: StageContext, script: Script): Crd.AgentRun => {
+/**
+ * The proposed typed `status.usage` (PR 282): the usage folded from what the
+ * run recorded so far, as the controller would keep it current, with the
+ * model id of its Gateway. Served only with the proposed contract
+ * (`crd/execution-codec.ts` drops it otherwise).
+ */
+const typedUsage = (ctx: StageContext, usage: AgentRunUsage): RunUsage => {
+  const typed: RunUsage = {
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    peakContextUsed: usage.peakContextUsed,
+    compactions: usage.compactions,
+    contextUsed: usage.contextUsed,
+    contextSize: usage.contextSize,
+    turnsUsed: usage.turnsUsed,
+    cost: usage.cost != null ? String(usage.cost) : undefined,
+    currency: usage.currency,
+    model: ctx.gateway.resource.spec.model.name,
+  };
+  return Object.fromEntries(
+    Object.entries(typed).filter(([, value]) => value !== undefined)
+  );
+};
+
+const agentRunResource = (
+  ctx: StageContext,
+  script: Script
+): ProposedAgentRun => {
   const { run, stage, gateway } = ctx;
   const startTime = stage.startedAt ?? run.startedAt;
   const startMs = Date.parse(startTime);
   const applicationId = ctx.application?.id;
-  // One AgentWorkflowRun per application: the first application's keeps
-  // the plan run's name, the others add their application id.
+  // One AgentWorkflowRun per application, as `execution.ts` names it: a
+  // seeded run's first application keeps the plan run's name, the others
+  // add their application id; a started run's keep the posted names.
   const workflowRun =
-    ctx.applicationIndex > 0 && applicationId != null
-      ? toResourceName(`run-${run.id}-app-${applicationId}`)
-      : toResourceName(`run-${run.id}`);
-  const usage = ctx.terminal ? visibleUsage(ctx, script).usage : undefined;
+    ctx.testRun == null
+      ? execution.workflowRunNameOf(run.id, applicationId, ctx.applicationIndex)
+      : undefined;
+  const folded = visibleUsage(ctx, script).usage;
+  const usage = ctx.terminal ? folded : undefined;
   const ready = timeAt(ctx, ACP_READY_AFTER_MS);
   const acpReady = ctx.terminal
     ? condition(
@@ -1541,7 +1575,7 @@ const agentRunResource = (ctx: StageContext, script: Script): Crd.AgentRun => {
       labels: {
         [MANAGED_BY_LABEL]: "agentic-controller",
         // A test run is started directly, not by a workflow run.
-        ...(ctx.testRun == null
+        ...(workflowRun != null
           ? {
               "konveyor.io/agentworkflowrun": workflowRun,
               "konveyor.io/stage": toResourceName(stage.name),
@@ -1584,6 +1618,7 @@ const agentRunResource = (ctx: StageContext, script: Script): Crd.AgentRun => {
         : {}),
       secretKeyRef: { name: `${ctx.name}-acp` },
       conditions: [succeeded, acpReady],
+      usage: typedUsage(ctx, folded),
       ...(ctx.terminal
         ? {
             terminationData: {
@@ -1739,19 +1774,65 @@ const stageAgentRun = (ctx: StageContext): StageAgentRun => {
 };
 
 /**
- * GET /plan-runs/:runId/agent-runs: one per started stage and application,
- * in stage order, then the run's application order.
+ * The stage agent runs of a plan run: one per started stage and
+ * application, in stage order, then the run's application order.
  */
 export const listPlanRunAgentRuns = (runId: EntityId): StageAgentRun[] => {
   const now = Date.now();
-  const run = execution.getPlanRun(runId);
+  const run = execution.getRunWithMessages(runId);
   return startedStages(run, now).map(stageAgentRun);
 };
 
-/** GET /agent-runs/:name: the AgentRun CR. */
-export const getAgentRunResource = (name: string): Crd.AgentRun => {
+/** The AgentRun CR of a stage agent run or a test run, by name. */
+export const getAgentRunResource = (name: string): ProposedAgentRun => {
   const ctx = findAgentRun(name);
   return agentRunResource(ctx, buildScript(ctx));
+};
+
+/** Every stage AgentRun CR: run order, then as `listPlanRunAgentRuns`. */
+export const listStageAgentRunResources = (): ProposedAgentRun[] => {
+  const now = Date.now();
+  return execution
+    .listRunsWithMessages()
+    .flatMap((run) =>
+      startedStages(run, now).map((ctx) =>
+        agentRunResource(ctx, buildScript(ctx))
+      )
+    );
+};
+
+/**
+ * The stage AgentRun of one application (`applicationIndex`, its place in
+ * the run) for a stage (`stageIndex`, its place in the run); undefined
+ * until the stage started.
+ */
+export const stageAgentRunNameOf = (
+  run: PlanRun,
+  stageIndex: number,
+  applicationIndex: number
+): string | undefined =>
+  isStarted(run.stageRuns[stageIndex])
+    ? agentRunNames(run)[stageIndex]?.[applicationIndex]
+    : undefined;
+
+/**
+ * One application's status and times for a stage, as its stage AgentRun
+ * has them (`applicationPhase`, `otherApplicationEnd`): what its
+ * AgentWorkflowRun reports for the stage.
+ */
+export const applicationStageOf = (
+  run: MockPlanRun,
+  stageIndex: number,
+  applicationIndex: number
+): Pick<MockStageRun, "status" | "startedAt" | "completedAt"> => {
+  const stage = run.stageRuns[stageIndex];
+  const completedAt =
+    applicationIndex === 0 ? stage.completedAt : otherApplicationEnd(stage);
+  return {
+    status: applicationPhase(stage, applicationIndex),
+    ...(stage.startedAt != null ? { startedAt: stage.startedAt } : {}),
+    ...(completedAt != null ? { completedAt } : {}),
+  };
 };
 
 /** A recorded transcript read, as the hub branch serves it (ADR 0024). */
@@ -1809,32 +1890,25 @@ export const utf8Length = (text: string) => {
   return bytes;
 };
 
-/**
- * The text after its first `bytes` UTF-8 bytes. JSON carries characters,
- * not bytes, so an offset inside a character starts at the next one (the
- * hub's text/plain body would start mid-character instead).
- */
-const afterUtf8Bytes = (text: string, bytes: number) => {
-  let skipped = 0;
-  let index = 0;
-  while (index < text.length && skipped < bytes) {
-    const codePoint = text.codePointAt(index) ?? 0;
-    skipped += utf8Width(codePoint);
-    index += codePoint > 0xffff ? 2 : 1;
-  }
-  return text.slice(index);
-};
+/** One container's log read, as the hub serves it (`agentRunLogs`). */
+export interface AgentRunLogReply {
+  /** `X-Log-Source`: live from the pod, saved once the run ended. */
+  source: AgentRunLogSource;
+  /** The log's UTF-8 bytes from the offset on (it may start mid-character). */
+  bytes: Uint8Array;
+}
 
 /**
- * GET /agent-runs/:name/logs?container=&offset=. The text from `offset`
- * (UTF-8 bytes, like the observability hub branch) on. As on the hub, an offset at or
- * past the end answers no text (200), and only a malformed offset is a 400.
+ * One container's log (`container`, the agent's when absent) from byte
+ * `offset` on. As on the hub, an offset at or past the end answers no
+ * bytes, a malformed one is a 400, an unknown container and a container
+ * that has written nothing yet are a 404.
  */
 export const getAgentRunLog = (
   name: string,
   container: string | null,
   offsetParam: string | null
-): AgentRunLogChunk => {
+): AgentRunLogReply => {
   const ctx = findAgentRun(name);
   const selected = container == null || container === "" ? "agent" : container;
   if (!(AGENT_RUN_CONTAINERS as readonly string[]).includes(selected)) {
@@ -1849,13 +1923,14 @@ export const getAgentRunLog = (
     selected === "agent"
       ? agentLogText(ctx, buildScript(ctx))
       : skillLoaderLogText(ctx);
-  const size = utf8Length(text);
+  if (text === "") {
+    throw notFound(
+      `Container "${selected}" of agent run "${name}" has written nothing yet.`
+    );
+  }
+  const bytes = new TextEncoder().encode(text);
   return {
-    container: selected,
     source: ctx.live ? "live" : "saved",
-    offset,
-    nextOffset: Math.max(offset, size),
-    text: offset < size ? afterUtf8Bytes(text, offset) : "",
-    complete: ctx.terminal,
+    bytes: bytes.subarray(Math.min(offset, bytes.length)),
   };
 };

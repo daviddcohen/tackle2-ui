@@ -7,17 +7,19 @@ import type {
   SkillCard,
   SkillCollection,
 } from "@app/api/agentic/contract";
+import { WORKFLOW_RUN_LABEL } from "@app/api/agentic/contract";
+
+import { withStageAgentRuns } from "../observability";
 
 import {
   DISPLAY_NAME_ANNOTATION,
-  WORKFLOW_RUN_LABEL,
   controllerOwnedSkills,
   isAgentTestRun,
   toAgent,
+  toAgentRunCreate,
   toAgentSpec,
   toAgentTestRun,
   toCreateMetadata,
-  toCreateRunInput,
   toDisplayName,
   toGatewaySpec,
   toMigrationPlan,
@@ -28,10 +30,10 @@ import {
   toSkillCardSpec,
   toSkillCollection,
   toSkillCollectionSpec,
-  toStartResponse,
+  toStageAgentRuns,
   toUpdateTime,
   toVerificationStatus,
-  toWorkflowRunInputs,
+  toWorkflowRunCreate,
   toWorkflowSpec,
 } from "./index";
 
@@ -473,7 +475,11 @@ describe("AgentRun -> Agent test run", () => {
   };
 
   it("maps a test run and resolves the application name", () => {
-    expect(toAgentTestRun(testRun, new Map([[7, "Partner Portal"]]))).toEqual({
+    expect(
+      toAgentTestRun(testRun, {
+        applications: new Map([[7, "Partner Portal"]]),
+      })
+    ).toEqual({
       id: "ui-abc12",
       name: "ui-abc12",
       agent: { id: "migrate", name: "migrate" },
@@ -503,10 +509,47 @@ describe("AgentRun -> Agent test run", () => {
     expect(isAgentTestRun(agentRuns[0])).toBe(false);
   });
 
-  it("builds the createAgentRun input", () => {
+  it("builds the AgentRun a test run creates", () => {
     expect(
-      toCreateRunInput({ agentId: "migrate", applicationId: 7, task: "Go" })
-    ).toEqual({ agentRef: "migrate", applicationRef: "7", instructions: "Go" });
+      toAgentRunCreate(
+        { agentId: "migrate", applicationId: 7, task: "Go" },
+        "migrate-test-abc"
+      )
+    ).toEqual({
+      metadata: {
+        name: "migrate-test-abc",
+        labels: { "konveyor.io/application": "7" },
+      },
+      spec: {
+        agentRef: "migrate",
+        instructions: "Go",
+        env: [{ name: "APP_ID", value: "7" }],
+      },
+    });
+  });
+
+  it("names a test run by its proposed display name, else its AgentRun name", () => {
+    expect(
+      toAgentTestRun({
+        ...testRun,
+        status: { ...testRun.status, displayName: " Smoke test " },
+      }).name
+    ).toBe("Smoke test");
+  });
+
+  it("sends added skills only while the Hub takes them", () => {
+    const request = {
+      agentId: "migrate",
+      applicationId: 7,
+      task: "Go",
+      addedSkills: [{ id: "quarkus" }],
+    };
+    expect(
+      toAgentRunCreate(request, "n", { addedSkills: true }).spec.skillCards
+    ).toEqual([{ ref: "quarkus" }]);
+    expect(toAgentRunCreate(request, "n").spec).not.toHaveProperty(
+      "skillCards"
+    );
   });
 });
 
@@ -709,7 +752,7 @@ describe("SkillCollection", () => {
 
 describe("AgentWorkflow -> Migration Plan", () => {
   it("maps stages in order and counts runs client-side", () => {
-    expect(toMigrationPlan(workflow, [workflowRun])).toEqual({
+    expect(toMigrationPlan(workflow, { runs: [workflowRun] })).toEqual({
       id: "migrate-app",
       name: "migrate-app",
       description: "",
@@ -739,6 +782,28 @@ describe("AgentWorkflow -> Migration Plan", () => {
       updateTime: undefined,
     });
     expect(toMigrationPlan(workflow).runCount).toBeUndefined();
+  });
+
+  it("names the first stage Agent without a Model as what blocks a run", () => {
+    const withoutModel = (name: string): AgentResource => ({
+      ...agent,
+      metadata: { name },
+      spec: { ...agent.spec, gateways: [] },
+    });
+    // "analyzer" (stage 1) is not known: only Agents read are checked.
+    const agents = new Map([
+      ["migrate", withoutModel("migrate")],
+      ["verifier", withoutModel("verifier")],
+    ]);
+    expect(toMigrationPlan(workflow, { agents }).runBlocker).toEqual({
+      kind: "noModel",
+      agent: { id: "migrate", name: "migrate" },
+    });
+    expect(
+      toMigrationPlan(workflow, { agents: new Map([["migrate", agent]]) })
+        .runBlocker
+    ).toBeUndefined();
+    expect(toMigrationPlan(workflow).runBlocker).toBeUndefined();
   });
 
   it("writes stages: kept ids, new unique names, approval as execution mode", () => {
@@ -801,11 +866,18 @@ describe("AgentWorkflow -> Migration Plan", () => {
 
 describe("AgentWorkflowRun -> Plan run", () => {
   it("maps the run snapshot, its application and stage timing", () => {
+    const applicationNames = new Map([[12, "Customer Portal"]]);
+    // The stage times come from the stage AgentRuns, read apart.
+    const stageAgentRuns = toStageAgentRuns(
+      [workflowRun],
+      new Map(agentRuns.map((run) => [run.metadata.name!, run])),
+      { applicationNames }
+    );
     expect(
-      toPlanRun(workflowRun, {
-        agentRuns,
-        applicationNames: new Map([[12, "Customer Portal"]]),
-      })
+      withStageAgentRuns(
+        toPlanRun([workflowRun], { applicationNames }),
+        stageAgentRuns
+      )
     ).toEqual({
       id: "ui-x7k2p",
       name: "ui-x7k2p",
@@ -828,8 +900,7 @@ describe("AgentWorkflowRun -> Plan run", () => {
           startedAt: "2026-11-02T09:20:05Z",
           completedAt: "2026-11-02T09:24:00Z",
           approvedAt: undefined,
-          output: "end_turn",
-          messages: undefined,
+          output: undefined,
           commits: undefined,
         },
         {
@@ -844,7 +915,6 @@ describe("AgentWorkflowRun -> Plan run", () => {
           completedAt: undefined,
           approvedAt: undefined,
           output: undefined,
-          messages: undefined,
           commits: undefined,
         },
       ],
@@ -859,7 +929,7 @@ describe("AgentWorkflowRun -> Plan run", () => {
       metadata: { name: "ui-new01", creationTimestamp: created },
       spec: { workflowRef: "migrate-app" },
     };
-    expect(toPlanRun(fresh)).toMatchObject({
+    expect(toPlanRun([fresh])).toMatchObject({
       status: "Pending",
       applications: [],
       targetBranch: "",
@@ -868,82 +938,62 @@ describe("AgentWorkflowRun -> Plan run", () => {
     });
   });
 
-  it("builds one createWorkflowRun input per application", () => {
+  it("builds the workflow run one application of a plan run creates", () => {
     expect(
-      toWorkflowRunInputs({
-        applicationIds: [12, 7],
-        planSelection: "single",
-        planId: "migrate-app",
+      toWorkflowRunCreate({
+        planRunId: "migrate-app-mhx1",
+        workflowRef: "migrate-app",
+        applicationId: 12,
         targetBranch: "konveyor/migration-1",
       })
-    ).toEqual([
-      {
-        workflowRef: "migrate-app",
-        applicationRef: "12",
-        targetBranch: "konveyor/migration-1",
+    ).toEqual({
+      metadata: {
+        name: "migrate-app-mhx1-12",
+        labels: {
+          "konveyor.io/planrun": "migrate-app-mhx1",
+          "konveyor.io/application": "12",
+        },
       },
-      {
+      spec: {
         workflowRef: "migrate-app",
-        applicationRef: "7",
-        targetBranch: "konveyor/migration-1",
-      },
-    ]);
-  });
-
-  it("drops a run's target profile picks and exclusions: the run has no field for them", () => {
-    expect(
-      toWorkflowRunInputs({
-        applicationIds: [12],
-        planSelection: "single",
-        planId: "migrate-app",
-        targetBranch: "b",
-        targetProfiles: [{ application: { id: 12 }, targetProfile: { id: 3 } }],
-        excludedSkills: [
-          { plan: { id: "migrate-app" }, skills: [{ id: "quarkus" }] },
-        ],
-      })
-    ).toEqual([
-      { workflowRef: "migrate-app", applicationRef: "12", targetBranch: "b" },
-    ]);
-  });
-
-  it("needs a resolver for the recommended Plan", () => {
-    const request = {
-      applicationIds: [12],
-      planSelection: "recommended" as const,
-      targetBranch: "b",
-    };
-    expect(() => toWorkflowRunInputs(request)).toThrow("application 12");
-    expect(toWorkflowRunInputs(request, () => "migrate-app")).toEqual([
-      { workflowRef: "migrate-app", applicationRef: "12", targetBranch: "b" },
-    ]);
-  });
-
-  it("gives the recommended Plan resolver each application's target profile pick", () => {
-    const recommendedPlanId = jest.fn(() => "migrate-app");
-    toWorkflowRunInputs(
-      {
-        applicationIds: [12, 13, 14],
-        planSelection: "recommended",
-        targetBranch: "b",
-        targetProfiles: [
-          { application: { id: 12 }, targetProfile: { id: 3 } },
-          { application: { id: 13 }, targetProfile: null },
+        env: [
+          { name: "APP_ID", value: "12" },
+          { name: "TARGET_BRANCH", value: "konveyor/migration-1" },
         ],
       },
-      recommendedPlanId
-    );
-    expect(recommendedPlanId.mock.calls).toEqual([
-      [12, 3],
-      [13, null],
-      [14, undefined],
-    ]);
-  });
-
-  it("returns the created runs as the start response", () => {
-    expect(toStartResponse([workflowRun])).toEqual({
-      planRuns: [{ id: "ui-x7k2p", name: "ui-x7k2p" }],
     });
+  });
+
+  it("sends the target profile and exclusions only while the Hub takes them", () => {
+    const start = {
+      planRunId: "r",
+      workflowRef: "migrate-app",
+      applicationId: 12,
+      targetBranch: "b",
+      targetProfile: { id: 3, archetypeId: 2 },
+      excludedSkills: ["quarkus"],
+    };
+    expect(toWorkflowRunCreate(start).spec).toEqual({
+      workflowRef: "migrate-app",
+      env: [
+        { name: "APP_ID", value: "12" },
+        { name: "TARGET_BRANCH", value: "b" },
+      ],
+    });
+    expect(
+      toWorkflowRunCreate(start, { targetProfiles: true, exclusions: true })
+        .spec
+    ).toMatchObject({
+      targetProfile: { id: 3 },
+      archetype: { id: 2 },
+      skills: { exclude: [{ ref: "quarkus" }] },
+    });
+    expect(
+      toWorkflowRunCreate(
+        { ...start, targetProfile: null },
+        { targetProfiles: true }
+      ).spec
+    ).toMatchObject({ targetProfile: null });
   });
 });
 
@@ -1168,46 +1218,58 @@ describe("Gateway status after an update", () => {
 describe("run inputs", () => {
   it("carry the Model, target branch and parameters of a test run", () => {
     expect(
-      toCreateRunInput({
-        agentId: "migrate",
-        applicationId: 7,
-        task: "Go",
-        modelId: "claude-sonnet",
-        targetBranch: "konveyor/migration-1",
-        params: { dry_run: "true" },
-      })
+      toAgentRunCreate(
+        {
+          agentId: "migrate",
+          applicationId: 7,
+          task: "Go",
+          modelId: "claude-sonnet",
+          targetBranch: "konveyor/migration-1",
+          params: { dry_run: "true" },
+        },
+        "n"
+      ).spec
     ).toEqual({
       agentRef: "migrate",
-      applicationRef: "7",
       instructions: "Go",
       gateway: "claude-sonnet",
-      targetBranch: "konveyor/migration-1",
-      params: { dry_run: "true" },
+      params: [{ name: "dry_run", value: "true" }],
+      env: [
+        { name: "APP_ID", value: "7" },
+        { name: "TARGET_BRANCH", value: "konveyor/migration-1" },
+      ],
     });
     expect(
-      toCreateRunInput({
-        agentId: "migrate",
-        applicationId: 7,
-        task: "Go",
-        modelId: "",
-        targetBranch: "",
-      })
-    ).toEqual({ agentRef: "migrate", applicationRef: "7", instructions: "Go" });
+      toAgentRunCreate(
+        {
+          agentId: "migrate",
+          applicationId: 7,
+          task: "Go",
+          modelId: "",
+          targetBranch: "",
+        },
+        "n"
+      ).spec
+    ).toEqual({
+      agentRef: "migrate",
+      instructions: "Go",
+      env: [{ name: "APP_ID", value: "7" }],
+    });
   });
 
-  it("carry the Model and parameters to every workflow run", () => {
+  it("carry the Model and parameters to a workflow run", () => {
     expect(
-      toWorkflowRunInputs({
-        applicationIds: [12, 7],
-        planSelection: "single",
-        planId: "migrate-app",
+      toWorkflowRunCreate({
+        planRunId: "r",
+        workflowRef: "migrate-app",
+        applicationId: 12,
         targetBranch: "b",
-        modelId: "claude-sonnet",
+        gateway: "claude-sonnet",
         params: { application_name: "x" },
-      }).map(({ gateway, params }) => ({ gateway, params }))
-    ).toEqual([
-      { gateway: "claude-sonnet", params: { application_name: "x" } },
-      { gateway: "claude-sonnet", params: { application_name: "x" } },
-    ]);
+      }).spec
+    ).toMatchObject({
+      gateway: "claude-sonnet",
+      params: [{ name: "application_name", value: "x" }],
+    });
   });
 });

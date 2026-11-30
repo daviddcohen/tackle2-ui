@@ -432,8 +432,7 @@ const StageRunDetail: React.FC = () => {
     run: planRun.name,
   };
   // In a run on several applications, the selected agent run's own time,
-  // like the status line; a waiting one stops
-  // at the stage's last message.
+  // like the status line; a waiting one stops when the stage began to wait.
   const durationPhase =
     hasSeveralApplications && agentRun != null
       ? agentRun.phase
@@ -444,9 +443,9 @@ const StageRunDetail: React.FC = () => {
           status: agentRun.phase,
           startedAt: agentRun.startedAt,
           completedAt: agentRun.completedAt,
-          messages:
+          awaitingSince:
             agentRun.phase === "AwaitingApproval"
-              ? stageRun.messages
+              ? stageRun.awaitingSince
               : undefined,
         })
       : stageRunDurationSeconds(stageRun);
@@ -921,12 +920,7 @@ const StageRunDetail: React.FC = () => {
                   key={shown.name}
                   agentRun={shown}
                   agentName={stage.agent.name}
-                  messages={
-                    shown.application == null ||
-                    shown.application.id === planRun.applications[0]?.id
-                      ? stageRun.messages
-                      : undefined
-                  }
+                  messages={shown.liveMessages}
                   phase={shown.phase}
                   height={height}
                   onViewLogs={() => {

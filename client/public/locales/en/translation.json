@@ -1834,6 +1834,21 @@
     "execution": {
       "unavailableDescription": "Migration information could not be loaded. Try again or contact an administrator.",
       "unavailableTitle": "Migration information unavailable",
+      "noDecisionPending": "Nothing on this application waits for a decision.",
+      "noStageDecisionPending": "No application waits for a decision on this stage.",
+      "preflightReason": {
+        "inProgress": "A plan run on this application has not ended yet.",
+        "noModel": "Agent {{agent}} has no model, and the run does not set one.",
+        "noRepository": "The application has no source repository.",
+        "notConfigured": "No target profile of this application has a migration plan."
+      },
+      "startRefused": {
+        "needsPick": "{{name}} has several target profiles with a migration plan. Pick one.",
+        "noPlan": "{{name}} has no migration plan to run."
+      },
+      "partialStart": "Started on {{started}}. Not started: {{notStarted}}.",
+      "partialApprove": "Approved on {{approved}}. Not approved: {{notApproved}}.",
+      "applicationWithReason": "{{name}} ({{reason}})",
       "columnTitle": "Migration",
       "detailsTab": "Migration",
       "preflightDescription_one": "Runs a migration plan on {{name}}.",

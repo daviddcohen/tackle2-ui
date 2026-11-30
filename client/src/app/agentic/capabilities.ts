@@ -28,8 +28,10 @@ export interface ProposedCapabilities {
    *
    * Off: the view is composed on the client from the AgentWorkflowRuns list
    * (the latest run per application, by the `konveyor.io/application` label)
-   * and the client preflight (`applicationRunBlocker`, `targetBranchBlocker`);
-   * fields only the aggregate can serve are left out.
+   * and the client preflight (`applicationRunBlocker`, and the plan's
+   * `runBlocker` on an application's default plan); the run dialog checks
+   * the target branch with `targetBranchBlocker`. Fields only the aggregate
+   * can serve are left out.
    *
    * Waits on: a Hub aggregate route (proposed
    * `GET /hub/agentic/applicationmigrations`), or at least an

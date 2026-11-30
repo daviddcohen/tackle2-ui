@@ -1,4 +1,4 @@
-import { EntityId } from "./types";
+import { EntityId, EntityRef } from "./types";
 
 /**
  * Why an agentic request failed. The REST layer classifies the Hub's answer
@@ -101,3 +101,59 @@ export const assertNotRenamed = (
     throw new RenameNotSupportedError(current.id, current.name, requestedName);
   }
 };
+
+/**
+ * Why a start of application migrations was refused before any write: an
+ * application has no plan to run (`noPlan`) or several and no pick
+ * (`needsPick`), or a stage Agent of a plan it runs has no Model and the
+ * run sets none (`noModel`).
+ */
+export type StartRefusal =
+  | { kind: "noPlan" | "needsPick"; applicationId: number }
+  | { kind: "noModel"; planId: EntityId; agent: EntityRef };
+
+/** A start refused before any write; the message is the refusal shown. */
+export class StartRefusedError extends Error {
+  readonly refusal: StartRefusal;
+
+  constructor(refusal: StartRefusal, message: string) {
+    super(message);
+    this.name = "StartRefusedError";
+    this.refusal = refusal;
+  }
+}
+
+/** A plan run a start created, with the applications started in it. */
+export interface StartedPlanRun {
+  planRunId: EntityId;
+  planId: EntityId;
+  applicationIds: number[];
+}
+
+/** An application a start did not start, with the server's reason. */
+export interface NotStartedApplication {
+  applicationId: number;
+  reason: string;
+}
+
+/**
+ * Thrown by a start of application migrations that started some
+ * applications and not others: each application is created on its own, and
+ * one the server refuses does not stop the rest. The message says which
+ * started and which did not, and why.
+ */
+export class PartialStartError extends Error {
+  readonly created: StartedPlanRun[];
+  readonly notStarted: NotStartedApplication[];
+
+  constructor(
+    created: StartedPlanRun[],
+    notStarted: NotStartedApplication[],
+    message: string
+  ) {
+    super(message);
+    this.name = "PartialStartError";
+    this.created = created;
+    this.notStarted = notStarted;
+  }
+}

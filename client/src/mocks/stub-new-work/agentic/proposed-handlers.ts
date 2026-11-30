@@ -1,29 +1,38 @@
 /**
- * The proposed configuration routes (`PROPOSED_AGENTIC_PATHS`), which no
- * Hub serves yet: the `agentic-proposed` group. They answer as the Hub
- * answers its own routes (`{ error }` bodies, see `crd/hub-resource.ts`),
- * from the same catalog as the Hub routes, so a page reads one world.
+ * The proposed routes (`PROPOSED_AGENTIC_PATHS`), which no Hub serves yet:
+ * the `agentic-proposed` group. They answer as the Hub answers its own
+ * routes (`{ error }` bodies, see `crd/hub-resource.ts`), from the same
+ * catalog and plan runs as the Hub routes, so a page reads one world.
  *
  * Against a real Hub (`MOCK=stub=agentic-proposed`) they fake only what is
  * missing: their data is the mock's, not the Hub's.
  */
-import { RestHandler, rest } from "msw";
+import { DefaultBodyType, RestContext, RestHandler, rest } from "msw";
 
 import type { EntityId } from "@app/agentic";
+import { fromApplicationMigrations } from "@app/agentic/adapters/execution-inverse";
 import { fromSkillAttachments } from "@app/agentic/adapters/inverse";
+import type { StageDecisionRequest } from "@app/api/agentic/proposed";
 import { PROPOSED_AGENTIC_PATHS as P } from "@app/api/rest/agentic/paths";
 
 import * as catalog from "./catalog";
 import { PROVIDER_KIND, found, providerStore } from "./crd/config-codec";
 import {
+  LOADING_DELAY_MS,
   type Req,
+  type Res,
+  UNAVAILABLE_MESSAGE,
+  hubError,
   hubResourceHandlers,
   hubWrite,
+  storeFailure,
   worldRead,
 } from "./crd/hub-resource";
-import { MockHttpError, db, isSeeded } from "./db";
+import { MockHttpError, db, findArchetype, isSeeded } from "./db";
+import * as execution from "./execution";
 import { availableModelsByProviderType } from "./fixtures";
 import { getMockWorld } from "./mock-world";
+import * as observability from "./observability";
 
 const isInitial = () => getMockWorld().scenario === "initial";
 
@@ -83,6 +92,58 @@ const attachedSkillIds = (body: unknown) => {
 };
 
 const skillVisibility = (id: EntityId) => isVisible("skills", id);
+
+/**
+ * A POST that only reads (it computes a preview and changes nothing): the
+ * world applies as in `worldRead`. `initial` hides nothing here: the
+ * preview is the resolution a saved plan's skills have.
+ */
+const worldQuery =
+  (answer: (body: unknown) => DefaultBodyType) =>
+  async (req: Req, res: Res, ctx: RestContext) => {
+    const text = await req.text();
+    return worldRead(() => {
+      try {
+        return answer(JSON.parse(text));
+      } catch (error) {
+        if (error instanceof SyntaxError) {
+          throw new MockHttpError(400, "invalid character in request body");
+        }
+        throw error;
+      }
+    })(req, res, ctx);
+  };
+
+/** The world's check for a read that is not JSON: 503 or a delay. */
+const worldOf = (res: Res, ctx: RestContext) => {
+  const world = getMockWorld();
+  return world.apiError
+    ? { unavailable: hubError(res, ctx, 503, UNAVAILABLE_MESSAGE) }
+    : { delay: world.loading ? [ctx.delay(LOADING_DELAY_MS)] : [] };
+};
+
+/**
+ * A log slice as a response body. One that starts on a character boundary
+ * is sent as its text, the same bytes once encoded (MSW's Node interceptor,
+ * which Jest uses, sends a string body only); one that starts mid-character
+ * as its raw bytes, which the browser's service worker sends as they are.
+ */
+const logBody = (bytes: Uint8Array): string | ArrayBuffer =>
+  bytes.length === 0 || (bytes[0] & 0xc0) !== 0x80
+    ? new TextDecoder().decode(bytes)
+    : bytes.slice().buffer;
+
+/** The `decision` of a `StageDecisionRequest`, else 400. */
+const decisionOf = (body: unknown): StageDecisionRequest["decision"] => {
+  const decision =
+    body != null && typeof body === "object" && "decision" in body
+      ? body.decision
+      : undefined;
+  if (decision !== "approve" && decision !== "reject") {
+    throw new MockHttpError(400, 'decision must be "approve" or "reject".');
+  }
+  return decision;
+};
 
 const handlers: RestHandler[] = [
   // Providers and the models their endpoints offer (`providers`)
@@ -201,6 +262,138 @@ const handlers: RestHandler[] = [
       return { status: 204 };
     })
   ),
+
+  // The skills a draft workflow resolves to (`planSkillResolve`)
+  rest.post(
+    P.workflowSkillsResolve,
+    worldQuery((body) => catalog.resolvePlanSkills(body))
+  ),
+
+  // Target profiles and the workflows they use (`targetProfilePlans`)
+  rest.get(P.migrationPaths, worldRead(execution.listMigrationPaths)),
+  rest.put(
+    P.targetProfileWorkflow,
+    hubWrite(async (req) => {
+      const archetypeId = hubId(req, "id", "Archetype");
+      const profileId = hubId(req, "profile", "Target profile");
+      const body = await readJson(req);
+      const name =
+        body != null && typeof body === "object" && "name" in body
+          ? body.name
+          : undefined;
+      if (typeof name !== "string" || name === "") {
+        throw new MockHttpError(400, "name must be a workflow name.");
+      }
+      if (
+        findArchetype(archetypeId) != null &&
+        !(
+          db.plans.some((plan) => plan.id === name) &&
+          !(isInitial() && isSeeded("plans", name))
+        )
+      ) {
+        throw notFound("agentworkflows", name);
+      }
+      catalog.assignPlanToTargetProfile(archetypeId, profileId, {
+        planId: name,
+      });
+      return { status: 204 };
+    })
+  ),
+
+  // A decision on a stage that awaits one (`stageApproval`): every
+  // workflow run of the plan run posts one, and the first decides, so the
+  // same decision again is a 204. Its 409 is the Hub's, kept as is.
+  rest.post(P.stageDecision, async (req, res, ctx) => {
+    try {
+      const name = String(req.params.name);
+      const runId = execution.runIdOfWorkflowRun(name);
+      if (runId == null) throw notFound("agentworkflowruns", name);
+      execution.decideStage(
+        runId,
+        String(req.params.stage),
+        decisionOf(await readJson(req))
+      );
+      return res(ctx.status(204));
+    } catch (error) {
+      if (error instanceof MockHttpError && error.status === 409) {
+        return hubError(res, ctx, 409, error.message);
+      }
+      return storeFailure(res, ctx, error);
+    }
+  }),
+
+  // The migration view of applications (`applicationMigrations`)
+  rest.get(
+    P.applicationMigrations,
+    worldRead((req) => {
+      const ids = (req.url.searchParams.get("application") ?? "")
+        .split(",")
+        .filter((value) => value.trim() !== "")
+        .map(Number)
+        .filter(Number.isInteger);
+      const names = new Map(
+        execution
+          .portfolioApplications()
+          .map(({ id, name }) => [id, name] as const)
+      );
+      return fromApplicationMigrations(
+        execution.getApplicationMigrations(ids),
+        names
+      );
+    })
+  ),
+
+  // One container's log of an agent run (`agentRunLogs`): the UTF-8 bytes
+  // from the offset on, which may start mid-character.
+  rest.get(P.agentRunLogs, async (req, res, ctx) => {
+    const world = worldOf(res, ctx);
+    if ("unavailable" in world) return world.unavailable;
+    try {
+      const reply = observability.getAgentRunLog(
+        String(req.params.name),
+        req.url.searchParams.get("container"),
+        req.url.searchParams.get("offset")
+      );
+      return res(
+        ...world.delay,
+        ctx.status(200),
+        ctx.set({
+          "Content-Type": "text/plain; charset=utf-8",
+          "X-Log-Source": reply.source,
+        }),
+        ctx.body(logBody(reply.bytes))
+      );
+    } catch (error) {
+      return storeFailure(res, ctx, error);
+    }
+  }),
+
+  // The recorded transcript of an agent run (`agentRunTranscript`), as
+  // NDJSON with the recording status in headers
+  rest.get(P.agentRunTranscript, async (req, res, ctx) => {
+    const world = worldOf(res, ctx);
+    if ("unavailable" in world) return world.unavailable;
+    try {
+      const reply = observability.getAgentRunTranscript(
+        String(req.params.name),
+        req.url.searchParams.get("offset")
+      );
+      return res(
+        ...world.delay,
+        ctx.status(reply.httpStatus),
+        ctx.set({
+          "Content-Type": "application/x-ndjson",
+          "X-Transcript-Status": reply.status,
+          ...(reply.skipReason != null
+            ? { "X-Transcript-Skip-Reason": reply.skipReason }
+            : {}),
+        }),
+        ctx.body(reply.ndjson)
+      );
+    } catch (error) {
+      return storeFailure(res, ctx, error);
+    }
+  }),
 ];
 
 export default handlers;

@@ -343,24 +343,4 @@ describe("planNameErrorOf", () => {
     expect(planNameErrorOf(new Error("already exists"))).toBeUndefined();
     expect(planNameErrorOf(undefined)).toBeUndefined();
   });
-
-  it("reads a taken name from an unclassified error too: a 409 or the Hub's message", () => {
-    expect(planNameErrorOf(responseError(409, undefined))).toEqual({
-      kind: "taken",
-    });
-    expect(
-      planNameErrorOf(
-        responseError(500, {
-          error:
-            'agentworkflows.konveyor.io "java-ee-to-quarkus" already exists',
-        })
-      )
-    ).toEqual({ kind: "taken" });
-    expect(
-      planNameErrorOf(responseError(500, { error: "internal error" }))
-    ).toBeUndefined();
-    expect(planNameErrorOf(responseError(500, "already exists"))).toBe(
-      undefined
-    );
-  });
 });

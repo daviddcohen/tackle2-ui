@@ -504,6 +504,19 @@ export interface MigrationPlan {
   /** Server-derived: number of plan runs that use this Plan. */
   runCount?: number;
   /**
+   * Server-derived: whether every stage's Agent exists and is Ready (the
+   * workflow's Ready condition), with the controller's message when not
+   * ("stage \"assess\": Agent \"assessor\" is not Ready"). Absent when the
+   * backend has not reported it.
+   */
+  readiness?: PlanReadiness;
+  /**
+   * A stage Agent that declares no Model (controller Gateway): a run of the
+   * plan that sets no Model of its own fails on that stage. Absent when
+   * every stage Agent has one, or when the Agents cannot be read.
+   */
+  runBlocker?: PlanRunBlocker;
+  /**
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
    * agentic-controller-defaults`): it reverts edits and recreates deletes, so
@@ -515,6 +528,14 @@ export interface MigrationPlan {
   /** Server-owned. */
   updateTime?: string;
 }
+
+export interface PlanReadiness {
+  ready: boolean;
+  message?: string;
+}
+
+/** What stops a run of a plan that sets no Model (`MigrationPlan.runBlocker`). */
+export type PlanRunBlocker = { kind: "noModel"; agent: EntityRef };
 
 export interface MigrationPlanRequest {
   name: string;
@@ -719,8 +740,12 @@ export interface StageRun {
   startedAt?: string;
   completedAt?: string;
   approvedAt?: string;
+  /**
+   * Since when the stage has waited for a decision; set only while its
+   * status is `AwaitingApproval`. Its duration stops there.
+   */
+  awaitingSince?: string;
   output?: string;
-  messages?: StageMessage[];
   commits?: ApplicationMigrationCommit[];
 }
 

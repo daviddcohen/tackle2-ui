@@ -78,7 +78,9 @@ const MigrationPlansPage: React.FC = () => {
     null
   );
 
-  const { migrationPlans, isFetching, fetchError } = useFetchMigrationPlans();
+  const { migrationPlans, isFetching, fetchError } = useFetchMigrationPlans({
+    withRunCounts: true,
+  });
   // The marker needs both secondary lists: no marker until they load, and
   // none if either fails.
   const { agents, models } = useLoadedAgentsAndModels();

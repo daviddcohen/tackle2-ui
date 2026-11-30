@@ -621,7 +621,11 @@ export const getAgentTestRun = (id: EntityId): MockAgentTestRun | undefined => {
   return run != null ? presentTestRun(run) : undefined;
 };
 
-export const startAgentTestRun = (input: unknown) => {
+/** Starts a test run; its id is `id` (an AgentRun name), else the next one. */
+export const startAgentTestRun = (
+  input: unknown,
+  id = nextId("agentTestRuns")
+) => {
   const body = asBody(input);
   const agentId = body.agentId;
   if (typeof agentId !== "string" || agentId === "") {
@@ -647,7 +651,7 @@ export const startAgentTestRun = (input: unknown) => {
   );
   // Numbered across all test runs, in start order (the seeded ones are #1 to #3).
   const run: MockAgentTestRun = {
-    id: nextId("agentTestRuns"),
+    id,
     name: `Test run #${db.agentTestRuns.length + 1}`,
     agent: { id: agent.id, name: agent.name },
     application: { id: application.id, name: application.name },
@@ -806,11 +810,12 @@ const buildStages = (
   });
 };
 
-export const createPlan = (input: unknown) => {
+/** Creates a Plan; its id is `id` (a workflow name), else the next one. */
+export const createPlan = (input: unknown, id = nextId("plans")) => {
   const parsed = parsePlan(input);
   const time = nowIso();
   const plan: StoredPlan = {
-    id: nextId("plans"),
+    id,
     name: parsed.name,
     description: parsed.description,
     stages: buildStages(parsed.stages),
