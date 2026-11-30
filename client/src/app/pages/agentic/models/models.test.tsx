@@ -329,6 +329,18 @@ describe("ModelsPage", () => {
     );
   });
 
+  it("names the row actions header, with one header per cell", async () => {
+    useEndpoints({ models: [unusedModel] });
+    renderPage();
+    const row = (await screen.findByText("Granite Code 20B")).closest("tr")!;
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers[headers.length - 1]).toHaveAccessibleName(
+      "actions.rowActions"
+    );
+    expect(screen.queryByLabelText("extra column after table data")).toBeNull();
+    expect(within(row).getAllByRole("cell")).toHaveLength(headers.length);
+  });
+
   it("hides row actions without the models write scope", async () => {
     mockGrantedScopes.canWrite = false;
     useEndpoints({ models: [unusedModel] });

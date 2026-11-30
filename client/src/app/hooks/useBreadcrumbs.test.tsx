@@ -38,6 +38,49 @@ describe("contextual breadcrumbs", () => {
     ).toEqual(entries);
   });
 
+  it("keeps one application's stage page distinct from another's", () => {
+    const entries = [
+      { title: "Application A", path: "/applications/1?tab=migration" },
+      { title: "Review", path: "/plan-runs/1/stages/2?application=1" },
+      { title: "Run", path: "/plan-runs/1" },
+    ];
+    const toB = breadcrumbTo(
+      "/plan-runs/1/stages/2",
+      "?application=2",
+      entries
+    );
+    expect(toB.to.search).toBe("?application=2");
+    expect(toB.state.breadcrumbs).toEqual(entries);
+    const toA = breadcrumbTo(
+      "/plan-runs/1/stages/2",
+      "?application=1",
+      entries
+    );
+    expect(toA.state.breadcrumbs).toEqual(entries.slice(0, 1));
+    // A link that names no application returns to the stage page as it was.
+    const toStage = breadcrumbTo("/plan-runs/1/stages/2", "", entries);
+    expect(toStage.to.search).toBe("?application=1");
+    expect(toStage.state.breadcrumbs).toEqual(entries.slice(0, 1));
+  });
+
+  it("cuts back to a single-application run's stage page reached again with an application named", () => {
+    // The stages table links without ?application=; the Migration tab names it.
+    const entries = [
+      { title: "Run", path: "/plan-runs/1" },
+      { title: "Review", path: "/plan-runs/1/stages/2?tab=yaml" },
+      { title: "Application A", path: "/applications/1?tab=migration" },
+    ];
+    const back = breadcrumbTo(
+      "/plan-runs/1/stages/2",
+      "?application=1",
+      entries
+    );
+    expect(back.state.breadcrumbs).toEqual(entries.slice(0, 1));
+    expect(back.to.pathname).toBe("/plan-runs/1/stages/2");
+    expect(new URLSearchParams(back.to.search).get("application")).toBe("1");
+    expect(new URLSearchParams(back.to.search).get("tab")).toBe("yaml");
+  });
+
   it("keeps profile anchors in the destination and does not confuse different profiles", () => {
     const entry = {
       title: "Target profile",

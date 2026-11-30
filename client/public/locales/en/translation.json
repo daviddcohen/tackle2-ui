@@ -1356,6 +1356,7 @@
       "status": "Status",
       "create": "Create model",
       "created": "Model created",
+      "createFailed": "Model could not be created",
       "credential": "Credential",
       "credentialHelp": "The API key this model connects with, from Credentials. Secret values are not shown.",
       "credentialPlaceholder": "Select a credential",
@@ -1394,7 +1395,7 @@
       "modelPlaceholder": "Select a model ID",
       "modelHelp": "Select a provider first.",
       "modelIdHelp": "The ID the provider uses for the model, for example claude-sonnet-4-5.",
-      "saveFailed": "Model could not be saved",
+      "updateFailed": "Model could not be updated",
       "setDefault": "Set as default",
       "setDefaultUnverified": "Only verified models can be the default.",
       "setDefaultAlready": "Already the default model.",
@@ -1412,6 +1413,7 @@
       "unreachableEffect": "Check the API endpoint and credential.",
       "validation": {
         "credentialRequired": "A credential is required.",
+        "descriptionMaximum": "Description must be at most 500 characters.",
         "modelRequired": "A model ID is required.",
         "nameDuplicate": "A model with this name already exists.",
         "nameLength": "Name must be at most 120 characters.",
@@ -1497,7 +1499,6 @@
         "nameMaximum": "Name must be at most 120 characters.",
         "nameRequired": "Name is required.",
         "stageNameRequired": "Stage name is required.",
-        "nameNoLetters": "Name must include a letter or a digit.",
         "nameRejected": "The server did not accept this name: {{detail}}"
       },
       "wizardDescription": "Define the stages that run in order and review the skills each stage gets.",
@@ -1722,6 +1723,7 @@
       "agentsLocked_other": "{{names, list}} are managed by Konveyor and cannot be removed here.",
       "agentsReadOnly": "You need permission to edit agents to change this field.",
       "agentsUnavailable": "Agents could not be loaded. Saving leaves them unchanged.",
+      "editUsageUnchecked": "Usage could not be checked. Changes apply everywhere this skill is attached.",
       "editWarning": {
         "both": "This skill is attached to {{attachments, list}}, and is in {{collections}}. Changes apply everywhere it is attached.",
         "attachedOnly": "This skill is attached to {{attachments, list}}. Changes apply everywhere it is attached.",
@@ -1953,6 +1955,8 @@
     "skillCollection": {
       "create": "Create skill collection",
       "created": "Skill collection created",
+      "createFailed": "Skill collection could not be created",
+      "updateFailed": "Skill collection could not be updated",
       "deleteDescription": "{{name}} will be deleted. Its skills are not deleted. This action cannot be undone.",
       "deleteTitle": "Delete skill collection?",
       "deleted": "Skill collection deleted",
@@ -2037,6 +2041,7 @@
       "actions": "Actions",
       "unavailable": "Unavailable",
       "nameReadOnly": "Names cannot be changed after creation.",
+      "nameNoLetters": "Name must include at least one Latin letter or digit (a-z or 0-9) to build its resource name.",
       "usageUnchecked": "Usage could not be checked. Try again later.",
       "managedByKonveyor": "Managed by Konveyor. Changes are reverted automatically.",
       "stagePosition": "Stage {{position}} of {{total}}: {{stage}}"
@@ -2525,6 +2530,8 @@
       "deleteBody": "{{provider}} will be deleted. This action cannot be undone.",
       "deleted": "Model provider deleted",
       "created": "Model provider created",
+      "createFailed": "Model provider could not be created",
+      "updateFailed": "Model provider could not be updated",
       "updated": "Model provider updated",
       "status": "Status",
       "unreachableEffect": "Check the API endpoint.",

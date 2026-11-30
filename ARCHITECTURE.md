@@ -85,10 +85,10 @@ Upstream ships a dev-preview agentic console (agent runs, agents, skills, workfl
 
 Both flags are read from the server's environment in `server/src/serverConfig.js` (and `client/config/rspack.dev.mts` for the dev server), serialized into `window._env` with the rest of `ClientEnv` (`common/src/env-types.ts`), and exposed to the client as `isAgenticEnabled` / `isAgenticSteerEnabled` in `client/src/app/Constants.ts`. They are evaluated once, at page load. An explicit value always wins.
 
-| Variable                | Default                                                                      | Gates                                                                                                                                                                                                                        |
-| ----------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENTIC_ENABLED`       | `true` when `MOCK` stubs the `agentic` endpoints (`MOCK=stub`), else `false` | Every agentic route, the agentic sidebar group, Administration > Providers / Models, and the agentic parts of the inventory, application detail, archetype drawer and target profiles page. There is no flag per capability. |
-| `AGENTIC_STEER_ENABLED` | `false`                                                                      | Reserved: nothing reads it on this branch. Upstream it gates steering a live run from its chat panel, which this branch removed; the Hub's steer authorization is hub#1116 (open).                                           |
+| Variable                | Default                                                                      | Gates                                                                                                                                                                                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENTIC_ENABLED`       | `true` when `MOCK` stubs the `agentic` endpoints (`MOCK=stub`), else `false` | Every agentic route, the agentic sidebar group, Administration > Models (and Providers, once `capabilities.providers` is on), and the agentic parts of the inventory, application detail, archetype drawer and target profiles page. There is no flag per capability. |
+| `AGENTIC_STEER_ENABLED` | `false`                                                                      | Reserved: nothing reads it on this branch. Upstream it gates steering a live run from its chat panel, which this branch removed; the Hub's steer authorization is hub#1116 (open).                                                                                    |
 
 Features that wait on a backend piece are not environment flags: they are keys of the capability map `client/src/app/agentic/capabilities.ts`, static and coupled to the release. Every key is off against a real Hub and on with `MOCK=stub`, whose `agentic-proposed` group serves the proposed routes; while a key is off its routes are not called and its fields are not sent. On an operator-managed install the [Konveyor operator](https://github.com/konveyor/operator) exposes both flags as `spec.agentic_enabled` and `spec.agentic_steer_enabled` (both default `false`, [konveyor/operator#596](https://github.com/konveyor/operator/pull/596)).
 
@@ -103,20 +103,20 @@ Under `client/src/app/`:
 
 ## Dependencies
 
-| Category             | Key Libraries                      |
-| -------------------- | ---------------------------------- |
-| UI framework         | React 18, PatternFly 6             |
-| Routing              | react-router-dom 5                 |
-| Server state         | TanStack Query 4, Axios            |
-| Form state           | react-hook-form, yup               |
-| Internationalization | i18next, react-i18next             |
-| Auth                 | oidc-client-ts, react-oidc-context |
-| Code editor          | Monaco Editor                      |
-| Charts               | @patternfly/react-charts           |
-| Drag & drop          | @dnd-kit/core, @dnd-kit/sortable   |
-| Server               | Express 5, http-proxy-middleware   |
-| E2E testing          | Cypress                            |
-| Unit testing         | Jest, @testing-library/react       |
+| Category             | Key Libraries                                   |
+| -------------------- | ----------------------------------------------- |
+| UI framework         | React 18, PatternFly 6                          |
+| Routing              | react-router-dom 5                              |
+| Server state         | TanStack Query 4, Axios                         |
+| Form state           | react-hook-form, yup                            |
+| Internationalization | i18next, react-i18next                          |
+| Auth                 | oidc-client-ts, react-oidc-context              |
+| Code editor          | Monaco Editor                                   |
+| Charts               | @patternfly/react-charts                        |
+| Drag & drop          | @dnd-kit/core, @dnd-kit/sortable                |
+| Server               | Express 5, http-proxy-middleware                |
+| E2E testing          | Cypress; Playwright (`e2e/`, the agentic specs) |
+| Unit testing         | Jest, @testing-library/react                    |
 
 The `common` package is built first and consumed by `client` and `server`. PatternFly version is pinned across all `@patternfly/*` packages to avoid style conflicts.
 

@@ -70,6 +70,13 @@ describe("invalidation matrix", () => {
     expect(MUTATION_EFFECTS.runDecision).toContain("agentRunObservability");
     expect(MUTATION_EFFECTS.startMigrations).toContain("agentRunObservability");
   });
+
+  it("refreshes the reads that join a renamed skill or a changed model", () => {
+    // Test runs name their added skills; agent runs show the Model's name
+    // and context window.
+    expect(MUTATION_EFFECTS.skill).toContain("agentTestRuns");
+    expect(MUTATION_EFFECTS.model).toContain("agentRunObservability");
+  });
 });
 
 describe("the refetch after a write", () => {

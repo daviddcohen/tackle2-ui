@@ -109,6 +109,11 @@ interface AgenticDb {
   counters: Record<EntityKind, number>;
   /** When a verification started, per `kind:id`. */
   verificationStartedAt: Map<string, number>;
+  /**
+   * The kept spec fields (`HubResourceKind.keptSpecFields`) the last write
+   * of a Hub resource sent, per `plural/name`.
+   */
+  keptSpecs: Map<string, Record<string, unknown>>;
 }
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -176,6 +181,7 @@ const createDb = (): AgenticDb => {
       stages: maxNumericId(stageIds),
     },
     verificationStartedAt: new Map(),
+    keptSpecs: new Map(),
   };
 };
 
@@ -297,11 +303,6 @@ export const assertExists = (
     throw badRequest(`${label} "${id}" does not exist.`);
   }
 };
-
-export const listNames = (names: string[]) =>
-  names.length <= 3
-    ? names.join(", ")
-    : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
 
 // ---------------------------------------------------------------------------
 // Name lookups (refs are resolved on read)

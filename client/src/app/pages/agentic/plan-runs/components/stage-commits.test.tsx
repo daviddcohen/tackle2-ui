@@ -1,4 +1,5 @@
 import { StageRun } from "@app/agentic";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen } from "@app/test-config/test-utils";
 
 import { StageCommits } from "./stage-commits";
@@ -20,6 +21,13 @@ const stageRun = (overrides: Partial<StageRun>): StageRun => ({
 });
 
 describe("StageCommits", () => {
+  it("has no section on a server that reports no stage commits", () => {
+    withCapabilities({ runResults: false });
+    render(<StageCommits stageRun={stageRun({ commits: undefined })} />);
+    expect(screen.queryByRole("heading", { name: /Commits/ })).toBeNull();
+    expect(screen.queryByText("Unavailable")).toBeNull();
+  });
+
   it("lists the commits with a count", () => {
     render(
       <StageCommits

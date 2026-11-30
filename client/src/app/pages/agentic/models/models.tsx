@@ -329,7 +329,12 @@ const ModelsPage: React.FC = () => {
             <Table {...tableProps} aria-label={t("agentic.model.tableLabel")}>
               <Thead>
                 <Tr>
-                  <TableHeaderContentWithControls {...tableControls}>
+                  {/* The row actions header is the named one below, so the
+                      helper adds no unnamed header of its own after it. */}
+                  <TableHeaderContentWithControls
+                    {...tableControls}
+                    numColumnsAfterData={0}
+                  >
                     <Th {...getThProps({ columnKey: "name" })} />
                     <Th
                       {...getThProps({ columnKey: "provider" })}

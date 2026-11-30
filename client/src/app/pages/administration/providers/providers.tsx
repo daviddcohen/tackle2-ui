@@ -223,7 +223,12 @@ const ProvidersPage: React.FC = () => {
             >
               <Thead>
                 <Tr>
-                  <TableHeaderContentWithControls {...tableControls}>
+                  {/* The row actions header is the named one below, so the
+                      helper adds no unnamed header of its own after it. */}
+                  <TableHeaderContentWithControls
+                    {...tableControls}
+                    numColumnsAfterData={0}
+                  >
                     <Th {...getThProps({ columnKey: "name" })} />
                     <Th {...getThProps({ columnKey: "providerType" })} />
                     <Th {...getThProps({ columnKey: "endpoint" })} width={25} />

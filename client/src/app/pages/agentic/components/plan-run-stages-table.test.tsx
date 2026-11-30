@@ -99,6 +99,28 @@ describe("PlanRunStagesTable on a plan run", () => {
       "/agents/1"
     );
   });
+
+  it("says a started stage without its start time is unavailable, not not started", () => {
+    render(
+      <MemoryRouter>
+        <PlanRunStagesTable
+          runId="1"
+          linkTo={(pathname) => ({ to: pathname })}
+          agentRuns={noAgentRuns}
+          stageRuns={[
+            stageRun({ order: 1, status: "Failed" }),
+            stageRun({ order: 2, status: "Running" }),
+            stageRun({ order: 3 }),
+          ]}
+        />
+      </MemoryRouter>
+    );
+    expect(rows().map((row) => row.slice(3, 6))).toEqual([
+      ["Failed", "Unavailable", "Unavailable"],
+      ["Running", "Unavailable", "Not finished"],
+      ["Pending", "Not started", "Not started"],
+    ]);
+  });
 });
 
 describe("PlanRunStagesTable Context column", () => {

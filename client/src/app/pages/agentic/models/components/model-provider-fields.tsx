@@ -120,11 +120,11 @@ export const ModelProviderFields: React.FC<ModelProviderFieldsProps> = ({
               })
             : t("agentic.model.providerHelp")
         }
-        renderInput={({ field: { value, name, onChange } }) => (
+        renderInput={({ field: { value, onChange } }) => (
           <TypeaheadSelect
             toggleId="model-provider-select"
             toggleAriaLabel={t("agentic.model.providerSelect")}
-            ariaLabel={name}
+            ariaLabel={t("agentic.model.provider")}
             inputAriaLabel={t("agentic.model.provider")}
             value={value}
             options={providerOptions}
@@ -150,11 +150,11 @@ export const ModelProviderFields: React.FC<ModelProviderFieldsProps> = ({
                 })
               : t("agentic.model.modelHelp")
           }
-          renderInput={({ field: { value, name, onChange } }) => (
+          renderInput={({ field: { value, onChange } }) => (
             <TypeaheadSelect
               toggleId="model-id-select"
               toggleAriaLabel={t("agentic.model.modelSelect")}
-              ariaLabel={name}
+              ariaLabel={t("agentic.model.modelId")}
               inputAriaLabel={t("agentic.model.modelId")}
               value={value}
               options={withCurrent(

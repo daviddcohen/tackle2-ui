@@ -21,6 +21,7 @@ import {
   SkillLoadPolicy,
   SkillRequest,
   SkillSourceType,
+  toResourceName,
 } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { agenticErrorReason } from "@app/agentic/errors";
@@ -31,6 +32,7 @@ import {
   HookFormPFTextInput,
 } from "@app/components/HookFormPFFields";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
 import {
   useCreateSkillMutation,
   useFetchAgents,
@@ -40,6 +42,7 @@ import {
   useUpdateSkillMutation,
 } from "@app/queries/agentic";
 import { agenticSkillCollectionsWriteScopes } from "@app/scopes";
+import { frontmatterResourceName } from "@app/utils/skills";
 import {
   duplicateNameCheck,
   getAxiosErrorMessage,
@@ -50,7 +53,6 @@ import {
   MembershipMultiSelect,
   useReverseMembershipField,
 } from "./membership-field";
-import { saveFieldError } from "./save-field-error";
 import {
   AgentAttachmentField,
   HubScopeAttachmentFields,
@@ -165,6 +167,18 @@ export const SkillForm: React.FC<SkillFormProps> = ({
       .required(t("agentic.skill.validation.nameRequired"))
       .min(3, t("agentic.skill.validation.nameMinimum"))
       .max(120, t("agentic.skill.validation.nameMaximum"))
+      // A new skill is named from these letters and digits unless it is
+      // inline and its frontmatter names it.
+      .test(
+        "resource-name",
+        t("agentic.common.nameNoLetters"),
+        (value, context) =>
+          skill != null ||
+          value == null ||
+          (context.parent.sourceType === "inline" &&
+            frontmatterResourceName(context.parent.content ?? "") != null) ||
+          toResourceName(value) !== ""
+      )
       .test(
         "Duplicate name",
         t("agentic.skill.validation.nameDuplicate"),
@@ -221,6 +235,7 @@ export const SkillForm: React.FC<SkillFormProps> = ({
     setError,
     getFieldState,
     resetField,
+    trigger,
   } = useForm<SkillFormValues>({
     defaultValues: {
       name: skill?.name ?? "",
@@ -287,6 +302,15 @@ export const SkillForm: React.FC<SkillFormProps> = ({
     onKnown: (initial) =>
       resetField("skillCollections", { defaultValue: initial }),
   });
+
+  // Whether the content names the skill decides the name's rule.
+  const [watchedContent, watchedSourceType] = useWatch({
+    control,
+    name: ["content", "sourceType"],
+  });
+  React.useEffect(() => {
+    if (getFieldState("name").isTouched) void trigger("name");
+  }, [watchedContent, watchedSourceType, getFieldState, trigger]);
 
   const selectedLoadPolicy = useWatch({ control, name: "loadPolicy" });
   const selectedCollections = useWatch({ control, name: "skillCollections" });

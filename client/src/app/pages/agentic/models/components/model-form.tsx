@@ -17,7 +17,7 @@ import { AdminPaths } from "@app/Paths";
 import {
   ModelProjection,
   ModelRequest,
-  isAgenticRequestError,
+  agenticErrorReason,
   toResourceName,
 } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
@@ -31,6 +31,7 @@ import {
 } from "@app/components/HookFormPFFields";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
+import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
 import {
   useCreateModelMutation,
   useFetchAgents,
@@ -56,12 +57,9 @@ interface FormValues {
   credentialId: string;
 }
 
-/** The form field a Hub validation error names (`AgenticRequestError.field`). */
-const FIELD_OF_REQUEST_FIELD: Record<string, keyof FormValues> = {
-  name: "name",
-  description: "description",
+/** The form field that edits a request field, where their names differ. */
+const FORM_FIELD_OF_REQUEST_FIELD: Record<string, keyof FormValues> = {
   provider: "providerId",
-  model: "model",
   credential: "credentialId",
 };
 
@@ -140,6 +138,12 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
           .trim()
           .required(t("agentic.model.validation.nameRequired"))
           .max(120, t("agentic.model.validation.nameLength"))
+          // The Hub names the model from its letters and digits.
+          .test(
+            "resource-name",
+            t("agentic.common.nameNoLetters"),
+            (value) => value == null || toResourceName(value) !== ""
+          )
           .test(
             "duplicate-name",
             t("agentic.model.validation.nameDuplicate"),
@@ -149,7 +153,9 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
                 ...takenNames,
               ])
           ),
-    description: string().trim().max(500),
+    description: string()
+      .trim()
+      .max(500, t("agentic.model.validation.descriptionMaximum")),
     providerId: string()
       .trim()
       .required(t("agentic.model.validation.providerRequired")),
@@ -189,32 +195,34 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
     });
     onClose();
   };
-  const isEditable = (field: keyof FormValues) =>
-    (field !== "name" || !isEdit) &&
-    (field !== "description" || hasDescription) &&
-    (field !== "credentialId" || hasCredential);
+  // The fields this form edits, where a failed save can point.
+  const editableFields = (
+    ["name", "description", "providerId", "model", "credentialId"] as const
+  ).filter(
+    (field) =>
+      (field !== "name" || !isEdit) &&
+      (field !== "description" || hasDescription) &&
+      (field !== "credentialId" || hasCredential)
+  );
   // A name the Hub already has, or a value it rejected, shows on its field.
   const onError = (error: AxiosError) => {
-    if (isAgenticRequestError(error)) {
-      if (!isEdit && error.agenticReason === "AlreadyExists") {
+    const onField = saveFieldError(
+      error,
+      editableFields,
+      { name: t("agentic.model.validation.nameDuplicate") },
+      FORM_FIELD_OF_REQUEST_FIELD
+    );
+    if (onField != null) {
+      if (agenticErrorReason(error) === "AlreadyExists") {
         setTakenNames((names) => [...names, getValues("name")]);
-        setError("name", {
-          type: "server",
-          message: t("agentic.model.validation.nameDuplicate"),
-        });
-        return;
       }
-      const field =
-        error.agenticReason === "Invalid" && error.field != null
-          ? FIELD_OF_REQUEST_FIELD[error.field]
-          : undefined;
-      if (field != null && isEditable(field)) {
-        setError(field, { type: "server", message: error.detail });
-        return;
-      }
+      setError(onField.field, { type: "server", message: onField.message });
+      return;
     }
     pushNotification({
-      title: t("agentic.model.saveFailed"),
+      title: isEdit
+        ? t("agentic.model.updateFailed")
+        : t("agentic.model.createFailed"),
       message: getAxiosErrorMessage(error),
       variant: "danger",
     });
@@ -338,11 +346,11 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
                     )
                   }
                   isRequired={isCredentialRequired}
-                  renderInput={({ field: { value, name, onChange } }) => (
+                  renderInput={({ field: { value, onChange } }) => (
                     <TypeaheadSelect
                       toggleId="model-credential-select"
                       toggleAriaLabel={t("agentic.model.credentialSelect")}
-                      ariaLabel={name}
+                      ariaLabel={t("agentic.model.credential")}
                       inputAriaLabel={t("agentic.model.credential")}
                       value={value}
                       options={credentialOptions}

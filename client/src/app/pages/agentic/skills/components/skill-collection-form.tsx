@@ -15,7 +15,11 @@ import {
 } from "@patternfly/react-core";
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
-import { SkillCollection, SkillCollectionRequest } from "@app/agentic";
+import {
+  SkillCollection,
+  SkillCollectionRequest,
+  toResourceName,
+} from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { agenticErrorReason } from "@app/agentic/errors";
 import { useHasSomeScopes } from "@app/auth";
@@ -32,6 +36,7 @@ import {
   PICKER_MENU_HEIGHT,
   PICKER_MENU_POPPER,
 } from "@app/pages/agentic/components/picker-menu";
+import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
 import {
   useCreateSkillCollectionMutation,
   useFetchAgents,
@@ -49,7 +54,6 @@ import {
   MembershipMultiSelect,
   useReverseMembershipField,
 } from "./membership-field";
-import { saveFieldError } from "./save-field-error";
 
 const FORM_ID = "skill-collection-form";
 const AGENTS_TOGGLE_ID = "skill-collection-agents";
@@ -198,17 +202,27 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
   }));
 
   const schema = object({
-    name: string()
-      .trim()
-      .required(t("agentic.skillCollection.validation.nameRequired"))
-      .max(120, t("agentic.skillCollection.validation.nameMaximum"))
-      .test(
-        "duplicate-name",
-        t("agentic.skillCollection.validation.nameDuplicate"),
-        (value = "") =>
-          duplicateNameCheck(skillCollections, collection, value) &&
-          !takenNames.includes(value.trim())
-      ),
+    // The name cannot change once created, so an edit does not validate it.
+    name:
+      collection != null
+        ? string().defined()
+        : string()
+            .trim()
+            .required(t("agentic.skillCollection.validation.nameRequired"))
+            .max(120, t("agentic.skillCollection.validation.nameMaximum"))
+            // The Hub names the collection from its letters and digits.
+            .test(
+              "resource-name",
+              t("agentic.common.nameNoLetters"),
+              (value) => value == null || toResourceName(value) !== ""
+            )
+            .test(
+              "duplicate-name",
+              t("agentic.skillCollection.validation.nameDuplicate"),
+              (value = "") =>
+                duplicateNameCheck(skillCollections, null, value) &&
+                !takenNames.includes(value.trim())
+            ),
     // Optional: shown and sent only with `entityDescriptions`.
     description: string()
       .trim()
@@ -282,19 +296,29 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
         : SERVER_CHECKED_FIELDS.filter((name) => name !== "description"),
       { name: t("agentic.skillCollection.validation.nameDuplicate") }
     );
-  const notifyError = (error: AxiosError) => {
+  const notifyError = (title: string) => (error: AxiosError) => {
     // A failure about one field is shown on that field instead.
     if (fieldErrorOf(error) != null) return;
-    pushNotification({ title: getAxiosErrorMessage(error), variant: "danger" });
+    pushNotification({
+      title,
+      message: getAxiosErrorMessage(error),
+      variant: "danger",
+    });
   };
   // The submit handler sequences the writes and shows the success toast once
   // every write is done; the hooks only report their own failure.
   const onWritten = () => undefined;
 
   const { mutateAsync: createCollection, isPending: isCreating } =
-    useCreateSkillCollectionMutation(onWritten, notifyError);
+    useCreateSkillCollectionMutation(
+      onWritten,
+      notifyError(t("agentic.skillCollection.createFailed"))
+    );
   const { mutateAsync: updateCollection, isPending: isUpdating } =
-    useUpdateSkillCollectionMutation(onWritten, notifyError);
+    useUpdateSkillCollectionMutation(
+      onWritten,
+      notifyError(t("agentic.skillCollection.updateFailed"))
+    );
   const { mutateAsync: updateAgents, isPending: isUpdatingAgents } =
     useUpdateSkillCollectionAgentsMutation(onWritten, (error) =>
       pushNotification({

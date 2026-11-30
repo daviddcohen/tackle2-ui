@@ -14,6 +14,7 @@ import {
   recordAgenticWrites,
   stubAgentic,
   stubAgenticError,
+  stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
 import {
@@ -231,7 +232,7 @@ describe("SkillModal", () => {
     await waitFor(() => expect(archetypeReads).toHaveBeenCalled());
   });
 
-  it("does not warn on edit while the attachments are unknown", async () => {
+  it("says usage is unchecked on edit while the attachments are unknown", async () => {
     render(
       <SkillModal
         isOpen
@@ -241,8 +242,30 @@ describe("SkillModal", () => {
       />
     );
 
-    await waitFor(() => expect(picker("Skill collections")).toBeEnabled());
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: /Usage could not be checked\. Changes apply everywhere this skill is attached\.$/,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("holds the edit warning's place while the collections load", async () => {
+    stubAgenticPending(server, "skillCollections");
+    render(<SkillModal isOpen formKey={1} skill={skill} onClose={jest.fn()} />);
+    expect(await screen.findByText("Loading")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+  });
+
+  it("says usage is unchecked on edit when the collections fail", async () => {
+    stubAgenticError(server, "skillCollections", 403);
+    render(<SkillModal isOpen formKey={1} skill={skill} onClose={jest.fn()} />);
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: /Usage could not be checked\./,
+      })
+    ).toBeInTheDocument();
   });
 });
 
@@ -759,6 +782,53 @@ describe("SkillForm", () => {
         { scope: "targetProfile", resource: { id: 11 } },
       ]);
     });
+  });
+
+  it("refuses a new name with no Latin letters or digits when the content does not name the skill", async () => {
+    const user = userEvent.setup();
+    renderForm(null);
+    await fillNewSkill(user, "移行スキル");
+    await user.tab();
+    expect(
+      await screen.findByText(
+        "Name must include at least one Latin letter or digit (a-z or 0-9) to build its resource name."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+  });
+
+  it("takes a Japanese name for inline content whose frontmatter names the skill", async () => {
+    recordWrites({ create: createdAs99 });
+    const user = userEvent.setup();
+    const { onClose } = renderForm(null);
+    await user.type(
+      screen.getByRole("textbox", { name: /^Name/ }),
+      "移行スキル"
+    );
+    await user.tab();
+    expect(
+      await screen.findByText(
+        "Name must include at least one Latin letter or digit (a-z or 0-9) to build its resource name."
+      )
+    ).toBeInTheDocument();
+    // The Hub names the skill after the frontmatter, so the rule lifts.
+    fireEvent.change(screen.getByRole("textbox", { name: /^Content/ }), {
+      target: {
+        value: "---\nname: migration-skill\ndescription: Migrates.\n---\nDo",
+      },
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          "Name must include at least one Latin letter or digit (a-z or 0-9) to build its resource name."
+        )
+      ).toBeNull()
+    );
+    await submit(user);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.create[0]).toEqual(
+      expect.objectContaining({ name: "移行スキル" })
+    );
   });
 
   it("shows a taken name on the name field and keeps refusing it", async () => {

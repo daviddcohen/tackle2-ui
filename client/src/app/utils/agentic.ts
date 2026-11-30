@@ -35,5 +35,10 @@ export function isAgenticRbacError(error: unknown): boolean {
   const status = error.response?.status;
   if (status !== 500 && status !== 403) return false;
   const message = getAxiosErrorMessage(error);
-  return /forbidden/i.test(message) && /konveyor\.io/.test(message);
+  // Kubernetes' RBAC denial on a konveyor.io resource, not any message that
+  // has the words: a quoted value, an Invalid cause `spec.x: Forbidden`, or
+  // a quota or terminating-namespace Forbidden (no `User`).
+  return /(?:^|\s)\S+\.konveyor\.io(?: "[^"]*")? is forbidden: User "/.test(
+    message
+  );
 }

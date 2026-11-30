@@ -49,6 +49,8 @@ export const MUTATION_EFFECTS = {
     "skillPlans",
     "planRuns",
     "applicationMigrations",
+    // A test run joins the names of its added skills.
+    "agentTestRuns",
   ],
   skillCollection: [
     "skillCollections",
@@ -58,7 +60,8 @@ export const MUTATION_EFFECTS = {
     "skillPlans",
     "applicationMigrations",
   ],
-  model: ["models", "agents", "plans"],
+  // A stage agent run joins its Model's name and context window.
+  model: ["models", "agents", "plans", "agentRunObservability"],
   provider: ["providers", "availableModels", "models"],
   agent: [
     "agents",

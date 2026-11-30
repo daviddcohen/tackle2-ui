@@ -45,6 +45,9 @@ const SAMPLES = {
   notFound: 'agents.konveyor.io "does-not-exist" not found',
   unknownField: 'json: unknown field "summary"',
   rbac: 'agents.konveyor.io is forbidden: User "system:serviceaccount:konveyor-tackle:tackle-hub" cannot list resource "agents" in API group "konveyor.io"',
+  forbiddenName: 'skillcards.konveyor.io "forbidden-apis" already exists',
+  forbiddenCause:
+    'Agent.konveyor.io "smoke-agent" is invalid: spec.image: Forbidden: may not be set',
 };
 
 const classify = (error: unknown, fields?: Record<string, string>) =>
@@ -119,6 +122,18 @@ describe("toAgenticError", () => {
     );
     expect(classify(axiosError(403)).agenticReason).toBe("Forbidden");
     expect(classify(axiosError(401)).agenticReason).toBe("Unauthorized");
+  });
+
+  it("does not take a message that only has the word forbidden for an RBAC refusal", () => {
+    const taken = classify(hubError(500, SAMPLES.forbiddenName));
+    expect(taken.agenticReason).toBe("AlreadyExists");
+    expect(taken.field).toBe("name");
+    const invalid = classify(hubError(500, SAMPLES.forbiddenCause), {
+      "spec.image": "image",
+    });
+    expect(invalid.agenticReason).toBe("Invalid");
+    expect(invalid.field).toBe("image");
+    expect(invalid.detail).toBe("may not be set");
   });
 
   it("maps no answer and 502-504 to Unavailable, anything else to Unknown", () => {

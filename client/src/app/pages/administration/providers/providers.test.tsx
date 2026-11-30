@@ -104,6 +104,18 @@ describe("ProvidersPage", () => {
     ).toBeNull();
   });
 
+  it("names the row actions header, with one header per cell", async () => {
+    useEndpoints({});
+    renderPage();
+    const row = await providerRow();
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers[headers.length - 1]).toHaveAccessibleName(
+      "actions.rowActions"
+    );
+    expect(screen.queryByLabelText("extra column after table data")).toBeNull();
+    expect(within(row).getAllByRole("cell")).toHaveLength(headers.length);
+  });
+
   it("hides row actions without the write scope", async () => {
     mockGrantedScopes.canWrite = false;
     useEndpoints({});

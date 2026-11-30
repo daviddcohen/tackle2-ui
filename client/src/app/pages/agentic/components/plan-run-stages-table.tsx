@@ -176,7 +176,15 @@ export const PlanRunStagesTable: React.FC<PlanRunStagesTableProps> = ({
                 {stageRun.startedAt ? (
                   formatTableDate(new Date(stageRun.startedAt))
                 ) : (
-                  <EmptyTextMessage message={t("terms.notStarted")} />
+                  // Only a pending stage has not started; any other stage
+                  // has, and the Hub did not report when.
+                  <EmptyTextMessage
+                    message={t(
+                      stageRun.status === "Pending"
+                        ? "terms.notStarted"
+                        : "agentic.common.unavailable"
+                    )}
+                  />
                 )}
               </Td>
               <Td dataLabel={columns.duration} modifier="nowrap">
