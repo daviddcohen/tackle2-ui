@@ -14,7 +14,11 @@ import { filterAndAddSeparator } from "@app/utils/grouping";
 
 import { ApplicationActionGroups } from "./use-application-actions";
 
-/** The page header's Actions menu: the same groups as the inventory row kebab, every item in the list. */
+/**
+ * The page header's Actions menu: the same groups as the inventory row
+ * kebab, every item in the list. Choosing an item puts focus back on the
+ * toggle, so a dialog the item opens returns focus there when it closes.
+ */
 export const ApplicationActionsDropdown: React.FC<{
   groups: ApplicationActionGroups;
 }> = ({ groups }) => {
@@ -47,6 +51,7 @@ export const ApplicationActionsDropdown: React.FC<{
       isOpen={isOpen}
       onOpenChange={setIsOpen}
       onSelect={() => setIsOpen(false)}
+      shouldFocusToggleOnSelect
       popperProps={{ position: "right" }}
       toggle={(toggleRef: React.Ref<MenuToggleElement>) => (
         <MenuToggle

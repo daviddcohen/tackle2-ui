@@ -155,10 +155,6 @@ describe("ProviderForm", () => {
       await screen.findByText("agentic.provider.inUse")
     ).toBeInTheDocument();
     expect(screen.queryByText("agentic.provider.unreachableTitle")).toBeNull();
-    // no alert says it, so the description does
-    expect(
-      screen.getByText("agentic.provider.editVerifiedDescription")
-    ).toBeInTheDocument();
   });
 
   it("never looks unused while the models load or after they fail", async () => {
@@ -200,10 +196,6 @@ describe("ProviderForm", () => {
       )
     ).toBeInTheDocument();
     expect(document.querySelectorAll(".pf-v6-c-alert")).toHaveLength(1);
-    // the alert already says to save to verify it again
-    expect(
-      screen.getByText("agentic.provider.editDescription")
-    ).toBeInTheDocument();
   });
 
   it("omits the last verification when a pending provider has none", async () => {

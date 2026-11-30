@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useIsFetching } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -11,7 +12,8 @@ import {
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
-import { render, screen, within } from "@app/test-config/test-utils";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
+import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import SkillDetail from "./skill-detail";
@@ -171,6 +173,11 @@ const renderPage = (path: MemoryRouterEntry = "/skills/1") =>
 const findTitle = () =>
   screen.findByRole("heading", { level: 1, name: inlineSkill.name });
 
+/** The list page's stand-in: says "settled" once no query is fetching. */
+const SkillsListStandIn = () => (
+  <p>{useIsFetching() === 0 ? "Skills list, settled" : "Skills list"}</p>
+);
+
 describe("SkillDetail, Details tab", () => {
   afterEach(() => {
     mockGrantedScopes.all = true;
@@ -214,11 +221,10 @@ describe("SkillDetail, Details tab", () => {
     expect(screen.getByText("Always followed")).toBeInTheDocument();
   });
 
-  it("keeps the origin and the breadcrumb trail on the Usage fact link", async () => {
+  it("keeps the breadcrumb trail on the Usage fact link", async () => {
     useEndpoints();
     renderPage({
       pathname: "/skills/1",
-      search: "?from=collection-1",
       state: {
         breadcrumbs: [
           { title: "Skills", path: "/skills?tab=collections" },
@@ -232,10 +238,7 @@ describe("SkillDetail, Details tab", () => {
 
     await findTitle();
     const link = await screen.findByRole("link", { name: /^1 agent, / });
-    expect(link).toHaveAttribute(
-      "href",
-      "/skills/1?from=collection-1&tab=usage"
-    );
+    expect(link).toHaveAttribute("href", "/skills/1?tab=usage");
     await userEvent.click(link);
 
     expect(
@@ -387,7 +390,7 @@ describe("SkillDetail, Details tab", () => {
       <MemoryRouter initialEntries={["/skills/1"]}>
         <Routes>
           <Route path={DevPaths.skillDetails} element={<SkillDetail />} />
-          <Route path={DevPaths.skills} element={<p>Skills list</p>} />
+          <Route path={DevPaths.skills} element={<SkillsListStandIn />} />
         </Routes>
       </MemoryRouter>
     );
@@ -400,11 +403,43 @@ describe("SkillDetail, Details tab", () => {
       within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" })
     );
 
-    expect(await screen.findByText("Skills list")).toBeInTheDocument();
     // The page is gone before the invalidated queries re-render it, so the
     // detail query never asks for the deleted skill (a 404 in the console).
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Once no query is fetching, every read the delete set off is answered.
+    expect(await screen.findByText("Skills list, settled")).toBeInTheDocument();
     expect(readsAfterDelete).toBe(0);
+  });
+
+  it("returns focus to Actions when Edit, Test with an agent or Delete closes", async () => {
+    // A skill that can be deleted: no associations, no collection, no plan.
+    useEndpoints({
+      skill: { ...inlineSkill, associations: [] },
+      collections: [],
+      plans: { plans: [] },
+      agents: agents.map((agent) => ({ ...agent, skills: [] })),
+    });
+    server.use(
+      rest.get("/hub/applications", (_req, res, ctx) => res(ctx.json([])))
+    );
+    renderPage();
+    const user = userEvent.setup();
+    await findTitle();
+    const toggle = screen.getByRole("button", { name: "Actions" });
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("menuitem", { name: "Delete" })
+      ).not.toHaveAttribute("aria-disabled", "true")
+    );
+    await user.click(toggle);
+    for (const item of ["Edit", "Test with an agent", "Delete"]) {
+      await chooseFromMenu(user, toggle, item);
+      await screen.findByRole("dialog");
+      await user.keyboard("{Escape}");
+      // A modal that fades out returns focus once it is gone.
+      await waitFor(() => expect(toggle).toHaveFocus());
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
   });
 
   it("lists Edit, Test with an agent, then Delete", async () => {
@@ -563,7 +598,7 @@ describe("SkillDetail, Usage tab", () => {
       <p data-testid="search">{useLocation().search}</p>
     );
     render(
-      <MemoryRouter initialEntries={["/skills/1?tab=associations&from=x"]}>
+      <MemoryRouter initialEntries={["/skills/1?tab=associations&q=x"]}>
         <Routes>
           <Route path={DevPaths.skillDetails} element={<SkillDetail />} />
         </Routes>
@@ -574,7 +609,7 @@ describe("SkillDetail, Usage tab", () => {
     expect(
       await screen.findByRole("tab", { name: "Usage", selected: true })
     ).toBeInTheDocument();
-    expect(screen.getByTestId("search")).toHaveTextContent("?tab=usage&from=x");
+    expect(screen.getByTestId("search")).toHaveTextContent("?tab=usage&q=x");
   });
 
   it("lists the skill collections with the agents that use each", async () => {
@@ -619,11 +654,11 @@ describe("SkillDetail, Usage tab", () => {
     expect(grid.getByRole("columnheader", { name: "Agents" })).toBeVisible();
     expect(grid.getByRole("link", { name: "2 agents" })).toHaveAttribute(
       "href",
-      "/skills/collections/1?from=skill-1#used-by-agents"
+      "/skills/collections/1#used-by-agents"
     );
     expect(
       grid.getByRole("link", { name: "Deployment Agent" })
-    ).toHaveAttribute("href", "/agents/9?from=skill-1");
+    ).toHaveAttribute("href", "/agents/9");
     expect(grid.getByText("None")).toBeInTheDocument();
     expect(grid.queryByText("Unrelated collection")).toBeNull();
   });
@@ -669,13 +704,12 @@ describe("SkillDetail, Usage tab", () => {
         .getByRole("link", { name: ".NET Framework to .NET 8" })
         .closest("td")
     ).toHaveAttribute("rowspan", "1");
-    // "Run by" names this skill as the origin, like the page's other
-    // entity links; the From value is the shared formatter's link.
+    // The "Run by" agent and the From value both link to the agent.
     expect(
       within(rows[2])
         .getAllByRole("link", { name: "Code Migrator" })
         .map((link) => link.getAttribute("href"))
-    ).toEqual(["/agents/2?from=skill-1", "/agents/2"]);
+    ).toEqual(["/agents/2", "/agents/2"]);
     expect(
       within(rows[3]).getByRole("link", { name: "Quarkus 3.x" })
     ).toHaveAttribute(

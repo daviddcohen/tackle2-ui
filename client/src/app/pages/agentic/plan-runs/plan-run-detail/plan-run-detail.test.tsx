@@ -242,7 +242,7 @@ describe("PlanRunDetail", () => {
       within(fact("Migration plan")).getByRole("link", {
         name: "Java EE to Quarkus",
       })
-    ).toHaveAttribute("href", "/migration-plans/1?from=run-1");
+    ).toHaveAttribute("href", "/migration-plans/1");
     expect(
       within(fact("Applications"))
         .getAllByRole("link")
@@ -437,25 +437,25 @@ describe("PlanRunDetail", () => {
           name: "Every stage: Claims Processing",
         })
       ).getByRole("link")
-    ).toHaveAttribute("href", "/applications/3?tab=skills&from=run-1");
+    ).toHaveAttribute("href", "/applications/3?tab=skills");
   });
 
-  it("links with the run as origin, keeping each link's own query and anchor", async () => {
+  it("links keeping each link's own query and anchor", async () => {
     useRun(run({ skills: snapshot([claims]) }));
     renderPage();
     const table = await skillsTable();
     expect(
       within(table).getByRole("link", { name: "Quarkus best practices" })
-    ).toHaveAttribute("href", "/skills/3?from=run-1");
+    ).toHaveAttribute("href", "/skills/3");
     expect(
       within(table).getByRole("link", { name: "Quarkus 3.x" })
     ).toHaveAttribute(
       "href",
-      "/archetypes/1/target-profiles?from=run-1#target-profile-11"
+      "/archetypes/1/target-profiles#target-profile-11"
     );
     expect(
       within(table).getAllByRole("link", { name: "Claims Processing" })[0]
-    ).toHaveAttribute("href", "/applications/3?tab=skills&from=run-1");
+    ).toHaveAttribute("href", "/applications/3?tab=skills");
     // A run's target profiles can belong to several archetypes: each names
     // its archetype.
     expect(

@@ -69,9 +69,7 @@ export const AgentDetailsTab: React.FC<AgentDetailsTabProps> = ({
   linkCrumbs,
 }) => {
   const { t } = useTranslation();
-  const origin = `?from=agent-${agent.id}`;
-  const linkTo = (pathname: string) =>
-    breadcrumbTo(pathname, origin, linkCrumbs);
+  const linkTo = (pathname: string) => breadcrumbTo(pathname, "", linkCrumbs);
   const none = <EmptyTextMessage message={t("terms.none")} />;
   const unavailable = (
     <EmptyTextMessage message={t("agentic.common.unavailable")} />

@@ -10,6 +10,7 @@ import {
   getCurrentStage,
   isTerminalRunPhase,
   planRunDurationSeconds,
+  startedSortValue,
 } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { FilterToolbar } from "@app/components/FilterToolbar";
@@ -84,8 +85,6 @@ export interface PlanRunsTableProps {
   emptyState?: React.ReactNode;
   /** Builds a link with the caller's breadcrumb trail. */
   linkTo: (pathname: string, search?: string) => LinkTarget;
-  /** `?from=` origin of the caller's page, added to every link (legacy shared URLs). */
-  origin?: string;
   /** The application whose page shows the table: its name is text, not a link to the same page. */
   currentApplicationId?: number;
 }
@@ -104,7 +103,6 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
   filterCategories,
   emptyState,
   linkTo,
-  origin = "",
   currentApplicationId,
 }) => {
   const { t } = useTranslation();
@@ -138,11 +136,7 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
       name: run.name,
       plan: run.planName,
       status: run.status,
-      // A pending run has not started: it sorts as the newest.
-      started:
-        run.status === "Pending"
-          ? Number.MAX_SAFE_INTEGER
-          : Date.parse(run.startedAt),
+      started: startedSortValue(run.status, run.startedAt),
     }),
     isPaginationEnabled: true,
     initialItemsPerPage: 10,
@@ -246,8 +240,7 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
                         {...linkTo(
                           generatePath(DevPaths.planRunDetails, {
                             runId: run.id,
-                          }),
-                          origin
+                          })
                         )}
                       >
                         {run.name}
@@ -259,8 +252,7 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
                           {...linkTo(
                             generatePath(DevPaths.migrationPlanDetails, {
                               planId: run.planId,
-                            }),
-                            origin
+                            })
                           )}
                         >
                           {run.planName}
@@ -279,8 +271,7 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
                           {...linkTo(
                             generatePath(DevPaths.applicationDetails, {
                               applicationId: String(run.applications[0].id),
-                            }),
-                            origin
+                            })
                           )}
                         >
                           {run.applications[0].name}
@@ -292,8 +283,7 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
                           to={linkTo(
                             generatePath(DevPaths.planRunDetails, {
                               runId: run.id,
-                            }),
-                            origin
+                            })
                           )}
                         >
                           {t("agentic.planRunsTable.applicationCount", {

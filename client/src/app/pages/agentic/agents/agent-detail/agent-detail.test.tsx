@@ -12,6 +12,7 @@ import {
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import {
   createMockNotifications,
   render,
@@ -201,6 +202,36 @@ describe("AgentDetail", () => {
     ).toBeInTheDocument();
   });
 
+  it("returns focus to Actions when Edit, Test agent or Delete closes", async () => {
+    const user = userEvent.setup();
+    useEndpoints({ detail: agent });
+    renderAt("7");
+    await screen.findByRole("heading", { name: "Code Migrator" });
+    const toggle = screen.getByRole("button", {
+      name: "agentic.common.actions",
+    });
+    // Delete is enabled once the plans show that none uses the agent.
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("menuitem", { name: "actions.delete" })
+      ).not.toHaveAttribute("aria-disabled", "true")
+    );
+    await user.click(toggle);
+    for (const item of [
+      "actions.edit",
+      "agentic.agent.test",
+      "actions.delete",
+    ]) {
+      await chooseFromMenu(user, toggle, item);
+      await screen.findByRole("dialog");
+      await user.keyboard("{Escape}");
+      // A modal that fades out returns focus once it is gone.
+      await waitFor(() => expect(toggle).toHaveFocus());
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+  });
+
   it("offers only Test agent with the agent run scope alone", async () => {
     const user = userEvent.setup();
     mockGrantedScopes.all = false;
@@ -305,14 +336,11 @@ describe("AgentDetail", () => {
       await screen.findByRole("heading", { name: "Code Migrator" });
       expect(screen.getByRole("link", { name: "Skill A" })).toHaveAttribute(
         "href",
-        expect.stringMatching(/^\/skills\/3\?from=agent-7/)
+        "/skills/3"
       );
       expect(
         screen.getByRole("link", { name: "Collection B" })
-      ).toHaveAttribute(
-        "href",
-        expect.stringMatching(/^\/skills\/collections\/4\?from=agent-7/)
-      );
+      ).toHaveAttribute("href", "/skills/collections/4");
       expect(
         screen.getByText("agentic.agent.skillCollectionsHelp")
       ).toBeInTheDocument();
@@ -325,7 +353,7 @@ describe("AgentDetail", () => {
       ).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "Plan A" })).toHaveAttribute(
         "href",
-        expect.stringMatching(/^\/migration-plans\/1\?from=agent-7/)
+        "/migration-plans/1"
       );
       // Stages are numbered, as on the skill page.
       const planRow = screen.getByRole("row", { name: /Plan A/ });

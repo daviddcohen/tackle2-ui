@@ -1,5 +1,4 @@
 import * as React from "react";
-import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { generatePath, useNavigate, useParams } from "react-router-dom";
 import {
@@ -63,7 +62,6 @@ import {
 } from "../../components/detail-section";
 import { PlanRunsTable } from "../../components/plan-runs-table";
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
-import { searchWithFrom } from "../../components/skill-origin";
 import { StageSkillsTable } from "../../components/stage-skills-table";
 import { PlanConfigurationAlert } from "../components/plan-configuration-alert";
 import {
@@ -171,9 +169,8 @@ const PlanDetailsPage: React.FC = () => {
   );
   const skillsQuery = useResolvePlanSkills(skillsRequest);
   const [isEditOpen, setIsEditOpen] = React.useState(false);
-  // Leave before the next render: this page would refetch the deleted plan (404).
   const { requestDelete, dialog: deleteDialog } = useDeletePlanDialog(() =>
-    flushSync(() => navigate(DevPaths.migrationPlans))
+    navigate(DevPaths.migrationPlans)
   );
 
   const [activeTab, setActiveTab] = useUrlTab(PLAN_DETAIL_TABS, "details");
@@ -239,19 +236,12 @@ const PlanDetailsPage: React.FC = () => {
   const configurationStatus = (
     <ConfigurationStatus checks={configurationChecks} />
   );
-  const childLink = (pathname: string) =>
-    breadcrumbTo(pathname, `?from=plan-${migrationPlan.id}`, planChildCrumbs);
+  const childLink = (pathname: string, search = "") =>
+    breadcrumbTo(pathname, search, planChildCrumbs);
 
   // After an edit the previous plan's rows are not shown while the saved
   // plan resolves: their exclusions can be out of date.
   const skillsState = planSkillsState(skillsQuery);
-  // Skill origins keep their own query or anchor, plus this page's origin.
-  const skillLinkTo = (pathname: string, search: string) =>
-    breadcrumbTo(
-      pathname,
-      searchWithFrom(search, `plan-${migrationPlan.id}`),
-      planChildCrumbs
-    );
 
   // The configuration alert says what is wrong; the Configuration fact
   // would repeat it with another count, so it shows only without the alert
@@ -451,7 +441,7 @@ const PlanDetailsPage: React.FC = () => {
                     : undefined
                 }
                 context="plan"
-                linkTo={skillLinkTo}
+                linkTo={childLink}
                 // The Stages table above uses 0 and up.
                 rowIndexOffset={100}
                 unavailableText={t("agentic.planDetail.skillsNotAvailable")}
@@ -514,10 +504,7 @@ const PlanDetailsPage: React.FC = () => {
               <PlanRunsTable
                 runs={planRuns}
                 showPlan={false}
-                linkTo={(pathname, search = "") =>
-                  breadcrumbTo(pathname, search, planChildCrumbs)
-                }
-                origin={`?from=plan-${migrationPlan.id}`}
+                linkTo={childLink}
               />
             </DetailSection>
           )}

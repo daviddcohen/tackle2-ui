@@ -9,10 +9,13 @@ import {
 import {
   AgenticFixtures,
   agenticError,
+  defaultReply,
+  recordAgenticWrites,
   stubAgentic,
   stubAgenticError,
   stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -330,6 +333,116 @@ describe("SkillsPage", () => {
     expect(
       screen.getAllByRole("button", { name: "Create skill collection" })
     ).toHaveLength(2);
+  });
+
+  describe("modals opened from the row kebab", () => {
+    // Hidden too: an open modal hides the page from the accessibility tree.
+    const kebabIn = (row: HTMLElement) =>
+      within(row).getByRole("button", { name: "Kebab toggle", hidden: true });
+
+    it.each([
+      { tab: "skills", search: "", name: "Unused skill" },
+      {
+        tab: "collections",
+        search: "?tab=collections",
+        name: "Single skill pack",
+      },
+    ])(
+      "returns focus to the $tab row kebab when Edit or Delete closes",
+      async ({ search, name }) => {
+        useEndpoints();
+        renderAt(search);
+        const user = userEvent.setup();
+        const toggle = kebabIn(await rowOf(name));
+        // Delete is enabled once the usage is known.
+        await user.click(toggle);
+        await waitFor(() =>
+          expect(
+            screen.getByRole("menuitem", { name: "Delete" })
+          ).not.toHaveAttribute("aria-disabled", "true")
+        );
+        await user.click(toggle);
+        for (const item of ["Edit", "Delete"]) {
+          await chooseFromMenu(user, toggle, item);
+          await screen.findByRole("dialog");
+          await user.keyboard("{Escape}");
+          await waitFor(() => expect(toggle).toHaveFocus());
+          await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        }
+      }
+    );
+
+    it("returns focus to the collection's kebab once the list is back after a save", async () => {
+      useEndpoints();
+      const writes = recordAgenticWrites(server, "skillCollections", {
+        update: defaultReply,
+      });
+      renderAt("?tab=collections");
+      const user = userEvent.setup();
+      const toggle = kebabIn(await rowOf("Single skill pack"));
+      await chooseFromMenu(user, toggle, "Edit");
+      const dialog = await screen.findByRole("dialog");
+      await user.type(
+        within(dialog).getByRole("textbox", { name: "Description" }),
+        "One skill."
+      );
+      // The refetch after the save waits, so the list shows its loading
+      // state in place of the rows.
+      const release = stubAgenticPending(server, "skillCollections");
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(writes.update).toHaveLength(1));
+      await waitFor(() => expect(toggle).not.toBeInTheDocument());
+
+      release();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      const row = await rowOf("Single skill pack");
+      await waitFor(() => expect(kebabIn(row)).toHaveFocus());
+    });
+
+    it.each([
+      {
+        tab: "skills",
+        search: "",
+        name: "Unused skill",
+        group: "skills" as const,
+        id: "4",
+        create: "Create skill",
+      },
+      {
+        tab: "collections",
+        search: "?tab=collections",
+        name: "Single skill pack",
+        group: "skillCollections" as const,
+        id: "2",
+        create: "Create skill collection",
+      },
+    ])(
+      "moves focus to $create once a $tab delete is confirmed",
+      async ({ search, name, group, id, create }) => {
+        useEndpoints();
+        const writes = recordAgenticWrites(server, group, {
+          delete: defaultReply,
+        });
+        renderAt(search);
+        const user = userEvent.setup();
+        const toggle = kebabIn(await rowOf(name));
+        await user.click(toggle);
+        await waitFor(() =>
+          expect(
+            screen.getByRole("menuitem", { name: "Delete" })
+          ).not.toHaveAttribute("aria-disabled", "true")
+        );
+        await user.click(toggle);
+        await chooseFromMenu(user, toggle, "Delete");
+        const dialog = await screen.findByRole("dialog");
+        within(dialog).getByRole("button", { name: "Delete" }).focus();
+        await user.keyboard("{Enter}");
+        await waitFor(() => expect(writes.delete).toEqual([id]));
+        expect(
+          screen.getByRole("button", { name: create, hidden: true })
+        ).toHaveFocus();
+      }
+    );
   });
 
   describe("without write scopes", () => {

@@ -30,6 +30,15 @@ jest.mock("@app/pages/agentic/agents/agents", () => ({
   __esModule: true,
   default: () => "Agents page",
 }));
+jest.mock("@app/pages/agentic/skills/skill-detail/skill-detail", () => ({
+  __esModule: true,
+  default: function SkillDetailStandIn() {
+    const { skillId } = jest
+      .requireActual<typeof import("react-router-dom")>("react-router-dom")
+      .useParams();
+    return <span>Skill page {skillId}</span>;
+  },
+}));
 
 const authWithScopes = (scopes: string[]): AuthState => ({
   isLoaded: true,
@@ -63,6 +72,13 @@ describe("agentic route scopes", () => {
       await screen.findByText("Application inventory page")
     ).toBeInTheDocument();
     expect(screen.queryByText("Agents page")).not.toBeInTheDocument();
+  });
+
+  it("opens the page of a skill whose id is collections", async () => {
+    renderAt("/skills/collections", ["applications:get", "agentic.skills:get"]);
+    expect(
+      await screen.findByText("Skill page collections")
+    ).toBeInTheDocument();
   });
 
   it("sends an unknown path to the inventory without its query string", async () => {

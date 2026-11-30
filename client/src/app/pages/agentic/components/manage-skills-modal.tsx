@@ -33,7 +33,7 @@ import {
   MANAGE_SKILLS_SAVE_ID,
   ManageSkillsForm,
 } from "./manage-skills-form";
-import { useManageSkillsReturnFocus } from "./use-manage-skills-return-focus";
+import { useModalReturnFocus } from "./menu-return-focus";
 import { useSaveAttachedSkills } from "./use-save-attached-skills";
 
 const MODAL_ID = "manage-skills-modal";
@@ -86,14 +86,16 @@ export const useCanManageSkills = () => {
 /**
  * Manage the skills attached to an archetype, a target profile
  * or an application. Saving replaces the whole set; the same associations
- * are edited from the skill form. Mount it only for users who can manage
- * skills (`useCanManageSkills`): it listens to focus on the whole page.
+ * are edited from the skill form. Render it for users who can manage skills
+ * (`useCanManageSkills`). On close, focus goes back to the element that
+ * opened it (a menu's toggle, see `rowActionsFocusProps`), or, when that is
+ * gone, to the target's Manage skills button (`manageSkillsButtonId`).
  */
 export const ManageSkillsModal: React.FC<ManageSkillsModalProps> = ({
   target,
   onClose,
 }) => {
-  useManageSkillsReturnFocus(
+  useModalReturnFocus(
     target != null,
     target != null ? manageSkillsButtonId(target) : null
   );

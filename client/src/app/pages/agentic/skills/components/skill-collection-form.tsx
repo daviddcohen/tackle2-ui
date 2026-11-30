@@ -30,6 +30,7 @@ import {
   HookFormPFTextInput,
 } from "@app/components/HookFormPFFields";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { useModalReturnFocus } from "@app/pages/agentic/components/menu-return-focus";
 import {
   PICKER_MENU_HEIGHT,
   PICKER_MENU_POPPER,
@@ -84,6 +85,7 @@ export const SkillCollectionModal: React.FC<SkillCollectionModalProps> = ({
   collection,
   onClose,
 }) => {
+  useModalReturnFocus(isOpen);
   // Escape and the close button wait for the save: the collection and its
   // agents are two writes, and the second must not run out of sight.
   const [isSaving, setIsSaving] = React.useState(false);

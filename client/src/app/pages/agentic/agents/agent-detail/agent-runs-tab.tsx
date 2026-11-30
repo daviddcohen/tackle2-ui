@@ -11,6 +11,7 @@ import {
   PlanRun,
   StageRun,
   stageRunDurationSeconds,
+  startedSortValue,
 } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { SimplePagination } from "@app/components/SimplePagination";
@@ -38,15 +39,7 @@ interface AgentStageRow {
   stageRun: StageRun;
 }
 
-/** Started descending with the not-started rows first (7.2, as PlanRunsTable). */
-const startedSortValue = (status: string, startedAt?: string) =>
-  status === "Pending"
-    ? Number.MAX_SAFE_INTEGER
-    : startedAt
-      ? Date.parse(startedAt)
-      : 0;
-
-/** The words for empty cells (4.11): never started, or a failed read. */
+/** The words for empty cells: never started, or a failed read. */
 const useEmptyValues = () => {
   const { t } = useTranslation();
   return {
@@ -176,7 +169,7 @@ const StageRunsSection: React.FC<{
                               generatePath(DevPaths.planRunDetails, {
                                 runId: run.id,
                               }),
-                              `?from=agent-${agentId}`,
+                              "",
                               linkCrumbs
                             )}
                           >
@@ -190,7 +183,7 @@ const StageRunsSection: React.FC<{
                                 runId: run.id,
                                 stageId: stageRun.stageId,
                               }),
-                              `?from=agent-${agentId}`,
+                              "",
                               linkCrumbs
                             )}
                           >

@@ -75,7 +75,6 @@ import {
   SectionEmpty,
 } from "../../components/detail-section";
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
-import { searchWithFrom } from "../../components/skill-origin";
 import { StageAttentionAlert } from "../../components/stage-attention-alert";
 import { StageSkillsTable } from "../../components/stage-skills-table";
 import {
@@ -475,7 +474,7 @@ const StageRunDetail: React.FC = () => {
         key="agent"
         {...breadcrumbTo(
           generatePath(DevPaths.agentDetails, { agentId: stage.agent.id }),
-          `?from=run-${runId}`,
+          "",
           stageChildCrumbs
         )}
       >
@@ -875,11 +874,7 @@ const StageRunDetail: React.FC = () => {
                 applicationId: selectedApplicationId,
               }}
               linkTo={(pathname, search) =>
-                breadcrumbTo(
-                  pathname,
-                  searchWithFrom(search ?? "", `run-${runId}`),
-                  stageChildCrumbs
-                )
+                breadcrumbTo(pathname, search, stageChildCrumbs)
               }
               // The Run migration plan dialog's tables start at 400.
               rowIndexOffset={100}

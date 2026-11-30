@@ -37,6 +37,12 @@ export interface OverflowActionMenuProps {
   toggleAriaLabel: string;
   items: OverflowActionMenuItemProps[];
   breakpoint?: OverflowMenuProps["breakpoint"];
+  /**
+   * Puts focus back on the kebab when an item is chosen, before the item's
+   * action runs: a modal the item opens then returns focus to the kebab
+   * when it closes.
+   */
+  shouldFocusToggleOnSelect?: boolean;
 }
 
 /**
@@ -56,6 +62,7 @@ export const OverflowActionMenu: FC<OverflowActionMenuProps> = ({
   toggleAriaLabel,
   items,
   breakpoint = "lg",
+  shouldFocusToggleOnSelect,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const onToggle = () => {
@@ -130,6 +137,7 @@ export const OverflowActionMenu: FC<OverflowActionMenuProps> = ({
       >
         <Dropdown
           onSelect={onToggle}
+          shouldFocusToggleOnSelect={shouldFocusToggleOnSelect}
           popperProps={{ position: "right" }}
           toggle={(toggleRef) => (
             <MenuToggle

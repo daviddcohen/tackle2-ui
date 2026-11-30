@@ -67,7 +67,6 @@ export const DevPaths = {
   applicationDetails: "/applications/:applicationId",
   skills: "/skills",
   skillDetails: "/skills/:skillId",
-  skillCollections: "/skills/collections",
   skillCollectionDetails: "/skills/collections/:collectionId",
 } as const;
 
