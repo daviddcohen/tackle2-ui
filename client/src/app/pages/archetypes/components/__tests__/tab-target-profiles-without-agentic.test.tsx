@@ -7,6 +7,8 @@ import { server } from "@mocks/server";
 
 import { TabTargetProfiles } from "../tab-target-profiles";
 
+const linkTo = (pathname: string) => ({ to: pathname });
+
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
 );
@@ -44,7 +46,7 @@ describe("TabTargetProfiles without the agentic API", () => {
     });
     render(
       <MemoryRouter>
-        <TabTargetProfiles archetype={archetype} />
+        <TabTargetProfiles archetype={archetype} linkTo={linkTo} />
       </MemoryRouter>
     );
 

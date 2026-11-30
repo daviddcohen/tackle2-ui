@@ -1,13 +1,11 @@
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-import { DevPaths } from "@app/Paths";
 import { Archetype } from "@app/api/models";
-import { render, screen, within } from "@app/test-config/test-utils";
+import { screen } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
-import TargetProfilesPage from "../target-profiles-page";
+import { openKebab, renderPage, serve } from "./target-profiles-page.helpers";
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
@@ -40,31 +38,17 @@ const archetype: Archetype = {
 
 describe("TargetProfilesPage without the agentic API", () => {
   it("keeps the generators and analysis profile actions", async () => {
+    serve({
+      archetypeResolver: (_req, res, ctx) => res(ctx.json(archetype)),
+    });
     server.use(
-      rest.get("/hub/archetypes/:id", (_req, res, ctx) =>
-        res(ctx.json(archetype))
-      ),
       rest.get("/hub/generators", (_req, res, ctx) =>
         res(ctx.json([{ id: 2, name: "OpenShift manifests" }]))
       )
     );
-    render(
-      <MemoryRouter initialEntries={["/archetypes/1/target-profiles"]}>
-        <Routes>
-          <Route
-            path={DevPaths.archetypeTargetProfiles}
-            element={<TargetProfilesPage />}
-          />
-        </Routes>
-      </MemoryRouter>
-    );
+    renderPage();
 
-    const row = (await screen.findByRole("cell", { name: "Quarkus 3.x" }))
-      .parentElement as HTMLElement;
-    await userEvent.click(
-      within(row).getByRole("button", { name: "Kebab toggle" })
-    );
-    const items = await screen.findAllByRole("menuitem");
+    const items = await openKebab("Quarkus 3.x");
     expect(items.map((item) => item.textContent)).toEqual([
       "Rename",
       "Manage generators",

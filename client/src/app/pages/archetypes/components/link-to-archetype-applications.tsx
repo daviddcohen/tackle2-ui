@@ -1,13 +1,12 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Link, parsePath, useLocation } from "react-router-dom";
+import { Link, parsePath } from "react-router-dom";
 import { Content } from "@patternfly/react-core";
 
 import { Paths } from "@app/Paths";
 import type { Archetype } from "@app/api/models";
 import { serializeFilterUrlParams } from "@app/hooks/table-controls";
-import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
-import { useFetchArchetypes } from "@app/queries/archetypes";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 
 const getApplicationsUrl = (archetypeName?: string) => {
   if (!archetypeName) return "";
@@ -26,23 +25,16 @@ const getApplicationsUrl = (archetypeName?: string) => {
 
 const LinkToArchetypeApplications: React.FC<{
   archetype: Archetype | null | undefined;
+  /** A link that keeps the page's trail; a plain link without it. */
+  linkTo?: (pathname: string) => LinkTarget;
   noApplicationsMessage?: React.ReactNode;
-}> = ({ archetype, noApplicationsMessage }) => {
+}> = ({ archetype, linkTo, noApplicationsMessage }) => {
   const { t } = useTranslation();
-  const { search } = useLocation();
-  const { archetypes } = useFetchArchetypes();
-  const selectedId = new URLSearchParams(search).get("ar:activeItem");
-  const selected = archetypes.find(
-    (candidate) => String(candidate.id) === selectedId
-  );
-  const { to } = useBreadcrumbs(
-    selected?.name ?? t("sidebar.archetypes"),
-    selected ? [{ title: t("sidebar.archetypes"), path: Paths.archetypes }] : []
-  );
 
   const hasApplications = (archetype?.applications?.length ?? 0) > 0;
   const destination = getApplicationsUrl(archetype?.name);
-  const target = to(destination);
+  const target: LinkTarget = linkTo?.(destination) ?? { to: destination };
+  const path = typeof target.to === "string" ? parsePath(target.to) : target.to;
 
   return !hasApplications && noApplicationsMessage ? (
     <>{noApplicationsMessage}</>
@@ -50,7 +42,7 @@ const LinkToArchetypeApplications: React.FC<{
     <Content component="p">{t("message.archetypeNoApplications")}</Content>
   ) : (
     <Link
-      to={{ ...target.to, search: parsePath(destination).search }}
+      to={{ ...path, search: parsePath(destination).search }}
       state={target.state}
     >
       {t("message.archetypeApplicationCount", {

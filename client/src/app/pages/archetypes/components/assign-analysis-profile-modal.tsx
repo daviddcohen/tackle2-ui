@@ -62,6 +62,7 @@ export const AssignAnalysisProfileModal: React.FC<
     analysisProfiles,
     analysisProfileOptions,
     findProfileById,
+    // The query's first load: `useFetchAnalysisProfiles` names it isFetching.
     isFetching: isLoading,
     fetchError,
   } = useAnalysisProfileOptions();
@@ -92,10 +93,10 @@ export const AssignAnalysisProfileModal: React.FC<
           pushNotification({
             title:
               analysisProfile != null
-                ? t("agentic.archetype.analysisProfileAssigned", {
+                ? t("toastr.success.analysisProfileAssigned", {
                     profile: profile.name,
                   })
-                : t("agentic.archetype.analysisProfileRemoved", {
+                : t("toastr.success.analysisProfileRemoved", {
                     profile: profile.name,
                   }),
             variant: "success",
@@ -133,10 +134,11 @@ export const AssignAnalysisProfileModal: React.FC<
         onClose={onClose}
         alert={
           <Alert
+            component="h2"
             variant="danger"
             isInline
             isPlain
-            title={t("agentic.archetype.analysisProfilesLoadFailed")}
+            title={t("message.analysisProfilesLoadFailed")}
           />
         }
       />
@@ -147,16 +149,17 @@ export const AssignAnalysisProfileModal: React.FC<
         onClose={onClose}
         alert={
           <Alert
+            component="h2"
             variant="info"
             isInline
-            title={t("agentic.archetype.noAnalysisProfilesTitle")}
+            title={t("message.noAnalysisProfilesTitle")}
             actionLinks={
               <AlertActionLink component={AnalysisProfilesLink}>
-                {t("agentic.archetype.goToAnalysisProfiles")}
+                {t("actions.goToAnalysisProfiles")}
               </AlertActionLink>
             }
           >
-            {t("agentic.archetype.noAnalysisProfilesBody", {
+            {t("message.noAnalysisProfilesBody", {
               profile: profile.name,
             })}
           </Alert>
@@ -183,10 +186,10 @@ export const AssignAnalysisProfileModal: React.FC<
         descriptorId={DESCRIPTION_ID}
         title={
           profile.analysisProfile != null
-            ? t("agentic.archetype.changeAnalysisProfile")
-            : t("agentic.archetype.assignAnalysisProfile")
+            ? t("actions.changeAnalysisProfile")
+            : t("actions.assignAnalysisProfile")
         }
-        description={t("agentic.archetype.assignAnalysisProfileDescription", {
+        description={t("message.assignAnalysisProfileDescription", {
           archetype: archetype.name,
           profile: profile.name,
         })}
@@ -212,12 +215,13 @@ const AssignAnalysisProfileForm: React.FC<{
   });
   const selected = useWatch({ control, name: "analysisProfile" });
   const isChanged = selected?.id !== initialId;
-  useFocusOnMount(FIRST_FIELD);
+  const focusFirstField = useFocusOnMount(FIRST_FIELD);
 
   return (
     <>
       <ModalBody>
         <Form
+          ref={focusFirstField}
           id={FORM_ID}
           onSubmit={handleSubmit((values) => {
             if (isChanged && !isSaving) onSave(values.analysisProfile);
