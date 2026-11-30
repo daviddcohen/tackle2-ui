@@ -1,4 +1,5 @@
 import * as React from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
   ActionList,
@@ -12,6 +13,7 @@ import {
   Stack,
   StackItem,
 } from "@patternfly/react-core";
+import flex from "@patternfly/react-styles/css/utilities/Flex/flex";
 
 import {
   PlanRun,
@@ -19,6 +21,7 @@ import {
   StageRun,
   getStageAttention,
 } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
@@ -26,6 +29,43 @@ import { useLinkComponent } from "@app/hooks/useLinkComponent";
 /** The first line of raw controller output: the alert is a summary, the stage page has the rest. */
 const firstLine = (output?: string) =>
   output?.split("\n")[0].trim() || undefined;
+
+/**
+ * The stage page's approval body for the one application of its run, the
+ * shown one of several, or all of several: [with a next stage, for the last
+ * stage]. On a server without logs (no Logs tab) it asks to check the
+ * commits only.
+ */
+const STAGE_APPROVE_BODY_KEYS = {
+  withLogs: {
+    one: [
+      "agentic.stageAttention.approveBodyStage",
+      "agentic.stageAttention.approveBodyStageLast",
+    ],
+    shown: [
+      "agentic.stageAttention.approveBodyStageSeveral",
+      "agentic.stageAttention.approveBodyStageSeveralLast",
+    ],
+    all: [
+      "agentic.stageAttention.approveBodyStageAll",
+      "agentic.stageAttention.approveBodyStageAllLast",
+    ],
+  },
+  commitsOnly: {
+    one: [
+      "agentic.stageAttention.approveBodyStageCommits",
+      "agentic.stageAttention.approveBodyStageCommitsLast",
+    ],
+    shown: [
+      "agentic.stageAttention.approveBodyStageCommitsSeveral",
+      "agentic.stageAttention.approveBodyStageCommitsSeveralLast",
+    ],
+    all: [
+      "agentic.stageAttention.approveBodyStageCommitsAll",
+      "agentic.stageAttention.approveBodyStageCommitsAllLast",
+    ],
+  },
+} as const;
 
 /**
  * Where the alert sits, which sets the approval body: the plan run page, a
@@ -60,6 +100,12 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
   onReject?: (stageRun: StageRun) => Promise<unknown> | void;
   /** A decision is being sent. */
   isDeciding?: boolean;
+  /**
+   * Called once a decision succeeded and its dialog closed: the alert and
+   * its buttons are about to go, so the page moves focus to what changed
+   * (the run status line).
+   */
+  onDecided?: () => void;
   /** Opens "Run migration plan" on a failure; undefined without the scope. */
   onRunMigrationPlan?: () => void;
   /**
@@ -95,7 +141,8 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
  * the title names the stage, the body
  * says what happened and what to do, and the actions sit in one row inside
  * the alert. Approve and Reject always confirm first. Renders nothing when
- * `getStageAttention` finds nothing to show.
+ * `getStageAttention` finds nothing to show. A live region: polling that
+ * brings the alert or changes it is announced.
  */
 export const StageAttentionAlert: React.FC<StageAttentionAlertProps> = ({
   wrapper,
@@ -121,6 +168,7 @@ const AttentionAlert: React.FC<
   onApprove,
   onReject,
   isDeciding = false,
+  onDecided,
   onRunMigrationPlan,
   failureDetails,
   restartBlockedReason,
@@ -129,6 +177,8 @@ const AttentionAlert: React.FC<
 }) => {
   const { t } = useTranslation();
   const [decision, setDecision] = React.useState<"approve" | "reject">();
+  // A new key after a decision unmounts the dialog at once.
+  const [dialogKey, setDialogKey] = React.useState(0);
   const stage = attention.kind === "pending" ? undefined : attention.stageRun;
   // One link slot: Review stage (View logs on the stage page itself), or
   // View plan run when no stage is named.
@@ -148,6 +198,8 @@ const AttentionAlert: React.FC<
         variant="info"
         isInline
         isPlain
+        isLiveRegion
+        component="h2"
         title={t(attention.key, attention.values)}
       />
     );
@@ -173,7 +225,8 @@ const AttentionAlert: React.FC<
   );
   const actionRow = (buttons: React.ReactNode[]) => (
     <ActionList>
-      <ActionListGroup>
+      {/* Wraps at narrow widths rather than overflow the alert. */}
+      <ActionListGroup className={flex.flexWrap}>
         {buttons.filter(Boolean).map((button, index) => (
           <ActionListItem key={index}>{button}</ActionListItem>
         ))}
@@ -210,6 +263,8 @@ const AttentionAlert: React.FC<
       <Alert
         variant="danger"
         isInline
+        isLiveRegion
+        component="h2"
         title={
           stage == null
             ? t("agentic.stageAttention.runFailedTitle")
@@ -267,30 +322,26 @@ const AttentionAlert: React.FC<
     run: planRun.name,
     count: planRun.applications.length,
   };
+  // Approving moves every application of the run on; in a run on several
+  // the stage page's body says so, and whose output this page shows.
+  const [stageNextKey, stageLastKey] =
+    STAGE_APPROVE_BODY_KEYS[
+      capabilities.agentRunLogs ? "withLogs" : "commitsOnly"
+    ][
+      planRun.applications.length > 1
+        ? applicationName != null
+          ? "shown"
+          : "all"
+        : "one"
+    ];
   const approveBody = {
     run: next
       ? t("agentic.stageAttention.approveBodyRun", values)
       : t("agentic.stageAttention.approveBodyRunLast", values),
-    // Approving moves every application of the run on; in a run on several
-    // the body says so, and whose output this page shows.
-    stage:
-      planRun.applications.length > 1
-        ? applicationName != null
-          ? next
-            ? t("agentic.stageAttention.approveBodyStageSeveral", {
-                ...values,
-                application: applicationName,
-              })
-            : t("agentic.stageAttention.approveBodyStageSeveralLast", {
-                ...values,
-                application: applicationName,
-              })
-          : next
-            ? t("agentic.stageAttention.approveBodyStageAll", values)
-            : t("agentic.stageAttention.approveBodyStageAllLast", values)
-        : next
-          ? t("agentic.stageAttention.approveBodyStage", values)
-          : t("agentic.stageAttention.approveBodyStageLast", values),
+    stage: t(next ? stageNextKey : stageLastKey, {
+      ...values,
+      application: applicationName,
+    }),
     application: next
       ? t("agentic.stageAttention.decisionBody", values)
       : t("agentic.stageAttention.decisionBodyLast", values),
@@ -302,13 +353,22 @@ const AttentionAlert: React.FC<
   const scope = t("agentic.stageAttention.decisionScope", values);
   const confirm = async () => {
     const decide = decision === "reject" ? onReject : onApprove;
+    let isDecided = false;
     try {
       await decide?.(approvalStage);
+      isDecided = true;
     } catch {
       // The caller reports a failed decision; the dialog only closes.
-    } finally {
-      setDecision(undefined);
     }
+    // The dialog closes first, returning focus to the button that opened
+    // it; after a decision the page then moves focus on. A decided dialog
+    // unmounts at once rather than after its close animation, so that
+    // return cannot land after the page has moved focus.
+    flushSync(() => {
+      setDecision(undefined);
+      if (isDecided) setDialogKey((key) => key + 1);
+    });
+    if (isDecided) onDecided?.();
   };
 
   return (
@@ -316,6 +376,8 @@ const AttentionAlert: React.FC<
       <Alert
         variant="warning"
         isInline
+        isLiveRegion
+        component="h2"
         title={
           applicationName != null
             ? t("agentic.stageAttention.approvalTitleForApplication", {
@@ -359,6 +421,7 @@ const AttentionAlert: React.FC<
         </Stack>
       </Alert>
       <ConfirmDialog
+        key={dialogKey}
         isOpen={decision != null}
         title={
           decision === "reject"

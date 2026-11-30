@@ -8,7 +8,7 @@ import { DevPaths } from "@app/Paths";
 import {
   PlanRun,
   getCurrentStage,
-  isTerminalRunPhase,
+  isAwaitingDecision,
   planRunDurationSeconds,
   startedSortValue,
 } from "@app/agentic";
@@ -24,13 +24,13 @@ import {
 } from "@app/components/TableControls";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
-import { formatDuration } from "@app/utils/agentic";
 import { formatTableDate } from "@app/utils/utils";
 
 import { planRunsPersistenceKeyPrefix } from "../plan-runs/plan-runs-paths";
 
 import { RunStatus } from "./agentic-status";
 import { CountLink } from "./count-link";
+import { DurationValue } from "./duration-value";
 
 const PlanRunStatus: React.FC<{ run: PlanRun }> = ({ run }) => {
   const { t } = useTranslation();
@@ -43,7 +43,7 @@ const PlanRunStatus: React.FC<{ run: PlanRun }> = ({ run }) => {
       supportingText={
         current == null
           ? undefined
-          : status === "AwaitingApproval"
+          : isAwaitingDecision(status)
             ? t("agentic.planRunsTable.approvalNeeded", {
                 stage: current.stageRun.name,
               })
@@ -61,17 +61,19 @@ const PlanRunStatus: React.FC<{ run: PlanRun }> = ({ run }) => {
 
 /**
  * Two modes, set by `filterCategories`. The list (`/plan-runs`) passes it and
- * gets the toolbar, URL state and top pagination; it also passes `isLoading`,
- * `fetchError` and `emptyState`, which render inside the table. A detail tab
- * (a plan's or an application's runs) passes none of these four: it renders
- * its own loading, error and empty section outside the table, because a
- * section with nothing to list has no table header.
+ * gets the toolbar, URL state and top pagination. A detail tab (a plan's or
+ * an application's runs) leaves it out and its view stays in the table's own
+ * state. `isLoading` and `fetchError` render the spinner and error rows in
+ * either mode (a plan's Runs tab passes them with no runs); `emptyState`
+ * renders inside the table, so a tab with nothing to list shows its own
+ * empty section instead, because a section with nothing to list has no
+ * table header.
  */
 export interface PlanRunsTableProps {
   runs: PlanRun[];
-  /** List mode only: a spinner row while the runs load. */
+  /** A spinner row while the runs load. */
   isLoading?: boolean;
-  /** List mode only: the error row when the runs failed to load. */
+  /** The error row when the runs failed to load. */
   fetchError?: unknown;
   /** False on a migration plan's Runs tab, where the page names the plan. */
   showPlan?: boolean;
@@ -124,6 +126,8 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
     idProperty: "id",
     dataNameProperty: "name",
     items: runs,
+    // `plan` stays a column key in both modes (the table controls type every
+    // key as present); without it the rendered count leaves it out.
     columnNames,
     forceNumRenderedColumns:
       Object.keys(columnNames).length - (showPlan ? 0 : 1),
@@ -159,15 +163,6 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
   } = tableControls;
 
   const showPagination = hasToolbar || runs.length > 10;
-  const notStarted = <EmptyTextMessage message={t("terms.notStarted")} />;
-  // A value that cannot be derived is unknown, never "Not available" (4.11).
-  const unavailable = (
-    <EmptyTextMessage message={t("agentic.common.unavailable")} />
-  );
-  // A run still going whose clock cannot be read yet has not finished.
-  const notFinished = (
-    <EmptyTextMessage message={t("agentic.stageRunsTable.notFinished")} />
-  );
 
   return (
     <>
@@ -225,100 +220,96 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
           }
           numRenderedColumns={numRenderedColumns}
         >
-          {currentPageItems.map((run, rowIndex) => {
-            const duration = planRunDurationSeconds(run);
-            return (
-              <Tbody key={run.id}>
-                <Tr {...getTrProps({ item: run })}>
-                  <TableRowContentWithControls
-                    {...tableControls}
-                    item={run}
-                    rowIndex={rowIndex}
-                  >
-                    <Td {...getTdProps({ columnKey: "name" })}>
+          {currentPageItems.map((run, rowIndex) => (
+            <Tbody key={run.id}>
+              <Tr {...getTrProps({ item: run })}>
+                <TableRowContentWithControls
+                  {...tableControls}
+                  item={run}
+                  rowIndex={rowIndex}
+                >
+                  <Td {...getTdProps({ columnKey: "name" })}>
+                    <Link
+                      {...linkTo(
+                        generatePath(DevPaths.planRunDetails, {
+                          runId: run.id,
+                        })
+                      )}
+                    >
+                      {run.name}
+                    </Link>
+                  </Td>
+                  {showPlan && (
+                    <Td {...getTdProps({ columnKey: "plan" })}>
                       <Link
                         {...linkTo(
+                          generatePath(DevPaths.migrationPlanDetails, {
+                            planId: run.planId,
+                          })
+                        )}
+                      >
+                        {run.planName}
+                      </Link>
+                    </Td>
+                  )}
+                  <Td {...getTdProps({ columnKey: "status" })}>
+                    <PlanRunStatus run={run} />
+                  </Td>
+                  <Td {...getTdProps({ columnKey: "applications" })}>
+                    {run.applications.length === 1 &&
+                    run.applications[0].id === currentApplicationId ? (
+                      run.applications[0].name
+                    ) : run.applications.length === 1 ? (
+                      <Link
+                        {...linkTo(
+                          generatePath(DevPaths.applicationDetails, {
+                            applicationId: String(run.applications[0].id),
+                          })
+                        )}
+                      >
+                        {run.applications[0].name}
+                      </Link>
+                    ) : run.applications.length > 1 ? (
+                      // "{n} applications" opens the run, whose page
+                      // lists them.
+                      <CountLink
+                        to={linkTo(
                           generatePath(DevPaths.planRunDetails, {
                             runId: run.id,
                           })
                         )}
                       >
-                        {run.name}
-                      </Link>
-                    </Td>
-                    {showPlan && (
-                      <Td {...getTdProps({ columnKey: "plan" })}>
-                        <Link
-                          {...linkTo(
-                            generatePath(DevPaths.migrationPlanDetails, {
-                              planId: run.planId,
-                            })
-                          )}
-                        >
-                          {run.planName}
-                        </Link>
-                      </Td>
+                        {t("agentic.planRunsTable.applicationCount", {
+                          count: run.applications.length,
+                        })}
+                      </CountLink>
+                    ) : (
+                      <EmptyTextMessage message={t("terms.none")} />
                     )}
-                    <Td {...getTdProps({ columnKey: "status" })}>
-                      <PlanRunStatus run={run} />
-                    </Td>
-                    <Td {...getTdProps({ columnKey: "applications" })}>
-                      {run.applications.length === 1 &&
-                      run.applications[0].id === currentApplicationId ? (
-                        run.applications[0].name
-                      ) : run.applications.length === 1 ? (
-                        <Link
-                          {...linkTo(
-                            generatePath(DevPaths.applicationDetails, {
-                              applicationId: String(run.applications[0].id),
-                            })
-                          )}
-                        >
-                          {run.applications[0].name}
-                        </Link>
-                      ) : run.applications.length > 1 ? (
-                        // "{n} applications" opens the run, whose page
-                        // lists them.
-                        <CountLink
-                          to={linkTo(
-                            generatePath(DevPaths.planRunDetails, {
-                              runId: run.id,
-                            })
-                          )}
-                        >
-                          {t("agentic.planRunsTable.applicationCount", {
-                            count: run.applications.length,
-                          })}
-                        </CountLink>
-                      ) : (
-                        <EmptyTextMessage message={t("terms.none")} />
-                      )}
-                    </Td>
-                    <Td
-                      modifier="nowrap"
-                      {...getTdProps({ columnKey: "started" })}
-                    >
-                      {run.status === "Pending"
-                        ? notStarted
-                        : formatTableDate(new Date(run.startedAt))}
-                    </Td>
-                    <Td
-                      modifier="nowrap"
-                      {...getTdProps({ columnKey: "duration" })}
-                    >
-                      {duration != null
-                        ? formatDuration(duration)
-                        : run.status === "Pending"
-                          ? notStarted
-                          : isTerminalRunPhase(run.status)
-                            ? unavailable
-                            : notFinished}
-                    </Td>
-                  </TableRowContentWithControls>
-                </Tr>
-              </Tbody>
-            );
-          })}
+                  </Td>
+                  <Td
+                    modifier="nowrap"
+                    {...getTdProps({ columnKey: "started" })}
+                  >
+                    {run.status === "Pending" ? (
+                      <EmptyTextMessage message={t("terms.notStarted")} />
+                    ) : (
+                      formatTableDate(new Date(run.startedAt))
+                    )}
+                  </Td>
+                  <Td
+                    modifier="nowrap"
+                    {...getTdProps({ columnKey: "duration" })}
+                  >
+                    <DurationValue
+                      seconds={planRunDurationSeconds(run)}
+                      phase={run.status}
+                    />
+                  </Td>
+                </TableRowContentWithControls>
+              </Tr>
+            </Tbody>
+          ))}
         </ConditionalTableBody>
       </Table>
       {showPagination && (

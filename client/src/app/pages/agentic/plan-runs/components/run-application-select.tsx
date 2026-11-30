@@ -28,6 +28,8 @@ export interface RunApplicationSelectProps {
    * option without a description.
    */
   statuses?: ReadonlyMap<number, RunStatus>;
+  /** The toggle, for the page to move focus to it. */
+  toggleRef?: React.RefObject<HTMLButtonElement | null>;
 }
 
 /**
@@ -42,15 +44,18 @@ export const RunApplicationSelect: React.FC<RunApplicationSelectProps> = ({
   selectedId,
   onSelect,
   statuses,
+  toggleRef: callerToggleRef,
 }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = React.useState(false);
+  const ownToggleRef = React.useRef<HTMLButtonElement>(null);
+  const toggleRef = callerToggleRef ?? ownToggleRef;
   const selected = applications.find(
     (application) => application.id === selectedId
   );
   if (selected == null) {
     return (
-      <MenuToggle id="stage-application-toggle" isDisabled>
+      <MenuToggle ref={toggleRef} isDisabled>
         {t("agentic.stageRun.applicationLabel", { count: 1 })}{" "}
         <Skeleton
           className={display.displayInlineBlock}
@@ -63,7 +68,6 @@ export const RunApplicationSelect: React.FC<RunApplicationSelectProps> = ({
   }
   return (
     <Select
-      id="stage-application-select"
       isOpen={isOpen}
       onOpenChange={setIsOpen}
       selected={selected.id}
@@ -75,16 +79,18 @@ export const RunApplicationSelect: React.FC<RunApplicationSelectProps> = ({
       }}
       shouldFocusToggleOnSelect
       popperProps={{ appendTo: () => document.body }}
-      toggle={(toggleRef) => (
-        <MenuToggle
-          ref={toggleRef}
-          id="stage-application-toggle"
-          onClick={() => setIsOpen(!isOpen)}
-          isExpanded={isOpen}
-        >
-          {t("agentic.stageRun.application", { name: selected.name })}
-        </MenuToggle>
-      )}
+      toggle={{
+        toggleRef,
+        toggleNode: (
+          <MenuToggle
+            ref={toggleRef}
+            onClick={() => setIsOpen(!isOpen)}
+            isExpanded={isOpen}
+          >
+            {t("agentic.stageRun.application", { name: selected.name })}
+          </MenuToggle>
+        ),
+      }}
     >
       <SelectList aria-label={t("agentic.stageRun.applicationsList")}>
         {applications.map((application) => {

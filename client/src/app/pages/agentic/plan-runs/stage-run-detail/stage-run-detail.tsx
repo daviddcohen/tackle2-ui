@@ -1,43 +1,12 @@
 import * as React from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Link, generatePath, useLocation, useParams } from "react-router-dom";
-import {
-  Alert,
-  AlertActionLink,
-  Button,
-  Content,
-  EmptyState,
-  EmptyStateBody,
-  ExpandableSection,
-  PageSection,
-  Popover,
-  Skeleton,
-  Spinner,
-  Stack,
-  StackItem,
-  Tab,
-  TabTitleText,
-  Tabs,
-} from "@patternfly/react-core";
-import { RhUiQuestionMarkCircleIcon } from "@patternfly/react-icons";
-import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
+import { Link, generatePath, useParams } from "react-router-dom";
+import { PageSection, Tab, TabTitleText, Tabs } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
-import {
-  HubRef,
-  RunStatus,
-  StageAgentRun,
-  durationFallbackKey,
-  getOrderedStageRuns,
-  getStageAttention,
-  getStageDefinition,
-  isTerminalRunPhase,
-  stageAgentRunFor,
-  stageAttentionApplications,
-  stageRunDurationSeconds,
-} from "@app/agentic";
+import { getOrderedStageRuns, getStageDefinition } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
-import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
 import {
   DetailTabPanel,
@@ -47,192 +16,45 @@ import {
 import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
-import { useFetchPlanRun, useFetchStageAgentRuns } from "@app/queries/agentic";
+import { useFetchPlanRun } from "@app/queries/agentic";
 import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
-import { formatDuration } from "@app/utils/agentic";
 import { formatDate } from "@app/utils/utils";
 
-import { AgentRunLogs } from "../../components/agent-run/agent-run-logs";
-import { AgentRunResource } from "../../components/agent-run/agent-run-resource";
-import { AgentRunTranscript } from "../../components/agent-run/agent-run-transcript";
-import {
-  ContextUsageValue,
-  hasNoUsageYet,
-} from "../../components/agent-run/context-usage";
-import {
-  LiveSentence,
-  UpdatedAgo,
-} from "../../components/agent-run/live-status";
-import {
-  formatCost,
-  formatTokens,
-} from "../../components/agent-run/usage-format";
-import { useFillHeight } from "../../components/agent-run/use-fill-height";
-import {
-  DetailFacts,
-  DetailFactsProps,
-  DetailSection,
-  SectionEmpty,
-} from "../../components/detail-section";
-import { expandRowRanges } from "../../components/expand-row-ranges";
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
 import { StageAttentionAlert } from "../../components/stage-attention-alert";
-import { StageSkillsTable } from "../../components/stage-skills-table";
 import {
-  RunPageBody,
   RunStatusLine,
   StageApplicationRow,
 } from "../components/run-page-layout";
-import { StageCommits } from "../components/stage-run-content";
 import { useApproveStage } from "../components/use-approve-stage";
-import { useSelectedApplication } from "../components/use-selected-application";
+
+import { AgentRunTab, StageAgentRunTab } from "./agent-run-view";
+import { StageDetailsTab } from "./stage-details-tab";
+import { useLogsFocus } from "./use-logs-focus";
+import { shownRunOf, useStageAgentRun } from "./use-stage-agent-run";
+import { useStageAttention } from "./use-stage-attention";
 
 const STAGE_TABS = ["details", "transcript", "logs", "yaml"] as const;
-const NO_APPLICATIONS: HubRef[] = [];
 type StageTab = (typeof STAGE_TABS)[number];
 const TAB_PREFIX = "stage-run-detail";
+const panelId = (tab: StageTab) => tabPanelId(TAB_PREFIX, tab);
 
-/**
- * A full height view (the transcript, the log, the YAML): it reaches the
- * bottom of the page with a floor of 480 px, and the page scrolls when there
- * is less room.
- * The view gets the height and passes it on to its
- * component's height prop. It mounts once the height is known,
- * so the log viewer and the editor lay out at their final size.
- */
-const FullHeightView: React.FC<{
-  children: (height: number) => React.ReactNode;
-}> = ({ children }) => {
-  const [ref, height] = useFillHeight<HTMLDivElement>();
-  return <div ref={ref}>{height != null && children(height)}</div>;
+const TAB_TITLE_KEYS: Record<StageTab, string> = {
+  details: "agentic.stageRun.tabDetails",
+  transcript: "agentic.stageRun.tabTranscript",
+  logs: "agentic.stageRun.tabLogs",
+  yaml: "agentic.stageRun.tabYaml",
 };
-
 /**
- * How the agent run facts read while the runs load or could not be read,
- * and for a value the run does not report.
+ * The tabs this server can fill: Details and YAML always; Transcript and
+ * Logs only where the server reports them.
  */
-interface AgentRunFactsState {
-  agentRun?: StageAgentRun;
-  /** The stage's status: a running stage may not have reported usage yet. */
-  phase: RunStatus;
-  isLoading: boolean;
-  isUnavailable: boolean;
-}
-
-/**
- * The agent run facts of a started stage: Model, Pod,
- * Turns, Compactions, Tokens and Cost; the page adds the context window
- * last. A value the run does not report says so, never 0 or a dash; a
- * running stage that has not reported any usage yet says "Not reported
- * yet".
- */
-const useAgentRunFacts = ({
-  agentRun,
-  phase,
-  isLoading,
-  isUnavailable,
-}: AgentRunFactsState): [string, React.ReactNode][] => {
-  const { t } = useTranslation();
-  const usage = agentRun?.usage;
-  // A running stage whose agent run is not listed yet is waiting too.
-  const isWaiting = hasNoUsageYet(phase, usage);
-  const value = (
-    shown: React.ReactNode | undefined,
-    isUsageReading = false
-  ): React.ReactNode => {
-    if (isLoading) {
-      return (
-        <Skeleton
-          fontSize="sm"
-          width="8ch"
-          screenreaderText={t("agentic.stageRun.loadingValue")}
-        />
-      );
-    }
-    if (shown != null) return shown;
-    if (isUnavailable && agentRun == null) {
-      return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
-    }
-    if (isUsageReading && isWaiting) {
-      return (
-        <EmptyTextMessage message={t("agentic.agentRun.notReportedYet")} />
-      );
-    }
-    return (
-      <EmptyTextMessage message={t("agentic.agentRun.context.notReported")} />
-    );
-  };
-  const tokens =
-    usage?.inputTokens != null && usage.outputTokens != null
-      ? t("agentic.stageRun.tokensInputOutput", {
-          input: formatTokens(usage.inputTokens),
-          output: formatTokens(usage.outputTokens),
-        })
-      : usage?.inputTokens != null
-        ? t("agentic.stageRun.tokensInput", {
-            input: formatTokens(usage.inputTokens),
-          })
-        : usage?.outputTokens != null
-          ? t("agentic.stageRun.tokensOutput", {
-              output: formatTokens(usage.outputTokens),
-            })
-          : undefined;
-  return [
-    [
-      t("agentic.stageRun.modelId"),
-      value(
-        usage?.model != null ? (
-          <span className={textStyles.fontFamilyMonospace}>{usage.model}</span>
-        ) : undefined
-      ),
-    ],
-    [
-      t("agentic.stageRun.pod"),
-      value(
-        agentRun?.podName != null ? (
-          <span className={textStyles.fontFamilyMonospace}>
-            {agentRun.podName}
-          </span>
-        ) : undefined
-      ),
-    ],
-    [
-      t("agentic.stageRun.turns"),
-      value(
-        usage?.turnsUsed == null
-          ? undefined
-          : usage.maxTurns != null
-            ? t("agentic.stageRun.turnsOfMax", {
-                used: usage.turnsUsed,
-                max: usage.maxTurns,
-              })
-            : String(usage.turnsUsed),
-        true
-      ),
-    ],
-    [
-      t("agentic.stageRun.compactions"),
-      value(
-        usage?.compactions == null ? undefined : usage.compactions > 0 ? (
-          String(usage.compactions)
-        ) : (
-          <EmptyTextMessage message={t("terms.none")} />
-        ),
-        true
-      ),
-    ],
-    [t("agentic.stageRun.tokens"), value(tokens, true)],
-    [
-      t("agentic.stageRun.cost"),
-      value(
-        usage?.cost != null
-          ? formatCost(usage.cost, usage.currency)
-          : undefined,
-        true
-      ),
-    ],
-  ];
-};
+const shownTabs = (): StageTab[] =>
+  STAGE_TABS.filter(
+    (tab) =>
+      (tab !== "transcript" || capabilities.agentRunTranscript) &&
+      (tab !== "logs" || capabilities.agentRunLogs)
+  );
 
 const StageRunDetail: React.FC = () => {
   const { t } = useTranslation();
@@ -243,112 +65,29 @@ const StageRunDetail: React.FC = () => {
   const { planRun, isLoading, fetchError, isNotFound } = useFetchPlanRun(runId);
   // The stage definition comes from the run's snapshot, not the current Plan.
   const stageRun = planRun?.stageRuns.find((sr) => sr.stageId === stageId);
-  const stageStatus = stageRun?.status;
-  const {
-    agentRuns: stageAgentRuns,
-    isLoading: isLoadingAgentRuns,
-    fetchError: agentRunsError,
-    refetch: refetchAgentRuns,
-    lastUpdatedAt: agentRunsUpdatedAt,
-  } = useFetchStageAgentRuns(runId, stageId, planRun?.status);
-  const applications = planRun?.applications ?? NO_APPLICATIONS;
-  const {
-    isSeveral: hasSeveralApplications,
-    selectedId: selectedApplicationId,
-    select: selectApplication,
-  } = useSelectedApplication({
-    applications,
-    stageAgentRuns,
-    isReady: stageRun != null && !isLoadingAgentRuns,
+  const selection = useStageAgentRun({ runId, stageId, planRun, stageRun });
+
+  const tabs = shownTabs();
+  const [activeTab, setActiveTab] = useUrlTab<StageTab>(tabs, "details");
+  const logsFocus = useLogsFocus({
+    isLogsShown: tabs.includes("logs"),
+    activeTab,
+    setActiveTab,
+    logsPanelId: panelId("logs"),
+    hasAgentRun: selection.agentRun != null,
+    stageStatus: stageRun?.status,
   });
-  // The selected application's agent run for this stage. A run on one
-  // application takes the stage's agent run even when it names no
-  // application; a run on several never shows another application's.
-  const agentRun = hasSeveralApplications
-    ? stageAgentRunFor(stageAgentRuns, selectedApplicationId)
-    : (stageAgentRunFor(stageAgentRuns, selectedApplicationId) ??
-      stageAgentRuns[0]);
-  // What the agent run views read: its own phase, which in a run on several
-  // applications can differ from the stage's (the worst one).
-  const agentRunPhase = agentRun?.phase ?? stageStatus ?? "Pending";
-  const agentRunState: AgentRunFactsState = {
-    agentRun,
-    phase: agentRunPhase,
-    isLoading: isLoadingAgentRuns,
-    isUnavailable: agentRunsError != null,
-  };
-  const agentRunFacts = useAgentRunFacts(agentRunState);
-
-  const [activeTab, setActiveTab] = useUrlTab<StageTab>(STAGE_TABS, "details");
-  // "View logs" (the alert, the transcript) lands focus on the log.
-  // The request is honoured right away or not at all:
-  // when the log cannot show yet (the agent runs are loading or failed),
-  // focus goes to the Logs tab panel instead, and leaving the Logs tab drops
-  // a request, so focus never jumps later while the user is elsewhere.
-  const [logsFocus, setLogsFocus] = React.useState<
-    "log" | "panel" | "scroll"
-  >();
-  // In a run on several applications, the applications whose agent run
-  // waits for the stage's decision or failed.
-  // The decision alert shows on their pages only; on another application's
-  // page Details points to them instead.
-  const attentionApplications = hasSeveralApplications
-    ? stageAttentionApplications(stageAgentRuns, stageStatus, applications)
-    : NO_APPLICATIONS;
-  const isAttentionHere = attentionApplications.some(
-    (application) => application.id === selectedApplicationId
-  );
-  // Named only when one application needs the person.
-  const attentionName =
-    attentionApplications.length === 1
-      ? attentionApplications[0].name
-      : undefined;
-  // "Show {application}" moves focus to the application toggle once the
-  // selection changed and the pointer is gone.
-  const [focusToggle, setFocusToggle] = React.useState(false);
-  React.useEffect(() => {
-    if (!focusToggle) return;
-    setFocusToggle(false);
-    document.getElementById("stage-application-toggle")?.focus();
-  }, [focusToggle]);
-  const requestLogsFocus = () =>
-    setLogsFocus(agentRun != null ? "log" : "panel");
-  const onLogsFocused = React.useCallback(() => setLogsFocus(undefined), []);
-  React.useEffect(() => {
-    if (logsFocus == null) return;
-    if (activeTab === "logs" && logsFocus === "panel") {
-      document.getElementById(tabPanelId(TAB_PREFIX, "logs"))?.focus();
-    }
-    if (activeTab !== "logs" || logsFocus === "panel") setLogsFocus(undefined);
-  }, [activeTab, logsFocus]);
-  // A failed stage opened on its Logs tab (the plan run's "Review stage"
-  // link) brings the log into view once, like "View logs", but leaves focus
-  // where the page load puts it.
-  const isOpenedOnLogs = React.useRef(activeTab === "logs");
-  React.useEffect(() => {
-    if (!isOpenedOnLogs.current || stageStatus == null || agentRun == null) {
-      return;
-    }
-    isOpenedOnLogs.current = false;
-    if (stageStatus === "Failed" && activeTab === "logs")
-      setLogsFocus("scroll");
-  }, [stageStatus, agentRun, activeTab]);
-  // The Logs tab of this page, keeping the trail and the application.
-  const location = useLocation();
-  const logsSearch = new URLSearchParams(location.search);
-  logsSearch.set("tab", "logs");
-  const viewLogsTo = {
-    to: { pathname: location.pathname, search: `?${logsSearch.toString()}` },
-    state: location.state,
-  };
-
-  const stage = stageRun ? getStageDefinition(stageRun) : undefined;
 
   const { approve, isApproving } = useApproveStage(runId);
+  const onApprove = canManageRun ? approve : undefined;
+  // After a decision the alert goes: focus moves to the new status.
+  const statusLineRef = React.useRef<HTMLDivElement>(null);
+  const onDecided = () => statusLineRef.current?.focus();
 
   // The run itself is missing: the page is the run's not found.
   const isRunMissing =
     planRun == null && !isLoading && (isNotFound || fetchError == null);
+  const stage = stageRun ? getStageDefinition(stageRun) : undefined;
   const { breadcrumbs, linkCrumbs: stageChildCrumbs } = useEntityBreadcrumbs(
     isRunMissing
       ? t("agentic.entity.planRun")
@@ -370,6 +109,13 @@ const StageRunDetail: React.FC = () => {
   const runMigrationPlan = useRunMigrationPlanLauncher({
     rerunOf: planRun,
     linkCrumbs: stageChildCrumbs,
+  });
+  const attention = useStageAttention({
+    planRun,
+    stageRun,
+    selection,
+    canApprove: onApprove != null,
+    canRunMigrationPlan: runMigrationPlan.open != null,
   });
 
   if (!planRun || !stageRun || !stage) {
@@ -403,258 +149,46 @@ const StageRunDetail: React.FC = () => {
     );
   }
 
-  // In a run on several applications the status line is the selected
-  // application's agent run; until it is known, the stage's.
-  const lineStatus =
-    hasSeveralApplications && agentRun != null
-      ? agentRun.phase
-      : stageRun.status;
-  const lineStartedAt =
-    hasSeveralApplications && agentRun != null
-      ? agentRun.startedAt
-      : stageRun.startedAt;
-  // Each application's agent run status for the Select's options. A pending
-  // stage has no agent runs: every application is pending.
-  const applicationStatuses = new Map<number, RunStatus>(
-    stageRun.status === "Pending"
-      ? planRun.applications.map((application) => [application.id, "Pending"])
-      : stageAgentRuns.flatMap((candidate) =>
-          candidate.application != null
-            ? [[candidate.application.id, candidate.phase]]
-            : []
-        )
+  const linkTo = (pathname: string, search = "") =>
+    breadcrumbTo(pathname, search, stageChildCrumbs);
+  const shown = shownRunOf(
+    stageRun,
+    selection.isSeveral ? selection.agentRun : undefined
   );
-
   const ordered = getOrderedStageRuns(planRun);
   const position = {
     position: ordered.findIndex((s) => s.stageId === stageRun.stageId) + 1,
     total: ordered.length,
     run: planRun.name,
   };
-  // In a run on several applications, the selected agent run's own time,
-  // like the status line; a waiting one stops when the stage began to wait.
-  const durationPhase =
-    hasSeveralApplications && agentRun != null
-      ? agentRun.phase
-      : stageRun.status;
-  const duration =
-    hasSeveralApplications && agentRun != null
-      ? stageRunDurationSeconds({
-          status: agentRun.phase,
-          startedAt: agentRun.startedAt,
-          completedAt: agentRun.completedAt,
-          awaitingSince:
-            agentRun.phase === "AwaitingApproval"
-              ? stageRun.awaitingSince
-              : undefined,
-        })
-      : stageRunDurationSeconds(stageRun);
   // The way back to the run, also on a trail that does not pass through it
   // (Agents > agent > stage).
   const runLink = (
     <Link
-      {...breadcrumbTo(
-        generatePath(DevPaths.planRunDetails, { runId: planRun.id }),
-        "",
-        stageChildCrumbs
-      )}
+      {...linkTo(generatePath(DevPaths.planRunDetails, { runId: planRun.id }))}
     />
   );
-  // The approval gate is ahead of a gated stage until it succeeds, and of
-  // any stage waiting for approval. A gated stage that succeeded without an
-  // approval record (for example in an unattended run) says so, never "Not
-  // required".
-  const isGateAhead =
-    stageRun.status === "AwaitingApproval" ||
-    (stage.requiresApproval && stageRun.status !== "Succeeded");
-  const facts: DetailFactsProps["facts"] = [
-    [
-      t("agentic.entity.agent"),
-      <Link
-        key="agent"
-        {...breadcrumbTo(
-          generatePath(DevPaths.agentDetails, { agentId: stage.agent.id }),
-          "",
-          stageChildCrumbs
-        )}
-      >
-        {stage.agent.name}
-      </Link>,
-    ],
-    [
-      t("agentic.planRun.duration"),
-      duration != null ? (
-        formatDuration(duration)
-      ) : (
-        <EmptyTextMessage message={t(durationFallbackKey(durationPhase))} />
-      ),
-    ],
-    [
-      t("agentic.stageRun.approval"),
-      stageRun.approvedAt != null ? (
-        t("agentic.stageRun.approvedOn", {
-          date: formatDate(new Date(stageRun.approvedAt)),
-        })
-      ) : isGateAhead ? (
-        t("agentic.stageRun.approvalRequired")
-      ) : stage.requiresApproval ? (
-        <EmptyTextMessage message={t("agentic.stageRun.approvalNotRecorded")} />
-      ) : (
-        <EmptyTextMessage message={t("agentic.stageRun.approvalNotRequired")} />
-      ),
-    ],
-  ];
-  // The context window is the agent run's last fact, alone in its row, with
-  // the same help as the plan run's Stages table.
-  const runFacts: DetailFactsProps["facts"] = [
-    ...agentRunFacts,
-    [
-      t("agentic.agentRun.context.title"),
-      <ContextUsageValue
-        key="context"
-        phase={agentRunPhase}
-        usage={agentRun?.usage}
-        isLoading={isLoadingAgentRuns}
-        isUnavailable={agentRunsError != null && agentRun == null}
-      />,
-      {
-        termHelp: (
-          <Popover
-            aria-label={t("agentic.agentRun.context.title")}
-            bodyContent={t("agentic.planRun.contextHelp")}
-            closeBtnAriaLabel={t("actions.close")}
-          >
-            <Button
-              variant="plain"
-              hasNoPadding
-              aria-label={t("agentic.planRun.contextHelpLabel")}
-              icon={<RhUiQuestionMarkCircleIcon />}
-            />
-          </Popover>
-        ),
-      },
-    ],
-  ];
-  // Instructions are prose: one paragraph per blank-line-separated block.
-  const paragraphs = stage.instructions
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean);
-
-  const attention = getStageAttention(planRun, stageRun);
-  /**
-   * How the attention alert shows:
-   * - "decision": the full alert with its actions, on every tab that offers
-   *   a decision. A run on one application, the pending explanation, the
-   *   application that waits or failed, and a run whose agent runs name no
-   *   application (nothing tells the applications apart, as in a run on
-   *   one application).
-   * - "pointer": another application waits or failed: Details names it and
-   *   offers only "Show {application}".
-   * - "plain": the agent runs could not be read, so the application that
-   *   needs a person is unknown: Details says what happened to the stage,
-   *   with no actions.
-   * - none while the agent runs load in a run on several applications.
-   */
-  const alertMode: "decision" | "pointer" | "plain" | undefined =
-    attention == null
-      ? undefined
-      : attention.kind === "pending" || !hasSeveralApplications
-        ? "decision"
-        : isLoadingAgentRuns
-          ? undefined
-          : agentRunsError != null && stageAgentRuns.length === 0
-            ? "plain"
-            : attentionApplications.length === 0 || isAttentionHere
-              ? "decision"
-              : "pointer";
+  const decision = {
+    onApprove,
+    isDeciding: isApproving,
+    onDecided,
+    onRunMigrationPlan: runMigrationPlan.open,
+  };
   // Transcript, Logs and YAML open with the alert of a stage that waits for
-  // this user's decision (Approve, or Run migration plan after a failure),
-  // in its own section above the view, without "View logs": those tabs
-  // already show the agent run. An alert with
-  // nothing to decide, and the pending alert, stay on Details.
-  const offersDecision =
-    (attention?.kind === "approval" && canManageRun) ||
-    (attention?.kind === "failed" && runMigrationPlan.open != null);
-  const viewAlert = offersDecision && alertMode === "decision" && (
+  // this user's decision, in its own section above the view, without "View
+  // logs": those tabs already show the agent run.
+  const viewAlert = attention.offersDecision && (
     <StageAttentionAlert
       surface="stage"
       planRun={planRun}
       stageRun={stageRun}
-      applicationName={attentionName}
-      onApprove={canManageRun ? approve : undefined}
-      isDeciding={isApproving}
-      onRunMigrationPlan={runMigrationPlan.open}
+      applicationName={attention.attentionName}
+      {...decision}
       wrapper={(alert) => (
         <PageSection hasBodyWrapper={false}>{alert}</PageSection>
       )}
     />
   );
-  const panelId = (tab: StageTab) => tabPanelId(TAB_PREFIX, tab);
-  const isStarted = stageRun.status !== "Pending";
-  const notStarted = (message: string) => (
-    <EmptyState variant="xs">
-      <EmptyStateBody>{message}</EmptyStateBody>
-    </EmptyState>
-  );
-  /**
-   * A view of the stage's agent run (Transcript, Logs, YAML): its "appears
-   * when this stage starts" state for a Pending stage ("did not start" once
-   * the run has ended), then the view, which owns its own loading, empty and
-   * error states. A started stage whose agent run is not listed yet (the
-   * controller creates it a moment after the stage starts) waits for it
-   * while it can still run, and says the agent never started once it ended.
-   */
-  const agentRunView = (
-    notStartedMessage: string,
-    view: (shown: StageAgentRun) => React.ReactNode
-  ) => {
-    if (!isStarted) {
-      // The run ended before this stage started: it never will.
-      return notStarted(
-        isTerminalRunPhase(planRun.status)
-          ? t("agentic.stageRun.agentNeverStarted")
-          : notStartedMessage
-      );
-    }
-    if (agentRun != null) return view(agentRun);
-    if (isLoadingAgentRuns) {
-      return (
-        <Spinner size="lg" aria-label={t("agentic.stageRun.loadingView")} />
-      );
-    }
-    if (agentRunsError != null) {
-      return (
-        <Alert
-          isInline
-          variant="danger"
-          title={t("agentic.stageRun.viewErrorTitle")}
-          actionLinks={
-            <AlertActionLink onClick={() => refetchAgentRuns()}>
-              {t("agentic.agentRun.tryAgain")}
-            </AlertActionLink>
-          }
-        />
-      );
-    }
-    if (isTerminalRunPhase(stageRun.status)) {
-      return notStarted(t("agentic.stageRun.agentNeverStarted"));
-    }
-    return (
-      <Stack hasGutter>
-        <StackItem>
-          <LiveSentence updatedAt={agentRunsUpdatedAt}>
-            {t("agentic.agentRun.refreshesWhileRunning")}
-          </LiveSentence>
-        </StackItem>
-        <StackItem>
-          {/* Under the live sentence: left-aligned with it. */}
-          <SectionEmpty>{t("agentic.stageRun.waitingForAgent")}</SectionEmpty>
-        </StackItem>
-      </Stack>
-    );
-  };
-
   return (
     <>
       <PageSection hasBodyWrapper={false}>
@@ -669,18 +203,19 @@ const StageRunDetail: React.FC = () => {
                 runId={planRun.id}
                 linkCrumbs={stageChildCrumbs}
                 selection={{
-                  selectedId: selectedApplicationId,
-                  onSelect: selectApplication,
-                  statuses: applicationStatuses,
+                  selectedId: selection.selectedId,
+                  onSelect: selection.select,
+                  statuses: selection.applicationStatuses,
+                  toggleRef: attention.toggleRef,
                 }}
               />
-              <RunStatusLine status={lineStatus}>
-                {lineStartedAt ? (
+              <RunStatusLine status={shown.status} focusRef={statusLineRef}>
+                {shown.startedAt ? (
                   <Trans
                     i18nKey="agentic.stageRun.statusLineStarted"
                     values={{
                       ...position,
-                      started: formatDate(new Date(lineStartedAt)),
+                      started: formatDate(new Date(shown.startedAt)),
                     }}
                     components={{ runLink }}
                   />
@@ -702,37 +237,16 @@ const StageRunDetail: React.FC = () => {
           activeKey={activeTab}
           onSelect={(_event, key) => setActiveTab(key)}
           tabListAriaLabel={t("agentic.stageRun.tabsLabel")}
-          mountOnEnter
-          unmountOnExit
         >
-          <Tab
-            eventKey="details"
-            id={panelId("details")}
-            tabContentId={panelId("details")}
-            title={
-              <TabTitleText>{t("agentic.stageRun.tabDetails")}</TabTitleText>
-            }
-          />
-          <Tab
-            eventKey="transcript"
-            id={panelId("transcript")}
-            tabContentId={panelId("transcript")}
-            title={
-              <TabTitleText>{t("agentic.stageRun.tabTranscript")}</TabTitleText>
-            }
-          />
-          <Tab
-            eventKey="logs"
-            id={panelId("logs")}
-            tabContentId={panelId("logs")}
-            title={<TabTitleText>{t("agentic.stageRun.tabLogs")}</TabTitleText>}
-          />
-          <Tab
-            eventKey="yaml"
-            id={panelId("yaml")}
-            tabContentId={panelId("yaml")}
-            title={<TabTitleText>{t("agentic.stageRun.tabYaml")}</TabTitleText>}
-          />
+          {tabs.map((tab) => (
+            <Tab
+              key={tab}
+              eventKey={tab}
+              id={panelId(tab)}
+              tabContentId={panelId(tab)}
+              title={<TabTitleText>{t(TAB_TITLE_KEYS[tab])}</TabTitleText>}
+            />
+          ))}
         </Tabs>
       </PageSection>
 
@@ -742,249 +256,46 @@ const StageRunDetail: React.FC = () => {
         eventKey="details"
         activeKey={activeTab}
       >
-        <RunPageBody>
-          {attention != null &&
-            (alertMode === "pointer" || alertMode === "plain") && (
-              // Another application failed or waits (a pointer to it), or the
-              // agent runs could not be read: nothing to decide here.
-              <Alert
-                isInline
-                isPlain
-                variant={attention.kind === "failed" ? "danger" : "warning"}
-                title={
-                  attentionName == null
-                    ? attention.kind === "failed"
-                      ? t("agentic.stageAttention.failedTitle", {
-                          stage: stageRun.name,
-                        })
-                      : t("agentic.stageAttention.approvalTitle", {
-                          stage: stageRun.name,
-                        })
-                    : attention.kind === "failed"
-                      ? t("agentic.stageAttention.failedForApplication", {
-                          stage: stageRun.name,
-                          application: attentionName,
-                        })
-                      : t(
-                          "agentic.stageAttention.approvalTitleForApplication",
-                          {
-                            stage: stageRun.name,
-                            application: attentionName,
-                          }
-                        )
-                }
-                actionLinks={
-                  alertMode === "pointer" ? (
-                    <AlertActionLink
-                      onClick={() => {
-                        selectApplication(attentionApplications[0].id);
-                        // Like the Select, focus lands on the toggle, which
-                        // now names that application.
-                        setFocusToggle(true);
-                      }}
-                    >
-                      {t("agentic.stageAttention.showApplication", {
-                        application: attentionApplications[0].name,
-                      })}
-                    </AlertActionLink>
-                  ) : undefined
-                }
-              />
-            )}
-          {attention != null && alertMode === "decision" && (
-            <StageAttentionAlert
-              surface="stage"
-              planRun={planRun}
-              stageRun={stageRun}
-              applicationName={attentionName}
-              viewLogsTo={viewLogsTo}
-              onViewLogs={requestLogsFocus}
-              onApprove={canManageRun ? approve : undefined}
-              isDeciding={isApproving}
-              onRunMigrationPlan={runMigrationPlan.open}
-            />
-          )}
-          <DetailFacts facts={facts} isTwoColumn />
-
-          {/* A Pending stage has no agent run yet. */}
-          {isStarted && (
-            <DetailSection
-              title={t("agentic.stageRun.agentRunTitle")}
-              description={
-                agentRunPhase === "Running" ? (
-                  <>
-                    {t("agentic.agentRun.refreshesWhileRunning")}
-                    {agentRunsUpdatedAt != null && (
-                      <>
-                        {" "}
-                        <UpdatedAgo updatedAt={agentRunsUpdatedAt} />
-                      </>
-                    )}
-                  </>
-                ) : undefined
-              }
-            >
-              <DetailFacts facts={runFacts} isTwoColumn />
-            </DetailSection>
-          )}
-
-          {paragraphs.length > 0 && (
-            <DetailSection title={t("agentic.stageRun.instructions")}>
-              {/* Long instructions show their first lines; the
-                  toggle appears only when the text is cut. */}
-              <ExpandableSection
-                variant="truncate"
-                truncateMaxLines={8}
-                toggleTextCollapsed={t("terms.showMore")}
-                toggleTextExpanded={t("terms.showLess")}
-              >
-                <Content>
-                  {paragraphs.map((paragraph, index) => (
-                    <Content component="p" key={index}>
-                      {paragraph}
-                    </Content>
-                  ))}
-                </Content>
-              </ExpandableSection>
-            </DetailSection>
-          )}
-
-          {/* What this stage's agent gets: its own group and the selected
-              application's Every stage group, from the run's snapshot. */}
-          <DetailSection
-            title={t("agentic.stageRun.skillsTitle")}
-            headingId="stage-run-skills-heading"
-            description={
-              // Not reported: "Unavailable" and its reason say it all.
-              planRun.skills == null
-                ? undefined
-                : isStarted
-                  ? t("agentic.stageRun.skillsDescriptionStarted")
-                  : isTerminalRunPhase(planRun.status)
-                    ? // The run ended before this stage: it never will run.
-                      t("agentic.stageRun.skillsDescriptionNotRun")
-                    : t("agentic.stageRun.skillsDescriptionPending")
-            }
-          >
-            <StageSkillsTable
-              skills={planRun.skills}
-              context="run"
-              filter={{
-                stageId: stageRun.stageId,
-                applicationId: selectedApplicationId,
-              }}
-              linkTo={(pathname, search) =>
-                breadcrumbTo(pathname, search, stageChildCrumbs)
-              }
-              rowIndexOffset={expandRowRanges.stageRunSkills}
-              // Until the application is chosen the filter would keep every
-              // application's Every stage group.
-              isLoading={
-                hasSeveralApplications && selectedApplicationId == null
-              }
-              unavailableText={t("agentic.stageRun.skillsUnavailable")}
-              aria-label={t("agentic.stageRun.skillsTitle")}
-            />
-          </DetailSection>
-
-          {/* A pending stage has done nothing yet; its alert says when it starts. */}
-          {isStarted && (
-            <StageCommits
-              stageRun={stageRun}
-              applicationId={selectedApplicationId}
-              phase={agentRunPhase}
-              isLoading={
-                hasSeveralApplications && selectedApplicationId == null
-              }
-            />
-          )}
-        </RunPageBody>
+        <StageDetailsTab
+          planRun={planRun}
+          stageRun={stageRun}
+          stage={stage}
+          linkTo={linkTo}
+          selection={selection}
+          shown={shown}
+          attention={attention}
+          decision={{
+            ...decision,
+            viewLogsTo: logsFocus.viewLogsTo,
+            onViewLogs: logsFocus.onViewLogs,
+          }}
+        />
       </DetailTabPanel>
 
       {/* The transcript, the log and the YAML fill the rest of the page,
           like Task details, and never get shorter than 480 px. */}
-      <DetailTabPanel
-        prefix={TAB_PREFIX}
-        eventKey="transcript"
-        activeKey={activeTab}
-        isFilled
-      >
-        {viewAlert}
-        <PageSection hasBodyWrapper={false} isFilled>
-          {agentRunView(t("agentic.stageRun.transcriptNotStarted"), (shown) => (
-            <FullHeightView>
-              {(height) => (
-                <AgentRunTranscript
-                  // Another application's agent run is another transcript:
-                  // no expanded entry or scroll position carries over.
-                  key={shown.name}
-                  agentRun={shown}
-                  agentName={stage.agent.name}
-                  messages={shown.liveMessages}
-                  phase={shown.phase}
-                  height={height}
-                  onViewLogs={() => {
-                    requestLogsFocus();
-                    setActiveTab("logs");
-                  }}
-                />
-              )}
-            </FullHeightView>
-          ))}
-        </PageSection>
-      </DetailTabPanel>
-
-      <DetailTabPanel
-        prefix={TAB_PREFIX}
-        eventKey="logs"
-        activeKey={activeTab}
-        isFilled
-      >
-        {viewAlert}
-        <PageSection hasBodyWrapper={false} isFilled>
-          {agentRunView(t("agentic.stageRun.logsNotStarted"), (shown) => (
-            <FullHeightView>
-              {(height) => (
-                <AgentRunLogs
-                  agentRun={shown}
-                  phase={shown.phase}
-                  height={height}
-                  focusRequest={
-                    logsFocus === "log"
-                      ? "focus"
-                      : logsFocus === "scroll"
-                        ? "scroll"
-                        : undefined
-                  }
-                  onFocused={onLogsFocused}
-                />
-              )}
-            </FullHeightView>
-          ))}
-        </PageSection>
-      </DetailTabPanel>
-
-      <DetailTabPanel
-        prefix={TAB_PREFIX}
-        eventKey="yaml"
-        activeKey={activeTab}
-        isFilled
-      >
-        {viewAlert}
-        <PageSection hasBodyWrapper={false} isFilled>
-          {agentRunView(t("agentic.stageRun.yamlNotStarted"), (shown) => (
-            <FullHeightView>
-              {(height) => (
-                <AgentRunResource
-                  agentRun={shown}
-                  phase={shown.phase}
-                  height={height}
-                />
-              )}
-            </FullHeightView>
-          ))}
-        </PageSection>
-      </DetailTabPanel>
+      {tabs
+        .filter((tab): tab is AgentRunTab => tab !== "details")
+        .map((tab) => (
+          <DetailTabPanel
+            key={tab}
+            prefix={TAB_PREFIX}
+            eventKey={tab}
+            activeKey={activeTab}
+            isFilled
+          >
+            {viewAlert}
+            <PageSection hasBodyWrapper={false} isFilled>
+              <StageAgentRunTab
+                tab={tab}
+                planRun={planRun}
+                stageRun={stageRun}
+                selection={selection}
+                logsFocus={logsFocus}
+              />
+            </PageSection>
+          </DetailTabPanel>
+        ))}
 
       {runMigrationPlan.modal}
     </>

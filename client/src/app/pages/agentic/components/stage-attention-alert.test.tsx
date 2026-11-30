@@ -2,6 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import { PlanRun, StageRun, getStageAttention } from "@app/agentic";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 
 import {
@@ -245,6 +246,55 @@ describe("StageAttentionAlert, approval", () => {
     ).toBeInTheDocument();
   });
 
+  it("asks to check the commits only on a server without logs", () => {
+    withCapabilities({ agentRunLogs: false });
+    const oneApplication = {
+      ...awaiting,
+      applications: [awaiting.applications[0]],
+    };
+    const bodies: [Partial<StageAttentionAlertProps>, string][] = [
+      [
+        { planRun: oneApplication, stageRun: oneApplication.stageRuns[1] },
+        "Prepare proposal Agent finished Prepare proposal. Check its commits, then approve to start Migrate.",
+      ],
+      [
+        { applicationName: "App 2" },
+        "Prepare proposal Agent finished Prepare proposal for App 2. Check its commits, then approve to start Migrate for all 3 applications.",
+      ],
+      [
+        {},
+        "Prepare proposal Agent finished Prepare proposal. Check each application's commits, then approve to start Migrate for all 3 applications.",
+      ],
+    ];
+    for (const [props, body] of bodies) {
+      const { unmount } = renderAlert({
+        surface: "stage",
+        planRun: awaiting,
+        stageRun: awaiting.stageRuns[1],
+        onApprove: jest.fn(),
+        ...props,
+      } as StageAttentionAlertProps);
+      expect(screen.getByText(body)).toBeInTheDocument();
+      unmount();
+    }
+    const last = planRun(
+      "AwaitingApproval",
+      [stage(1, "Validate", "AwaitingApproval")],
+      1
+    );
+    renderAlert({
+      surface: "stage",
+      planRun: last,
+      stageRun: last.stageRuns[0],
+      onApprove: jest.fn(),
+    });
+    expect(
+      screen.getByText(
+        "Validate Agent finished Validate. Check its commits, then approve to complete the run."
+      )
+    ).toBeInTheDocument();
+  });
+
   it("completes the run when no stage follows", async () => {
     const user = userEvent.setup();
     const last = planRun(
@@ -325,12 +375,42 @@ describe("StageAttentionAlert, approval", () => {
     );
   });
 
+  it("hands focus to the page once a decision is done and its dialog gone", async () => {
+    const user = userEvent.setup();
+    const isDialogShown: boolean[] = [];
+    const onDecided = jest.fn(() =>
+      isDialogShown.push(screen.queryByRole("dialog") != null)
+    );
+    renderAlert({
+      surface: "run",
+      planRun: awaiting,
+      onApprove: jest.fn().mockResolvedValue(undefined),
+      onDecided,
+      reviewStageTo,
+    });
+    const opener = screen.getByRole("button", {
+      name: "Approve and continue",
+    });
+    await user.click(opener);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Approve and continue",
+      })
+    );
+    await waitFor(() => expect(onDecided).toHaveBeenCalledTimes(1));
+    expect(isDialogShown).toEqual([false]);
+    // The dialog returned focus to its opener before the page moved it on.
+    expect(opener).toHaveFocus();
+  });
+
   it("closes the confirm when the decision fails", async () => {
     const user = userEvent.setup();
+    const onDecided = jest.fn();
     renderAlert({
       surface: "run",
       planRun: awaiting,
       onApprove: jest.fn().mockRejectedValue(new Error("409")),
+      onDecided,
       reviewStageTo,
     });
     await user.click(
@@ -344,6 +424,34 @@ describe("StageAttentionAlert, approval", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     );
+    // Nothing was decided: focus stays with the alert.
+    expect(onDecided).not.toHaveBeenCalled();
+  });
+
+  it("is a live region titled by an h2", () => {
+    const { unmount } = renderAlert({
+      surface: "run",
+      planRun: awaiting,
+      reviewStageTo,
+    });
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: /Prepare proposal needs approval/,
+      })
+    ).toBeInTheDocument();
+    expect(alertBox()).toHaveAttribute("aria-live", "polite");
+    unmount();
+
+    renderAlert({
+      surface: "run",
+      planRun: failed,
+      reviewStageTo,
+    });
+    expect(
+      screen.getByRole("heading", { level: 2, name: /Prepare proposal failed/ })
+    ).toBeInTheDocument();
+    expect(alertBox()).toHaveAttribute("aria-live", "polite");
   });
 });
 

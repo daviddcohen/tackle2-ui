@@ -9,6 +9,7 @@ import {
   recordedUpdate,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   act,
   render,
@@ -238,5 +239,35 @@ describe("TestRunDetail", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("Test run not found")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("ends with the facts on a server without a transcript source", async () => {
+    withCapabilities({ agentRunTranscript: false });
+    useTestRuns([testRun()]);
+    useTranscript("Test run finished.");
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Test run #3" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Apply the conversion patterns to the service layer.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Test run finished.")).toBeNull();
+    expect(transcriptNames).toEqual([]);
+  });
+
+  it("leaves Added skills out on a server without run-level skills", async () => {
+    withCapabilities({ agentTestRunAddedSkills: false });
+    useTestRuns([testRun()]);
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Test run #3" })
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(
+      ["Application", "Task"]
+    );
+    expect(
+      screen.queryByRole("link", { name: "Quarkus best practices" })
+    ).toBeNull();
   });
 });

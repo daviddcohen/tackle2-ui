@@ -183,6 +183,14 @@ for (const group of GROUPS) {
       await ready(page);
       // Entity tables come from in-page mocks; let every query settle.
       await page.waitForLoadState("networkidle");
+      // An archetype drawer is read once it shows the archetype its URL
+      // names, so its trail and links are that archetype's.
+      const drawerArchetype = isArchetypeDrawer(new URL(page.url()))
+        ? expectedName(graph, source)
+        : undefined;
+      if (drawerArchetype != null) {
+        await expect(drawerTitle(page)).toHaveText(drawerArchetype);
+      }
       const sourceURL = page.url();
       const sourceTitles = await trailTitles(page);
       const sourceTitle =

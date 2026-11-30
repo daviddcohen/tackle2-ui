@@ -75,7 +75,7 @@ const paragraphs = (text: string) =>
  * expand toggle · # · Stage (with "Requires approval") · Agent · Model, the
  * provider as a subtle second line and a warning marker when the model is
  * not verified. Rows expand to the stage instructions. Used by the plan
- * Details tab and the wizard Review; plan runs use `StageRunsTable`.
+ * Details tab and the wizard Review; plan runs use `PlanRunStagesTable`.
  */
 export const StagesTable: React.FC<StagesTableProps> = ({
   rows,
