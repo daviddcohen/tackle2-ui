@@ -21,6 +21,7 @@ import {
   Model,
   planStagesInOrder,
 } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ConditionalTableBody } from "@app/components/TableControls";
 import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
@@ -142,7 +143,10 @@ export const AgentDetailsTab: React.FC<AgentDetailsTabProps> = ({
     ],
     [
       t("agentic.agent.capabilities"),
-      agent.capabilities.length === 0 ? (
+      // The server stores no capabilities: Unavailable, not None.
+      !capabilities.agentCapabilities ? (
+        unavailable
+      ) : agent.capabilities.length === 0 ? (
         none
       ) : (
         <LabelGroup
@@ -171,7 +175,7 @@ export const AgentDetailsTab: React.FC<AgentDetailsTabProps> = ({
     ],
   ];
 
-  // Prose, one paragraph per line, never monospace (4.11).
+  // Prose, one paragraph per line, never monospace.
   const promptParagraphs = agent.prompt
     .split(/\n+/)
     .map((line) => line.trim())
@@ -192,7 +196,7 @@ export const AgentDetailsTab: React.FC<AgentDetailsTabProps> = ({
             {t("agentic.agentDetail.noPersonaPrompt")}
           </SectionEmpty>
         ) : (
-          // A long prompt shows its first lines with Show more (4.11).
+          // A long prompt shows its first lines with Show more.
           <ExpandableSection
             variant={ExpandableSectionVariant.truncate}
             truncateMaxLines={8}
@@ -228,8 +232,9 @@ export const AgentDetailsTab: React.FC<AgentDetailsTabProps> = ({
               </Tr>
             </Thead>
             <Tbody>
-              {agent.parameters.map((parameter) => (
-                <Tr key={parameter.name}>
+              {/* The Hub does not keep parameter names unique: key by position too. */}
+              {agent.parameters.map((parameter, index) => (
+                <Tr key={`${index}-${parameter.name}`}>
                   <Td dataLabel={t("terms.name")}>
                     <span className={textStyles.fontFamilyMonospace}>
                       {parameter.name}

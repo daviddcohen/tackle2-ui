@@ -1,33 +1,32 @@
 import * as React from "react";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { AxiosError } from "axios";
-import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import { TFunction } from "i18next";
+import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { array, mixed, object, string } from "yup";
+import { array, object, string } from "yup";
 import {
   Button,
   ButtonVariant,
   Form,
-  FormFieldGroupHeader,
-  FormGroup,
   FormHelperText,
   FormSection,
-  FormSelect,
-  FormSelectOption,
-  Grid,
-  GridItem,
   HelperText,
   HelperTextItem,
   ModalBody,
   ModalFooter,
 } from "@patternfly/react-core";
-import { MinusCircleIcon } from "@patternfly/react-icons";
 
 import { AdminPaths } from "@app/Paths";
-import { Agent, AgentRequest, EntityId } from "@app/agentic";
+import {
+  Agent,
+  AgentRequest,
+  EntityId,
+  isAgenticRequestError,
+} from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { adminViewScopes } from "@app/auth/roles-to-scopes";
-import { ControlledFormFieldGroupExpandable } from "@app/components/ControlledFormFieldGroupExpandable";
 import { FilterSelectOptionProps } from "@app/components/FilterToolbar/FilterToolbar";
 import { MultiSelect } from "@app/components/FilterToolbar/components/MultiSelect";
 import TypeaheadSelect from "@app/components/FilterToolbar/components/TypeaheadSelect";
@@ -52,34 +51,13 @@ import {
 } from "@app/queries/agentic";
 import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
 
-type ParameterType = "string" | "number" | "boolean";
-const PARAMETER_TYPES: ParameterType[] = ["string", "number", "boolean"];
-
-/** A default value must parse as the parameter's declared type (empty means no default). */
-export const isValidParameterDefault = (
-  type: ParameterType,
-  value: string
-): boolean => {
-  const trimmed = value.trim();
-  if (trimmed === "") return true;
-  if (type === "number") return Number.isFinite(Number(trimmed));
-  if (type === "boolean") return trimmed === "true" || trimmed === "false";
-  return true;
-};
-
-/** Index of the first parameter whose name repeats an earlier one (case-insensitive), or -1. */
-export const findDuplicateParameterIndex = (
-  parameters: { name?: string }[]
-): number => {
-  const seen = new Set<string>();
-  return parameters.findIndex(({ name }) => {
-    const key = (name ?? "").trim().toLowerCase();
-    if (key === "") return false;
-    if (seen.has(key)) return true;
-    seen.add(key);
-    return false;
-  });
-};
+import {
+  AgentParametersField,
+  ParameterFormValue,
+  parametersSchema,
+  toAgentParameters,
+  toParameterFormValues,
+} from "./agent-parameters-field";
 
 /** The link from the model helper to the Models page. */
 const GoToModelsLink: React.FC = () => {
@@ -93,7 +71,7 @@ const GoToModelsLink: React.FC = () => {
 };
 
 /** Relationships are held by id; names are only rendered from the options. */
-interface FormValues {
+export interface AgentFormValues {
   name: string;
   description: string;
   model: EntityId;
@@ -101,13 +79,34 @@ interface FormValues {
   skillCollections: EntityId[];
   prompt: string;
   capabilities: string;
-  parameters: {
-    name: string;
-    type: ParameterType;
-    description: string;
-    defaultValue: string;
-  }[];
+  parameters: ParameterFormValue[];
 }
+
+/** The form fields a failed save can point at; the parameters are rows. */
+type SaveErrorField = Exclude<keyof AgentFormValues, "parameters">;
+
+/**
+ * Where a failed save shows: the field the Hub named, with what to say
+ * there, for a taken name (AlreadyExists) or a value the Hub refused
+ * (Invalid). Undefined for any other failure, and for a field the form does
+ * not show; those keep the toast.
+ */
+export const saveErrorOnField = (
+  error: unknown,
+  shownFields: readonly SaveErrorField[],
+  t: TFunction
+): { field: SaveErrorField; message: string } | undefined => {
+  if (!isAgenticRequestError(error)) return undefined;
+  const field = shownFields.find((shown) => shown === error.field);
+  if (field == null) return undefined;
+  if (error.agenticReason === "AlreadyExists") {
+    return { field, message: t("agentic.agent.validation.nameDuplicate") };
+  }
+  if (error.agenticReason === "Invalid") {
+    return { field, message: error.detail };
+  }
+  return undefined;
+};
 
 export interface AgentFormProps {
   agent: Agent | null;
@@ -126,6 +125,9 @@ export const AgentForm: React.FC<AgentFormProps> = ({
   const { pushNotification } = React.useContext(NotificationsContext);
 
   const { agents } = useFetchAgents();
+  // Names the Hub answered as taken, which the list may not show: it lists
+  // the managed agents only.
+  const [takenNames, setTakenNames] = React.useState<string[]>([]);
   const {
     models,
     isSuccess: hasGateways,
@@ -144,41 +146,6 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     onClose();
   };
 
-  const onCreateError = (error: AxiosError) => {
-    pushNotification({
-      title: t("agentic.agent.createFailed"),
-      message: getAxiosErrorMessage(error),
-      variant: "danger",
-    });
-  };
-
-  const onUpdateSuccess = () => {
-    pushNotification({
-      title: t("agentic.agent.updated"),
-      variant: "success",
-    });
-    onClose();
-  };
-
-  const onUpdateError = (error: AxiosError) => {
-    pushNotification({
-      title: t("agentic.agent.updateFailed"),
-      message: getAxiosErrorMessage(error),
-      variant: "danger",
-    });
-  };
-
-  const { mutate: createAgent, isPending: isCreating } = useCreateAgentMutation(
-    onCreateSuccess,
-    onCreateError
-  );
-
-  const { mutate: updateAgent, isPending: isUpdating } = useUpdateAgentMutation(
-    onUpdateSuccess,
-    onUpdateError
-  );
-  const isSaving = isCreating || isUpdating;
-
   // Verified Models, plus the Agent's current Model so an edit never loses it.
   const usableGateways = models.filter(
     (gateway) =>
@@ -193,19 +160,24 @@ export const AgentForm: React.FC<AgentFormProps> = ({
         provider: gateway.provider.name,
       }),
       // The organization default is marked, not renamed.
-      optionProps: gateway.isOrganizationDefault
-        ? { description: t("agentic.agent.modelDefault") }
-        : undefined,
+      optionProps:
+        capabilities.defaultModel && gateway.isOrganizationDefault
+          ? { description: t("agentic.agent.modelDefault") }
+          : undefined,
     })
   );
   // Nothing to choose until a model is verified; never while loading.
   const hasNoUsableModel = hasGateways && usableGateways.length === 0;
   // A failed read is not "no verified models": it says so instead.
   const isGatewayUnavailable = modelsError != null && models.length === 0;
-  const defaultGateway = models.find(
-    (gateway) =>
-      gateway.isOrganizationDefault && gateway.verificationStatus === "verified"
-  );
+  // Without an organization default there is nothing to preselect.
+  const defaultGateway = capabilities.defaultModel
+    ? models.find(
+        (gateway) =>
+          gateway.isOrganizationDefault &&
+          gateway.verificationStatus === "verified"
+      )
+    : undefined;
 
   const skillOptions: FilterSelectOptionProps[] = availableSkills.map((s) => ({
     value: s.id,
@@ -218,16 +190,25 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     }));
 
   const validationSchema = object().shape({
-    name: string()
-      .trim()
-      .required(t("agentic.agent.validation.nameRequired"))
-      .min(3, t("agentic.agent.validation.nameMinimum"))
-      .max(120, t("agentic.agent.validation.nameMaximum"))
-      .test(
-        "Duplicate name",
-        t("agentic.agent.validation.nameDuplicate"),
-        (value) => duplicateNameCheck(agents || [], agent || null, value || "")
-      ),
+    // The name cannot change once created, so an edit does not validate it.
+    name:
+      agent != null
+        ? string().defined()
+        : string()
+            .trim()
+            .required(t("agentic.agent.validation.nameRequired"))
+            .min(3, t("agentic.agent.validation.nameMinimum"))
+            .max(120, t("agentic.agent.validation.nameMaximum"))
+            .test(
+              "Duplicate name",
+              t("agentic.agent.validation.nameDuplicate"),
+              (value) =>
+                duplicateNameCheck(
+                  [...agents, ...takenNames.map((name) => ({ name }))],
+                  null,
+                  value || ""
+                )
+            ),
     description: string()
       .trim()
       .max(500, t("agentic.agent.validation.descriptionMaximum")),
@@ -236,40 +217,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     skillCollections: array().of(string().required()).defined(),
     prompt: string().trim(),
     capabilities: string().defined(),
-    parameters: array()
-      .of(
-        object({
-          name: string()
-            .trim()
-            .required(t("agentic.agent.validation.parameterNameRequired")),
-          type: mixed<ParameterType>().oneOf(PARAMETER_TYPES).required(),
-          description: string().defined(),
-          defaultValue: string()
-            .defined()
-            .test(
-              "typed-default",
-              t("agentic.agent.validation.parameterDefaultType"),
-              function (value) {
-                const type: ParameterType = this.parent?.type ?? "string";
-                return isValidParameterDefault(type, value ?? "");
-              }
-            ),
-        })
-      )
-      .defined()
-      .test(
-        "unique-parameter-names",
-        t("agentic.agent.validation.parameterNameDuplicate"),
-        function (parameters) {
-          const index = findDuplicateParameterIndex(parameters ?? []);
-          return index === -1
-            ? true
-            : this.createError({
-                path: `${this.path}[${index}].name`,
-                message: t("agentic.agent.validation.parameterNameDuplicate"),
-              });
-        }
-      ),
+    parameters: parametersSchema(t),
   });
 
   const {
@@ -278,7 +226,8 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     control,
     getValues,
     setValue,
-  } = useForm<FormValues>({
+    setError,
+  } = useForm<AgentFormValues>({
     defaultValues: {
       name: agent?.name || "",
       description: agent?.description || "",
@@ -288,11 +237,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({
         agent?.skillCollections?.map((collection) => collection.id) || [],
       prompt: agent?.prompt || "",
       capabilities: agent?.capabilities.join("\n") || "",
-      parameters:
-        agent?.parameters.map((parameter) => ({
-          ...parameter,
-          defaultValue: parameter.defaultValue || "",
-        })) || [],
+      parameters: toParameterFormValues(agent?.parameters ?? []),
     },
     resolver: yupResolver(validationSchema),
     mode: "all",
@@ -319,34 +264,92 @@ export const AgentForm: React.FC<AgentFormProps> = ({
       setValue("model", defaultGatewayId, { shouldValidate: true });
     }
   }, [agent, defaultGatewayId, getValues, setValue]);
-  const {
-    fields: parameterFields,
-    append: appendParameter,
-    remove: removeParameter,
-  } = useFieldArray({ control, name: "parameters" });
-  // Collapsed when the agent has no parameters; adding one opens it.
-  const [isParametersExpanded, setIsParametersExpanded] = React.useState(
-    (agent?.parameters.length ?? 0) > 0
+
+  // Fields the Hub can name in a failed save that this form shows.
+  const shownFields: SaveErrorField[] = [
+    "name",
+    "model",
+    "skills",
+    "skillCollections",
+    "prompt",
+    ...(capabilities.entityDescriptions ? ["description" as const] : []),
+    ...(capabilities.agentCapabilities ? ["capabilities" as const] : []),
+  ];
+
+  /** True when the failure is shown on its field instead of a toast. */
+  const showOnField = (error: AxiosError) => {
+    const onField = saveErrorOnField(error, shownFields, t);
+    if (onField == null) return false;
+    setError(
+      onField.field,
+      { type: "server", message: onField.message },
+      { shouldFocus: true }
+    );
+    return true;
+  };
+
+  const onCreateError = (error: AxiosError) => {
+    if (
+      isAgenticRequestError(error) &&
+      error.agenticReason === "AlreadyExists"
+    ) {
+      // Retyping the name keeps the error: it is still taken.
+      setTakenNames((names) => [...names, getValues("name").trim()]);
+    }
+    if (showOnField(error)) return;
+    pushNotification({
+      title: t("agentic.agent.createFailed"),
+      message: getAxiosErrorMessage(error),
+      variant: "danger",
+    });
+  };
+
+  const onUpdateSuccess = () => {
+    pushNotification({
+      title: t("agentic.agent.updated"),
+      variant: "success",
+    });
+    onClose();
+  };
+
+  const onUpdateError = (error: AxiosError) => {
+    if (showOnField(error)) return;
+    pushNotification({
+      title: t("agentic.agent.updateFailed"),
+      message: getAxiosErrorMessage(error),
+      variant: "danger",
+    });
+  };
+
+  const { mutate: createAgent, isPending: isCreating } = useCreateAgentMutation(
+    onCreateSuccess,
+    onCreateError
   );
 
-  const onSubmit = (formValues: FormValues) => {
+  const { mutate: updateAgent, isPending: isUpdating } = useUpdateAgentMutation(
+    onUpdateSuccess,
+    onUpdateError
+  );
+  const isSaving = isCreating || isUpdating;
+
+  const onSubmit = (formValues: AgentFormValues) => {
+    // A field the server does not store is hidden, and sent empty.
     const payload: AgentRequest = {
       name: formValues.name.trim(),
-      description: formValues.description.trim(),
+      description: capabilities.entityDescriptions
+        ? formValues.description.trim()
+        : "",
       model: { id: formValues.model },
       skills: formValues.skills.map((id) => ({ id })),
       skillCollections: formValues.skillCollections.map((id) => ({ id })),
       prompt: formValues.prompt.trim(),
-      capabilities: formValues.capabilities
-        .split("\n")
-        .map((capability) => capability.trim())
-        .filter(Boolean),
-      parameters: formValues.parameters.map((parameter) => ({
-        ...parameter,
-        name: parameter.name.trim(),
-        description: parameter.description.trim(),
-        defaultValue: parameter.defaultValue.trim() || undefined,
-      })),
+      capabilities: capabilities.agentCapabilities
+        ? formValues.capabilities
+            .split("\n")
+            .map((capability) => capability.trim())
+            .filter(Boolean)
+        : [],
+      parameters: toAgentParameters(formValues.parameters),
     };
 
     if (agent) {
@@ -389,21 +392,28 @@ export const AgentForm: React.FC<AgentFormProps> = ({
             title={t("agentic.agent.sectionGeneral")}
             titleElement="h2"
           >
+            {/* The name is set at creation: the Hub cannot rename an agent. */}
             <HookFormPFTextInput
               control={control}
               name="name"
               label={t("terms.name")}
               fieldId="agent-name"
               isRequired
+              isDisabled={agent != null}
+              helperText={
+                agent != null ? t("agentic.agent.nameReadOnly") : undefined
+              }
             />
-            <HookFormPFTextArea
-              control={control}
-              name="description"
-              label={t("terms.description")}
-              fieldId="agent-description"
-              rows={2}
-              resizeOrientation="vertical"
-            />
+            {capabilities.entityDescriptions && (
+              <HookFormPFTextArea
+                control={control}
+                name="description"
+                label={t("terms.description")}
+                fieldId="agent-description"
+                rows={2}
+                resizeOrientation="vertical"
+              />
+            )}
           </FormSection>
           <FormSection
             title={t("agentic.agent.sectionModelAndSkills")}
@@ -422,7 +432,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({
                   ? undefined
                   : t("agentic.agent.modelHelp")
               }
-              renderInput={() => (
+              renderInput={({ field: { value, onChange } }) => (
                 <>
                   <TypeaheadSelect
                     isDisabled={hasNoUsableModel || isGatewayUnavailable}
@@ -430,14 +440,9 @@ export const AgentForm: React.FC<AgentFormProps> = ({
                     toggleAriaLabel={t("agentic.agent.modelSelect")}
                     ariaLabel={t("agentic.agent.model")}
                     inputAriaLabel={t("agentic.agent.model")}
-                    value={selectedModel}
+                    value={value}
                     options={gatewayOptions}
-                    onSelect={(value) =>
-                      setValue("model", value || "", {
-                        shouldDirty: true,
-                        shouldValidate: true,
-                      })
-                    }
+                    onSelect={(selection) => onChange(selection ?? "")}
                     placeholderText={t("agentic.agent.selectModel")}
                   />
                   {isGatewayUnavailable ? (
@@ -552,113 +557,22 @@ export const AgentForm: React.FC<AgentFormProps> = ({
               rows={5}
               resizeOrientation="vertical"
             />
-            <HookFormPFTextArea
-              control={control}
-              name="capabilities"
-              label={t("agentic.agent.capabilities")}
-              fieldId="agent-capabilities"
-              helperText={t("agentic.agent.capabilitiesHelp")}
-              rows={3}
-              resizeOrientation="vertical"
-            />
-          </FormSection>
-          <ControlledFormFieldGroupExpandable
-            isExpanded={isParametersExpanded}
-            onToggle={() => setIsParametersExpanded((expanded) => !expanded)}
-            toggleAriaLabel={t("agentic.agent.parameters")}
-            header={
-              <FormFieldGroupHeader
-                titleText={{
-                  text: t("agentic.agent.parameters"),
-                  id: "agent-parameters",
-                }}
-                titleDescription={t("agentic.agent.parametersHelp")}
-                actions={
-                  <Button
-                    type="button"
-                    variant={ButtonVariant.secondary}
-                    onClick={() => {
-                      appendParameter({
-                        name: "",
-                        type: "string",
-                        description: "",
-                        defaultValue: "",
-                      });
-                      setIsParametersExpanded(true);
-                    }}
-                  >
-                    {t("agentic.agent.addParameter")}
-                  </Button>
-                }
+            {capabilities.agentCapabilities && (
+              <HookFormPFTextArea
+                control={control}
+                name="capabilities"
+                label={t("agentic.agent.capabilities")}
+                fieldId="agent-capabilities"
+                helperText={t("agentic.agent.capabilitiesHelp")}
+                rows={3}
+                resizeOrientation="vertical"
               />
-            }
-          >
-            {parameterFields.map((field, index) => (
-              <Grid hasGutter key={field.id}>
-                <GridItem span={3}>
-                  <HookFormPFTextInput
-                    control={control}
-                    name={`parameters.${index}.name`}
-                    label={t("agentic.agent.parameterName")}
-                    fieldId={`agent-parameter-${index}-name`}
-                    isRequired
-                  />
-                </GridItem>
-                <GridItem span={2}>
-                  <HookFormPFGroupController
-                    control={control}
-                    name={`parameters.${index}.type`}
-                    label={t("agentic.agent.parameterType")}
-                    fieldId={`agent-parameter-${index}-type`}
-                    renderInput={({ field: { value, onChange } }) => (
-                      <FormSelect
-                        id={`agent-parameter-${index}-type`}
-                        value={value}
-                        onChange={(_event, nextValue) => onChange(nextValue)}
-                      >
-                        {PARAMETER_TYPES.map((type) => (
-                          <FormSelectOption
-                            key={type}
-                            value={type}
-                            label={t(`agentic.agent.parameterTypes.${type}`)}
-                          />
-                        ))}
-                      </FormSelect>
-                    )}
-                  />
-                </GridItem>
-                <GridItem span={3}>
-                  <HookFormPFTextInput
-                    control={control}
-                    name={`parameters.${index}.defaultValue`}
-                    label={t("agentic.agent.parameterDefault")}
-                    fieldId={`agent-parameter-${index}-default`}
-                  />
-                </GridItem>
-                <GridItem span={3}>
-                  <HookFormPFTextInput
-                    control={control}
-                    name={`parameters.${index}.description`}
-                    label={t("terms.description")}
-                    fieldId={`agent-parameter-${index}-description`}
-                  />
-                </GridItem>
-                <GridItem span={1}>
-                  {/* A blank label keeps the icon level with the inputs, also
-                      when a field of the row shows its error below it. */}
-                  <FormGroup label={"\u00A0"}>
-                    <Button
-                      type="button"
-                      variant={ButtonVariant.plain}
-                      icon={<MinusCircleIcon />}
-                      aria-label={t("agentic.agent.removeParameter")}
-                      onClick={() => removeParameter(index)}
-                    />
-                  </FormGroup>
-                </GridItem>
-              </Grid>
-            ))}
-          </ControlledFormFieldGroupExpandable>
+            )}
+          </FormSection>
+          <AgentParametersField
+            control={control}
+            isInitiallyExpanded={(agent?.parameters.length ?? 0) > 0}
+          />
         </Form>
       </ModalBody>
       <ModalFooter>

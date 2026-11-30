@@ -2,7 +2,15 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import { AgentTestRun, PlanRun, StageRun } from "@app/agentic";
+import {
+  AgenticFixtures,
+  agenticError,
+  stubAgentic,
+  stubAgenticPending,
+} from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen, within } from "@app/test-config/test-utils";
+import { server } from "@mocks/server";
 
 import { AgentRunsTab, AgentRunsTabProps } from "./agent-runs-tab";
 
@@ -59,17 +67,18 @@ const testRun: AgentTestRun = {
   startedAt: "2026-09-19T09:30:00Z",
 };
 
-const renderTab = (props: Partial<AgentRunsTabProps> = {}) =>
-  render(
+/** The tab reads the runs itself: serve them, then render it. */
+const renderTab = ({
+  runs = { planRuns, agentTestRuns: [testRun] },
+  ...props
+}: Partial<AgentRunsTabProps> & {
+  runs?: Pick<AgenticFixtures, "planRuns" | "agentTestRuns">;
+} = {}) => {
+  stubAgentic(server, runs);
+  return render(
     <MemoryRouter>
       <AgentRunsTab
         agentId="2"
-        planRuns={planRuns}
-        isLoadingPlanRuns={false}
-        planRunsError={null}
-        testRuns={[testRun]}
-        isLoadingTestRuns={false}
-        testRunsError={null}
         canTestAgent
         onStartTest={jest.fn()}
         linkCrumbs={[]}
@@ -77,15 +86,16 @@ const renderTab = (props: Partial<AgentRunsTabProps> = {}) =>
       />
     </MemoryRouter>
   );
+};
 
 const rowsOf = (name: string) =>
   within(screen.getByRole("grid", { name })).getAllByRole("row").slice(1);
 
 describe("AgentRunsTab", () => {
-  it("lists this agent's stages, not-started first, with status and duration", () => {
+  it("lists this agent's stages, not-started first, with status and duration", async () => {
     renderTab();
     expect(
-      screen.getByRole("heading", { name: "Migration plan stages (2)" })
+      await screen.findByRole("heading", { name: "Migration plan stages (2)" })
     ).toBeInTheDocument();
     expect(
       screen.getByText("Stages this agent runs in plan runs.")
@@ -104,10 +114,10 @@ describe("AgentRunsTab", () => {
     ).toHaveAttribute("href", "/plan-runs/1/stages/1");
   });
 
-  it("lists the test runs without a type column", () => {
+  it("lists the test runs without a type column", async () => {
     renderTab();
     expect(
-      screen.getByRole("heading", { name: "Test runs (1)" })
+      await screen.findByRole("heading", { name: "Test runs (1)" })
     ).toBeInTheDocument();
     const [row] = rowsOf("Test runs");
     expect(
@@ -125,13 +135,14 @@ describe("AgentRunsTab", () => {
     expect(screen.queryByText("Type")).toBeNull();
   });
 
-  it("shows Unavailable for a test run that names no application or start", () => {
+  it("shows Unavailable for a test run that names no application or start", async () => {
     const {
       application: _application,
       startedAt: _startedAt,
       ...bare
     } = testRun;
-    renderTab({ testRuns: [bare] });
+    renderTab({ runs: { planRuns, agentTestRuns: [bare] } });
+    await screen.findByRole("heading", { name: "Test runs (1)" });
     const [row] = rowsOf("Test runs");
     expect(within(row).getAllByRole("link")).toHaveLength(1);
     expect(within(row).getAllByText("Unavailable")).toHaveLength(2);
@@ -150,7 +161,8 @@ describe("AgentRunsTab", () => {
         { id: "5", name: "Corporate coding standards" },
       ],
     };
-    renderTab({ testRuns: [testRun, withSkills] });
+    renderTab({ runs: { planRuns, agentTestRuns: [testRun, withSkills] } });
+    await screen.findByRole("heading", { name: "Test runs (2)" });
     const grid = screen.getByRole("grid", { name: "Test runs" });
     expect(
       within(grid)
@@ -192,10 +204,11 @@ describe("AgentRunsTab", () => {
       ...testRun,
       id: String(9100 + index),
     }));
-    renderTab({ planRuns: manyStages, testRuns: tenTestRuns });
+    renderTab({ runs: { planRuns: manyStages, agentTestRuns: tenTestRuns } });
     expect(
-      screen.getByRole("heading", { name: "Migration plan stages (11)" })
+      await screen.findByRole("heading", { name: "Migration plan stages (11)" })
     ).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Test runs (10)" });
     expect(rowsOf("Migration plan stages")).toHaveLength(10);
     expect(rowsOf("Test runs")).toHaveLength(10);
     const [nextPage] = screen.getAllByRole("button", {
@@ -210,33 +223,35 @@ describe("AgentRunsTab", () => {
 
   it("offers to start a test run only with the agent run scope", async () => {
     const onStartTest = jest.fn();
-    const { unmount } = renderTab({ planRuns: [], testRuns: [], onStartTest });
+    const noRuns = { planRuns: [], agentTestRuns: [] };
+    const { unmount } = renderTab({ runs: noRuns, onStartTest });
+    expect(
+      await screen.findByText("This agent has not run in a plan run yet.")
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Migration plan stages" })
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("This agent has not run in a plan run yet.")
-    ).toBeInTheDocument();
-    expect(screen.getByText(/^No test runs yet\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^No test runs yet\./)).toBeInTheDocument();
     await userEvent.click(
       screen.getByRole("button", { name: "Start a test run" })
     );
     expect(onStartTest).toHaveBeenCalledTimes(1);
     unmount();
-    renderTab({ planRuns: [], testRuns: [], canTestAgent: false });
-    expect(screen.getByText("No test runs yet.")).toBeInTheDocument();
+    renderTab({ runs: noRuns, canTestAgent: false });
+    expect(await screen.findByText("No test runs yet.")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Start a test run" })
     ).toBeNull();
   });
 
-  it("never shows an empty section while the runs load or after they fail", () => {
-    renderTab({
-      planRuns: [],
-      isLoadingPlanRuns: true,
-      testRuns: [],
-      testRunsError: new Error("boom"),
-    });
+  it("never shows an empty section while the runs load or after they fail", async () => {
+    stubAgenticPending(server, "planRuns");
+    renderTab({ runs: { agentTestRuns: agenticError(403) } });
+    expect(
+      await within(screen.getByRole("grid", { name: "Test runs" })).findByText(
+        "Unable to connect"
+      )
+    ).toBeInTheDocument();
     expect(
       screen.queryByText("This agent has not run in a plan run yet.")
     ).toBeNull();
@@ -244,10 +259,35 @@ describe("AgentRunsTab", () => {
     expect(
       screen.getByRole("heading", { name: "Migration plan stages" })
     ).toBeInTheDocument();
+  });
+
+  it("has no Added skills column where a test run cannot take them", async () => {
+    withCapabilities({ agentTestRunAddedSkills: false });
+    renderTab();
+    await screen.findByRole("heading", { name: "Test runs (1)" });
     expect(
-      within(screen.getByRole("grid", { name: "Test runs" })).getByText(
-        "Unable to connect"
+      screen.getByText(
+        "Each test runs this agent once on one application, with its own skills. The repository is not changed."
       )
     ).toBeInTheDocument();
+    const grid = screen.getByRole("grid", { name: "Test runs" });
+    expect(
+      within(grid)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent)
+    ).toEqual(["Run", "Application", "Task", "Status", "Started"]);
+    const [row] = rowsOf("Test runs");
+    expect(within(row).getAllByRole("cell")).toHaveLength(5);
+  });
+
+  it("spans a failed read across the test run columns it shows", async () => {
+    withCapabilities({ agentTestRunAddedSkills: false });
+    renderTab({ runs: { planRuns, agentTestRuns: agenticError(403) } });
+    const grid = screen.getByRole("grid", { name: "Test runs" });
+    await within(grid).findByText("Unable to connect");
+    expect(within(grid).getByRole("cell")).toHaveAttribute(
+      "colspan",
+      String(within(grid).getAllByRole("columnheader").length)
+    );
   });
 });

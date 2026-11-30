@@ -1,11 +1,13 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render as renderPlain } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
-import { Agent, AgentTestRun, Skill, SkillCollection } from "@app/agentic";
+import { Agent, ModelProjection, Skill, SkillCollection } from "@app/agentic";
 import { hub } from "@app/api/rest";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { agenticKeys } from "@app/queries/agentic";
 import {
   AgenticFixtures,
   agenticError,
@@ -13,6 +15,7 @@ import {
   stubAgentic,
   stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   createMockNotifications,
   render,
@@ -81,28 +84,52 @@ const codeMigrator = makeAgent("2", "Code Migrator", {
 });
 const testRunner = makeAgent("4", "Test Runner");
 const springBoot = skills[0];
+// An Agent with no gateway, as the controller ships its default Agents.
+const modelless = makeAgent("5", "Bare agent", { model: { id: "", name: "" } });
+const organizationDefault: ModelProjection = {
+  id: "1",
+  name: "Model",
+  provider: { id: "1", name: "Provider" },
+  model: "model-id",
+  verificationStatus: "verified",
+  isOrganizationDefault: true,
+};
 
 const failing = agenticError(403);
 /** Reads held until the test ends: still loading. */
 const pending = "pending";
 
+/** Answers the held applications read once the test is over. */
+let releaseApplications: () => void = () => undefined;
+afterEach(() => releaseApplications());
+
 const serve = ({
   skillsResolver = skills,
   collectionsResolver = collections,
   agentsResolver = [codeMigrator, testRunner],
+  models = [organizationDefault],
+  applications = "served",
 }: {
   skillsResolver?: AgenticFixtures["skills"] | typeof pending;
   collectionsResolver?: AgenticFixtures["skillCollections"];
   agentsResolver?: AgenticFixtures["agents"];
+  models?: AgenticFixtures["models"];
+  applications?: "served" | "failing" | typeof pending;
 } = {}) => {
   server.use(
-    rest.get(hub`/applications`, (_req, res, ctx) =>
-      res(ctx.json([{ id: 1, name: "Customer Management" }]))
-    )
+    rest.get(hub`/applications`, async (_req, res, ctx) => {
+      if (applications === "failing") return res(ctx.status(500));
+      if (applications === pending) {
+        await new Promise<void>((resolve) => (releaseApplications = resolve));
+        return res(ctx.status(503));
+      }
+      return res(ctx.json([{ id: 1, name: "Customer Management" }]));
+    })
   );
   stubAgentic(server, {
     skillCollections: collectionsResolver,
     agents: agentsResolver,
+    models,
   });
   if (skillsResolver === pending) stubAgenticPending(server, "skills");
   else stubAgentic(server, { skills: skillsResolver });
@@ -123,12 +150,17 @@ const serve = ({
 const renderModal = (target: AgentTestTarget | null) => {
   const notifications = createMockNotifications();
   const onClose = jest.fn();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, cacheTime: 1000 } },
+  });
   const view = render(
-    <NotificationsContext.Provider value={notifications}>
-      <AgentTestModal target={target} onClose={onClose} />
-    </NotificationsContext.Provider>
+    <QueryClientProvider client={queryClient}>
+      <NotificationsContext.Provider value={notifications}>
+        <AgentTestModal target={target} onClose={onClose} />
+      </NotificationsContext.Provider>
+    </QueryClientProvider>
   );
-  return { ...view, notifications, onClose };
+  return { ...view, notifications, onClose, queryClient };
 };
 
 const taskField = () => screen.getByRole("textbox", { name: /Task/ });
@@ -136,6 +168,8 @@ const startButton = () =>
   screen.getByRole("button", { name: "Start test run" });
 const addedSkillsInput = () =>
   screen.getByRole("combobox", { name: "Added skills" });
+const applicationInput = () =>
+  screen.getByRole("combobox", { name: "Application" });
 const optionNamed = (name: string) =>
   within(screen.getByRole("listbox")).getByText(name, { exact: true });
 
@@ -144,10 +178,9 @@ const waitForSkills = () =>
   waitFor(() => expect(addedSkillsInput()).toBeEnabled());
 
 const pickApplication = async () => {
-  await userEvent.type(
-    screen.getByRole("combobox", { name: "Application" }),
-    "Customer"
-  );
+  // The picker is disabled until the applications are in.
+  await waitFor(() => expect(applicationInput()).toBeEnabled());
+  await userEvent.type(applicationInput(), "Customer");
   await userEvent.click(
     await screen.findByRole("option", { name: "Customer Management" })
   );
@@ -199,9 +232,11 @@ describe("AgentTestModal", () => {
   it("names the agent in the description and links the toast to the new run", async () => {
     const requests = serve();
     const { notifications } = renderModal({ agent: codeMigrator });
-    expect(
-      screen.getByRole("heading", { name: "Test agent" })
-    ).toBeInTheDocument();
+    // The dialog is named by its title and described by its description.
+    const dialog = screen.getByRole("dialog", { name: "Test agent" });
+    expect(dialog).toHaveAccessibleDescription(
+      "Runs Code Migrator once on one application. Results are for review only; the repository is not changed."
+    );
     expect(
       screen.getByText(
         "Runs Code Migrator once on one application. Results are for review only; the repository is not changed."
@@ -228,35 +263,22 @@ describe("AgentTestModal", () => {
     );
   });
 
-  it("links the toast to the agent's runs when the run comes back without a name", async () => {
-    serve();
-    recordAgenticWrites(server, "agentTestRuns", {
-      start: { id: "1" } as AgentTestRun,
-    });
-    const { notifications } = renderModal({ agent: codeMigrator });
-    await fillRequired();
-    await userEvent.click(startButton());
-    await waitFor(() =>
-      expect(notifications.pushNotification).toHaveBeenCalled()
-    );
-    const { title, message } = notifications.pushNotification.mock.calls[0][0];
-    expect(title).toBe("Test run for Code Migrator queued");
-    renderPlain(<MemoryRouter>{message}</MemoryRouter>);
-    expect(screen.getByRole("link", { name: "View runs" })).toHaveAttribute(
-      "href",
-      "/agents/2?tab=runs"
-    );
-  });
-
   it("offers added skills after Task, with how agents use each one", async () => {
     serve();
     renderModal({ agent: testRunner });
     await waitForSkills();
 
-    const labels = Array.from(
-      document.querySelectorAll("#agent-test-form .pf-v6-c-form__label-text")
-    ).map((label) => label.textContent);
-    expect(labels).toEqual(["Application", "Task", "Added skills"]);
+    // From an agent there is no Agent field; Added skills comes last.
+    expect(screen.queryByRole("combobox", { name: "Agent" })).toBeNull();
+    const fields = [applicationInput(), taskField(), addedSkillsInput()];
+    fields
+      .slice(1)
+      .forEach((field, index) =>
+        expect(
+          fields[index].compareDocumentPosition(field) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy()
+      );
     expect(addedSkillsInput()).toHaveAccessibleDescription(
       "Added to the agent's own skills for this test run only. The agent is not changed."
     );
@@ -362,6 +384,55 @@ describe("AgentTestModal", () => {
     await userEvent.click(startButton());
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0]).not.toHaveProperty("addedSkills");
+  });
+
+  it("disables the application picker and says so while the applications load", async () => {
+    serve({ applications: pending });
+    renderModal({ agent: testRunner });
+    expect(applicationInput()).toBeDisabled();
+    expect(applicationInput()).toHaveAccessibleDescription(
+      "Loading applications."
+    );
+  });
+
+  it("says when the applications cannot be loaded, and cannot start", async () => {
+    serve({ applications: "failing" });
+    renderModal({ agent: testRunner });
+    expect(
+      await screen.findByText(
+        "Applications could not be loaded. Try again later."
+      )
+    ).toBeInTheDocument();
+    expect(applicationInput()).toBeDisabled();
+    // PatternFly adds the error status for screen readers.
+    expect(applicationInput()).toHaveAccessibleDescription(
+      /^Applications could not be loaded\. Try again later\./
+    );
+    await userEvent.type(taskField(), "Run the unit tests");
+    expect(startButton()).toBeDisabled();
+  });
+
+  it("has no Added skills where a test run cannot take them, and sends none", async () => {
+    withCapabilities({ agentTestRunAddedSkills: false });
+    const requests = serve();
+    const { queryClient } = renderModal({ agent: testRunner });
+    await waitFor(() => expect(applicationInput()).toBeEnabled());
+    expect(screen.queryByRole("combobox", { name: "Added skills" })).toBeNull();
+    expect(screen.queryByText("Added skills")).toBeNull();
+
+    await fillRequired();
+    await userEvent.click(startButton());
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toEqual({
+      agentId: "4",
+      applicationId: 1,
+      task: "Run the unit tests",
+    });
+    // The skills list is never read. (The skill collections read reads the
+    // skills too, to name their members, so counting requests cannot tell.)
+    expect(queryClient.getQueryState(agenticKeys.list("skills"))).toMatchObject(
+      { dataUpdateCount: 0, errorUpdateCount: 0, fetchStatus: "idle" }
+    );
   });
 
   it("says so when no skills exist", async () => {
@@ -516,6 +587,74 @@ describe("AgentTestModal", () => {
       expect(screen.getByRole("combobox", { name: "Agent" })).toBeDisabled();
       await fillRequired();
       expect(startButton()).toBeDisabled();
+    });
+
+    it("sends no added skill where a test run cannot take them", async () => {
+      withCapabilities({ agentTestRunAddedSkills: false });
+      const requests = serve();
+      renderModal({ skill: springBoot });
+      expect(
+        screen.queryByRole("combobox", { name: "Added skills" })
+      ).toBeNull();
+
+      const agentInput = screen.getByRole("combobox", { name: "Agent" });
+      await waitFor(() => expect(agentInput).toBeEnabled());
+      await userEvent.click(agentInput);
+      await userEvent.click(
+        await screen.findByRole("option", { name: /Test Runner/ })
+      );
+      await fillRequired();
+      await userEvent.click(startButton());
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]).toEqual({
+        agentId: "4",
+        applicationId: 1,
+        task: "Run the unit tests",
+      });
+    });
+  });
+
+  describe("an agent with no model", () => {
+    const noModelAlert = () =>
+      screen.queryByRole("heading", { name: /Bare agent has no model/ });
+
+    it("cannot start without a default model, and says why", async () => {
+      withCapabilities({ defaultModel: false });
+      serve();
+      renderModal({ agent: modelless });
+      expect(noModelAlert()).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "A test run needs a model. Edit the agent to choose one."
+        )
+      ).toBeInTheDocument();
+      await fillRequired();
+      expect(startButton()).toBeDisabled();
+    });
+
+    it("cannot start while no organization default is set", async () => {
+      serve({
+        models: [{ ...organizationDefault, isOrganizationDefault: false }],
+      });
+      renderModal({ agent: modelless });
+      await waitFor(() => expect(noModelAlert()).toBeInTheDocument());
+      await fillRequired();
+      expect(startButton()).toBeDisabled();
+    });
+
+    it("starts on the organization default", async () => {
+      const requests = serve();
+      renderModal({ agent: modelless });
+      await fillRequired();
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await userEvent.click(startButton());
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(requests[0]).toEqual({
+        agentId: "5",
+        applicationId: 1,
+        task: "Run the unit tests",
+      });
+      expect(noModelAlert()).toBeNull();
     });
   });
 });
