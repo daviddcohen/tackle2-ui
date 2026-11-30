@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 
 import { Agent, ModelProjection, Provider } from "@app/agentic";
 import { AGENTIC_ENDPOINTS } from "@app/api/rest/agentic";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -107,6 +108,18 @@ describe("ModelsPage", () => {
     expect(
       screen.getByRole("button", { name: "agentic.model.create" })
     ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("offers no providers step without the Providers page", async () => {
+    withCapabilities({ providers: false });
+    useEndpoints({ providers: [] });
+    renderPage();
+    expect(
+      await screen.findByText("agentic.model.emptyDescription")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "agentic.model.goToProviders" })
+    ).toBeNull();
   });
 
   it("waits for the model providers before it offers a next step", async () => {

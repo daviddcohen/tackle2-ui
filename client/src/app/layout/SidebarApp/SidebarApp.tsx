@@ -26,6 +26,7 @@ import {
   migrationRoutes,
   universalRoutes,
 } from "@app/Routes";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { adminViewScopes } from "@app/auth/roles-to-scopes";
 import SimpleSelect from "@app/components/FilterToolbar/components/SimpleSelect";
@@ -253,8 +254,8 @@ export const MigrationSidebar = ({
         </NavExpandable>
         {canViewMigrationAutomation && (
           <NavExpandable
-            title={t("sidebar.group.agenticConfiguration")}
-            srText={t("sidebar.group.agenticConfiguration")}
+            title={t("sidebar.group.agenticMigration")}
+            srText={t("sidebar.group.agenticMigration")}
             groupId="migration-agentic"
             isExpanded
           >
@@ -302,11 +303,15 @@ const AdminSidebar = ({
         </NavItem>
         {isAgenticEnabled && (
           <>
-            <NavItem isActive={isNavItemActive(pathname, AdminPaths.providers)}>
-              <NavLink to={AdminPaths.providers}>
-                {t("sidebar.providers")}
-              </NavLink>
-            </NavItem>
+            {capabilities.providers && (
+              <NavItem
+                isActive={isNavItemActive(pathname, AdminPaths.providers)}
+              >
+                <NavLink to={AdminPaths.providers}>
+                  {t("sidebar.providers")}
+                </NavLink>
+              </NavItem>
+            )}
             <NavItem isActive={isNavItemActive(pathname, AdminPaths.models)}>
               <NavLink to={AdminPaths.models}>{t("sidebar.models")}</NavLink>
             </NavItem>
