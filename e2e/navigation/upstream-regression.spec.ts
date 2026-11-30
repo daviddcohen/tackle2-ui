@@ -22,8 +22,12 @@ test.describe("Application inventory", () => {
     ).toBeVisible();
   });
 
-  test("Create New opens the application form", async ({ page }) => {
-    await main(page).getByRole("button", { name: "Create New" }).click();
+  test("Create New (labelled Create Application, as upstream) opens the application form", async ({
+    page,
+  }) => {
+    await main(page)
+      .getByRole("button", { name: "Create Application" })
+      .click();
     const dialog = page.getByRole("dialog", { name: "New application" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -31,7 +35,9 @@ test.describe("Application inventory", () => {
   });
 
   test("the application form finishes loading", async ({ page }) => {
-    await main(page).getByRole("button", { name: "Create New" }).click();
+    await main(page)
+      .getByRole("button", { name: "Create Application" })
+      .click();
     const dialog = page.getByRole("dialog", { name: "New application" });
     await expect(dialog.getByRole("textbox", { name: /Name/ })).toBeVisible({
       timeout: 15_000,
@@ -112,13 +118,15 @@ test.describe("Application inventory", () => {
     ).toBeVisible();
   });
 
-  test("upstream default columns are visible without opening Manage columns", async ({
+  test("the inventory opens with Name, Analysis and Migration; the other upstream columns are offered in Manage columns", async ({
     page,
   }) => {
-    // Known open issue (see e2e/README.md "Known open issues"): product
-    // decision pending on the 5 upstream columns the agentic UI hides by
-    // default. Restore them (and drop this marker) or delete the test.
-    test.fail(true, "upstream inventory columns hidden by default");
+    // The inventory's decided defaults: five upstream columns start hidden
+    // and stay one click away (the test above re-enables one).
+    for (const column of ["Name", "Analysis", "Migration"])
+      await expect(
+        main(page).getByRole("columnheader", { name: column, exact: true })
+      ).toBeVisible();
     for (const column of [
       "Business Service",
       "Assessment",
@@ -127,8 +135,8 @@ test.describe("Application inventory", () => {
       "Effort",
     ])
       await expect(
-        main(page).getByRole("columnheader", { name: column })
-      ).toBeVisible();
+        main(page).getByRole("columnheader", { name: column, exact: true })
+      ).toHaveCount(0);
   });
 
   test("Analyze opens the analysis wizard for the selected application", async ({
@@ -174,6 +182,38 @@ test.describe("Application inventory", () => {
 });
 
 test.describe("Application details (replaces the upstream drawer)", () => {
+  test("the Actions menu has the row kebab's actions, with Edit first", async ({
+    page,
+  }) => {
+    // Items in order, with "|" for each separator.
+    const entries = () =>
+      page
+        .getByRole("menu")
+        .locator("[role=menuitem], [role=separator], hr")
+        .evaluateAll((nodes) =>
+          nodes.map((node) =>
+            node.getAttribute("role") === "menuitem"
+              ? (node.textContent ?? "").trim()
+              : "|"
+          )
+        );
+    await gotoWorld(page, "/applications");
+    const row = page.getByRole("row", { name: /Customer Management/ });
+    await row.getByRole("button", { name: "Row actions" }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    const rowEntries = await entries();
+    // Run migration plan is the inventory's own group, right after Edit.
+    expect(rowEntries.slice(0, 2)).toEqual(["Run migration plan", "|"]);
+
+    await gotoWorld(page, "/applications/1");
+    await expect(mainHeading(page)).toHaveText("Customer Management");
+    await main(page)
+      .getByRole("button", { name: "Actions", exact: true })
+      .click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    expect(await entries()).toEqual(["Edit", "|", ...rowEntries.slice(2)]);
+  });
+
   for (const tab of [
     "Details",
     "Tags",

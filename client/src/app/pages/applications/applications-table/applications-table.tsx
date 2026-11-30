@@ -1,10 +1,7 @@
 import { type FC, useContext, useState } from "react";
-import { AxiosError } from "axios";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  Alert,
-  AlertActionLink,
   Button,
   ButtonVariant,
   Content,
@@ -27,26 +24,15 @@ import {
   TagIcon,
   WarningTriangleIcon,
 } from "@patternfly/react-icons";
-import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
-import { isAgenticEnabled } from "@app/Constants";
 import { DevPaths, Paths } from "@app/Paths";
-import {
-  ApplicationMigrationDisplayStatus,
-  UNCONFIGURED_MIGRATION,
-  getApplicationPlans,
-  getMigrationDisplayStatus,
-  isPreflightReady,
-} from "@app/agentic";
-import { Assessment, Ref, TaskState } from "@app/api/models";
-import { getArchetypeById, getTasksByIds } from "@app/api/rest";
+import { TaskState } from "@app/api/models";
+import { getTasksByIds } from "@app/api/rest";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
-import { ApplicationDependenciesForm } from "@app/components/ApplicationDependenciesFormContainer/ApplicationDependenciesForm";
 import { ConditionalRender } from "@app/components/ConditionalRender";
 import { ConditionalTooltip } from "@app/components/ConditionalTooltip";
-import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import {
   FilterToolbar,
   FilterType,
@@ -62,43 +48,19 @@ import {
   TableRowContentWithControls,
 } from "@app/components/TableControls";
 import { ToolbarBulkSelector } from "@app/components/ToolbarBulkSelector";
-import { disabledActionProps } from "@app/components/action-props";
 import { DiscoverImportWizard } from "@app/components/discover-import-wizard";
 import { OverflowActionMenu } from "@app/components/overflow-action-menu";
 import { useBulkSelection } from "@app/hooks/selection/useBulkSelection";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
-import { statusPresentation } from "@app/pages/agentic/components/agentic-status";
-import {
-  ManageSkillsModal,
-  ManageSkillsTarget,
-  useCanManageSkills,
-} from "@app/pages/agentic/components/manage-skills-modal";
-import { useRunMigrationPlanLauncher } from "@app/pages/agentic/components/run-migration-plan-launcher";
-import { useFetchApplicationMigrations } from "@app/queries/agentic";
-import {
-  useBulkDeleteApplicationMutation,
-  useFetchApplications,
-} from "@app/queries/applications";
-import { useDeleteAssessmentMutation } from "@app/queries/assessments";
-import { useDeleteReviewMutation } from "@app/queries/reviews";
+import { useFetchApplications } from "@app/queries/applications";
 import { useFetchTagsWithTagItems } from "@app/queries/tags";
-import {
-  TaskStates,
-  useCancelTaskMutation,
-  useCancelTasksMutation,
-  useFetchTaskDashboard,
-} from "@app/queries/tasks";
+import { TaskStates, useFetchTaskDashboard } from "@app/queries/tasks";
 import {
   ScopeGate,
-  agenticWorkflowRunsCreateScopes,
-  analysesReadScopes,
   applicationsWriteScopes,
-  assessmentWriteScopes,
   credentialsReadScopes,
-  dependenciesWriteScopes,
   importsWriteScopes,
-  reviewsWriteScopes,
   tasksReadScopes,
   tasksWriteScopes,
 } from "@app/scopes";
@@ -107,25 +69,19 @@ import {
   filterAndAddSeparator,
 } from "@app/utils/grouping";
 import { normalizeRisk } from "@app/utils/type-utils";
-import {
-  formatPath,
-  getAxiosErrorMessage,
-  openModalAfterMenuClose,
-  universalComparator,
-} from "@app/utils/utils";
+import { formatPath, universalComparator } from "@app/utils/utils";
 
 import { AnalysisWizard } from "../analysis-wizard/analysis-wizard";
-import { ApplicationFormModal } from "../application-form";
-import { ApplicationIdentityModal } from "../application-identity-form/application-identity-modal";
+import {
+  isTaskCancellable,
+  useApplicationActions,
+} from "../application-actions/use-application-actions";
 import { ImportApplicationsForm } from "../components/import-applications-form";
-import { GenerateAssetsWizard } from "../generate-assets-wizard";
-import { RetrieveConfigWizard } from "../retrieve-config-wizard";
 import {
   DecoratedApplication,
   useDecoratedApplications,
 } from "../useDecoratedApplications";
 
-import { ColumnAgenticMigration } from "./components/column-agentic-migration";
 import {
   ColumnAnalysisStatus,
   mapAnalysisStateToLabel,
@@ -134,19 +90,7 @@ import { ColumnApplicationName } from "./components/column-application-name";
 import { ColumnAssessmentStatus } from "./components/column-assessment-status";
 import { ColumnReviewStatus } from "./components/column-review-status";
 import { ManageColumnsToolbar } from "./components/manage-columns-toolbar";
-
-/** Migration status filter options, most urgent first. */
-const agenticMigrationStatuses: ApplicationMigrationDisplayStatus[] = [
-  "actionRequired",
-  "failed",
-  "running",
-  "pending",
-  "preflightBlocked",
-  "reviewRequired",
-  "preflightReady",
-  "notConfigured",
-  "succeeded",
-];
+import { MIGRATION_COLUMN, useAgenticInventory } from "./use-agentic-inventory";
 
 export const ApplicationsTable: FC = () => {
   const { t } = useTranslation();
@@ -160,63 +104,10 @@ export const ApplicationsTable: FC = () => {
   const location = useLocation();
 
   // ----- State for the modals
-  const [saveApplicationModalState, setSaveApplicationModalState] = useState<
-    "create" | DecoratedApplication | null
-  >(null);
-
-  const isCreateUpdateApplicationsModalOpen =
-    saveApplicationModalState !== null;
-
-  const createUpdateApplications =
-    saveApplicationModalState !== "create" ? saveApplicationModalState : null;
-
-  const [archetypeRefsToOverride, setArchetypeRefsToOverride] = useState<
-    Ref[] | null
-  >(null);
-
-  const [archetypeRefsToOverrideReview, setArchetypeRefsToOverrideReview] =
-    useState<Ref[] | null>(null);
-
-  const [applicationToAssess, setApplicationToAssess] =
-    useState<DecoratedApplication | null>(null);
-
-  const [applicationToReview, setApplicationToReview] =
-    useState<DecoratedApplication | null>(null);
-
   const [isAnalyzeModalOpen, setAnalyzeModalOpen] = useState(false);
-  const [retrieveConfigApplications, setRetrieveConfigApplications] = useState<
-    DecoratedApplication[] | null
-  >(null);
-
-  const [generateAssetsApplications, setGenerateAssetsApplications] = useState<
-    DecoratedApplication[] | null
-  >(null);
-
-  const [applicationDependenciesToManage, setApplicationDependenciesToManage] =
-    useState<DecoratedApplication | null>(null);
-
-  const isDependenciesModalOpen = applicationDependenciesToManage !== null;
 
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
   const [selectedFormat, setSelectedFormat] = useState<string>("json");
-
-  const [assessmentToEdit, setAssessmentToEdit] = useState<Assessment | null>(
-    null
-  );
-
-  const [reviewToEdit, setReviewToEdit] = useState<number | null>(null);
-
-  const [applicationsToDelete, setApplicationsToDelete] = useState<
-    DecoratedApplication[]
-  >([]);
-  const [tasksToCancel, setTasksToCancel] = useState<DecoratedApplication[]>(
-    []
-  );
-  const [assessmentToDiscard, setAssessmentToDiscard] =
-    useState<DecoratedApplication | null>(null);
-
-  const [reviewToDiscard, setReviewToDiscard] =
-    useState<DecoratedApplication | null>(null);
 
   const onChange = (
     _event: React.FormEvent<HTMLSelectElement>,
@@ -230,15 +121,6 @@ export const ApplicationsTable: FC = () => {
     { value: "yaml", label: "YAML", disabled: false },
   ];
 
-  const [
-    saveApplicationsCredentialsModalState,
-    setSaveApplicationsCredentialsModalState,
-  ] = useState<"create" | DecoratedApplication[] | null>(null);
-  const applicationsCredentialsToUpdate =
-    saveApplicationsCredentialsModalState !== "create"
-      ? saveApplicationsCredentialsModalState
-      : null;
-
   const [isApplicationImportModalOpen, setIsApplicationImportModalOpen] =
     useState(false);
 
@@ -249,14 +131,6 @@ export const ApplicationsTable: FC = () => {
   const { tagItems } = useFetchTagsWithTagItems();
 
   const { tasks } = useFetchTaskDashboard(isAnalyzeModalOpen);
-
-  const completedCancelTask = () => {
-    pushNotification({
-      title: "Task",
-      message: "Canceled",
-      variant: "info",
-    });
-  };
 
   const handleDownload = async () => {
     const ids = selectedRows
@@ -293,56 +167,6 @@ export const ApplicationsTable: FC = () => {
     }
   };
 
-  const failedCancelTask = () => {
-    pushNotification({
-      title: "Task",
-      message: "Cancelation failed.",
-      variant: "danger",
-    });
-  };
-  const completedCancelTasks = () => {
-    pushNotification({
-      title: "Tasks",
-      message: "Canceled",
-      variant: "info",
-    });
-  };
-  const failedCancelTasks = () => {
-    pushNotification({
-      title: "Tasks",
-      message: "Cancelation failed.",
-      variant: "danger",
-    });
-  };
-
-  const { mutate: cancelTask } = useCancelTaskMutation(
-    completedCancelTask,
-    failedCancelTask
-  );
-  const { mutate: cancelTasks } = useCancelTasksMutation(
-    completedCancelTasks,
-    failedCancelTasks
-  );
-
-  const cancelAnalysis = (
-    application: DecoratedApplication | DecoratedApplication[]
-  ) => {
-    if (!Array.isArray(application)) {
-      const task = application.tasks.currentAnalyzer;
-      if (task?.id) cancelTask(task.id);
-    } else {
-      const tasks = application
-        .map((app) => app.tasks.currentAnalyzer?.id)
-        .filter((id): id is number => id !== undefined);
-      cancelTasks(tasks);
-    }
-  };
-
-  const isTaskCancellable = (application: DecoratedApplication) => {
-    const task = application.tasks.currentAnalyzer;
-    return !!task && !TaskStates.Terminal.includes(task?.state ?? "");
-  };
-
   // TODO: Perf concerns for this query: https://github.com/konveyor/tackle2-ui/issues/2350
   // Polling stops by itself while the application list cannot be read at all.
   const {
@@ -352,77 +176,20 @@ export const ApplicationsTable: FC = () => {
   } = useFetchApplications();
 
   const {
-    applications: decoratedApplications,
+    applications,
     applicationNames,
     referencedArchetypeRefs,
     referencedBusinessServiceRefs,
     referencedPlatformRefs,
   } = useDecoratedApplications(baseApplications, tasks);
-  const applications = decoratedApplications;
-  const applicationIds = applications
-    .map((application) => application.id)
-    .filter((id): id is number => id != null);
-  // Without the agentic API the query is disabled (no application ids).
-  const {
-    migrations,
-    isLoading: isLoadingMigrations,
-    fetchError: migrationsFetchError,
-  } = useFetchApplicationMigrations(isAgenticEnabled ? applicationIds : []);
-  const areMigrationsAvailable =
-    !isLoadingMigrations && migrationsFetchError == null;
-  const getMigration = (application: DecoratedApplication) =>
-    application.id != null
-      ? (migrations[application.id] ?? UNCONFIGURED_MIGRATION)
-      : UNCONFIGURED_MIGRATION;
-  const { mutate: deleteReview } = useDeleteReviewMutation(
-    (name) => {
-      pushNotification({
-        title: t("toastr.success.reviewDiscarded", { application: name }),
-        variant: "success",
-      });
-    },
-    (error) => {
-      console.error("Error while deleting review:", error);
-      pushNotification({
-        title: getAxiosErrorMessage(error),
-        variant: "danger",
-      });
-    }
-  );
-  const discardReview = async (application: DecoratedApplication) => {
-    if (application.review) {
-      deleteReview({
-        id: application.review.id,
-        name: application.name,
-      });
-    }
-  };
-
-  const { mutate: deleteAssessment } = useDeleteAssessmentMutation(
-    (name) => {
-      pushNotification({
-        title: t("toastr.success.assessmentDiscarded", { application: name }),
-        variant: "success",
-      });
-    },
-    (error) => {
-      console.error("Error while deleting assessments:", error);
-      pushNotification({
-        title: getAxiosErrorMessage(error),
-        variant: "danger",
-      });
-    }
-  );
-  const discardAssessment = async (application: DecoratedApplication) => {
-    if (application.assessments) {
-      application.assessments.forEach((assessment) => {
-        deleteAssessment({
-          assessmentId: assessment.id,
-          applicationName: application.name,
-        });
-      });
-    }
-  };
+  const agentic = useAgenticInventory({
+    applications,
+    linkTo: to,
+    linkCrumbs,
+    // Called after a start, when the selection below exists.
+    onStarted: () => toolbarBulkSelectorProps.onSelectNone(),
+  });
+  const actions = useApplicationActions();
 
   // ----- Table controls
   const tableControls = useLocalTableControls({
@@ -436,7 +203,7 @@ export const ApplicationsTable: FC = () => {
       assessment: "Assessment",
       review: "Review",
       analysis: "Analysis",
-      agenticMigration: t("agentic.execution.columnTitle"),
+      [MIGRATION_COLUMN]: agentic.columnTitle,
       tags: "Tags",
       effort: "Effort",
     },
@@ -455,7 +222,7 @@ export const ApplicationsTable: FC = () => {
       "tags",
       "effort",
       "analysis",
-      "agenticMigration",
+      MIGRATION_COLUMN,
     ],
     initialSort: { columnKey: "name", direction: "asc" },
     initialColumns: {
@@ -465,7 +232,7 @@ export const ApplicationsTable: FC = () => {
       review: { isVisible: false },
       tags: { isVisible: false },
       effort: { isVisible: false },
-      agenticMigration: { isVisible: isAgenticEnabled },
+      [MIGRATION_COLUMN]: { isVisible: agentic.isEnabled },
     },
     getSortValues: (app) => ({
       name: app.name,
@@ -476,7 +243,7 @@ export const ApplicationsTable: FC = () => {
         (app.tasks.currentAnalyzer?.state as TaskState) || "No task",
         t
       ),
-      agenticMigration: getMigrationDisplayStatus(getMigration(app)),
+      [MIGRATION_COLUMN]: agentic.sortValue(app),
     }),
     filterCategories: [
       {
@@ -665,54 +432,7 @@ export const ApplicationsTable: FC = () => {
           .sort((a, b) => universalComparator(a.label, b.label)),
         getItemValue: (item) => item.tasks.currentAnalyzer?.state || "No task",
       },
-      ...(isAgenticEnabled
-        ? [
-            {
-              categoryKey: "agenticMigration",
-              title: t("agentic.execution.statusFilter"),
-              type: FilterType.multiselect,
-              placeholderText:
-                t("actions.filterBy", {
-                  what: t("agentic.execution.statusFilter").toLowerCase(),
-                }) + "...",
-              // Without the statuses there is nothing to filter: no options
-              // disables the control.
-              selectOptions:
-                migrationsFetchError != null
-                  ? []
-                  : agenticMigrationStatuses.map((status) => ({
-                      value: status,
-                      label: t(statusPresentation.migration[status].labelKey),
-                    })),
-              maxMenuHeight: "24rem",
-              getItemValue: (item: DecoratedApplication) =>
-                getMigrationDisplayStatus(getMigration(item)),
-            },
-            {
-              categoryKey: "migrationPlan",
-              title: t("agentic.execution.planFilter"),
-              type: FilterType.multiselect,
-              placeholderText:
-                t("actions.filterBy", {
-                  what: t("agentic.execution.planFilter").toLowerCase(),
-                }) + "...",
-              // Every plan an application can run, and an application
-              // matches each of them, like the plan's application count.
-              selectOptions: Object.values(migrations)
-                .flatMap(getApplicationPlans)
-                .filter(
-                  (plan, index, plans) =>
-                    plans.findIndex(({ id }) => id === plan.id) === index
-                )
-                .map((plan) => ({ value: plan.id, label: plan.name }))
-                .sort((a, b) => universalComparator(a.label, b.label)),
-              matcher: (filter: string, item: DecoratedApplication) =>
-                getApplicationPlans(getMigration(item)).some(
-                  (plan) => String(plan.id) === filter
-                ),
-            },
-          ]
-        : []),
+      ...agentic.filterCategories,
     ],
 
     initialItemsPerPage: 10,
@@ -738,52 +458,12 @@ export const ApplicationsTable: FC = () => {
     columnState,
   } = tableControls;
   const showMigrationColumn =
-    isAgenticEnabled && getColumnVisibility("agenticMigration");
-  // Every application, not only the current page or filter.
-  const actionRequiredCount =
-    isAgenticEnabled && areMigrationsAvailable
-      ? applications.filter(
-          (application) =>
-            getMigrationDisplayStatus(getMigration(application)) ===
-            "actionRequired"
-        ).length
-      : 0;
+    agentic.isEnabled && getColumnVisibility(MIGRATION_COLUMN);
   // Without the agentic API the Migration column is not offered at all.
   const manageableColumns = (columns: typeof columnState.columns) =>
-    isAgenticEnabled
+    agentic.isEnabled
       ? columns
-      : columns.filter(({ id }) => id !== "agenticMigration");
-
-  const onDeleteApplicationSuccess = (appIDCount: number) => {
-    if (applicationsToDelete.length == 1)
-      pushNotification({
-        title: t("toastr.success.applicationDeleted", {
-          appName: applicationsToDelete[0].name,
-        }),
-        variant: "success",
-      });
-    else
-      pushNotification({
-        title: t("toastr.success.applicationsDeleted", {
-          appIDCount: appIDCount,
-        }),
-        variant: "success",
-      });
-    setApplicationsToDelete([]);
-  };
-
-  const onDeleteApplicationError = (error: AxiosError) => {
-    pushNotification({
-      title: getAxiosErrorMessage(error),
-      variant: "danger",
-    });
-    setApplicationsToDelete([]);
-  };
-
-  const { mutate: bulkDeleteApplication } = useBulkDeleteApplicationMutation(
-    onDeleteApplicationSuccess,
-    onDeleteApplicationError
-  );
+      : columns.filter(({ id }) => id !== MIGRATION_COLUMN);
 
   const {
     selectedItems: selectedRows,
@@ -796,34 +476,6 @@ export const ApplicationsTable: FC = () => {
     currentPageItems,
   });
 
-  const migrationLauncher = useRunMigrationPlanLauncher({
-    // While the inventory's query is loading or failed, the dialog fetches
-    // (and reports errors) itself.
-    migrations: areMigrationsAvailable ? migrations : undefined,
-    linkCrumbs,
-    onStarted: () => toolbarBulkSelectorProps.onSelectNone(),
-  });
-  const startMigrationsFor = (rows: DecoratedApplication[]) =>
-    migrationLauncher.open?.(
-      rows.flatMap((application) =>
-        application.id != null
-          ? [{ id: application.id, name: application.name }]
-          : []
-      )
-    );
-  // A row that cannot start says why: the server's reason, or
-  // its status. While the statuses load or after they failed, the dialog
-  // reads them and reports that itself.
-  const startRowProps = (application: DecoratedApplication) => {
-    const migration = getMigration(application);
-    if (!areMigrationsAvailable || isPreflightReady(migration)) return {};
-    // The server's reason, else why the action is off, never a
-    // bare status word.
-    const reason =
-      migration.preflightReason || t("agentic.execution.readyOnly");
-    return disabledActionProps(reason, "left");
-  };
-
   const clearFilters = () => {
     const currentPath = location.pathname;
     const newSearch = new URLSearchParams(location.search);
@@ -832,38 +484,35 @@ export const ApplicationsTable: FC = () => {
     filterToolbarProps.setFilterValues({});
   };
 
-  const handleRetrieveConfigurations = (app: DecoratedApplication) => {
-    setRetrieveConfigApplications([app]);
-  };
-
-  const handleRetrieveConfigurationsBulk = (apps: DecoratedApplication[]) => {
-    setRetrieveConfigApplications(apps);
-  };
-
-  const handleCancelBulkAnalysis = () => {
-    const runningTasksToCancel = selectedRows.filter((application) =>
-      isTaskCancellable(application)
-    );
-    setTasksToCancel(runningTasksToCancel);
-  };
-
   const importWriteAccess = useHasSomeScopes(importsWriteScopes);
   const applicationWriteAccess = useHasSomeScopes(applicationsWriteScopes);
-  const assessmentWriteAccess = useHasSomeScopes(assessmentWriteScopes);
   const credentialsReadAccess = useHasSomeScopes(credentialsReadScopes);
-  const dependenciesWriteAccess = useHasSomeScopes(dependenciesWriteScopes);
-  const analysesReadAccess = useHasSomeScopes(analysesReadScopes);
   const tasksReadAccess = useHasSomeScopes(tasksReadScopes);
   const tasksWriteAccess = useHasSomeScopes(tasksWriteScopes);
-  const agenticWorkflowRunWriteAccess = useHasSomeScopes(
-    agenticWorkflowRunsCreateScopes
-  );
-  const canStartMigrations = isAgenticEnabled && agenticWorkflowRunWriteAccess;
-  const reviewsWriteAccess = useHasSomeScopes(reviewsWriteScopes);
-  const canManageSkills = useCanManageSkills();
-  const [skillsTarget, setSkillsTarget] = useState<ManageSkillsTarget | null>(
-    null
-  );
+
+  // The row kebab shows Edit as its pencil button.
+  const rowActionGroups = (application: DecoratedApplication) => {
+    const [editGroup, ...groups] = actions.getActionGroups(
+      application,
+      agentic.rowActions(application)
+    );
+    return [
+      editGroup.map(
+        (edit) =>
+          edit && {
+            ...edit,
+            "aria-label": t("actions.edit"),
+            variant: "plain" as const,
+            icon: <PencilAltIcon />,
+            isShared: true,
+            ouiaId: "pencil-action",
+            useOnlyIconWhenShared: true,
+            tooltipProps: { content: t("actions.edit") },
+          }
+      ),
+      ...groups,
+    ];
+  };
 
   const toolbarKebabItems = filterAndAddSeparator(
     (index) => (
@@ -900,15 +549,7 @@ export const ApplicationsTable: FC = () => {
         ),
       ],
       [
-        canStartMigrations && (
-          <DropdownItem
-            key="run-migration-plan"
-            isDisabled={selectedRows.length < 1}
-            onClick={() => startMigrationsFor(selectedRows)}
-          >
-            {t("agentic.execution.startMigration")}
-          </DropdownItem>
-        ),
+        ...agentic.toolbarItems(selectedRows),
         applicationWriteAccess && tasksReadAccess && tasksWriteAccess && (
           <DropdownItem
             key="applications-bulk-cancel"
@@ -917,9 +558,7 @@ export const ApplicationsTable: FC = () => {
                 isTaskCancellable(application)
               )
             }
-            onClick={() => {
-              handleCancelBulkAnalysis();
-            }}
+            onClick={() => actions.cancelAnalyses(selectedRows)}
           >
             {t("actions.cancelAnalysis")}
           </DropdownItem>
@@ -944,9 +583,7 @@ export const ApplicationsTable: FC = () => {
           <DropdownItem
             key="manage-applications-credentials"
             isDisabled={selectedRows.length < 1}
-            onClick={() => {
-              setSaveApplicationsCredentialsModalState(selectedRows);
-            }}
+            onClick={() => actions.manageCredentials(selectedRows)}
           >
             {t("actions.manageCredentials")}
           </DropdownItem>
@@ -970,7 +607,7 @@ export const ApplicationsTable: FC = () => {
               selectedRows.length < 1 ||
               !selectedRows.some((app) => app.platform?.id)
             }
-            onClick={() => handleRetrieveConfigurationsBulk(selectedRows)}
+            onClick={() => actions.retrieveConfigurations(selectedRows)}
           >
             {t("actions.retrieveConfigurations")}
           </DropdownItem>
@@ -993,9 +630,7 @@ export const ApplicationsTable: FC = () => {
             key="applications-bulk-delete"
             isDisabled={selectedRows.length < 1}
             isDanger
-            onClick={() => {
-              setApplicationsToDelete(selectedRows);
-            }}
+            onClick={() => actions.deleteApplications(selectedRows)}
           >
             {t("actions.delete")}
           </DropdownItem>
@@ -1030,108 +665,6 @@ export const ApplicationsTable: FC = () => {
     (app) => !!app.tasks.currentAnalyzer
   );
 
-  const handleNavToAssessment = (application: DecoratedApplication) => {
-    if (
-      application.id != null &&
-      Number.isInteger(application.id) &&
-      application.id > 0
-    ) {
-      navigate(
-        formatPath(Paths.applicationAssessmentActions, {
-          applicationId: application.id,
-        })
-      );
-    }
-  };
-
-  const handleNavToViewArchetypes = (application: DecoratedApplication) => {
-    const archetypeId = archetypeRefsToOverride?.[0]?.id;
-    if (
-      application.id != null &&
-      Number.isInteger(application.id) &&
-      application.id > 0 &&
-      archetypeId != null &&
-      Number.isInteger(archetypeId) &&
-      archetypeId > 0
-    ) {
-      navigate(
-        formatPath(Paths.viewArchetypes, {
-          applicationId: application.id,
-          archetypeId,
-        })
-      );
-    }
-  };
-
-  const assessSelectedApp = async (application: DecoratedApplication) => {
-    if (
-      application.id == null ||
-      !Number.isInteger(application.id) ||
-      application.id <= 0
-    ) {
-      return;
-    }
-    setApplicationToAssess(application);
-
-    const archetypes = application.archetypes ?? [];
-    const { directStatus, inheritedStatus } = application.assessmentStatus;
-    if (
-      archetypes.length === 0 ||
-      directStatus === "partial" ||
-      directStatus === "complete" ||
-      inheritedStatus === "none"
-    ) {
-      handleNavToAssessment(application);
-    } else {
-      setArchetypeRefsToOverride(archetypes);
-    }
-  };
-
-  const reviewSelectedApp = async (application: DecoratedApplication) => {
-    setApplicationToReview(application);
-    if (application?.archetypes?.length) {
-      for (const archetypeRef of application.archetypes) {
-        try {
-          const archetype = await getArchetypeById(archetypeRef.id);
-
-          if (archetype?.review) {
-            setArchetypeRefsToOverrideReview(application.archetypes);
-            break;
-          } else if (application.review) {
-            setReviewToEdit(application.id);
-          } else {
-            navigate(
-              formatPath(Paths.applicationsReview, {
-                applicationId: application.id,
-              })
-            );
-          }
-        } catch (error) {
-          console.error(
-            `Error fetching archetype with ID ${archetypeRef.id}:`,
-            error
-          );
-          pushNotification({
-            title: t("terms.error"),
-            variant: "danger",
-          });
-        }
-      }
-    } else if (application.review) {
-      setReviewToEdit(application.id);
-    } else {
-      navigate(
-        formatPath(Paths.applicationsReview, {
-          applicationId: application.id,
-        })
-      );
-    }
-  };
-
-  const handleGenerateAssets = (app: DecoratedApplication) => {
-    setGenerateAssetsApplications([app]);
-  };
-
   // TODO: Add this back when we can handle the change source platform operation in bulk (#2509)
   // const handleChangeSourcePlatform = (_apps: DecoratedApplication[]) => {
   //   console.log("change source platform coming with #2509");
@@ -1140,15 +673,9 @@ export const ApplicationsTable: FC = () => {
   return (
     <ConditionalRender
       when={
-        isFetchingApplications &&
-        baseApplications.length === 0 &&
-        !applicationsFetchError
+        !!isFetchingApplications && !(applications || applicationsFetchError)
       }
-      then={
-        <div style={{ minHeight: "36rem" }}>
-          <AppPlaceholder />
-        </div>
-      }
+      then={<AppPlaceholder />}
     >
       <div
         style={{
@@ -1156,36 +683,7 @@ export const ApplicationsTable: FC = () => {
             "var(--pf-t--global--background--color--primary--default)",
         }}
       >
-        {isAgenticEnabled && migrationsFetchError != null && (
-          <Alert
-            isInline
-            variant="warning"
-            className={spacing.mbMd}
-            title={t("agentic.execution.statusUnavailable")}
-          />
-        )}
-        {actionRequiredCount > 0 && (
-          <Alert
-            isInline
-            variant="warning"
-            className={spacing.mbMd}
-            title={t("agentic.execution.needAction", {
-              count: actionRequiredCount,
-            })}
-            actionLinks={
-              <AlertActionLink
-                onClick={() =>
-                  filterToolbarProps.setFilterValues({
-                    ...filterToolbarProps.filterValues,
-                    agenticMigration: ["actionRequired"],
-                  })
-                }
-              >
-                {t("agentic.execution.showApplications")}
-              </AlertActionLink>
-            }
-          />
-        )}
+        {agentic.alerts(filterToolbarProps)}
         <Toolbar {...toolbarProps} clearAllFilters={clearFilters}>
           <ToolbarContent>
             <ToolbarBulkSelector {...toolbarBulkSelectorProps} />
@@ -1198,11 +696,9 @@ export const ApplicationsTable: FC = () => {
                   <Button
                     type="button"
                     id="create-application"
-                    aria-label={t("actions.createNew")}
+                    aria-label="Create Application"
                     variant={ButtonVariant.primary}
-                    onClick={() => {
-                      setSaveApplicationModalState("create");
-                    }}
+                    onClick={actions.createApplication}
                   >
                     {t("actions.createNew")}
                   </Button>
@@ -1290,7 +786,7 @@ export const ApplicationsTable: FC = () => {
                 )}
                 {showMigrationColumn && (
                   <Th
-                    {...getThProps({ columnKey: "agenticMigration" })}
+                    {...getThProps({ columnKey: MIGRATION_COLUMN })}
                     width={35}
                   />
                 )}
@@ -1310,9 +806,6 @@ export const ApplicationsTable: FC = () => {
               </TableHeaderContentWithControls>
             </Tr>
           </Thead>
-          {/* The agentic migrations query never blocks the inventory: while it
-              loads or if it fails, rows render and only the Migration column
-              degrades. */}
           <ConditionalTableBody
             isError={!!applicationsFetchError}
             isNoData={currentPageItems.length === 0}
@@ -1413,20 +906,9 @@ export const ApplicationsTable: FC = () => {
                       <Td
                         width={35}
                         modifier="wrap"
-                        {...getTdProps({ columnKey: "agenticMigration" })}
+                        {...getTdProps({ columnKey: MIGRATION_COLUMN })}
                       >
-                        {application.id != null && (
-                          <ColumnAgenticMigration
-                            migration={
-                              areMigrationsAvailable
-                                ? getMigration(application)
-                                : undefined
-                            }
-                            isLoading={isLoadingMigrations}
-                            applicationId={application.id}
-                            linkTo={to}
-                          />
-                        )}
+                        {agentic.cell(application)}
                       </Td>
                     )}
                     {getColumnVisibility("tags") && (
@@ -1460,150 +942,7 @@ export const ApplicationsTable: FC = () => {
                             itemKey: `separator-${index}`,
                             isShared,
                           }),
-                          [
-                            [
-                              applicationWriteAccess && {
-                                title: t("actions.edit"),
-                                "aria-label": t("actions.edit"),
-                                variant: "plain",
-                                icon: <PencilAltIcon />,
-                                itemKey: "edit",
-                                isShared: true,
-                                ouiaId: "pencil-action",
-                                useOnlyIconWhenShared: true,
-                                tooltipProps: {
-                                  content: t("actions.edit"),
-                                },
-                                onClick: () =>
-                                  setSaveApplicationModalState(application),
-                              },
-                            ],
-                            [
-                              canStartMigrations && {
-                                title: t("agentic.execution.startMigration"),
-                                itemKey: "startAgenticMigration",
-                                onClick: () =>
-                                  startMigrationsFor([application]),
-                                ...startRowProps(application),
-                              },
-                            ],
-                            [
-                              assessmentWriteAccess && {
-                                title: t("actions.assess"),
-                                itemKey: "assess",
-                                onClick: () => assessSelectedApp(application),
-                              },
-                              assessmentWriteAccess &&
-                                (application.assessments?.length ?? 0) > 0 && {
-                                  title: t("actions.discardAssessment"),
-                                  itemKey: "discardAssessment",
-                                  onClick: () =>
-                                    setAssessmentToDiscard(application),
-                                },
-                              reviewsWriteAccess && {
-                                title: t("actions.review"),
-                                itemKey: "review",
-                                onClick: () => reviewSelectedApp(application),
-                              },
-                              reviewsWriteAccess &&
-                                application?.review && {
-                                  title: t("actions.discardReview"),
-                                  itemKey: "discardReview",
-                                  onClick: () =>
-                                    setReviewToDiscard(application),
-                                },
-                            ],
-                            [
-                              dependenciesWriteAccess && {
-                                title: t("actions.manageDependencies"),
-                                itemKey: "manageDependencies",
-                                onClick: () =>
-                                  setApplicationDependenciesToManage(
-                                    application
-                                  ),
-                              },
-                              credentialsReadAccess &&
-                                applicationWriteAccess && {
-                                  title: t("actions.manageCredentials"),
-                                  itemKey: "manageCredentials",
-                                  onClick: () =>
-                                    setSaveApplicationsCredentialsModalState([
-                                      application,
-                                    ]),
-                                },
-                              canManageSkills && {
-                                title: t("agentic.skill.manageSkills.title"),
-                                itemKey: "manageSkills",
-                                onClick: () =>
-                                  openModalAfterMenuClose(() =>
-                                    setSkillsTarget({
-                                      scope: "application",
-                                      id: application.id,
-                                      name: application.name,
-                                      archetypes: application.archetypes,
-                                    })
-                                  ),
-                              },
-                            ],
-                            [
-                              analysesReadAccess &&
-                                !!application.tasks.currentAnalyzer && {
-                                  title: t("actions.analysisDetails"),
-                                  itemKey: "analysisDetails",
-                                  onClick: () => {
-                                    const taskId =
-                                      application.tasks.currentAnalyzer?.id;
-                                    if (taskId && application.id) {
-                                      navigate(
-                                        formatPath(
-                                          Paths.applicationsAnalysisDetails,
-                                          {
-                                            applicationId: application.id,
-                                            taskId,
-                                          }
-                                        )
-                                      );
-                                    }
-                                  },
-                                },
-                              tasksReadAccess &&
-                                tasksWriteAccess &&
-                                isTaskCancellable(application) && {
-                                  title: t("actions.cancelAnalysis"),
-                                  itemKey: "cancelAnalysis",
-                                  onClick: () => cancelAnalysis(application),
-                                },
-                            ],
-                            [
-                              applicationWriteAccess &&
-                                tasksWriteAccess && {
-                                  title: t("actions.retrieveConfigurations"),
-                                  itemKey: "retrieveConfigurations",
-                                  onClick: () =>
-                                    handleRetrieveConfigurations(application),
-                                  isDisabled:
-                                    !application.isReadyForRetrieveConfigurations,
-                                },
-                              applicationWriteAccess &&
-                                tasksWriteAccess && {
-                                  title: t("actions.generateAssets"),
-                                  itemKey: "generateAssets",
-                                  onClick: () =>
-                                    handleGenerateAssets(application),
-                                  isDisabled:
-                                    !application.isReadyForGenerateAssets,
-                                },
-                            ],
-                            [
-                              applicationWriteAccess && {
-                                title: t("actions.delete"),
-                                itemKey: "delete",
-                                onClick: () =>
-                                  setApplicationsToDelete([application]),
-                                isDanger: true,
-                              },
-                            ],
-                          ]
+                          rowActionGroups(application)
                         )}
                       />
                     </Td>
@@ -1620,7 +959,8 @@ export const ApplicationsTable: FC = () => {
         />
       </div>
 
-      {canStartMigrations && migrationLauncher.modal}
+      {actions.modals}
+      {agentic.modals}
 
       {isAnalyzeModalOpen && (
         <AnalysisWizard
@@ -1631,70 +971,10 @@ export const ApplicationsTable: FC = () => {
           }}
         />
       )}
-      <RetrieveConfigWizard
-        key={
-          retrieveConfigApplications
-            ? "retrieve-config-open"
-            : "retrieve-config-closed"
-        }
-        applications={retrieveConfigApplications ?? undefined}
-        isOpen={!!retrieveConfigApplications}
-        onClose={() => {
-          setRetrieveConfigApplications(null);
-        }}
-      />
-      <GenerateAssetsWizard
-        key={
-          generateAssetsApplications
-            ? "generate-assets-open"
-            : "generate-assets-closed"
-        }
-        application={generateAssetsApplications?.[0] ?? undefined}
-        isOpen={!!generateAssetsApplications}
-        onClose={() => {
-          setGenerateAssetsApplications(null);
-        }}
-      />
       <DiscoverImportWizard
         isOpen={isDiscoverImportWizardOpen}
         onClose={() => setIsDiscoverImportWizardOpen(false)}
       />
-
-      <ApplicationIdentityModal
-        applications={applicationsCredentialsToUpdate}
-        onClose={() => setSaveApplicationsCredentialsModalState(null)}
-      />
-      {canManageSkills && (
-        <ManageSkillsModal
-          target={skillsTarget}
-          onClose={() => setSkillsTarget(null)}
-        />
-      )}
-      <ApplicationFormModal
-        isOpen={isCreateUpdateApplicationsModalOpen}
-        application={createUpdateApplications ?? null}
-        onClose={() => setSaveApplicationModalState(null)}
-      />
-
-      <Modal
-        isOpen={isDependenciesModalOpen}
-        variant="medium"
-        onClose={() => setApplicationDependenciesToManage(null)}
-      >
-        <ModalHeader
-          title={t("composed.manageDependenciesFor", {
-            what: applicationDependenciesToManage?.name,
-          })}
-        />
-        <ModalBody>
-          {applicationDependenciesToManage && (
-            <ApplicationDependenciesForm
-              application={applicationDependenciesToManage._}
-              onCancel={() => setApplicationDependenciesToManage(null)}
-            />
-          )}
-        </ModalBody>
-      </Modal>
 
       <Modal
         isOpen={isApplicationImportModalOpen}
@@ -1710,236 +990,6 @@ export const ApplicationsTable: FC = () => {
           />
         </ModalBody>
       </Modal>
-
-      <ConfirmDialog
-        title={t(
-          applicationsToDelete.length > 1
-            ? "dialog.title.delete"
-            : "dialog.title.deleteWithName",
-          {
-            what:
-              applicationsToDelete.length > 1
-                ? t("terms.application(s)").toLowerCase()
-                : t("terms.application").toLowerCase(),
-            name:
-              applicationsToDelete.length === 1 && applicationsToDelete[0].name,
-          }
-        )}
-        titleIconVariant={"warning"}
-        isOpen={applicationsToDelete.length > 0}
-        message={`${
-          applicationsToDelete.length > 1
-            ? t("dialog.message.applicationsBulkDelete")
-            : ""
-        } ${t("dialog.message.delete")}`}
-        aria-label="Applications bulk delete"
-        confirmBtnVariant={ButtonVariant.danger}
-        confirmBtnLabel={t("actions.delete")}
-        cancelBtnLabel={t("actions.cancel")}
-        onCancel={() => setApplicationsToDelete([])}
-        onClose={() => setApplicationsToDelete([])}
-        onConfirm={() => {
-          const ids = applicationsToDelete
-            .filter((application) => application.id)
-            .map((application) => application.id);
-          if (ids) bulkDeleteApplication({ ids: ids });
-        }}
-      />
-      <ConfirmDialog
-        title={t(
-          tasksToCancel.length > 1
-            ? "dialog.title.cancel"
-            : "dialog.title.cancelWithName",
-          {
-            what:
-              tasksToCancel.length > 1
-                ? t("terms.tasks").toLowerCase()
-                : t("terms.task").toLowerCase(),
-            name: tasksToCancel.length === 1 && tasksToCancel[0].name,
-          }
-        )}
-        titleIconVariant={"warning"}
-        isOpen={tasksToCancel.length > 0}
-        message={`${
-          tasksToCancel.length > 1 ? t("dialog.message.TasksBulkCancel") : ""
-        } ${t("dialog.message.cancel")}`}
-        aria-label="Tasks bulk cancel"
-        confirmBtnVariant={ButtonVariant.danger}
-        confirmBtnLabel={t("actions.cancelTasks")}
-        cancelBtnLabel={t("actions.cancel")}
-        onCancel={() => setTasksToCancel([])}
-        onClose={() => setTasksToCancel([])}
-        onConfirm={() => {
-          cancelAnalysis(tasksToCancel);
-          setTasksToCancel([]);
-        }}
-      />
-      <ConfirmDialog
-        title={t("dialog.title.discard", {
-          what: t("terms.assessment").toLowerCase(),
-        })}
-        titleIconVariant={"warning"}
-        isOpen={assessmentToDiscard !== null}
-        message={
-          <span>
-            <Trans
-              i18nKey="dialog.message.discardAssessment"
-              values={{
-                applicationName: assessmentToDiscard?.name,
-              }}
-            />
-          </span>
-        }
-        confirmBtnVariant={ButtonVariant.primary}
-        confirmBtnLabel={t("actions.continue")}
-        cancelBtnLabel={t("actions.cancel")}
-        onCancel={() => setAssessmentToDiscard(null)}
-        onClose={() => setAssessmentToDiscard(null)}
-        onConfirm={() => {
-          if (assessmentToDiscard !== null) {
-            discardAssessment(assessmentToDiscard);
-            setAssessmentToDiscard(null);
-          }
-        }}
-      />
-      <ConfirmDialog
-        title={t("dialog.title.discard", {
-          what: t("terms.review").toLowerCase(),
-        })}
-        titleIconVariant={"warning"}
-        isOpen={reviewToDiscard !== null}
-        message={
-          <span>
-            <Trans
-              i18nKey="dialog.message.discardReview"
-              values={{
-                applicationName: reviewToDiscard?.name,
-              }}
-            />
-          </span>
-        }
-        confirmBtnVariant={ButtonVariant.primary}
-        confirmBtnLabel={t("actions.continue")}
-        cancelBtnLabel={t("actions.cancel")}
-        onCancel={() => setReviewToDiscard(null)}
-        onClose={() => setReviewToDiscard(null)}
-        onConfirm={() => {
-          if (reviewToDiscard !== null) {
-            discardReview(reviewToDiscard);
-            setReviewToDiscard(null);
-          }
-        }}
-      />
-      <ConfirmDialog
-        title={t("composed.editQuestion", {
-          what: t("terms.assessment").toLowerCase(),
-        })}
-        titleIconVariant={"warning"}
-        isOpen={assessmentToEdit !== null}
-        message={t("message.overrideAssessmentConfirmation")}
-        confirmBtnVariant={ButtonVariant.primary}
-        confirmBtnLabel={t("actions.continue")}
-        cancelBtnLabel={t("actions.cancel")}
-        onCancel={() => setAssessmentToEdit(null)}
-        onClose={() => setAssessmentToEdit(null)}
-        onConfirm={() => {
-          if (
-            assessmentToEdit?.id != null &&
-            Number.isInteger(assessmentToEdit.id) &&
-            assessmentToEdit.id > 0
-          ) {
-            navigate(
-              formatPath(Paths.applicationsAssessment, {
-                assessmentId: assessmentToEdit.id,
-              })
-            );
-          }
-          setAssessmentToEdit(null);
-        }}
-      />
-      <ConfirmDialog
-        title={t("composed.editQuestion", {
-          what: t("terms.review").toLowerCase(),
-        })}
-        titleIconVariant={"warning"}
-        isOpen={reviewToEdit !== null}
-        message={t("message.editApplicationReviewConfirmation")}
-        confirmBtnVariant={ButtonVariant.primary}
-        confirmBtnLabel={t("actions.continue")}
-        cancelBtnLabel={t("actions.cancel")}
-        onCancel={() => setReviewToEdit(null)}
-        onClose={() => setReviewToEdit(null)}
-        onConfirm={() => {
-          navigate(
-            formatPath(Paths.applicationsReview, {
-              applicationId: reviewToEdit,
-            })
-          );
-          setReviewToEdit(null);
-        }}
-      />
-      <ConfirmDialog
-        title={t("composed.new", {
-          what: t("terms.review").toLowerCase(),
-        })}
-        alertMessage={t("message.overrideArchetypeReviewDescription", {
-          name: applicationToReview?.name,
-          what:
-            archetypeRefsToOverrideReview
-              ?.map((archetypeRef) => archetypeRef.name)
-              .join(", ") || "Archetype name",
-        })}
-        message={t("message.overrideArchetypeReviewConfirmation")}
-        titleIconVariant={"warning"}
-        isOpen={archetypeRefsToOverrideReview !== null}
-        confirmBtnVariant={ButtonVariant.primary}
-        confirmBtnLabel={t("actions.override")}
-        cancelBtnLabel={t("actions.cancel")}
-        onCancel={() => setArchetypeRefsToOverrideReview(null)}
-        onClose={() => setArchetypeRefsToOverrideReview(null)}
-        onConfirm={() => {
-          if (applicationToReview) {
-            navigate(
-              formatPath(Paths.applicationsReview, {
-                applicationId: applicationToReview.id,
-              })
-            );
-          }
-          setArchetypeRefsToOverrideReview(null);
-        }}
-      />
-      <ConfirmDialog
-        title={t("composed.new", {
-          what: t("terms.assessment").toLowerCase(),
-        })}
-        alertMessage={t("message.overrideAssessmentDescription", {
-          name: applicationToAssess?.name,
-          what:
-            archetypeRefsToOverride
-              ?.map((archetypeRef) => archetypeRef.name)
-              .join(", ") || "Archetype name",
-        })}
-        message={t("message.overrideAssessmentConfirmation")}
-        titleIconVariant={"warning"}
-        isOpen={archetypeRefsToOverride !== null}
-        confirmBtnVariant={ButtonVariant.primary}
-        confirmBtnLabel={t("actions.override")}
-        cancelBtnLabel={t("actions.cancel")}
-        customActionLabel={t("actions.viewArchetypes")}
-        onCancel={() => setArchetypeRefsToOverride(null)}
-        onClose={() => setArchetypeRefsToOverride(null)}
-        onCustomAction={() => {
-          if (applicationToAssess) {
-            handleNavToViewArchetypes(applicationToAssess);
-          }
-        }}
-        onConfirm={() => {
-          setArchetypeRefsToOverride(null);
-          if (applicationToAssess) {
-            handleNavToAssessment(applicationToAssess);
-          }
-        }}
-      />
 
       <Modal
         variant="small"
