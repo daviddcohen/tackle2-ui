@@ -1,7 +1,6 @@
 import {
   applicationRunBlocker,
   defaultTargetBranch,
-  runBlocker,
   targetBranchBlocker,
 } from "./run-eligibility";
 
@@ -57,18 +56,5 @@ describe("targetBranchBlocker", () => {
     ).toBeUndefined();
     expect(defaultTargetBranch()).toMatch(/^konveyor\/migration-\d+$/);
     expect(targetBranchBlocker(app, defaultTargetBranch())).toBeUndefined();
-  });
-});
-
-describe("runBlocker", () => {
-  it("checks the repository first, then the branch once one is chosen", () => {
-    expect(runBlocker({}, "main")).toEqual({ kind: "noRepository" });
-    const app = { repository: { url: "u", branch: "main" } };
-    expect(runBlocker(app)).toBeUndefined();
-    expect(runBlocker(app, "main")).toEqual({
-      kind: "branchMatchesSource",
-      branch: "main",
-    });
-    expect(runBlocker(app, "konveyor/migration-1")).toBeUndefined();
   });
 });

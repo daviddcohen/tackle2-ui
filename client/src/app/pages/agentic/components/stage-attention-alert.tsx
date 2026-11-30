@@ -99,7 +99,7 @@ export type StageAttentionSurface =
        * go on with one action (`title`) while the stage runs. The alert is
        * the stage's approval, and `onApprove` answers the request.
        */
-      permissionRequest?: { title?: string };
+      permissionRequest?: { id: string; title?: string };
     };
 
 export type StageAttentionAlertProps = StageAttentionSurface & {
@@ -118,12 +118,16 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
    */
   onViewLogs?: () => void;
   /**
-   * Approves the stage awaiting approval, or the live `permissionRequest`.
+   * Approves the stage awaiting approval, or the live `permissionRequest`:
+   * then `requestId` is the id of the request the confirm was opened for.
    * Pass it only with `agenticWorkflowRunsCreateScopes` (a live request:
    * `agenticAcpScopes`): without it the alert says "Waiting for approval."
    * and offers no decision. Errors are the caller's to report.
    */
-  onApprove?: (stageRun: StageRun) => Promise<unknown> | void;
+  onApprove?: (
+    stageRun: StageRun,
+    requestId?: string
+  ) => Promise<unknown> | void;
   /** Rejects the stage and fails the run: only where a reject API exists (application Migration tab). */
   onReject?: (stageRun: StageRun) => Promise<unknown> | void;
   /** A decision is being sent. */
@@ -310,7 +314,26 @@ const AttentionAlert: React.FC<
   permissionRequest,
 }) => {
   const { t } = useTranslation();
-  const [decision, setDecision] = React.useState<"approve" | "reject">();
+  // The confirm is for the live request shown when it opened: once another
+  // request shows, or none, it closes rather than answer one not seen.
+  const [opened, setOpened] = React.useState<{
+    decision: "approve" | "reject";
+    requestId?: string;
+  }>();
+  const decision =
+    opened != null && opened.requestId === permissionRequest?.id
+      ? opened.decision
+      : undefined;
+  // Forget a confirm closed that way, so it cannot open again later.
+  React.useEffect(() => {
+    if (opened != null && decision == null) setOpened(undefined);
+  }, [opened, decision]);
+  const setDecision = (next?: "approve" | "reject") =>
+    setOpened(
+      next != null
+        ? { decision: next, requestId: permissionRequest?.id }
+        : undefined
+    );
   // A new key after a decision unmounts the dialog at once.
   const [dialogKey, setDialogKey] = React.useState(0);
   const focusProps = useFocusOnLeave(onDecided, decision != null);
@@ -522,10 +545,13 @@ const AttentionAlert: React.FC<
           scope,
         ];
   const confirm = async () => {
-    const decide = decision === "reject" ? onReject : onApprove;
     let isDecided = false;
     try {
-      await decide?.(approvalStage);
+      await (decision === "reject"
+        ? onReject?.(approvalStage)
+        : opened?.requestId != null
+          ? onApprove?.(approvalStage, opened.requestId)
+          : onApprove?.(approvalStage));
       isDecided = true;
     } catch {
       // The caller reports a failed decision; the dialog only closes.

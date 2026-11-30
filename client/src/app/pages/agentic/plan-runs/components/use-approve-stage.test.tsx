@@ -220,7 +220,7 @@ describe("useApproveStage", () => {
       });
       expect(result.current.permissionRequest).toEqual(mockSession.pending);
 
-      await act(() => result.current.approve?.(runningStage));
+      await act(() => result.current.approve?.(runningStage, "kperm-1"));
 
       expect(mockSession.approve).toHaveBeenCalledWith("kperm-1");
       expect(writes.approve ?? []).toEqual([]);
@@ -260,15 +260,40 @@ describe("useApproveStage", () => {
       ]);
     });
 
-    it("says nothing was sent for a request that closed first", async () => {
+    it("approves the request its confirm was opened for, not a newer one", async () => {
+      mockSession.pending = { id: "kperm-2", title: "shell · rm -rf" };
+      const { result } = renderHook(() => useApproveStage("2", live), {
+        notifications: createMockNotifications(),
+      });
+
+      await act(() => result.current.approve?.(runningStage, "kperm-1"));
+
+      expect(mockSession.approve.mock.calls).toEqual([["kperm-1"]]);
+    });
+
+    it("approves nothing without the request its confirm was opened for", async () => {
       mockSession.pending = { id: "kperm-1" };
+      const { result } = renderHook(() => useApproveStage("2", live), {
+        notifications: createMockNotifications(),
+      });
+
+      await act(() => result.current.approve?.(runningStage));
+
+      expect(mockSession.approve).not.toHaveBeenCalled();
+    });
+
+    it("says nothing was sent for a request that closed first", async () => {
+      // The confirm's request closed while another one is now pending.
+      mockSession.pending = { id: "kperm-2" };
       mockSession.isSent = false;
       const notifications = createMockNotifications();
       const { result } = renderHook(() => useApproveStage("2", live), {
         notifications,
       });
 
-      await act(() => result.current.approve?.(runningStage));
+      await act(() => result.current.approve?.(runningStage, "kperm-1"));
+
+      expect(mockSession.approve.mock.calls).toEqual([["kperm-1"]]);
 
       expect(notifications.pushNotification.mock.calls).toEqual([
         [
