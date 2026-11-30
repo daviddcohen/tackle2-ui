@@ -24,30 +24,32 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { DevPaths } from "@app/Paths";
 import {
-  ControllerRunPhase,
   HubRef,
+  RunStatus,
   StageAgentRun,
+  durationFallbackKey,
   getOrderedStageRuns,
+  getStageAttention,
   getStageDefinition,
   isTerminalRunPhase,
   stageAgentRunFor,
   stageAttentionApplications,
+  stageRunDurationSeconds,
 } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
-import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import {
   DetailTabPanel,
   EntityDetailLoading,
   EntityDetailUnavailable,
-} from "@app/pages/agentic/entity-detail";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
-import { useFetchPlanRun } from "@app/queries/agentic";
-import { useFetchStageAgentRuns } from "@app/queries/agentic-observability";
-import { agenticWorkflowRunsWriteScopes } from "@app/scopes";
-import { formatDuration, stageRunDurationSeconds } from "@app/utils/agentic";
+} from "@app/components/entity-detail/entity-detail";
+import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
+import { useFetchPlanRun, useFetchStageAgentRuns } from "@app/queries/agentic";
+import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
+import { formatDuration } from "@app/utils/agentic";
 import { formatDate } from "@app/utils/utils";
 
 import { AgentRunLogs } from "../../components/agent-run/agent-run-logs";
@@ -74,10 +76,7 @@ import {
 } from "../../components/detail-section";
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan-launcher";
 import { searchWithFrom } from "../../components/skill-origin";
-import {
-  StageAttentionAlert,
-  getStageAttention,
-} from "../../components/stage-attention-alert";
+import { StageAttentionAlert } from "../../components/stage-attention-alert";
 import { StageSkillsTable } from "../../components/stage-skills-table";
 import {
   RunPageBody,
@@ -115,7 +114,7 @@ const FullHeightView: React.FC<{
 interface AgentRunFactsState {
   agentRun?: StageAgentRun;
   /** The stage's status: a running stage may not have reported usage yet. */
-  phase: ControllerRunPhase;
+  phase: RunStatus;
   isLoading: boolean;
   isUnavailable: boolean;
 }
@@ -239,7 +238,7 @@ const StageRunDetail: React.FC = () => {
   const { t } = useTranslation();
   const { runId = "", stageId = "" } = useParams<"runId" | "stageId">();
 
-  const canManageRun = useHasSomeScopes(agenticWorkflowRunsWriteScopes);
+  const canManageRun = useHasSomeScopes(agenticWorkflowRunsCreateScopes);
 
   const { planRun, isLoading, fetchError, isNotFound } = useFetchPlanRun(runId);
   // The stage definition comes from the run's snapshot, not the current Plan.
@@ -416,7 +415,7 @@ const StageRunDetail: React.FC = () => {
       : stageRun.startedAt;
   // Each application's agent run status for the Select's options. A pending
   // stage has no agent runs: every application is pending.
-  const applicationStatuses = new Map<number, ControllerRunPhase>(
+  const applicationStatuses = new Map<number, RunStatus>(
     stageRun.status === "Pending"
       ? planRun.applications.map((application) => [application.id, "Pending"])
       : stageAgentRuns.flatMap((candidate) =>
@@ -488,15 +487,7 @@ const StageRunDetail: React.FC = () => {
       duration != null ? (
         formatDuration(duration)
       ) : (
-        <EmptyTextMessage
-          message={
-            durationPhase === "Pending"
-              ? t("terms.notStarted")
-              : isTerminalRunPhase(durationPhase)
-                ? t("agentic.common.unavailable")
-                : t("agentic.stageRunsTable.notFinished")
-          }
-        />
+        <EmptyTextMessage message={t(durationFallbackKey(durationPhase))} />
       ),
     ],
     [

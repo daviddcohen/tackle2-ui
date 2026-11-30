@@ -35,8 +35,11 @@ import {
   ApplicationMigrationView,
   EntityId,
   EntityRef,
+  PreflightFixedPlan,
   StartApplicationMigrationsRequest,
   UNCONFIGURED_MIGRATION,
+  isPreflightReady,
+  preflightStatus,
 } from "@app/agentic";
 import { Ref } from "@app/api/models";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
@@ -80,14 +83,6 @@ export interface MigrationPreflightValues {
   planSelection: "recommended" | "single";
   planId: EntityId;
   targetBranch: string;
-}
-
-/** The migration plan a dialog opened from that plan runs. */
-export interface PreflightFixedPlan {
-  id: EntityId;
-  name: string;
-  /** Shown in the description when the plan has one. */
-  targetProfile?: string;
 }
 
 interface MigrationPreflightModalProps {
@@ -226,7 +221,7 @@ export const MigrationPreflightModal: React.FC<
       migration: migrations[application.id] ?? UNCONFIGURED_MIGRATION,
     }));
   const readyApplications = rows
-    .filter(({ migration }) => migration.preflight === "ready")
+    .filter(({ migration }) => isPreflightReady(migration))
     .map(({ application }) => application);
   const readyCount = readyApplications.length;
   const total = applications.length;
@@ -283,7 +278,7 @@ export const MigrationPreflightModal: React.FC<
     application,
     migration,
   }: PreflightRow): TargetProfileChoice | undefined =>
-    migration.preflight === "ready" && !isPlanMissing
+    isPreflightReady(migration) && !isPlanMissing
       ? targetProfileChoice(
           migration,
           { planSelection, planId },
@@ -585,7 +580,7 @@ export const MigrationPreflightModal: React.FC<
                     onSelect: (_event, isSelecting) =>
                       setPicked(application.id, isSelecting),
                     isSelected: runIds.has(application.id),
-                    isDisabled: migration.preflight !== "ready",
+                    isDisabled: !isPreflightReady(migration),
                   }}
                 />
               )}
@@ -610,9 +605,7 @@ export const MigrationPreflightModal: React.FC<
               <Td dataLabel={t("agentic.execution.readiness")}>
                 <div>
                   <MigrationStatus
-                    status={
-                      preflightDisplayStatus[migration.preflight ?? "blocked"]
-                    }
+                    status={preflightDisplayStatus[preflightStatus(migration)]}
                   />
                   <PreflightReason reason={migration.preflightReason} />
                 </div>

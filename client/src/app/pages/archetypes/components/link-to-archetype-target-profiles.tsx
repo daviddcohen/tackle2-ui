@@ -8,7 +8,7 @@ import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import {
   targetProfilePath,
   targetProfilesPath,
-} from "@app/pages/agentic/entity-paths";
+} from "@app/pages/archetypes/paths";
 
 /**
  * The archetype's target profiles as a link, the same element as the

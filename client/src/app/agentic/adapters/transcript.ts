@@ -12,7 +12,8 @@
  * (branch agentic-observability, `transcript-model.ts`
  * `reduceUpdate` and `mergeUsage`), with these changes: entries carry the
  * recorded time `t` instead of the time of the fold, a streamed message
- * ends when goose starts a new message id, usage follows ADR 0021
+ * ends when goose starts a new message id, usage follows the usage
+ * telemetry ADR (agentic-controller PR 282)
  * (compactions, peak, model; a zero is "not reported"), and tool calls
  * follow the ACP update semantics: a `tool_call_update` that carries
  * `content` replaces the call's content (output and diffs) instead of
@@ -141,7 +142,7 @@ export interface UsageFold {
  *   the standard ACP `usage_update`: `used`, `size`, `cost.{amount,currency}`.
  *   Both are session-cumulative snapshots: the latest non-zero value wins.
  *   goose reports cost in USD, so its cost defaults the currency to USD (the
- *   goose adapter rule of ADR 0021).
+ *   goose adapter rule of the usage telemetry ADR, PR 282).
  * - goose `message_usage` (one per model call): counts compactions
  *   (`usage.isCompaction`), feeds the peak context (`usage.inputTokens` is
  *   the context sent with that call) and sums `usage.cost`.

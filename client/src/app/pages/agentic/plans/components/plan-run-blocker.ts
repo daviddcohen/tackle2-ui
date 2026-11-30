@@ -1,7 +1,6 @@
 import { TFunction } from "i18next";
 
-import { MigrationPlan } from "@app/agentic";
-import type { PreflightFixedPlan } from "@app/pages/applications/components/agentic-migration/migration-preflight-modal";
+import { MigrationPlan, PreflightFixedPlan } from "@app/agentic";
 
 /**
  * Why "Run migration plan" is off for a plan, or undefined when the plan can

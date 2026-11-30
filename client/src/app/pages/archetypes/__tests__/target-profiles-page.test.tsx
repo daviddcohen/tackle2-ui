@@ -9,9 +9,9 @@ import { Archetype } from "@app/api/models";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { ARCHETYPE_QUERY_KEY } from "@app/queries/archetypes";
 import {
+  agenticSkillsWriteScopes,
+  agenticWorkflowsWriteScopes,
   archetypesWriteScopes,
-  plansWriteScopes,
-  skillsWriteScopes,
 } from "@app/scopes";
 import {
   AgenticFixtures,
@@ -41,7 +41,7 @@ jest.mock("@app/Constants", () => ({
   isAgenticEnabled: true,
 }));
 
-// `denied` withholds single scope groups, such as plansWriteScopes.
+// `denied` withholds single scope groups, such as agenticWorkflowsWriteScopes.
 const mockGrantedScopes: { all: boolean; denied: readonly string[][] } = {
   all: true,
   denied: [],
@@ -333,7 +333,10 @@ describe("TargetProfilesPage", () => {
   });
 
   it("keeps the row actions for a user who can only manage skills", async () => {
-    mockGrantedScopes.denied = [archetypesWriteScopes, plansWriteScopes];
+    mockGrantedScopes.denied = [
+      archetypesWriteScopes,
+      agenticWorkflowsWriteScopes,
+    ];
     serve();
     renderPage();
 
@@ -347,7 +350,7 @@ describe("TargetProfilesPage", () => {
   });
 
   it("offers no Manage skills without the skill write scope", async () => {
-    mockGrantedScopes.denied = [skillsWriteScopes];
+    mockGrantedScopes.denied = [agenticSkillsWriteScopes];
     serve();
     renderPage();
 
@@ -478,7 +481,7 @@ describe("TargetProfilesPage", () => {
   });
 
   it("offers no plan action without the plans write scope", async () => {
-    mockGrantedScopes.denied = [plansWriteScopes];
+    mockGrantedScopes.denied = [agenticWorkflowsWriteScopes];
     serve();
     renderPage();
 

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, generatePath } from "react-router-dom";
 import {
   Button,
   ButtonVariant,
@@ -28,6 +28,7 @@ import {
   Tr,
 } from "@patternfly/react-table";
 
+import { DevPaths } from "@app/Paths";
 import {
   ConfigurationCheck,
   MigrationPlan,
@@ -45,19 +46,19 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
-import { useLocalTableControls } from "@app/hooks/table-controls";
-import { LinkTarget, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
-import {
-  useFetchAgents,
-  useFetchGateways,
-  useFetchMigrationPlans,
-} from "@app/queries/agentic";
-import { plansWriteScopes } from "@app/scopes";
 import {
   deleteActionProps,
   disabledActionProps,
   managedActionProps,
-} from "@app/utils/agentic";
+} from "@app/components/action-props";
+import { useLocalTableControls } from "@app/hooks/table-controls";
+import { LinkTarget, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
+import {
+  useFetchAgents,
+  useFetchMigrationPlans,
+  useFetchModels,
+} from "@app/queries/agentic";
+import { agenticWorkflowsWriteScopes } from "@app/scopes";
 import { openModalAfterMenuClose, universalComparator } from "@app/utils/utils";
 
 import { useRunMigrationPlanLauncher } from "../components/run-migration-plan-launcher";
@@ -66,7 +67,6 @@ import {
   getPlanDeleteBlocker,
   useDeletePlanDialog,
 } from "./components/plan-delete";
-import { planPath } from "./components/plan-paths";
 import { getRunBlocker, preflightPlanOf } from "./components/plan-run-blocker";
 import { TargetProfilesCell } from "./components/target-profiles-cell";
 import { PlanWizard } from "./plan-wizard/plan-wizard";
@@ -94,7 +94,13 @@ const PlanNameCell: React.FC<{
   const details = issues.map((check) => t(check.detailKey, check.detailValues));
   return (
     <>
-      <Link {...linkTo(planPath(plan.id))}>{plan.name}</Link>
+      <Link
+        {...linkTo(
+          generatePath(DevPaths.migrationPlanDetails, { planId: plan.id })
+        )}
+      >
+        {plan.name}
+      </Link>
       {details.length > 0 && (
         // No break between the name and the icon: the non-breaking spaces
         // and the icon sit in one nowrap span (plans residual).
@@ -127,7 +133,7 @@ const PlanNameCell: React.FC<{
 const MigrationPlansPage: React.FC = () => {
   const { t } = useTranslation();
   const { to, linkCrumbs } = useBreadcrumbs(t("sidebar.plans"), []);
-  const canManagePlans = useHasSomeScopes(plansWriteScopes);
+  const canManagePlans = useHasSomeScopes(agenticWorkflowsWriteScopes);
   const launcher = useRunMigrationPlanLauncher({ linkCrumbs });
   const canRunPlans = launcher.open != null;
   const hasRowActions = canManagePlans || canRunPlans;
@@ -147,10 +153,10 @@ const MigrationPlansPage: React.FC = () => {
     fetchError: agentsFetchError,
   } = useFetchAgents();
   const {
-    gateways,
+    models,
     isLoading: isLoadingModels,
     fetchError: modelsFetchError,
-  } = useFetchGateways();
+  } = useFetchModels();
   // The marker needs both secondary queries: no marker until they load.
   const canCheckConfiguration =
     !isLoadingAgents &&
@@ -159,7 +165,7 @@ const MigrationPlansPage: React.FC = () => {
     modelsFetchError == null;
   const issuesOf = (plan: MigrationPlan) =>
     canCheckConfiguration
-      ? getPlanConfigurationChecks(plan, agents, gateways).filter(
+      ? getPlanConfigurationChecks(plan, agents, models).filter(
           (check) => check.status === "issue"
         )
       : [];

@@ -125,6 +125,18 @@ describe("AgentRunsTab", () => {
     expect(screen.queryByText("Type")).toBeNull();
   });
 
+  it("shows Unavailable for a test run that names no application or start", () => {
+    const {
+      application: _application,
+      startedAt: _startedAt,
+      ...bare
+    } = testRun;
+    renderTab({ testRuns: [bare] });
+    const [row] = rowsOf("Test runs");
+    expect(within(row).getAllByRole("link")).toHaveLength(1);
+    expect(within(row).getAllByText("Unavailable")).toHaveLength(2);
+  });
+
   it("shows the skills each test run added, None when it added none", async () => {
     const user = userEvent.setup();
     const withSkills: AgentTestRun = {

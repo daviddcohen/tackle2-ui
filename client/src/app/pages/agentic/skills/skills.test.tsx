@@ -2,7 +2,10 @@ import userEvent from "@testing-library/user-event";
 import { BrowserRouter } from "react-router-dom";
 
 import { Agent, Skill, SkillCollection } from "@app/agentic";
-import { skillCollectionsWriteScopes, skillsWriteScopes } from "@app/scopes";
+import {
+  agenticSkillCollectionsWriteScopes,
+  agenticSkillsWriteScopes,
+} from "@app/scopes";
 import {
   AgenticFixtures,
   agenticError,
@@ -372,7 +375,7 @@ describe("SkillsPage", () => {
     });
 
     it("gates each tab on its own scope", async () => {
-      mockGrantedScopes.scopes = [...skillCollectionsWriteScopes];
+      mockGrantedScopes.scopes = [...agenticSkillCollectionsWriteScopes];
       useEndpoints();
       renderAt();
 
@@ -392,7 +395,9 @@ describe("SkillsPage", () => {
           screen.getAllByRole("button", { name: "Kebab toggle" })
         ).toHaveLength(2)
       );
-      expect(skillsWriteScopes).not.toEqual(skillCollectionsWriteScopes);
+      expect(agenticSkillsWriteScopes).not.toEqual(
+        agenticSkillCollectionsWriteScopes
+      );
     });
   });
 });

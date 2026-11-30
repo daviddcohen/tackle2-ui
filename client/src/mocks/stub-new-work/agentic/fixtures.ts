@@ -13,7 +13,6 @@ import {
   AgentTestRun,
   AvailableModel,
   EntityId,
-  ExecutionPolicy,
   MigrationPlan,
   ModelProjection,
   PlanRun,
@@ -50,6 +49,11 @@ const applicationRef = (id: number) => {
   if (!application) throw new Error(`Unknown fixture application ${id}`);
   return { id: application.id, name: application.name };
 };
+
+/** The mock's run interaction setting; no page reads it. */
+export interface ExecutionPolicy {
+  interactionMode: "unattended" | "interactive";
+}
 
 /**
  * Interactive: a started run stops at every stage that requires approval and
@@ -1618,7 +1622,11 @@ export const mockProviders: Provider[] = [
   },
 ];
 
-export const mockAgentTestRuns: AgentTestRun[] = [
+/** A test run as the mock keeps it: always with an application and a start. */
+export type MockAgentTestRun = AgentTestRun &
+  Required<Pick<AgentTestRun, "application" | "startedAt">>;
+
+export const mockAgentTestRuns: MockAgentTestRun[] = [
   {
     id: "9001",
     name: "Test run #1",

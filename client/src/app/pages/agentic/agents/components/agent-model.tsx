@@ -11,14 +11,14 @@ import {
 import { ExclamationTriangleIcon } from "@patternfly/react-icons";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { EntityRef, Gateway } from "@app/agentic";
+import { EntityRef, Model } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 
 export interface AgentModelProps {
   /** The agent's model reference: its name is always shown. */
   model: EntityRef;
   /** The model record, once the models query has it: adds the provider and the verification marker. */
-  gateway?: Gateway;
+  gateway?: Model;
   /** Provider inline after the name (a fact) instead of stacked under it (a table cell). */
   isInline?: boolean;
   /** The models query failed: say so instead of looking verified. */

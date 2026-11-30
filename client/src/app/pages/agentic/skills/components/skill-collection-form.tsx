@@ -42,9 +42,12 @@ import {
   useUpdateSkillCollectionAgentsMutation,
   useUpdateSkillCollectionMutation,
 } from "@app/queries/agentic";
-import { agentsWriteScopes } from "@app/scopes";
-import { isSameSet } from "@app/utils/agentic";
-import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
+import { agenticAgentsWriteScopes } from "@app/scopes";
+import {
+  duplicateNameCheck,
+  getAxiosErrorMessage,
+  isSameSet,
+} from "@app/utils/utils";
 
 import { getAgentsUsingCollection } from "../skill-usage";
 
@@ -134,7 +137,7 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
 
   // Using a collection is stored on each agent, so the Agents field needs
   // agent write access. Without it nothing is sent.
-  const canManageAgents = useHasSomeScopes(agentsWriteScopes);
+  const canManageAgents = useHasSomeScopes(agenticAgentsWriteScopes);
   // Known after a fresh read, not from the cache alone: the save replaces
   // the whole set, so a stale start could undo someone else's change.
   const isAgentsKnown =

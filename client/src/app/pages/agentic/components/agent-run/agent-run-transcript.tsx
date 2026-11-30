@@ -23,14 +23,14 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import {
   AgentRunRecordingStatus,
-  ControllerRunPhase,
   RECORDING_SKIP_REASONS,
+  RunStatus,
   StageAgentRun,
   StageMessage,
   TranscriptEntry,
   isTerminalRunPhase,
 } from "@app/agentic";
-import { useFetchAgentRunTranscript } from "@app/queries/agentic-observability";
+import { useFetchAgentRunTranscript } from "@app/queries/agentic";
 
 import { SectionEmpty } from "../detail-section";
 
@@ -229,7 +229,7 @@ export interface AgentRunTranscriptProps {
    * Phase of the stage: drives how often the transcript refreshes, and a
    * stage that is not Running shows unfinished steps as "Not finished".
    */
-  phase: ControllerRunPhase;
+  phase: RunStatus;
   /**
    * Height of the whole view in pixels: the chat takes what the sentence
    * and any alert above it leave, and scrolls inside. Without one the chat

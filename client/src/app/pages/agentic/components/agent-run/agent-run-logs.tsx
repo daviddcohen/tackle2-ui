@@ -49,15 +49,8 @@ import sizingStyles from "@patternfly/react-styles/css/utilities/Sizing/sizing";
 import spacingStyles from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import {
-  AgentRunLogSource,
-  ControllerRunPhase,
-  StageAgentRun,
-} from "@app/agentic";
-import {
-  AgentRunContainerLog,
-  useAgentRunLogs,
-} from "@app/queries/agentic-observability";
+import { AgentRunLogSource, RunStatus, StageAgentRun } from "@app/agentic";
+import { AgentRunContainerLog, useAgentRunLogs } from "@app/queries/agentic";
 import { getAxiosErrorMessage } from "@app/utils/utils";
 
 import {
@@ -89,7 +82,7 @@ import { useBodyHeight } from "./use-body-height";
 
 export interface AgentRunLogsProps {
   agentRun: StageAgentRun;
-  phase: ControllerRunPhase;
+  phase: RunStatus;
   /** Height of the whole view in pixels; default: its parent's height. */
   height?: number;
   /**

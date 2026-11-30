@@ -9,13 +9,13 @@
  * agent run per application (`StageAgentRun.application`), and the UI
  * groups them by stage (`stageAgentRunsOf`).
  *
- * Shapes follow the real backend: usage uses the ADR 0021 field names
- * (agentic-controller PR 282), transcript entries are folded from recorded
+ * Shapes follow the real backend: usage uses the field names of the usage
+ * telemetry ADR (agentic-controller PR 282, open), transcript entries are folded from recorded
  * ACP frames, logs are read incrementally by byte offset like the observability
  * hub branch endpoint. docs/agentic-handoff.md (section 4) maps every field to its
  * source and says which sources are merged, proposed or hub branch only.
  */
-import { AgentTestRun, ControllerRunPhase, EntityId, HubRef } from "./types";
+import { AgentTestRun, EntityId, HubRef, RunStatus } from "./types";
 
 /**
  * State of an agent run's transcript recording (the hub branch recorder's
@@ -47,7 +47,8 @@ export const RECORDING_SKIP_REASONS = {
 export type AgentRunLogSource = "live" | "saved";
 
 /**
- * Token and context usage of one agent run. ADR 0021 field names. Every field
+ * Token and context usage of one agent run, in the field names of the usage
+ * telemetry ADR (agentic-controller PR 282, open). Every field
  * is optional: absent means "not reported", never zero. A provider that does
  * not meter context (goose on Bedrock reports `used: 0`) leaves
  * `contextUsed` absent.
@@ -89,7 +90,7 @@ export interface StageAgentRun {
    */
   application?: HubRef;
   /** This agent run's own phase (the stage's status is the aggregate). */
-  phase: ControllerRunPhase;
+  phase: RunStatus;
   /** Sandbox pod (`status.sandboxName`). */
   podName?: string;
   /** Pod containers with a log, in start order (`["skill-loader", "agent"]`). */
@@ -119,10 +120,10 @@ export const testRunAgentRun = (run: AgentTestRun): StageAgentRun => ({
   name: run.id,
   runId: "",
   stageId: "",
-  ...(run.application.id !== 0 ? { application: run.application } : {}),
+  ...(run.application != null ? { application: run.application } : {}),
   phase: run.phase,
   containers: [...AGENT_RUN_CONTAINERS],
-  ...(run.startedAt !== "" ? { startedAt: run.startedAt } : {}),
+  ...(run.startedAt != null ? { startedAt: run.startedAt } : {}),
 });
 
 /**
@@ -183,7 +184,7 @@ export const defaultStageAgentRun = (
  */
 export const stageAttentionApplications = (
   stageAgentRuns: readonly StageAgentRun[],
-  stageStatus: ControllerRunPhase | undefined,
+  stageStatus: RunStatus | undefined,
   applications: readonly HubRef[]
 ): HubRef[] =>
   stageStatus === "AwaitingApproval" || stageStatus === "Failed"

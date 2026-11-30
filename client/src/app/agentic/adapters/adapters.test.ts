@@ -451,15 +451,18 @@ describe("AgentRun -> Agent test run", () => {
     });
   });
 
-  it("falls back to APP_ID, then to an empty application", () => {
+  it("falls back to APP_ID, then leaves the application out", () => {
     const unlabeled = { ...testRun, metadata: { name: "ui-abc12" } };
     expect(toAgentTestRun(unlabeled).application).toEqual({
       id: 7,
       name: "#7",
     });
-    expect(
-      toAgentTestRun({ ...unlabeled, spec: { agentRef: "migrate" } })
-    ).toMatchObject({ application: { id: 0, name: "" }, phase: "Running" });
+    const bare = toAgentTestRun({
+      ...unlabeled,
+      spec: { agentRef: "migrate" },
+    });
+    expect(bare).not.toHaveProperty("application");
+    expect(bare).toMatchObject({ phase: "Running" });
   });
 
   it("tells test runs from workflow stage runs", () => {

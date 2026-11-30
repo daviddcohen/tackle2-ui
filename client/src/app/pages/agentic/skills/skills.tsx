@@ -9,8 +9,8 @@ import {
 } from "@patternfly/react-core";
 
 import { PageHeader } from "@app/components/PageHeader";
+import { DetailTabPanel } from "@app/components/entity-detail/entity-detail";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
-import { DetailTabPanel } from "@app/pages/agentic/entity-detail";
 
 import { SkillCollectionsTab } from "./components/skill-collections-tab";
 import { SkillsTab } from "./components/skills-tab";

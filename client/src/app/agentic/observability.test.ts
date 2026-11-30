@@ -10,7 +10,7 @@ import {
   stageAttentionApplications,
   testRunAgentRun,
 } from "./observability";
-import { ControllerRunPhase, HubRef } from "./types";
+import { HubRef, RunStatus } from "./types";
 
 const claims: HubRef = { id: 3, name: "Claims Processing" };
 const inventory: HubRef = { id: 8, name: "Inventory Service" };
@@ -19,7 +19,7 @@ const billing: HubRef = { id: 1, name: "Billing" };
 const agentRun = (
   stageId: string,
   application: HubRef | undefined,
-  phase: ControllerRunPhase
+  phase: RunStatus
 ): StageAgentRun => ({
   name: `run-1-${stageId}-${application?.id ?? "none"}`,
   runId: "1",
@@ -172,10 +172,8 @@ describe("testRunAgentRun", () => {
       id: "9001",
       name: "Test run #1",
       agent: { id: "1", name: "Migration Proposal Agent" },
-      application: { id: 0, name: "" },
       task: "Analyze the application.",
       phase: "Pending",
-      startedAt: "",
     });
     expect(shown.application).toBeUndefined();
     expect(shown.startedAt).toBeUndefined();

@@ -262,7 +262,7 @@ describe("agentic-controller default and sample objects", () => {
     expect(
       toCreateRunInput({
         agentId: testRun.agent.id,
-        applicationId: testRun.application.id,
+        applicationId: testRun.application?.id ?? 0,
         task: testRun.task,
         modelId: run.spec.gateway,
         targetBranch: "konveyor/migration",

@@ -12,10 +12,9 @@ import {
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
+import { planRunPath } from "@app/pages/agentic/paths";
 import { useStartApplicationMigrationsMutation } from "@app/queries/agentic";
 import { getAxiosErrorMessage } from "@app/utils/utils";
-
-import { planRunPath } from "./paths";
 
 /**
  * Starts migrations and shows what the server created: it opens the plan run

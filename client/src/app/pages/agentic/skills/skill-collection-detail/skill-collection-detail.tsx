@@ -29,21 +29,21 @@ import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { PageHeader } from "@app/components/PageHeader";
 import { ConditionalTableBody } from "@app/components/TableControls";
-import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import {
   EntityDetailActions,
   EntityDetailLoading,
   EntityDetailUnavailable,
-} from "@app/pages/agentic/entity-detail";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
+} from "@app/components/entity-detail/entity-detail";
+import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import {
   useDeleteSkillCollectionMutation,
   useFetchAgents,
-  useFetchGateways,
+  useFetchModels,
   useFetchSkillCollectionById,
   useFetchSkills,
 } from "@app/queries/agentic";
-import { skillCollectionsWriteScopes } from "@app/scopes";
+import { agenticSkillCollectionsWriteScopes } from "@app/scopes";
 import { getAxiosErrorMessage } from "@app/utils/utils";
 
 import {
@@ -67,7 +67,9 @@ const SkillCollectionDetail: React.FC = () => {
   const navigate = useNavigate();
   const { hash } = useLocation();
   const { pushNotification } = React.useContext(NotificationsContext);
-  const canManageCollections = useHasSomeScopes(skillCollectionsWriteScopes);
+  const canManageCollections = useHasSomeScopes(
+    agenticSkillCollectionsWriteScopes
+  );
 
   const { skillCollection, isLoading, fetchError, isNotFound, refetch } =
     useFetchSkillCollectionById(collectionId);
@@ -81,7 +83,7 @@ const SkillCollectionDetail: React.FC = () => {
     isLoading: isLoadingSkills,
     fetchError: skillsError,
   } = useFetchSkills();
-  const { gateways } = useFetchGateways();
+  const { models } = useFetchModels();
 
   const [isEditOpen, setIsEditOpen] = React.useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
@@ -118,7 +120,7 @@ const SkillCollectionDetail: React.FC = () => {
     [skills]
   );
   const providerOf = (agent: Agent) =>
-    gateways.find((gateway) => gateway.id === agent.model.id)?.provider.name;
+    models.find((gateway) => gateway.id === agent.model.id)?.provider.name;
 
   const { breadcrumbs, linkCrumbs } = useEntityBreadcrumbs(
     skillCollection?.name ?? t("agentic.entity.skillCollection"),

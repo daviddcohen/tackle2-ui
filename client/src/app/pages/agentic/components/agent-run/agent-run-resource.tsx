@@ -12,12 +12,12 @@ import codeEditorStyles from "@patternfly/react-styles/css/components/CodeEditor
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
 import "@app/components/simple-document-viewer/SimpleDocumentViewer.css";
-import { ControllerRunPhase, StageAgentRun } from "@app/agentic";
+import { RunStatus, StageAgentRun } from "@app/agentic";
 import type { AgentRun } from "@app/api/agentic/contract";
 import { LanguageToggle } from "@app/components/simple-document-viewer/LanguageToggle";
 import { RefreshControl } from "@app/components/simple-document-viewer/RefreshControl";
 import { useKeepEditorPlace } from "@app/components/simple-document-viewer/follow-tail";
-import { useFetchAgentRunResource } from "@app/queries/agentic-observability";
+import { useFetchAgentRunResource } from "@app/queries/agentic";
 
 import { LiveSentence } from "./live-status";
 import { useBodyHeight } from "./use-body-height";
@@ -40,7 +40,7 @@ const toResourceDocument = (resource: AgentRun, language: Language): string => {
 export interface AgentRunResourceProps {
   agentRun: StageAgentRun;
   /** The stage's status: the resource refreshes while the stage can change. */
-  phase: ControllerRunPhase;
+  phase: RunStatus;
   /**
    * Height of the whole view in pixels: the editor gets what the live
    * sentence and its header leave. Default: it fills its parent.

@@ -3,11 +3,15 @@
  * `/hub/agentic/workflows`).
  */
 import type * as Crd from "@app/api/agentic/contract";
-import { isOperatorManaged } from "@app/utils/agentic";
 
 import { MigrationPlan, MigrationPlanRequest, PlanStage } from "../types";
 
-import { toEntityId, toEntityRef, toResourceName } from "./common";
+import {
+  isOperatorManaged,
+  toEntityId,
+  toEntityRef,
+  toResourceName,
+} from "./common";
 
 const toStage = (stage: Crd.AgentWorkflowStage, index: number): PlanStage => ({
   id: stage.name,

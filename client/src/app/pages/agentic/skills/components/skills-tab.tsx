@@ -44,6 +44,10 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
+import {
+  deleteActionProps,
+  managedActionProps,
+} from "@app/components/action-props";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
@@ -52,8 +56,7 @@ import {
   useFetchSkillCollections,
   useFetchSkills,
 } from "@app/queries/agentic";
-import { skillsWriteScopes } from "@app/scopes";
-import { deleteActionProps, managedActionProps } from "@app/utils/agentic";
+import { agenticSkillsWriteScopes } from "@app/scopes";
 import {
   getAxiosErrorMessage,
   openModalAfterMenuClose,
@@ -75,7 +78,7 @@ const SOURCE_TYPES: SkillSourceType[] = ["inline", "git", "oci"];
 export const SkillsTab: React.FC = () => {
   const { t } = useTranslation();
   const { to } = useBreadcrumbs(t("sidebar.skills"), []);
-  const canManageSkills = useHasSomeScopes(skillsWriteScopes);
+  const canManageSkills = useHasSomeScopes(agenticSkillsWriteScopes);
   const { pushNotification } = React.useContext(NotificationsContext);
 
   const { skills, isFetching, fetchError, refetch } = useFetchSkills();

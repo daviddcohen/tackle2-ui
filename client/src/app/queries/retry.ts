@@ -1,6 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 
-import { isNotFoundError } from "./agentic";
+import { AGENTIC_QUERY_RETRY } from "./agentic-polling";
+
+export const isNotFoundError = (error: unknown) =>
+  isAxiosError(error) && error.response?.status === 404;
 
 /**
  * The query client's retry rule, except that a 404 is never retried: a
@@ -15,4 +19,14 @@ export const useRetryUnlessNotFound = () => {
     if (typeof fallback === "number") return failureCount < fallback;
     return fallback;
   };
+};
+
+/**
+ * The agentic queries' rule: retry a transient failure once, never a 4xx (a
+ * missing or forbidden resource does not appear by asking again).
+ */
+export const agenticRetry = (failureCount: number, error: unknown) => {
+  const status = isAxiosError(error) ? error.response?.status : undefined;
+  if (status != null && status >= 400 && status < 500) return false;
+  return failureCount < AGENTIC_QUERY_RETRY;
 };

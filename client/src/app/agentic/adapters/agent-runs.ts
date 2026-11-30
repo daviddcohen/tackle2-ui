@@ -6,7 +6,8 @@
  * AgentWorkflowRun names its stage's AgentRun in
  * `status.stages[].agentRunName`, and the AgentRun carries the application
  * (label `konveyor.io/application`, else env `APP_ID`). Usage comes from, in order:
- * 1. `status.usage`, the typed usage ADR 0021 proposes (PR 282, not merged);
+ * 1. `status.usage`, the typed usage agentic-controller PR 282 proposes
+ *    (`ProposedAgentRun`, not merged);
  * 2. `status.terminationData.usage`, what the harness writes at the end of
  *    the run today (merged: `turnsUsed`, `contextUsed`, `contextSize`, and a
  *    `cost` the harness never fills);
@@ -18,6 +19,7 @@
  */
 import type * as Crd from "@app/api/agentic/contract";
 import { isTerminalPhase } from "@app/api/agentic/contract";
+import type { ProposedAgentRun, RunUsage } from "@app/api/agentic/proposed";
 
 import {
   AGENT_RUN_CONTAINERS,
@@ -25,7 +27,7 @@ import {
   AgentRunUsage,
   StageAgentRun,
 } from "../observability";
-import { ControllerRunPhase, EntityId } from "../types";
+import { EntityId, RunStatus } from "../types";
 
 import { ApplicationNameIndex, toEntityId, toRunApplication } from "./common";
 
@@ -40,7 +42,7 @@ export interface StageAgentRunContext {
    * `AwaitingApproval`, which an AgentRun never is). Default: the AgentRun
    * phase.
    */
-  phase?: ControllerRunPhase;
+  phase?: RunStatus;
   /** The run's Gateway (`spec.gateway`), for `contextWindow` and model name. */
   gateway?: Crd.Gateway;
   /** Usage folded from the transcript or the live ACP session. */
@@ -70,8 +72,8 @@ const parseCost = (cost: string | undefined) => {
   return Number.isFinite(value) ? value : undefined;
 };
 
-/** ADR 0021 `status.usage`: every field optional, a reported zero count stays. */
-const fromTypedUsage = (usage: Crd.RunUsage): AgentRunUsage =>
+/** The proposed `status.usage`: every field optional, a reported zero count stays. */
+const fromTypedUsage = (usage: RunUsage): AgentRunUsage =>
   defined({
     contextUsed: tokens(usage.contextUsed),
     contextSize: tokens(usage.contextSize),
@@ -101,7 +103,7 @@ const fromTerminationUsage = (
  * Undefined when nothing at all is reported.
  */
 export const toAgentRunUsage = (
-  run: Crd.AgentRun,
+  run: ProposedAgentRun,
   {
     gateway,
     liveUsage,
@@ -137,7 +139,7 @@ export const toAgentRunUsage = (
 
 /** AgentRun (+ optional Gateway and live usage) -> stage agent run. */
 export const toStageAgentRun = (
-  run: Crd.AgentRun,
+  run: ProposedAgentRun,
   context: StageAgentRunContext
 ): StageAgentRun => {
   const { status } = run;

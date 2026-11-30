@@ -21,7 +21,7 @@ import {
 
 import { isAgenticEnabled } from "@app/Constants";
 import { DevPaths } from "@app/Paths";
-import type { Skill } from "@app/agentic";
+import { type Skill, attachedSkillIds } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { FilterSelectOptionProps } from "@app/components/FilterToolbar/FilterToolbar";
 import { MultiSelect } from "@app/components/FilterToolbar/components/MultiSelect";
@@ -34,9 +34,12 @@ import {
   useUpdateArchetypeSkillsMutation,
   useUpdateTargetProfileSkillsMutation,
 } from "@app/queries/agentic";
-import { skillsWriteScopes } from "@app/scopes";
-import { isSameSet } from "@app/utils/agentic";
-import { getAxiosErrorMessage, universalComparator } from "@app/utils/utils";
+import { agenticSkillsWriteScopes } from "@app/scopes";
+import {
+  getAxiosErrorMessage,
+  isSameSet,
+  universalComparator,
+} from "@app/utils/utils";
 
 import { PICKER_MENU_HEIGHT, PICKER_MENU_POPPER } from "./picker-menu";
 
@@ -85,22 +88,11 @@ export interface ManageSkillsModalProps {
  * Every placement uses it.
  */
 export const useCanManageSkills = () => {
-  const canWriteSkills = useHasSomeScopes(skillsWriteScopes);
+  const canWriteSkills = useHasSomeScopes(agenticSkillsWriteScopes);
   return isAgenticEnabled && canWriteSkills;
 };
 
 /** Ids of the skills attached to the target itself (server data). */
-const directSkillIds = (skills: Skill[], target: ManageSkillsTarget) =>
-  skills
-    .filter((skill) =>
-      skill.associations?.some(
-        (association) =>
-          association.scope === target.scope &&
-          association.resource.id === target.id
-      )
-    )
-    .map((skill) => skill.id);
-
 /** Inside a menu or a dialog: not where focus returns to. */
 const isTransient = (element: Element) =>
   element === document.body ||
@@ -295,7 +287,7 @@ const ManageSkillsDialog: React.FC<{
       <ManageSkillsForm
         target={target}
         skills={formSkills}
-        initialSkillIds={directSkillIds(formSkills, target)}
+        initialSkillIds={attachedSkillIds(formSkills, target)}
         isSaving={isSaving}
         onSave={save}
         onClose={onClose}

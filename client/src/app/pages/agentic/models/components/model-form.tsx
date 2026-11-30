@@ -31,12 +31,12 @@ import { NotificationsContext } from "@app/components/NotificationsContext";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { statusPresentation } from "@app/pages/agentic/components/agentic-status";
 import {
-  useCreateGatewayMutation,
+  useCreateModelMutation,
   useFetchAgents,
   useFetchAvailableModels,
-  useFetchGateways,
+  useFetchModels,
   useFetchProviders,
-  useUpdateGatewayMutation,
+  useUpdateModelMutation,
 } from "@app/queries/agentic";
 import { useFetchIdentities } from "@app/queries/identities";
 import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
@@ -64,7 +64,7 @@ interface ModelFormProps {
 export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
   const { t } = useTranslation();
   const { pushNotification } = React.useContext(NotificationsContext);
-  const { gateways } = useFetchGateways();
+  const { models } = useFetchModels();
   const { providers } = useFetchProviders();
   const { identities, isSuccess: isIdentitiesLoaded } = useFetchIdentities();
   const credentialsLink = useLinkComponent(AdminPaths.identities);
@@ -150,10 +150,14 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
     });
   };
 
-  const { mutate: createModel, isPending: isCreating } =
-    useCreateGatewayMutation(onSuccess, onError);
-  const { mutate: updateModel, isPending: isUpdating } =
-    useUpdateGatewayMutation(onSuccess, onError);
+  const { mutate: createModel, isPending: isCreating } = useCreateModelMutation(
+    onSuccess,
+    onError
+  );
+  const { mutate: updateModel, isPending: isUpdating } = useUpdateModelMutation(
+    onSuccess,
+    onError
+  );
   const isSaving = isCreating || isUpdating;
 
   const validationSchema = object().shape({
@@ -164,8 +168,7 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
       .test(
         "Duplicate name",
         t("agentic.model.validation.nameDuplicate"),
-        (value) =>
-          duplicateNameCheck(gateways || [], model || null, value || "")
+        (value) => duplicateNameCheck(models || [], model || null, value || "")
       ),
     description: string().trim().max(500),
     providerId: string()
