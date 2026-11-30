@@ -1,7 +1,8 @@
-import { StageRun } from "@app/agentic";
+import { PlanRun, StageRun } from "@app/agentic";
 import {
   agenticError,
   recordAgenticWrites,
+  stubAgentic,
 } from "@app/test-config/agentic-stubs";
 import {
   act,
@@ -25,6 +26,23 @@ const stageRun: StageRun = {
   order: 1,
   status: "AwaitingApproval",
 };
+
+// The run whose stage waits: approving reads it to find what waits.
+const planRun: PlanRun = {
+  id: "2",
+  name: "Run #2",
+  planId: "1",
+  planName: "Plan",
+  applications: [{ id: 1, name: "Customer Management" }],
+  status: "AwaitingApproval",
+  targetBranch: "main",
+  startedAt: "2026-11-10T10:00:00Z",
+  stageRuns: [{ ...stageRun, startedAt: "2026-11-10T10:00:00Z" }],
+};
+
+beforeEach(() => {
+  stubAgentic(server, { planRuns: [planRun] });
+});
 
 describe("useApproveStage", () => {
   it("approves the stage and says so by its name", async () => {

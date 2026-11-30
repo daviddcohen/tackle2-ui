@@ -40,6 +40,7 @@ const log = (overrides: Partial<LogResult> = {}): LogResult => ({
   isLoading: false,
   error: null,
   isNotFound: false,
+  isUnavailable: false,
   lastUpdatedAt: Date.now(),
   refetch: jest.fn(),
   ...overrides,

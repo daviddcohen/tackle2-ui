@@ -169,17 +169,21 @@ describe("MigrationPlansPage", () => {
   it("says Not assigned when no target profile uses the plan, Unavailable when unknown", async () => {
     useEndpoints({
       plans: [
-        { ...basePlan, migrationPaths: undefined },
         { ...basePlan, id: "3", name: "No profiles", migrationPaths: [] },
       ],
     });
-    renderList();
+    const { unmount } = renderList();
     const none = await row("No profiles");
     expect(
       within(none).getByText("agentic.execution.notAssigned")
     ).toBeInTheDocument();
     expect(within(none).getAllByRole("link")).toHaveLength(1);
-    // Not reported (the real backend): unknown, never "Not assigned".
+    unmount();
+
+    // Not reported (the real backend): unknown, never "Not assigned". The
+    // Hub reports the target profiles of every plan or of none.
+    useEndpoints({ plans: [{ ...basePlan, migrationPaths: undefined }] });
+    renderList();
     const unknown = await row("Java EE to Quarkus");
     expect(
       within(unknown).getByText("agentic.common.unavailable")
@@ -571,8 +575,6 @@ describe("MigrationPlansPage", () => {
           ],
         },
         { ...basePlan, id: "3", name: "Draft plan", migrationPaths: [] },
-        // Target profiles not reported: unknown, in no option.
-        { ...basePlan, id: "5", name: "Unreported", migrationPaths: undefined },
         {
           ...basePlan,
           id: "4",
@@ -591,19 +593,22 @@ describe("MigrationPlansPage", () => {
         },
       ],
     });
-    renderList();
+    const { unmount } = renderList();
     await row("Java EE to Quarkus");
     // The category toggle, not the Name column's sort button.
-    const categories = screen
-      .getAllByRole("button", { name: "terms.name" })
-      .find((button) => button.getAttribute("aria-haspopup") === "menu");
-    await user.click(categories as HTMLElement);
-    await user.click(
-      await screen.findByRole("menuitem", { name: "terms.archetype" })
-    );
-    await user.click(screen.getByRole("combobox"));
+    const filterByArchetype = async () => {
+      const categories = screen
+        .getAllByRole("button", { name: "terms.name" })
+        .find((button) => button.getAttribute("aria-haspopup") === "menu");
+      await user.click(categories as HTMLElement);
+      await user.click(
+        await screen.findByRole("menuitem", { name: "terms.archetype" })
+      );
+      await user.click(screen.getByRole("combobox"));
+      return screen.getAllByRole("menuitem");
+    };
     // Only archetypes whose target profiles use a listed plan.
-    const options = screen.getAllByRole("menuitem");
+    const options = await filterByArchetype();
     expect(options.map((option) => option.textContent?.trim())).toEqual([
       "Java EE Application",
       "Spring Boot Application",
@@ -625,7 +630,6 @@ describe("MigrationPlansPage", () => {
     expect(
       screen.queryByRole("link", { name: "Java lift and shift" })
     ).toBeNull();
-    expect(screen.queryByRole("link", { name: "Unreported" })).toBeNull();
     await user.click(within(options[2]).getByRole("checkbox"));
     await user.click(within(options[1]).getByRole("checkbox"));
     await waitFor(() =>
@@ -638,7 +642,25 @@ describe("MigrationPlansPage", () => {
     expect(
       screen.queryByRole("link", { name: "Java EE to Quarkus" })
     ).toBeNull();
-    expect(screen.queryByRole("link", { name: "Unreported" })).toBeNull();
+    unmount();
+
+    // Target profiles not reported (the Hub reports every plan's or none):
+    // unknown, in no option.
+    useEndpoints({
+      plans: [
+        { ...basePlan, id: "5", name: "Unreported", migrationPaths: undefined },
+      ],
+    });
+    renderList();
+    await row("Unreported");
+    const unknownOptions = await filterByArchetype();
+    expect(unknownOptions.map((option) => option.textContent?.trim())).toEqual([
+      "agentic.execution.notAssigned",
+    ]);
+    await user.click(within(unknownOptions[0]).getByRole("checkbox"));
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Unreported" })).toBeNull()
+    );
   });
 
   it("disables Edit and Delete of a plan managed by Konveyor", async () => {

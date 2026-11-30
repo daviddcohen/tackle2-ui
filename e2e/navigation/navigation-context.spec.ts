@@ -41,7 +41,7 @@ test("deep application, run, skill and association journeys retain tabs, survive
 }) => {
   await openView(page, "/applications/1?tab=plan-runs");
   await page.locator(`main a[href^="/plan-runs/"]`).first().click();
-  await expect(page).toHaveURL(/\/plan-runs\/\d+/);
+  await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
   const runURL = page.url();
   // A skill shows in each Skills by stage group that gets it: open the first.
   await page
@@ -112,6 +112,11 @@ test("tabs, table filters, reloads and sidebar navigation have explicit context 
   });
   await expect(crumbItems(page)).toHaveCount(3);
   await expect(agentCrumb).toBeVisible();
+  // That stage is in a run on several applications: once its agent runs
+  // load, the page writes the default application to the URL with a history
+  // replace. Chromium drops the history state of a reload that overlaps such
+  // a write, so the reload waits for it.
+  await expect(page).toHaveURL(/[?&]application=\d+/);
   // The trail lives in history state, so a reload (here into another mock
   // world) keeps it.
   await setWorld(page, { ...state, scenario: "failed" });
@@ -286,7 +291,7 @@ test("launching a migration returns to Inventory from the new run's trail", asyn
     .getByRole("button", { name: "Run on 1 application", exact: true })
     .click();
   await expect(page).toHaveURL((url) =>
-    /^\/plan-runs\/\d+$/.test(url.pathname)
+    /^\/plan-runs\/[^/]+$/.test(url.pathname)
   );
   await breadcrumb(page)
     .getByRole("link", { name: "Application inventory", exact: true })

@@ -10,6 +10,7 @@ import {
   recordedUpdate,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { act, renderHook, waitFor } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -314,6 +315,40 @@ describe("useAgentRunLog", () => {
     await waitFor(() => expect(missing.result.current.error).toBeTruthy());
     expect(missing.result.current.isNotFound).toBe(true);
     expect(missing.result.current.lines).toEqual([]);
+  });
+
+  it("reads no log or transcript while the server serves neither", async () => {
+    withCapabilities({ agentRunLogs: false, agentRunTranscript: false });
+    const requests = serveLogs({ agent: "x\n" });
+    const transcripts: string[] = [];
+    stubAgentic(server, {
+      agentRunTranscripts: ({ name }) => {
+        transcripts.push(name);
+        return { status: "recording", lines: [] };
+      },
+    });
+    const log = renderHook(() =>
+      useAgentRunLog("run-1-migrate", "agent", "Running")
+    );
+    const transcript = renderHook(() =>
+      useFetchAgentRunTranscript("run-1-migrate", "Running")
+    );
+    expect(log.result.current).toMatchObject({
+      isUnavailable: true,
+      isLoading: false,
+      isNotFound: false,
+      error: null,
+      lines: [],
+    });
+    expect(transcript.result.current).toMatchObject({
+      isUnavailable: true,
+      isLoading: false,
+      transcript: undefined,
+    });
+    expect(transcript.result.current.fetchError).toBeNull();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(requests).toEqual([]);
+    expect(transcripts).toEqual([]);
   });
 
   it("does not fetch without a name or container", () => {

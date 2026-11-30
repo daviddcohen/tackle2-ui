@@ -3,6 +3,7 @@ import { AxiosError } from "axios";
 import type {
   Agent,
   AgentTestRun,
+  ApplicationMigrationView,
   PlanRun,
   ResolvePlanSkillsRequest,
   Skill,
@@ -64,6 +65,55 @@ const skill = (
   content: "",
   ...extra,
 });
+
+const t = ((key: string) => key) as never;
+
+const planRun = (id: string, planId: string): PlanRun => ({
+  id,
+  name: `Run ${id}`,
+  planId,
+  planName: `Plan ${planId}`,
+  applications: [{ id: Number(id), name: `app-${id}` }],
+  status: "Running",
+  targetBranch: "main",
+  startedAt: "2026-11-10T10:00:00Z",
+  stageRuns: [
+    {
+      stageId: "a",
+      name: "Migrate",
+      agent: { id: "7", name: "A" },
+      instructions: "",
+      requiresApproval: false,
+      order: 0,
+      status: "Running",
+      startedAt: "2026-11-10T10:00:00Z",
+    },
+  ],
+});
+
+const stageAgentRun = (name: string, runId: string): StageAgentRun => ({
+  name,
+  runId,
+  stageId: "a",
+  application: { id: Number(runId), name: `app-${runId}` },
+  phase: "Running",
+  containers: ["skill-loader", "agent"],
+});
+
+const testRun = (id: string, agent: { id: string; name: string }) =>
+  ({
+    id,
+    name: `test-${id}`,
+    agent,
+    task: "Try it.",
+    phase: "Succeeded",
+  }) satisfies AgentTestRun;
+
+const migration: ApplicationMigrationView = {
+  configured: true,
+  intervention: "none",
+  stages: [],
+};
 
 const statusOf = async (request: Promise<unknown>) => {
   try {
@@ -135,22 +185,16 @@ describe("stubAgentic", () => {
 
   it("filters lists by what the request asks for", async () => {
     stubAgentic(server, {
-      planRuns: [
-        { id: "1", planId: "1" },
-        { id: "2", planId: "2" },
-      ] as PlanRun[],
+      planRuns: [planRun("1", "1"), planRun("2", "2")],
       agentTestRuns: [
-        { id: "1", agent: { id: "7", name: "A" } },
-        { id: "2", agent: { id: "8", name: "B" } },
-      ] as AgentTestRun[],
+        testRun("1", { id: "7", name: "A" }),
+        testRun("2", { id: "8", name: "B" }),
+      ],
       stageAgentRuns: [
-        { name: "run-1-a", runId: "1" },
-        { name: "run-2-a", runId: "2" },
-      ] as StageAgentRun[],
-      applicationMigrations: {
-        1: { applicationId: 1 },
-        2: { applicationId: 2 },
-      } as never,
+        stageAgentRun("run-1-a", "1"),
+        stageAgentRun("run-2-a", "2"),
+      ],
+      applicationMigrations: { 1: migration, 2: migration },
     });
     expect((await getPlanRuns("2")).map(({ id }) => id)).toEqual(["2"]);
     expect((await getPlanRuns()).map(({ id }) => id)).toEqual(["1", "2"]);
@@ -158,7 +202,7 @@ describe("stubAgentic", () => {
     expect((await getPlanRunAgentRuns("1")).map(({ name }) => name)).toEqual([
       "run-1-a",
     ]);
-    expect(Object.keys(await getApplicationMigrations([2]))).toEqual(["2"]);
+    expect(Object.keys(await getApplicationMigrations([2], t))).toEqual(["2"]);
   });
 
   it("calls a fixture function per request with what it asks", async () => {
@@ -199,7 +243,7 @@ describe("stubAgentic", () => {
   it("overrides the groups a later call names, and only those", async () => {
     stubAgentic(server, {
       agents: [agent("1", "A")],
-      planRuns: [{ id: "1", planId: "1" }] as PlanRun[],
+      planRuns: [planRun("1", "1")],
     });
     stubAgentic(server, { agents: [] });
     expect(await getAgents()).toEqual([]);
@@ -257,18 +301,25 @@ describe("stubAgentic", () => {
 
   it("serves a log from the byte offset asked for, and 404 for a container without one", async () => {
     stubAgentic(server, {
-      agentRunLogs: { agent: { text: "é\nok\n", complete: true } },
+      agentRunLogs: {
+        agent: { text: "é\nok\n", complete: true },
+        "skill-loader": { text: "loading\n" },
+      },
     });
+    // A complete log is the saved one: the run ended.
     expect(await getAgentRunLog({ name: "run-1", container: "agent" })).toEqual(
       {
         container: "agent",
-        source: "live",
+        source: "saved",
         offset: 0,
         nextOffset: 6,
         text: "é\nok\n",
         complete: true,
       }
     );
+    expect(
+      await getAgentRunLog({ name: "run-1", container: "skill-loader" })
+    ).toMatchObject({ source: "live", complete: false });
     expect(
       await getAgentRunLog({ name: "run-1", container: "agent", offset: 3 })
     ).toMatchObject({ offset: 3, nextOffset: 6, text: "ok\n" });

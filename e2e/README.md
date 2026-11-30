@@ -38,6 +38,21 @@ npx playwright install firefox webkit   # first time only
 PLAYWRIGHT_ALL_BROWSERS=true npm run test:e2e:mock -- --grep @smoke
 ```
 
+### Hub routes only
+
+`MOCK=stub` serves the proposed routes too, so every proposed capability is
+on. `execution-plane/inventory-composed-migrations.spec.ts` covers the
+inventory as today's Hub serves it (`applicationMigrations` off, the views
+composed on the client) and runs only against a mock that serves the Hub's
+own routes; the whole suite skips it otherwise:
+
+```bash
+MOCK=stub=agentic,applications,archetypes,assessments,questionnaires,stakeholders,platforms,dev-support \
+  AUTH_REQUIRED=false npm run start:dev -w client -- --port 7016
+PLAYWRIGHT_HUB_ROUTES_ONLY=true PLAYWRIGHT_BASE_URL=http://127.0.0.1:7016 \
+  npm run test:e2e:mock -- e2e/execution-plane/inventory-composed-migrations.spec.ts
+```
+
 Failures keep a screenshot, a trace and the error context under
 `test-results/playwright/`; open a trace with
 `npx playwright show-trace <path>/trace.zip`.

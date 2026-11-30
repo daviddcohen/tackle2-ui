@@ -199,8 +199,9 @@ const useNewEntriesAnnouncement = (count: number, isFollowed: boolean) => {
 };
 
 /**
- * The stage's own messages (`StageRun.messages`, from the live ACP session)
- * as transcript messages, for a stage the recorder did not record.
+ * The agent run's own messages (`StageAgentRun.liveMessages`, from the live
+ * ACP session) as transcript messages, for a stage the recorder did not
+ * record.
  */
 const stageMessageEntries = (
   messages: readonly StageMessage[]

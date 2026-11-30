@@ -11,9 +11,11 @@ import { db, resetAgenticDb } from "./db";
 import {
   PENDING_MS,
   STAGE_MS,
+  WorkflowRunStartInput,
   approveStage,
   getApplicationMigrations,
   getPlanRun,
+  listMigrationPaths,
   listPlanRuns,
   planImpact,
   portfolioApplications,
@@ -21,11 +23,12 @@ import {
   resolveRunSkills,
   runPhases,
   seedPicksFor,
-  startApplicationMigrations,
+  startWorkflowRun,
 } from "./execution";
 import { mockMigrationPlans } from "./fixtures";
 import { MockScenario, setMockWorld } from "./mock-world";
 import { defaultPathOf, pathsUsingPlan } from "./skill-resolution";
+import { startMigrations } from "./test-support";
 
 const portfolioApplication = (id: number) =>
   portfolioApplications().find((application) => application.id === id)!;
@@ -199,7 +202,7 @@ describe("seeded worlds", () => {
   it("records the picked target profile on a started run, none for a null pick or a plan no target profile of the application uses", () => {
     const {
       planRuns: [picked],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [1],
       planSelection: "recommended",
       targetBranch: "main",
@@ -216,7 +219,7 @@ describe("seeded worlds", () => {
     // target profile; an explicit null pick is recorded as none too.
     const {
       planRuns: [single],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [2, 15],
       planSelection: "single",
       planId: "1",
@@ -236,18 +239,26 @@ describe("seeded worlds", () => {
   });
 
   it("asks for a target profile when a Java EE application starts on its own plan, then runs the picked path", () => {
+    // Customer Management has two target profiles with a plan (Quarkus 3.x,
+    // OpenJDK 21 on OpenShift): the migration paths say so, and the client
+    // asks for a pick before it starts anything.
+    expect(
+      listMigrationPaths()
+        .filter(({ applications }) => applications.some(({ id }) => id === 1))
+        .filter(({ workflow }) => workflow != null)
+        .map(({ targetProfile }) => targetProfile.name)
+    ).toEqual(["OpenJDK 21 on OpenShift", "Quarkus 3.x"]);
     expect(() =>
-      startApplicationMigrations({
+      startMigrations({
         applicationIds: [1],
         planSelection: "recommended",
         targetBranch: "main",
       })
-    ).toThrow(
-      "Customer Management has several target profiles with a migration plan (Quarkus 3.x, OpenJDK 21 on OpenShift). Pick the target profile it runs on."
-    );
+    ).toThrow("needsPick (application 1)");
+    expect(listPlanRuns()).toHaveLength(7);
     const {
       planRuns: [ref],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [1],
       planSelection: "recommended",
       targetBranch: "main",
@@ -298,7 +309,7 @@ describe("seeded worlds", () => {
   });
 
   it("re-seeds when the scenario changes", () => {
-    startApplicationMigrations({
+    startMigrations({
       applicationIds: [1],
       planSelection: "single",
       planId: "1",
@@ -318,7 +329,7 @@ describe("timed progression of started runs", () => {
     db.executionPolicy = { interactionMode: "unattended" };
     const {
       planRuns: [ref],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [1],
       planSelection: "single",
       planId: "1",
@@ -351,7 +362,7 @@ describe("timed progression of started runs", () => {
     expect(db.executionPolicy.interactionMode).toBe("interactive");
     const {
       planRuns: [ref],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [1],
       planSelection: "single",
       planId: "1",
@@ -375,7 +386,7 @@ describe("timed progression of started runs", () => {
   it("gives each application its own commits in a started run on several applications", () => {
     const {
       planRuns: [ref],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [1, 2],
       planSelection: "single",
       planId: "1",
@@ -433,7 +444,7 @@ describe("timed progression of started runs", () => {
       });
     const {
       planRuns: [ref],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [1, 2],
       planSelection: "single",
       planId: "1",
@@ -458,7 +469,7 @@ describe("timed progression of started runs", () => {
   it("snapshots the Plan's stages, so later Plan edits do not change the run", () => {
     const {
       planRuns: [ref],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [1],
       planSelection: "single",
       planId: "1",
@@ -586,7 +597,7 @@ describe("Plan resolution", () => {
   });
 
   it("starts each application on its own plan with recommended plans", () => {
-    const { planRuns } = startApplicationMigrations({
+    const { planRuns } = startMigrations({
       applicationIds: [4, 15],
       planSelection: "recommended",
       targetBranch: "main",
@@ -599,9 +610,10 @@ describe("Plan resolution", () => {
       [defaultPathOf(portfolioApplication(4))!.plan!.id, [4]],
       [defaultPathOf(portfolioApplication(15))!.plan!.id, [15]],
     ]);
-    runs.forEach((run) => {
-      expect(run.name).toBe(`Run #${run.id}: ${run.planName}`);
-    });
+    // Numbered after the seven seeded runs, in start order.
+    expect(runs.map((run) => run.name)).toEqual(
+      runs.map((run, index) => `Run #${8 + index}: ${run.planName}`)
+    );
   });
 
   it("ignores a new Plan until a target profile uses it", () => {
@@ -715,7 +727,7 @@ describe("skill exclusions", () => {
   const startRun = () => {
     const {
       planRuns: [ref],
-    } = startApplicationMigrations({
+    } = startMigrations({
       applicationIds: [APPLICATION_ID],
       planSelection: "recommended",
       targetBranch: "main",
@@ -884,7 +896,7 @@ describe("run choices: target profile picks and run exclusions", () => {
   };
 
   const start = (overrides: Record<string, unknown>) =>
-    startApplicationMigrations({
+    startMigrations({
       applicationIds: [1],
       planSelection: "recommended",
       targetBranch: "main",
@@ -937,10 +949,8 @@ describe("run choices: target profile picks and run exclusions", () => {
 
   it("refuses a recommended start without a pick when several paths have a plan", () => {
     assignSecondPlan();
-    expect(statusOf(() => start({}))).toBe(409);
-    expect(() => start({})).toThrow(
-      /Customer Management has several target profiles with a migration plan .*Pick the target profile it runs on/
-    );
+    expect(() => start({})).toThrow("needsPick (application 1)");
+    expect(listPlanRuns()).toHaveLength(7);
     // A pick settles it.
     const {
       planRuns: [ref],
@@ -965,11 +975,8 @@ describe("run choices: target profile picks and run exclusions", () => {
     // above keeps Customer Management busy.)
     resetExecutionWorld();
     assignPlanToTargetProfile(1, SECOND.id, { planId: "1" });
-    expect(
-      statusOf(() => start({ planSelection: "single", planId: "1" }))
-    ).toBe(409);
     expect(() => start({ planSelection: "single", planId: "1" })).toThrow(
-      /Customer Management has several target profiles that use Java EE to Quarkus/
+      "needsPick (application 1)"
     );
     const {
       planRuns: [picked],
@@ -1008,29 +1015,40 @@ describe("run choices: target profile picks and run exclusions", () => {
   });
 
   it("refuses picks the application cannot run on", () => {
-    const pick = (targetProfile: unknown, application = { id: 1 }) => ({
-      targetProfiles: [{ application, targetProfile }],
+    const pick = (targetProfile: { id: number } | null) => ({
+      targetProfiles: [{ application: { id: 1 }, targetProfile }],
     });
-    // No plan is assigned to the second profile yet.
-    expect(statusOf(() => start(pick({ id: SECOND.id })))).toBe(409);
-    // Quarkus 3.x of Spring Boot Application: not one of its archetypes.
-    expect(statusOf(() => start(pick({ id: 21 })))).toBe(400);
-    expect(statusOf(() => start(pick(null)))).toBe(400);
-    expect(statusOf(() => start(pick({ id: 11 }, { id: 2 })))).toBe(400);
-    expect(
-      statusOf(() =>
-        start({
-          targetProfiles: [
-            { application: { id: 1 }, targetProfile: { id: 11 } },
-            { application: { id: 1 }, targetProfile: { id: 11 } },
-          ],
-        })
-      )
-    ).toBe(400);
-    expect(
-      statusOf(() => start({ targetProfiles: [{ application: { id: 1 } }] }))
-    ).toBe(400);
+    // The client finds no plan to run: the second profile has none yet,
+    // Quarkus 3.x of Spring Boot Application is not a path of the
+    // application, and a recommended start needs a profile.
+    expect(() => start(pick({ id: SECOND.id }))).toThrow(
+      "noPlan (application 1)"
+    );
+    expect(() => start(pick({ id: 21 }))).toThrow("noPlan (application 1)");
+    expect(() => start(pick(null))).toThrow("noPlan (application 1)");
     expect(listPlanRuns()).toHaveLength(7);
+
+    // A workflow run posted as is: the mock checks the pick, the
+    // application, the workflow and the run it joins.
+    const post = (input: Partial<WorkflowRunStartInput>) => () =>
+      startWorkflowRun({
+        planRunId: "checked",
+        name: "checked-1",
+        planId: "1",
+        applicationId: 1,
+        targetBranch: "main",
+        ...input,
+      });
+    expect(statusOf(post({ targetProfileId: 21 }))).toBe(400);
+    expect(statusOf(post({ applicationId: 9999 }))).toBe(400);
+    expect(statusOf(post({ planId: "9999" }))).toBe(404);
+    expect(listPlanRuns()).toHaveLength(7);
+    post({ targetProfileId: 11 })();
+    expect(statusOf(post({ name: "checked-2" }))).toBe(400);
+    expect(
+      statusOf(post({ name: "checked-2", applicationId: 2, planId: "3" }))
+    ).toBe(400);
+    expect(getPlanRun("checked").applications.map(({ id }) => id)).toEqual([1]);
   });
 
   it("excludes a run's skills for every origin and records the ones its snapshot lists", () => {
@@ -1041,12 +1059,13 @@ describe("run choices: target profile picks and run exclusions", () => {
         resource: { id: 1, name: "Customer Management" },
       });
     const planId = getApplicationMigrations([1])[1].plan!.id;
-    // An exclusion for a plan the request does not run.
-    expect(
-      statusOf(() =>
-        start({ excludedSkills: [{ plan: { id: "6" }, skills: [] }] })
-      )
-    ).toBe(400);
+    // An exclusion for a plan the request does not run is not sent.
+    const {
+      planRuns: [other],
+    } = start({
+      excludedSkills: [{ plan: { id: "6" }, skills: [{ id: "6" }] }],
+    });
+    expect(getPlanRun(other.id)).not.toHaveProperty("excludedSkills");
     const {
       planRuns: [ref],
     } = start({

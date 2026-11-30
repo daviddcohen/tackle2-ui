@@ -575,7 +575,10 @@ describe("PlanRunDetail", () => {
   });
 
   it("offers Run migration plan on a failed run only with the scope", async () => {
+    // On one application: the Hub reads a failure from the stage's agent
+    // run, which on several would name the application that failed.
     const failed = run({
+      applications: [{ id: 1, name: "Customer Management" }],
       status: "Failed",
       stageRuns: [
         stage(1, "Prepare proposal", "Failed", { output: "Error: boom" }),

@@ -236,16 +236,14 @@ export const isCommitOf = (
   commit.application.id === applicationId;
 
 /**
- * When a stage awaiting approval stopped: its agent's last message. A
- * `StageRun` has no completion time until it is approved, but the waiting
- * is not the agent's work, so its clock stops there.
+ * When a stage awaiting approval stopped (`awaitingSince`). A `StageRun`
+ * has no completion time until it is approved, but the waiting is not the
+ * agent's work, so its clock stops there.
  */
-const awaitingSince = (stageRun?: Pick<StageRun, "messages">) => {
-  const times = (stageRun?.messages ?? [])
-    .filter((message) => message.role === "agent")
-    .map((message) => Date.parse(message.timestamp));
-  return times.length > 0 ? Math.max(...times) : Number.NaN;
-};
+const awaitingSince = (stageRun?: Pick<StageRun, "awaitingSince">) =>
+  stageRun?.awaitingSince != null
+    ? Date.parse(stageRun.awaitingSince)
+    : Number.NaN;
 
 /** Seconds from `startedAt` to `end`, or undefined when either is unknown. */
 const secondsBetween = (startedAt: string | undefined, end: number) => {
@@ -274,13 +272,16 @@ const clockEnd = (
 
 /**
  * Seconds a stage has taken: from start to completion, or to
- * now while it is running. A stage awaiting approval stops at its agent's
- * last message. Undefined while Pending, for a finished stage without a
- * completion time and for an awaiting stage without messages. `StageRun`
+ * now while it is running. A stage awaiting approval stops when it began
+ * to wait. Undefined while Pending, for a finished stage without a
+ * completion time and for an awaiting stage that does not say since when. `StageRun`
  * carries no duration field; this is the one place it is derived.
  */
 export function stageRunDurationSeconds(
-  stageRun: Pick<StageRun, "status" | "startedAt" | "completedAt" | "messages">,
+  stageRun: Pick<
+    StageRun,
+    "status" | "startedAt" | "completedAt" | "awaitingSince"
+  >,
   now: number = Date.now()
 ): number | undefined {
   if (stageRun.status === "Pending") return undefined;
@@ -296,12 +297,12 @@ export function stageRunDurationSeconds(
  * stage stopped, so the wait for a decision does not count. Undefined while
  * Pending (a pending run's `startedAt` is not a start; see
  * docs/agentic-handoff.md), for a finished run without a completion time and
- * for an awaiting run whose stage has no messages. `PlanRun` carries no
+ * for an awaiting run whose stage does not say since when it waits. `PlanRun` carries no
  * duration field; this is the one place it is derived.
  */
 export function planRunDurationSeconds(
   planRun: Pick<PlanRun, "status" | "startedAt" | "completedAt"> & {
-    stageRuns: Pick<StageRun, "status" | "messages">[];
+    stageRuns: Pick<StageRun, "status" | "awaitingSince">[];
   },
   now: number = Date.now()
 ): number | undefined {

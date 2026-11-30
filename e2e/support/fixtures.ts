@@ -15,6 +15,9 @@ const IGNORED_CONSOLE = [
   /hot-update/,
   // React Router 6 announces v7 behaviour changes in development builds only.
   /React Router Future Flag Warning/,
+  // MSW holds one listener per mocked response until it is sent, to log it,
+  // and warns past ten: the agentic pages read more Hub resources at once.
+  /\d+ response:mocked listeners added/,
 ];
 
 export interface Diagnostics {

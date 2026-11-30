@@ -168,18 +168,7 @@ const awaiting = run(
     stage(1, "Prepare proposal", "AwaitingApproval", {
       requiresApproval: true,
       startedAt: "2026-11-10T10:06:00Z",
-      messages: [
-        {
-          role: "agent",
-          content: "Analysis complete.",
-          timestamp: "2026-11-10T10:15:00Z",
-        },
-        {
-          role: "user",
-          content: "Looks good.",
-          timestamp: "2026-11-10T10:16:00Z",
-        },
-      ],
+      awaitingSince: "2026-11-10T10:15:00Z",
       commits: [
         {
           hash: "007a69cafe",
@@ -696,7 +685,23 @@ describe("StageRunDetail", () => {
         skipReason: "approve mode",
       };
       useRun(awaiting);
-      useAgentRuns([agentRunOf("1", { phase: "AwaitingApproval" })]);
+      useAgentRuns([
+        agentRunOf("1", {
+          phase: "AwaitingApproval",
+          liveMessages: [
+            {
+              role: "agent",
+              content: "Analysis complete.",
+              timestamp: "2026-11-10T10:15:00Z",
+            },
+            {
+              role: "user",
+              content: "Looks good.",
+              timestamp: "2026-11-10T10:16:00Z",
+            },
+          ],
+        }),
+      ]);
       renderStage("1", "?tab=transcript");
       expect(await screen.findByText("Analysis complete.")).toBeVisible();
       expect(screen.getByText("Looks good.")).toBeVisible();
@@ -894,7 +899,16 @@ describe("StageRunDetail", () => {
     it("offers a retry when the resource cannot be read", async () => {
       useRun(running);
       useAgentRuns([agentRunOf("1")]);
-      stubAgenticError(server, "agentRunResources", 403);
+      // On the Hub the agent runs and the resource are one route: the agent
+      // runs read it first, and only the view's own read fails.
+      let listed = false;
+      stubAgentic(server, {
+        agentRunResources: ({ name }) => {
+          if (listed) return agenticError(403);
+          listed = true;
+          return resourceOf(name);
+        },
+      });
       renderStage("1", "?tab=yaml");
       expect(
         await screen.findByText("The YAML could not be loaded.")

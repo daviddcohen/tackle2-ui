@@ -25,23 +25,6 @@ import { server } from "@mocks/server";
 
 import { PlanWizard } from "./plan-wizard";
 
-// A create fails classified, as the Hub's calls do (hubCall). Plan calls are
-// not classified yet; drop this once they are.
-jest.mock("@app/api/rest/agentic/plans", () => {
-  const actual = jest.requireActual<
-    typeof import("@app/api/rest/agentic/plans")
-  >("@app/api/rest/agentic/plans");
-  const { hubCall } = jest.requireActual<
-    typeof import("@app/api/rest/agentic/errors")
-  >("@app/api/rest/agentic/errors");
-  return {
-    ...actual,
-    createMigrationPlan: (
-      request: Parameters<typeof actual.createMigrationPlan>[0]
-    ) => hubCall(() => actual.createMigrationPlan(request)),
-  };
-});
-
 const agents = [
   {
     id: "1",

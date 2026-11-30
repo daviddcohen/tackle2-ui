@@ -365,9 +365,7 @@ test.describe("Refresh stops on a finished stage", () => {
     page.on("request", (request) => {
       if (
         request.method() === "GET" &&
-        /\/hub\/prototype\/agentic\/(plan-runs\/[^/]+\/)?agent-runs\b/.test(
-          request.url()
-        )
+        /\/hub\/agentic\/agentruns\b/.test(request.url())
       )
         urls.push(request.url());
     });

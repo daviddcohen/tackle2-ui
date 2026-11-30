@@ -1,14 +1,17 @@
 /**
  * Pure mappers between the agentic backend contract
- * (`@app/api/agentic/contract`, konveyor.io/v1alpha1 CRDs served by the Hub
- * under `/hub/agentic/*`) and the UI domain types (`@app/agentic`).
+ * (`@app/api/agentic/contract`, konveyor.io/v1alpha1 CRDs the Hub serves
+ * under `/hub/agentic/*`, plus the proposed fields of
+ * `@app/api/agentic/proposed`) and the UI domain types (`@app/agentic`).
+ * The REST layer (`@app/api/rest/agentic`) reads and writes through them.
  *
- * Not wired into the app: the prototype mocks are still the active transport.
- * See docs/agentic-handoff.md for the endpoint inventory, the field mapping
- * tables and the wiring checklist.
+ * The inverse mappers (`inverse.ts`, `execution-inverse.ts`) serve the
+ * development mock and the test stubs and are imported from their files.
+ * docs/agentic-handoff.md has the field mapping tables.
  */
 export * from "./agent-runs";
 export * from "./agents";
+export * from "./application-migrations";
 export * from "./common";
 export * from "./models";
 export * from "./plan-runs";

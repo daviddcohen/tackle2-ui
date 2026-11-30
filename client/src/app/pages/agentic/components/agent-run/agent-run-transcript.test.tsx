@@ -43,6 +43,7 @@ const respond = (
 ) =>
   mockedHook.mockReturnValue({
     transcript,
+    isUnavailable: false,
     isFetching: false,
     isLoading: false,
     fetchError: null,

@@ -1,4 +1,4 @@
-import { AxiosError, isAxiosError } from "axios";
+import { AxiosError, AxiosHeaders, isAxiosError } from "axios";
 
 import {
   AgenticErrorReason,
@@ -153,4 +153,34 @@ export const assertAllExist = (
   if (missing.length > 0) {
     throw new Error(`${label} not found: ${missing.join(", ")}.`);
   }
+};
+
+/**
+ * Refuses, without a request, a proposed route whose capability is off: the
+ * Hub does not serve it. `NotFound` is the 404 such a route answers, where
+ * the readers take a 404 as "not reported" (the skills resolve);
+ * `Unavailable` where a 404 would read as "nothing yet" (logs and
+ * transcripts).
+ */
+export const notServed = (
+  path: string,
+  reason: "NotFound" | "Unavailable"
+): AgenticHubError => {
+  const message = `${path} is not served by this Hub`;
+  const source = new AxiosError(
+    message,
+    AxiosError.ERR_BAD_REQUEST,
+    undefined,
+    undefined,
+    reason === "NotFound"
+      ? {
+          status: 404,
+          statusText: "Not Found",
+          data: { error: message },
+          headers: {},
+          config: { headers: new AxiosHeaders() },
+        }
+      : undefined
+  );
+  return new AgenticHubError(source, reason, message);
 };

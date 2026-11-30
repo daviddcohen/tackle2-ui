@@ -51,6 +51,7 @@ import {
   stageAgentRunsOf,
 } from "@app/agentic";
 import { foldTranscript, parseRecordedTranscript } from "@app/agentic/adapters";
+import { capabilities } from "@app/agentic/capabilities";
 import type { AgentRun } from "@app/api/agentic/contract";
 import {
   getAgentRunLog,
@@ -339,6 +340,9 @@ const isFinalTranscript = ({ transcript }: AgentRunTranscriptState) =>
  * polled again (a mutation that changes the stage invalidates it). Any
  * other status is polled by the stage's phase, and once the phase is
  * terminal read once more.
+ *
+ * Without `agentRunTranscript` nothing is read: `isUnavailable` is true,
+ * `transcript` and `fetchError` are undefined and nothing loads.
  */
 export const useFetchAgentRunTranscript = (
   name: string | undefined,
@@ -366,7 +370,7 @@ export const useFetchAgentRunTranscript = (
         }),
       meta: { phase } satisfies PhaseMeta,
       select: selectTranscript,
-      enabled: isUsableId(name),
+      enabled: capabilities.agentRunTranscript && isUsableId(name),
       retry: agenticRetry,
       refetchInterval: (_transcript, query) =>
         observabilityInterval(query, phase, "stream", {
@@ -375,6 +379,7 @@ export const useFetchAgentRunTranscript = (
     });
   return {
     transcript: data,
+    isUnavailable: !capabilities.agentRunTranscript,
     isFetching,
     isLoading: isInitialLoading,
     fetchError: error,
@@ -446,6 +451,8 @@ export interface AgentRunContainerLog {
   isLoading: boolean;
   error: unknown;
   isNotFound: boolean;
+  /** The server serves no logs (`agentRunLogs` off): nothing is read. */
+  isUnavailable: boolean;
   lastUpdatedAt?: number;
   refetch: () => void;
 }
@@ -461,6 +468,9 @@ export interface AgentRunContainerLog {
  * not terminal that keeps the log empty and polling goes on. A log that got
  * shorter on the server (it answers no text past its end) is not detected:
  * the offsets only grow.
+ *
+ * Without `agentRunLogs` nothing is read: every container's log has
+ * `isUnavailable` true, no lines, no error, and nothing loads.
  */
 export const useAgentRunLogs = (
   name: string | undefined,
@@ -499,7 +509,8 @@ export const useAgentRunLogs = (
         }),
       meta: { phase } satisfies PhaseMeta,
       select: selectValue<AgentRunLogState>,
-      enabled: isUsableId(name) && isUsableId(container),
+      enabled:
+        capabilities.agentRunLogs && isUsableId(name) && isUsableId(container),
       retry: agenticRetry,
       refetchInterval: (
         _log: AgentRunLogState | undefined,
@@ -521,6 +532,7 @@ export const useAgentRunLogs = (
     isLoading: result.isInitialLoading,
     error: result.error,
     isNotFound: isNotFoundError(result.error),
+    isUnavailable: !capabilities.agentRunLogs,
     lastUpdatedAt: result.dataUpdatedAt || undefined,
     refetch: () => {
       result.refetch();

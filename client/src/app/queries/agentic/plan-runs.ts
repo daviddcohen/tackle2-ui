@@ -1,6 +1,7 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { EntityId, PlanRun } from "@app/agentic";
+import { EntityId, PlanRun, withStageAgentRuns } from "@app/agentic";
 import {
   approveStageRun,
   getPlanRunById,
@@ -10,14 +11,32 @@ import {
 import { pollUnlessErrored } from "../polling";
 import { agenticRetry, isNotFoundError } from "../retry";
 
+import { translate } from "./application-migrations";
 import { agenticKeys } from "./keys";
 import { useAgenticMutation } from "./mutation";
-import { OnError, isUsableId, planRunsPollInterval } from "./policy";
+import { useFetchPlanRunAgentRuns } from "./observability";
+import {
+  AgenticListQueryOptions,
+  OnError,
+  isUsableId,
+  planRunsPollInterval,
+} from "./policy";
 
-export const useFetchPlanRuns = (planId?: EntityId) => {
+/**
+ * Plan runs, of one plan and of one application when given (the batches
+ * the application is in).
+ */
+export const useFetchPlanRuns = (
+  planId?: EntityId,
+  {
+    applicationId,
+    enabled = true,
+  }: { applicationId?: number } & AgenticListQueryOptions = {}
+) => {
   const { data, isFetching, isInitialLoading, error, refetch } = useQuery({
-    queryKey: agenticKeys.list("planRuns", { planId }),
-    queryFn: () => getPlanRuns(planId),
+    queryKey: agenticKeys.list("planRuns", { planId, applicationId }),
+    queryFn: () => getPlanRuns(planId, { applicationId }),
+    enabled,
     retry: agenticRetry,
     refetchInterval: (runs, query) =>
       pollUnlessErrored(query, planRunsPollInterval(runs ?? [])),
@@ -39,14 +58,24 @@ export const planRunDetailQuery = (id: EntityId | undefined) => ({
   retry: agenticRetry,
 });
 
+/**
+ * A plan run, with its stages' times and failure reasons from their agent
+ * runs once those are read (`withStageAgentRuns`; the same query as the
+ * pages' agent run views).
+ */
 export const useFetchPlanRun = (runId: EntityId | undefined) => {
   const { data, isFetching, isInitialLoading, error, refetch } = useQuery({
     ...planRunDetailQuery(runId),
     refetchInterval: (run: PlanRun | undefined, query) =>
       pollUnlessErrored(query, planRunsPollInterval(run ? [run] : [])),
   });
+  const { agentRuns } = useFetchPlanRunAgentRuns(runId, data?.status);
+  const planRun = useMemo(
+    () => (data != null ? withStageAgentRuns(data, agentRuns) : undefined),
+    [data, agentRuns]
+  );
   return {
-    planRun: data,
+    planRun,
     isFetching,
     isLoading: isInitialLoading,
     fetchError: error,
@@ -57,17 +86,16 @@ export const useFetchPlanRun = (runId: EntityId | undefined) => {
 
 /**
  * Approves the awaiting stage of a plan run. The server advances the run (next
- * stage, or completion after the last stage); the hook only refreshes.
+ * stage, or completion after the last stage); the hook only refetches.
  */
 export const useApproveStageMutation = (
-  onSuccess: (run: PlanRun) => void,
+  onSuccess: () => void,
   onError: OnError
 ) =>
   useAgenticMutation(
-    approveStageRun,
+    (request: Parameters<typeof approveStageRun>[0]) =>
+      approveStageRun(request, translate),
     "runDecision",
     onSuccess,
-    onError,
-    (queryClient, run) =>
-      queryClient.setQueryData(agenticKeys.detail("planRuns", run.id), run)
+    onError
   );

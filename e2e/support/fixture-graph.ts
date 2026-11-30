@@ -5,6 +5,8 @@
  */
 import type { Page } from "@playwright/test";
 
+import { readPlanRuns, readPlans } from "./mock-api";
+
 export interface Named {
   id: string | number;
   name: string;
@@ -28,10 +30,25 @@ export interface FixtureGraph {
 /**
  * Reads the whole fixture graph from the mock API: the configuration plane
  * as Hub resources (named by `metadata.name`, shown by their display name),
- * the execution plane from the prototype routes.
+ * the execution plane from the workflows and workflow runs (`readPlans`,
+ * `readPlanRuns`).
  */
-export const fixtureGraph = (page: Page): Promise<FixtureGraph> =>
-  page.evaluate(async () => {
+export const fixtureGraph = async (page: Page): Promise<FixtureGraph> => {
+  const [plans, runs] = await Promise.all([
+    readPlans(page),
+    readPlanRuns(page),
+  ]);
+  const execution = {
+    plans: plans.map(({ id, name, stages }) => ({ id, name, stages })),
+    runs: runs.map(({ id, name, planId, applications, stageRuns }) => ({
+      id,
+      name,
+      planId,
+      applications,
+      stageRuns: stageRuns.map(({ stageId }) => ({ stageId })),
+    })),
+  };
+  return page.evaluate(async ({ plans, runs }) => {
     interface Resource {
       metadata: { name: string; annotations?: Record<string, string> };
       spec: {
@@ -57,8 +74,6 @@ export const fixtureGraph = (page: Page): Promise<FixtureGraph> =>
       attachments,
       collectionResources,
       agentResources,
-      plans,
-      runs,
       applications,
       archetypes,
     ] = await Promise.all(
@@ -67,8 +82,6 @@ export const fixtureGraph = (page: Page): Promise<FixtureGraph> =>
         "agentic/skillattachments",
         "agentic/skillcollections",
         "agentic/agents?filter=managed:true",
-        "prototype/agentic/plans",
-        "prototype/agentic/plan-runs",
         "applications",
         "archetypes",
       ].map(fetchData)
@@ -102,7 +115,7 @@ export const fixtureGraph = (page: Page): Promise<FixtureGraph> =>
           .filter((association) => association.scope === "application")
           .map((association) => association.resource.id)
       ),
-      ...runs.flatMap((run: { applications: { id: number }[] }) =>
+      ...runs.flatMap((run) =>
         run.applications.map((application) => application.id)
       ),
     ]);
@@ -114,8 +127,17 @@ export const fixtureGraph = (page: Page): Promise<FixtureGraph> =>
       collections,
       agents,
       plans,
-      runs,
+      runs: runs.map((run) => ({
+        ...run,
+        applications: run.applications.map(
+          ({ id }) =>
+            allApplications.find(
+              (application: Named) => application.id === id
+            ) ?? { id, name: `#${id}` }
+        ),
+      })),
       applications: allApplications,
       archetypes,
     };
-  });
+  }, execution);
+};
