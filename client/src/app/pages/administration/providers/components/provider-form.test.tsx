@@ -140,6 +140,34 @@ describe("ProviderForm", () => {
     expect(nameInput()).toHaveValue("QA Provider");
   });
 
+  // The Hub answers a taken resource name with 500 and the Kubernetes message.
+  it("shows a name the Hub already has on the Name field and keeps the form open", async () => {
+    recordAgenticWrites(server, "providers", {
+      create: agenticError(
+        500,
+        'providers.agentic.konveyor.io "qa-provider" already exists'
+      ),
+    });
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(<ProviderForm provider={null} onClose={onClose} />);
+
+    await user.click(nameInput());
+    await user.paste("QA Provider");
+    await user.click(endpointInput());
+    await user.paste("https://qa.example.com/v1");
+    await waitFor(() => expect(submit()).toBeEnabled());
+    fireEvent.click(submit());
+
+    expect(
+      await screen.findByText("agentic.provider.validation.nameDuplicate")
+    ).toBeInTheDocument();
+    expect(nameInput()).toHaveAttribute("aria-invalid", "true");
+    // the taken name stays rejected, so the same create is not sent again
+    expect(submit()).toBeDisabled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("puts the example endpoint in the helper text, not the placeholder", () => {
     render(<ProviderForm provider={null} onClose={jest.fn()} />);
     expect(endpointInput()).not.toHaveAttribute("placeholder");
@@ -195,7 +223,10 @@ describe("ProviderForm", () => {
         "agentic.provider.lastVerified agentic.provider.inUse"
       )
     ).toBeInTheDocument();
-    expect(document.querySelectorAll(".pf-v6-c-alert")).toHaveLength(1);
+    // One alert, titled by an h2 under the modal's h1.
+    const titles = screen.getAllByRole("heading", { level: 2 });
+    expect(titles).toHaveLength(1);
+    expect(titles[0]).toHaveTextContent("agentic.provider.unreachableTitle");
   });
 
   it("omits the last verification when a pending provider has none", async () => {

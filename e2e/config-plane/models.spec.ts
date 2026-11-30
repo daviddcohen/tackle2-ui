@@ -1,6 +1,6 @@
 /**
  * Administration > Models (pages/agentic/models): list, row actions, the
- * create/edit form and how a rename reaches the Agents list. Route access by
+ * create/edit form and how an edit reaches the Agents list. Route access by
  * role is covered in navigation/routes.spec.ts.
  */
 import type { Page } from "@playwright/test";
@@ -104,6 +104,10 @@ test.describe("Models list", () => {
     await expect(page.getByRole("tooltip")).toHaveCount(0);
     await label.focus();
     await expect(page.getByRole("tooltip")).toHaveText(
+      "New agents start with this model selected."
+    );
+    // the focused label reads with its explanation
+    await expect(label).toHaveAccessibleDescription(
       "New agents start with this model selected."
     );
   });
@@ -269,6 +273,17 @@ test.describe("Models list", () => {
     await page.getByRole("button", { name: "Name" }).last().click();
     await expect(firstCell).toContainText("Llama 3.3 70B");
   });
+
+  test("keeps its filter in the URL across a reload", async ({ page }) => {
+    const filter = page.getByPlaceholder(/filter by name/i);
+    await filter.fill("Llama");
+    await filter.press("Enter");
+    await expect(dataRows(page)).toHaveCount(1);
+    await expect(page).toHaveURL(/models%3Afilters=|models:filters=/);
+    await page.reload();
+    await expect(dataRows(page)).toHaveCount(1);
+    await expect(dataRows(page).first()).toContainText("Llama 3.3 70B");
+  });
 });
 
 test.describe("Model form", () => {
@@ -314,11 +329,11 @@ test.describe("Model form", () => {
       "The model provider that hosts this model."
     );
     await expect(dialog(page)).toContainText("Select a provider first.");
-    const modelId = page.locator("#model-id-select-input");
+    const modelId = dialog(page).getByRole("combobox", { name: "Model ID" });
     await expect(modelId).toBeDisabled();
 
     // provider options are sorted and say their type and status
-    await page.locator("#model-provider-select-input").click();
+    await dialog(page).getByRole("combobox", { name: "Provider" }).click();
     await expect(page.getByRole("option")).toHaveText([
       /Anthropic ProductionAnthropic · Verified/,
       /Azure OpenAI CorpAzure OpenAI · Unreachable/,
@@ -380,28 +395,43 @@ test.describe("Model form", () => {
   });
 
   // Regression guard: model-form.tsx 'Clear model when provider changes' effect runs on mount and wipes `model`; Save stays disabled until Model ID is re-picked
-  test("editing a model keeps its Model ID (rename-only edit can be saved)", async ({
+  test("editing a model keeps its Model ID (a description-only edit can be saved)", async ({
     page,
   }) => {
     await page.keyboard.press("Escape");
     await createModel(page, "QA Editable");
     await openRowActions(page, "QA Editable");
     await page.getByRole("menuitem", { name: "Edit" }).click();
-    await expect(page.locator("#model-id-select-input")).toHaveValue(
-      "Claude Sonnet 4.6 (claude-sonnet-4-6)"
-    );
-    await field(dialog(page), "Name").fill("QA Editable 2");
+    await expect(
+      dialog(page).getByRole("combobox", { name: "Model ID" })
+    ).toHaveValue("Claude Sonnet 4.6 (claude-sonnet-4-6)");
+    await field(dialog(page), "Description").fill("Edited description");
     await expect(
       dialog(page).getByRole("button", { name: "Save" })
     ).toBeEnabled();
   });
 
-  // Regression guard: Model.provider is a free-text name ('Azure OpenAI') matched by name against Provider records ('Azure OpenAI Corp'); no match -> required provider empty -> rename-only edits cannot be saved
+  test("the name cannot change once the model exists", async ({ page }) => {
+    await page.keyboard.press("Escape");
+    await openRowActions(page, "GPT-4o");
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const name = field(dialog(page), "Name");
+    await expect(name).toBeDisabled();
+    await expect(name).toHaveValue("GPT-4o");
+    await expect(name).toHaveAccessibleDescription(
+      "Names cannot be changed after creation."
+    );
+  });
+
+  // Regression guard: Model.provider is a free-text name ('Azure OpenAI') matched by name against Provider records ('Azure OpenAI Corp'); no match -> required provider empty -> edits cannot be saved
   test("editing a fixture model pre-selects its provider", async ({ page }) => {
     await page.keyboard.press("Escape");
     await openRowActions(page, "GPT-4o");
     await page.getByRole("menuitem", { name: "Edit" }).click();
-    await field(dialog(page), "Name").fill("GPT-4o renamed");
+    await expect(
+      dialog(page).getByRole("combobox", { name: "Provider" })
+    ).toHaveValue("Azure OpenAI Corp");
+    await field(dialog(page), "Description").fill("GPT-4o, edited");
     await expect(
       dialog(page).getByRole("button", { name: "Save" })
     ).toBeEnabled();
@@ -445,7 +475,7 @@ test.describe("Model form", () => {
     await page.keyboard.press("Escape");
     await openRowActions(page, "Claude 3.7 Sonnet");
     await page.getByRole("menuitem", { name: "Edit" }).click();
-    const modelId = dialog(page).locator("#model-id-select-input");
+    const modelId = dialog(page).getByRole("combobox", { name: "Model ID" });
     await expect(modelId).toHaveValue("claude-3-7-sonnet");
     await pickTypeahead(page, "model-provider-select", /Anthropic Production/);
     await expect(modelId).toHaveValue(/claude-3-7-sonnet/);
@@ -498,18 +528,22 @@ test.describe("Models scenarios and access", () => {
     await expect(page.getByText("No models yet")).toHaveCount(0);
   });
 
-  test("model rename is reflected on the Agents list", async ({ page }) => {
+  test("a model moved to another provider keeps its name on the Agents list", async ({
+    page,
+  }) => {
     await gotoWorld(page, "/models", { role: "admin" });
     await openRowActions(page, "Llama 3.3 70B");
     await page.getByRole("menuitem", { name: "Edit" }).click();
-    await field(dialog(page), "Name").fill("Llama Renamed");
     await pickTypeahead(page, "model-provider-select", /Anthropic Production/);
     await pickTypeahead(page, "model-id-select", "Claude Opus 5.5");
     await dialog(page).getByRole("button", { name: "Save" }).click();
     await expect(toast(page, "Model updated")).toBeVisible();
+    await expect(rowByText(page, "Llama 3.3 70B")).toContainText(
+      "claude-opus-5-5"
+    );
     await spaNavigate(page, "/agents");
     await expect(rowByText(page, "Containerization Agent")).toContainText(
-      "Llama Renamed"
+      "Llama 3.3 70B"
     );
   });
 });

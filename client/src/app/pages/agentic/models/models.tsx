@@ -1,5 +1,4 @@
 import * as React from "react";
-import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 import { Link, generatePath } from "react-router-dom";
 import {
@@ -8,12 +7,7 @@ import {
   Content,
   Flex,
   FlexItem,
-  Label,
-  List,
-  ListItem,
   PageSection,
-  Popover,
-  Skeleton,
   Toolbar,
   ToolbarContent,
   ToolbarGroup,
@@ -23,6 +17,7 @@ import {
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import {
   ActionsColumn,
+  IAction,
   Table,
   Tbody,
   Td,
@@ -37,11 +32,8 @@ import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
-import { ConfirmDialog } from "@app/components/ConfirmDialog";
-import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { FilterToolbar, FilterType } from "@app/components/FilterToolbar";
 import { NoDataEmptyState } from "@app/components/NoDataEmptyState";
-import { NotificationsContext } from "@app/components/NotificationsContext";
 import { PageHeader } from "@app/components/PageHeader";
 import { SimplePagination } from "@app/components/SimplePagination";
 import {
@@ -66,17 +58,25 @@ import {
   useFetchAgents,
   useFetchModels,
   useFetchProviders,
-  useSetDefaultModelMutation,
 } from "@app/queries/agentic";
 import { agenticGatewaysWriteScopes } from "@app/scopes";
-import { getAxiosErrorMessage } from "@app/utils/utils";
 
+import { DefaultModelLabel } from "./components/default-model-label";
 import { ModelForm } from "./components/model-form";
+import { modelProviderLabel } from "./components/provider-catalog";
+import { verificationStatusText } from "./components/status-text";
+import { useSetDefaultModel } from "./components/use-set-default-model";
+import { UsedByPopover } from "./components/used-by-popover";
 
 const ModelsPage: React.FC = () => {
   const { t } = useTranslation();
   const canManageModels = useHasSomeScopes(agenticGatewaysWriteScopes);
-  const { pushNotification } = React.useContext(NotificationsContext);
+  // Creating a Model's Gateway needs a credential the Hub can store and an
+  // endpoint, which comes from the chosen Provider: without either a create
+  // cannot succeed, so it is not offered.
+  const canCreateModels =
+    canManageModels && capabilities.modelCredentials && capabilities.providers;
+  const hasDefault = capabilities.defaultModel;
   const { models, isFetching, isLoading, fetchError } = useFetchModels();
   // Usage comes from the agents query: never "Not used" or an enabled Delete before it succeeded.
   const {
@@ -84,37 +84,37 @@ const ModelsPage: React.FC = () => {
     isSuccess: isAgentsLoaded,
     fetchError: agentsError,
   } = useFetchAgents();
-  // Every model needs a provider: only a loaded, empty list says so.
+  // Every model needs a provider: only a loaded, empty list says so. Without
+  // Provider resources there is no providers step to offer.
   const {
     providers,
     isLoading: isLoadingProviders,
     fetchError: providersError,
   } = useFetchProviders();
-  // Without the Providers page there is no providers step to offer.
   const hasNoProviders =
     capabilities.providers &&
     !isLoadingProviders &&
     !providersError &&
     providers.length === 0;
   // An empty model list offers its next step only once that count is known.
-  const isEmptyStateWaiting = models.length === 0 && isLoadingProviders;
+  const isEmptyStateWaiting =
+    canCreateModels &&
+    capabilities.providers &&
+    models.length === 0 &&
+    isLoadingProviders;
   const providersLink = useLinkComponent(AdminPaths.providers);
   // Agent links from the Used by popover return here.
   const { to } = useBreadcrumbs(t("sidebar.models"), []);
   const [modalState, setModalState, formKey] = useFormModalState<
     "create" | ModelProjection
   >();
-  const [modelToSetDefault, setModelToSetDefault] =
-    React.useState<ModelProjection | null>(null);
   const modelToEdit = modalState === "create" ? null : modalState;
-  const currentDefault = models.find((model) => model.isOrganizationDefault);
+  const isDefault = (model: ModelProjection) =>
+    hasDefault && model.isOrganizationDefault;
+  const { requestSetDefault, setDefaultDialog } = useSetDefaultModel(
+    models.find(isDefault)
+  );
 
-  const handleError = (error: AxiosError) => {
-    pushNotification({
-      title: getAxiosErrorMessage(error),
-      variant: "danger",
-    });
-  };
   const createButtonRef = React.useRef<HTMLButtonElement>(null);
   const { requestDelete, deleteDialog } = useDeleteWithConfirm<ModelProjection>(
     {
@@ -125,14 +125,10 @@ const ModelsPage: React.FC = () => {
       focusAfterDelete: createButtonRef,
     }
   );
-  const { mutate: setDefault } = useSetDefaultModelMutation(() => {
-    pushNotification({
-      title: t("agentic.model.defaultUpdated"),
-      variant: "success",
-    });
-  }, handleError);
 
   const tableControls = useLocalTableControls({
+    persistTo: "urlParams",
+    persistenceKeyPrefix: "models",
     tableName: "models-table",
     idProperty: "id",
     dataNameProperty: "name",
@@ -164,7 +160,7 @@ const ModelsPage: React.FC = () => {
     initialSort: { columnKey: "name", direction: "asc" },
     getSortValues: (item) => ({
       name: item.name,
-      provider: item.provider.name,
+      provider: modelProviderLabel(t, item.provider),
       model: item.model,
       status: item.verificationStatus,
     }),
@@ -192,45 +188,9 @@ const ModelsPage: React.FC = () => {
       .filter((agent) => agent.model.id === model.id)
       .sort((a, b) => a.name.localeCompare(b.name));
 
-  const renderUsedBy = (users: Agent[]) => {
-    if (agentsError) {
-      return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
-    }
-    if (!isAgentsLoaded)
-      return <Skeleton screenreaderText={t("terms.loading")} />;
-    if (users.length === 0) {
-      return <EmptyTextMessage message={t("agentic.model.notUsed")} />;
-    }
-    return (
-      <Popover
-        headerContent={t("agentic.model.usedByTitle", { count: users.length })}
-        bodyContent={
-          <List isPlain>
-            {users.map((agent) => (
-              <ListItem key={agent.id}>
-                <Link
-                  {...to(
-                    generatePath(DevPaths.agentDetails, { agentId: agent.id })
-                  )}
-                >
-                  {agent.name}
-                </Link>
-              </ListItem>
-            ))}
-          </List>
-        }
-      >
-        <Button variant="link" isInline>
-          {t("agentic.model.usedByAgents", { count: users.length })}
-        </Button>
-      </Popover>
-    );
-  };
-
   /** Why Set as default is disabled; usage does not matter here. */
   const getSetDefaultBlocker = (model: ModelProjection) => {
-    if (model.isOrganizationDefault)
-      return t("agentic.model.setDefaultAlready");
+    if (isDefault(model)) return t("agentic.model.setDefaultAlready");
     if (model.verificationStatus !== "verified") {
       return t("agentic.model.setDefaultUnverified");
     }
@@ -239,7 +199,7 @@ const ModelsPage: React.FC = () => {
 
   /** Why Delete is disabled: the default first, then unknown or actual usage. */
   const getDeleteBlocker = (model: ModelProjection, users: Agent[]) => {
-    if (model.isOrganizationDefault) return t("agentic.model.deleteDefault");
+    if (isDefault(model)) return t("agentic.model.deleteDefault");
     if (!isAgentsLoaded) return t("agentic.common.usageUnchecked");
     if (users.length > 0) {
       return t("agentic.model.deleteInUse", { count: users.length });
@@ -247,16 +207,70 @@ const ModelsPage: React.FC = () => {
     return undefined;
   };
 
-  /** The server's reason, then what it means for agents or what to check. */
-  const getStatusText = (model: ModelProjection) => {
-    const effect =
-      model.verificationStatus === "pending"
-        ? t("agentic.model.pendingEffect")
-        : model.verificationStatus === "unreachable"
-          ? t("agentic.model.unreachableEffect")
-          : undefined;
-    return [model.statusReason, effect].filter(Boolean).join(" ");
-  };
+  const getActions = (model: ModelProjection, users: Agent[]): IAction[] => [
+    { title: t("actions.edit"), onClick: () => setModalState(model) },
+    ...(hasDefault
+      ? [
+          {
+            title: t("agentic.model.setDefault"),
+            onClick: () => requestSetDefault(model),
+            ...disabledActionProps(
+              getSetDefaultBlocker(model),
+              "left",
+              `models-table-row-${model.id}-set-default`
+            ),
+          },
+        ]
+      : []),
+    { isSeparator: true },
+    {
+      title: t("actions.delete"),
+      onClick: () => requestDelete(model),
+      ...deleteActionProps(
+        getDeleteBlocker(model, users),
+        `models-table-row-${model.id}-delete`
+      ),
+    },
+  ];
+
+  const createButton = (ref?: React.Ref<HTMLButtonElement>) => (
+    <Button
+      ref={ref}
+      variant={ButtonVariant.primary}
+      onClick={() => setModalState("create")}
+    >
+      {t("agentic.model.create")}
+    </Button>
+  );
+
+  const emptyState =
+    models.length > 0 ? (
+      <NoDataEmptyState
+        title={t("message.noResultsFoundTitle")}
+        description={t("message.noResultsFoundBody")}
+      />
+    ) : !canCreateModels ? (
+      <NoDataEmptyState
+        title={t("agentic.model.emptyTitle")}
+        description={t("agentic.model.emptyReadOnly")}
+      />
+    ) : hasNoProviders ? (
+      <NoDataEmptyState
+        title={t("agentic.model.emptyTitle")}
+        description={t("agentic.model.emptyNoProviders")}
+        actions={
+          <Button variant="primary" component={providersLink}>
+            {t("agentic.model.goToProviders")}
+          </Button>
+        }
+      />
+    ) : (
+      <NoDataEmptyState
+        title={t("agentic.model.emptyTitle")}
+        description={t("agentic.model.emptyDescription")}
+        actions={createButton()}
+      />
+    );
 
   return (
     <>
@@ -283,7 +297,7 @@ const ModelsPage: React.FC = () => {
             <Toolbar {...toolbarProps}>
               <ToolbarContent>
                 <FilterToolbar {...filterToolbarProps} breakpoint="lg" />
-                {canManageModels && (
+                {canCreateModels && (
                   <ToolbarGroup variant="action-group">
                     <ToolbarItem>
                       {hasNoProviders ? (
@@ -298,13 +312,7 @@ const ModelsPage: React.FC = () => {
                           </Button>
                         </Tooltip>
                       ) : (
-                        <Button
-                          ref={createButtonRef}
-                          variant={ButtonVariant.primary}
-                          onClick={() => setModalState("create")}
-                        >
-                          {t("agentic.model.create")}
-                        </Button>
+                        createButton(createButtonRef)
                       )}
                     </ToolbarItem>
                   </ToolbarGroup>
@@ -343,47 +351,11 @@ const ModelsPage: React.FC = () => {
                 isLoading={isLoading || isEmptyStateWaiting}
                 isError={!!fetchError}
                 isNoData={currentPageItems.length === 0}
-                noDataEmptyState={
-                  models.length > 0 ? (
-                    <NoDataEmptyState
-                      title={t("message.noResultsFoundTitle")}
-                      description={t("message.noResultsFoundBody")}
-                    />
-                  ) : !canManageModels ? (
-                    <NoDataEmptyState
-                      title={t("agentic.model.emptyTitle")}
-                      description={t("agentic.model.emptyReadOnly")}
-                    />
-                  ) : hasNoProviders ? (
-                    <NoDataEmptyState
-                      title={t("agentic.model.emptyTitle")}
-                      description={t("agentic.model.emptyNoProviders")}
-                      actions={
-                        <Button variant="primary" component={providersLink}>
-                          {t("agentic.model.goToProviders")}
-                        </Button>
-                      }
-                    />
-                  ) : (
-                    <NoDataEmptyState
-                      title={t("agentic.model.emptyTitle")}
-                      description={t("agentic.model.emptyDescription")}
-                      actions={
-                        <Button
-                          variant="primary"
-                          onClick={() => setModalState("create")}
-                        >
-                          {t("agentic.model.create")}
-                        </Button>
-                      }
-                    />
-                  )
-                }
+                noDataEmptyState={emptyState}
                 numRenderedColumns={numRenderedColumns}
               >
                 {currentPageItems.map((model, rowIndex) => {
                   const users = getUsers(model);
-                  const deleteBlocker = getDeleteBlocker(model, users);
                   return (
                     <Tbody key={model.id} isExpanded={isCellExpanded(model)}>
                       <Tr {...getTrProps({ item: model })}>
@@ -396,7 +368,7 @@ const ModelsPage: React.FC = () => {
                             modifier="nowrap"
                             {...getTdProps({ columnKey: "name" })}
                           >
-                            {model.isOrganizationDefault ? (
+                            {isDefault(model) ? (
                               <Flex
                                 spaceItems={{ default: "spaceItemsSm" }}
                                 alignItems={{ default: "alignItemsCenter" }}
@@ -404,18 +376,7 @@ const ModelsPage: React.FC = () => {
                               >
                                 <FlexItem>{model.name}</FlexItem>
                                 <FlexItem>
-                                  {/* focusable so keyboard users reach the tooltip */}
-                                  <Tooltip
-                                    content={t("agentic.model.defaultTooltip")}
-                                  >
-                                    <Label
-                                      variant="outline"
-                                      isCompact
-                                      tabIndex={0}
-                                    >
-                                      {t("agentic.model.defaultLabel")}
-                                    </Label>
-                                  </Tooltip>
+                                  <DefaultModelLabel />
                                 </FlexItem>
                               </Flex>
                             ) : (
@@ -423,7 +384,7 @@ const ModelsPage: React.FC = () => {
                             )}
                           </Td>
                           <Td {...getTdProps({ columnKey: "provider" })}>
-                            {model.provider.name}
+                            {modelProviderLabel(t, model.provider)}
                           </Td>
                           <Td
                             modifier="nowrap"
@@ -436,42 +397,46 @@ const ModelsPage: React.FC = () => {
                           <Td {...getTdProps({ columnKey: "status" })}>
                             <VerificationStatusText
                               status={model.verificationStatus}
-                              supportingText={getStatusText(model)}
+                              supportingText={verificationStatusText(model, {
+                                pending: t("agentic.model.pendingEffect"),
+                                unreachable: t(
+                                  "agentic.model.unreachableEffect"
+                                ),
+                              })}
                             />
                           </Td>
                           <Td
                             modifier="nowrap"
                             {...getTdProps({ columnKey: "usage" })}
                           >
-                            {renderUsedBy(users)}
+                            <UsedByPopover
+                              users={users}
+                              isLoaded={isAgentsLoaded}
+                              isError={agentsError != null}
+                              notUsed={t("agentic.model.notUsed")}
+                              title={t("agentic.model.usedByTitle", {
+                                count: users.length,
+                              })}
+                              toggleText={t("agentic.model.usedByAgents", {
+                                count: users.length,
+                              })}
+                              renderUser={(agent) => (
+                                <Link
+                                  {...to(
+                                    generatePath(DevPaths.agentDetails, {
+                                      agentId: agent.id,
+                                    })
+                                  )}
+                                >
+                                  {agent.name}
+                                </Link>
+                              )}
+                            />
                           </Td>
                           {canManageModels && (
                             <Td isActionCell>
                               <ActionsColumn
-                                items={[
-                                  {
-                                    title: t("actions.edit"),
-                                    onClick: () => setModalState(model),
-                                  },
-                                  {
-                                    title: t("agentic.model.setDefault"),
-                                    onClick: () => setModelToSetDefault(model),
-                                    ...disabledActionProps(
-                                      getSetDefaultBlocker(model),
-                                      "left",
-                                      `models-table-row-${model.id}-set-default`
-                                    ),
-                                  },
-                                  { isSeparator: true },
-                                  {
-                                    title: t("actions.delete"),
-                                    onClick: () => requestDelete(model),
-                                    ...deleteActionProps(
-                                      deleteBlocker,
-                                      `models-table-row-${model.id}-delete`
-                                    ),
-                                  },
-                                ]}
+                                items={getActions(model, users)}
                                 {...rowActionsFocusProps}
                               />
                             </Td>
@@ -512,31 +477,7 @@ const ModelsPage: React.FC = () => {
       </FormModal>
 
       {deleteDialog}
-      {modelToSetDefault && (
-        <ConfirmDialog
-          title={t("agentic.model.setDefaultTitle")}
-          message={
-            currentDefault
-              ? t("agentic.model.setDefaultBody", {
-                  model: modelToSetDefault.name,
-                  current: currentDefault.name,
-                })
-              : t("agentic.model.setDefaultBodyFirst", {
-                  model: modelToSetDefault.name,
-                })
-          }
-          isOpen
-          confirmBtnVariant={ButtonVariant.primary}
-          confirmBtnLabel={t("agentic.model.setDefault")}
-          cancelBtnLabel={t("actions.cancel")}
-          onCancel={() => setModelToSetDefault(null)}
-          onClose={() => setModelToSetDefault(null)}
-          onConfirm={() => {
-            setDefault(modelToSetDefault.id);
-            setModelToSetDefault(null);
-          }}
-        />
-      )}
+      {setDefaultDialog}
     </>
   );
 };
