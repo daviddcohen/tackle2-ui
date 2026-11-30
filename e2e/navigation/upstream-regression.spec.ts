@@ -233,11 +233,15 @@ test.describe("Archetypes", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("an old link to the drawer's Skills tab opens Details", async ({
+  test("drawer tab links use upstream's indexes, and Details lists the skills", async ({
     page,
   }) => {
-    // 2 was the Skills tab; its skills are a fact on Details now.
+    // Details 0, Target profiles 1, Review 2, as upstream numbers them.
     await gotoWorld(page, "/archetypes?ar:activeItem=1&ar:tab=2");
+    await expect(
+      page.getByRole("tab", { name: "Review", exact: true })
+    ).toHaveAttribute("aria-selected", "true");
+    await gotoWorld(page, "/archetypes?ar:activeItem=1&ar:tab=0");
     await expect(
       page.getByRole("tab", { name: "Details", exact: true })
     ).toHaveAttribute("aria-selected", "true");

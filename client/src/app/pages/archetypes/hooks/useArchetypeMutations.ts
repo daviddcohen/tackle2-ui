@@ -173,7 +173,7 @@ export const useArchetypeMutations = ({
     // The plan it used loses a migration path, and its applications too.
     void invalidateAgentic(queryClient, "targetProfile");
     pushNotification({
-      title: t("toastr.success.targetProfileDeleted", {
+      title: t("toastr.success.targetProfileDeletedNamed", {
         profile: deletedProfileNames.current.get(updatedArchetype),
       }),
       variant: "success",
@@ -185,12 +185,14 @@ export const useArchetypeMutations = ({
   const { mutateAsync: deleteTargetProfileMutation } =
     useUpdateArchetypeMutation(onDeleteTargetProfileSuccess, onError);
 
-  // Deletes are sent one after another, each built when it is sent from the
-  // archetype as last cached, minus the profiles earlier deletes removed (a
-  // fetch that started before one of them may land after it). What a delete
-  // sends is cached when its turn comes, and a fetch in flight is cancelled,
-  // so the row leaves before the hub answers. A failed delete reloads the
-  // archetype before the next one is sent, so the next keeps its profile.
+  // A target profile delete is a PUT of the whole archetype, so deletes run
+  // one at a time:
+  // - each sends the archetype as last cached, without the profiles earlier
+  //   deletes removed (a fetch that started before them may land after);
+  // - its archetype is cached when its turn comes, so the row leaves at once;
+  // - a failed delete reloads the archetype before the next one runs.
+  // Creates and renames (`useTargetProfileMutation`) are not in this queue:
+  // one sent while a delete runs can PUT a profile list without that delete.
   const deleteQueue = useRef<Promise<void>>(Promise.resolve());
   const deletedProfileIds = useRef(new Set<number>());
 
@@ -307,7 +309,7 @@ export const useTargetProfileMutation = () => {
   ) => {
     if (!archetype.profiles?.some(({ id }) => id === profile.id)) {
       pushNotification({
-        title: t("agentic.archetype.profileGone", { profile: profile.name }),
+        title: t("toastr.fail.targetProfileGone", { profile: profile.name }),
         variant: "danger",
       });
       onGone();

@@ -98,14 +98,27 @@ describe("CreateTargetProfileModal", () => {
     ),
   });
 
-  it("collects name, generators and analysis profile, and names the next step", async () => {
+  it("says what a target profile is, or the description the page gives", () => {
+    renderWithNotifications(
+      <CreateTargetProfileModal
+        archetype={archetype}
+        description="Then assign it a plan."
+        onClose={jest.fn()}
+      />
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Create target profile" })
+    ).toHaveAccessibleDescription("Then assign it a plan.");
+  });
+
+  it("collects name, generators and analysis profile", async () => {
     renderCreate();
 
     const dialog = screen.getByRole("dialog", {
       name: "Create target profile",
     });
     expect(dialog).toHaveAccessibleDescription(
-      "A target profile is where applications in this archetype are going. After you create it, assign a migration plan to it."
+      "A target profile is where applications in this archetype are going."
     );
     // A spinner until generators and analysis profiles load.
     const name = await within(dialog).findByRole("textbox", { name: /Name/ });
@@ -212,9 +225,7 @@ describe("CreateTargetProfileModal", () => {
 
     expect(
       await screen.findByText(
-        "Generators could not be loaded. Try again later.",
-        {},
-        { timeout: 5000 }
+        "Generators could not be loaded. Try again later."
       )
     ).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Generators" })).toBeNull();

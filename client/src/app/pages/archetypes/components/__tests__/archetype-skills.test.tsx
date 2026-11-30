@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import {
@@ -9,10 +10,13 @@ import {
 import { Skill } from "@app/agentic";
 import { Archetype } from "@app/api/models";
 import { stubAgentic, stubAgenticError } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import { ArchetypeSkills, ArchetypeSkillsTerm } from "../archetype-skills";
+
+const linkTo = (pathname: string) => ({ to: pathname });
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
@@ -73,10 +77,11 @@ const renderFact = (value: Archetype = archetype) =>
         <DescriptionListGroup>
           <ArchetypeSkillsTerm
             archetype={value}
+            linkTo={linkTo}
             onManageSkills={onManageSkills}
           />
           <DescriptionListDescription>
-            <ArchetypeSkills archetype={value} />
+            <ArchetypeSkills archetype={value} linkTo={linkTo} />
           </DescriptionListDescription>
         </DescriptionListGroup>
       </DescriptionList>
@@ -161,10 +166,14 @@ describe("ArchetypeSkills", () => {
     expect(
       within(screen.getByRole("definition")).queryByRole("button")
     ).toBeNull();
-    // The Split is the dt's own child, so it spans the term's line: a
-    // PatternFly wrapper around the children would keep it to its text.
-    const line = manage.closest(".pf-v6-l-split");
-    expect(line?.parentElement).toBe(screen.getByRole("term"));
+    // The line (a Split, so a div) is the dt's only child, so it spans the
+    // term's line: PatternFly's span around term children would keep it to
+    // its text.
+    const term = screen.getByRole("term");
+    expect(term.children).toHaveLength(1);
+    const line = term.children[0];
+    expect(line.tagName).toBe("DIV");
+    expect(line).toContainElement(manage);
 
     await userEvent.click(manage);
     expect(onManageSkills).toHaveBeenLastCalledWith({
@@ -230,5 +239,47 @@ describe("ArchetypeSkillsTerm help", () => {
     expect(
       screen.getByRole("link", { name: "View target profiles" })
     ).toHaveAttribute("href", "/archetypes/1/target-profiles");
+  });
+});
+
+describe("ArchetypeSkills on a server that keeps no attached skills", () => {
+  it("reads Unavailable, requests no skills and offers no Manage skills", () => {
+    withCapabilities({ hubScopeSkills: false });
+    const requested = jest.fn();
+    stubAgentic(server, {
+      skills: () => {
+        requested();
+        return [];
+      },
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <DescriptionList>
+            <DescriptionListGroup>
+              <ArchetypeSkillsTerm
+                archetype={archetype}
+                linkTo={linkTo}
+                onManageSkills={onManageSkills}
+              />
+              <DescriptionListDescription>
+                <ArchetypeSkills archetype={archetype} linkTo={linkTo} />
+              </DescriptionListDescription>
+            </DescriptionListGroup>
+          </DescriptionList>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(
+      within(screen.getByRole("definition")).getByText("Unavailable")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Manage skills/ })).toBeNull();
+    // A skills query starts fetching as it mounts; none did.
+    expect(queryClient.isFetching()).toBe(0);
+    expect(requested).not.toHaveBeenCalled();
   });
 });

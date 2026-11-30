@@ -264,13 +264,17 @@ describe("AssignAnalysisProfileModal", () => {
     serveAnalysisProfiles((_req, res, ctx) => res(ctx.status(500)));
     renderModal();
 
-    const alert = await screen.findByText(
-      "Analysis profiles could not be loaded. Try again later.",
-      {},
-      { timeout: 5000 }
-    );
-    expect(alert.closest(".pf-v6-c-alert")).toHaveClass("pf-m-danger");
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Danger alert: Analysis profiles could not be loaded. Try again later.",
+      })
+    ).toBeInTheDocument();
+    // Only Close in the footer, next to the header's close button.
+    expect(
+      within(screen.getByRole("dialog"))
+        .getAllByRole("button")
+        .map((button) => button.textContent)
+    ).toEqual(["", "Close"]);
     expect(screen.getByText("Close").closest("button")).toHaveClass(
       "pf-m-secondary"
     );

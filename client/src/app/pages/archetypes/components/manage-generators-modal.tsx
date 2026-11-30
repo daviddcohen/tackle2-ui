@@ -82,7 +82,7 @@ export const ManageGeneratorsModal: React.FC<ManageGeneratorsModalProps> = ({
       {
         onSuccess: () => {
           pushNotification({
-            title: t("agentic.archetype.generatorsSaved", {
+            title: t("toastr.success.generatorsUpdated", {
               profile: profile.name,
             }),
             variant: "success",
@@ -119,10 +119,11 @@ export const ManageGeneratorsModal: React.FC<ManageGeneratorsModalProps> = ({
         onClose={onClose}
         alert={
           <Alert
+            component="h2"
             variant="danger"
             isInline
             isPlain
-            title={t("agentic.archetype.generatorsLoadFailed")}
+            title={t("message.generatorsLoadFailed")}
           />
         }
       />
@@ -133,22 +134,23 @@ export const ManageGeneratorsModal: React.FC<ManageGeneratorsModalProps> = ({
         onClose={onClose}
         alert={
           <Alert
+            component="h2"
             variant="info"
             isInline
-            title={t("agentic.archetype.noGeneratorsTitle")}
+            title={t("message.noGeneratorsTitle")}
             actionLinks={
               GeneratorsLink && (
                 <AlertActionLink component={GeneratorsLink}>
-                  {t("agentic.archetype.goToGenerators")}
+                  {t("actions.goToGenerators")}
                 </AlertActionLink>
               )
             }
           >
             {canOpenGenerators
-              ? t("agentic.archetype.noGeneratorsBody", {
+              ? t("message.noGeneratorsBody", {
                   profile: profile.name,
                 })
-              : t("agentic.archetype.noGeneratorsBodyReadOnly", {
+              : t("message.noGeneratorsBodyReadOnly", {
                   profile: profile.name,
                 })}
           </Alert>
@@ -173,10 +175,10 @@ export const ManageGeneratorsModal: React.FC<ManageGeneratorsModalProps> = ({
       <ModalHeader
         labelId={TITLE_ID}
         descriptorId={DESCRIPTION_ID}
-        title={t("agentic.archetype.manageGeneratorsTitle", {
+        title={t("dialog.title.manageGenerators", {
           profile: profile.name,
         })}
-        description={t("agentic.archetype.manageGeneratorsDescription", {
+        description={t("message.manageGeneratorsDescription", {
           archetype: archetype.name,
           profile: profile.name,
         })}
@@ -205,12 +207,13 @@ const ManageGeneratorsForm: React.FC<{
     chosen.map(({ id }) => String(id)),
     initial.map(({ id }) => String(id))
   );
-  useFocusOnMount(FIRST_FIELD);
+  const focusFirstField = useFocusOnMount(FIRST_FIELD);
 
   return (
     <>
       <ModalBody>
         <Form
+          ref={focusFirstField}
           id={FORM_ID}
           onSubmit={handleSubmit((values) => {
             if (isChanged && !isSaving) onSave(values.generators);

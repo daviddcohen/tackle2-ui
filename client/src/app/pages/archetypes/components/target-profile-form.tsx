@@ -10,7 +10,6 @@ import {
   ModalHeader,
 } from "@patternfly/react-core";
 
-import { isAgenticEnabled } from "@app/Constants";
 import type { Archetype, Generator, TargetProfile } from "@app/api/models";
 import { FilterSelectOptionProps } from "@app/components/FilterToolbar/FilterToolbar";
 import { NotificationsContext } from "@app/components/NotificationsContext";
@@ -48,10 +47,12 @@ interface TargetProfileModalProps {
  * Create a target profile with its own fields: name, generators and
  * analysis profile. Each can be changed later from the row's actions.
  */
-export const CreateTargetProfileModal: React.FC<TargetProfileModalProps> = ({
-  archetype,
-  onClose,
-}) => {
+export const CreateTargetProfileModal: React.FC<
+  TargetProfileModalProps & {
+    /** Replaces the default description, such as one that names the next step. */
+    description?: string;
+  }
+> = ({ archetype, description, onClose }) => {
   const { t } = useTranslation();
   const { pushNotification } = React.useContext(NotificationsContext);
   const {
@@ -84,12 +85,8 @@ export const CreateTargetProfileModal: React.FC<TargetProfileModalProps> = ({
       <ModalHeader
         labelId={TITLE_ID}
         descriptorId={DESCRIPTION_ID}
-        title={t("dialog.title.newTargetProfile")}
-        description={
-          isAgenticEnabled
-            ? t("agentic.archetype.targetProfileFormDescription")
-            : t("agentic.archetype.targetProfilesDescriptionWithoutPlans")
-        }
+        title={t("dialog.title.createTargetProfile")}
+        description={description ?? t("message.targetProfilesDescription")}
       />
       {isLoading ? (
         <TargetProfileModalLoading
@@ -118,7 +115,7 @@ export const CreateTargetProfileModal: React.FC<TargetProfileModalProps> = ({
               },
               () => {
                 pushNotification({
-                  title: t("toastr.success.targetProfileCreated", {
+                  title: t("toastr.success.targetProfileCreatedNamed", {
                     profile: values.name,
                   }),
                   variant: "success",
@@ -169,12 +166,13 @@ const CreateTargetProfileForm: React.FC<{
     resolver: yupResolver(useTargetProfileSchema(archetype, null)),
     mode: "all",
   });
-  useFocusOnMount(FIRST_FIELD);
+  const focusFirstField = useFocusOnMount(FIRST_FIELD);
 
   return (
     <>
       <ModalBody>
         <Form
+          ref={focusFirstField}
           id={FORM_ID}
           onSubmit={handleSubmit((values) => {
             if (!isSaving) onSave(values);
@@ -183,10 +181,11 @@ const CreateTargetProfileForm: React.FC<{
           <TargetProfileNameField control={control} />
           {isGeneratorsError ? (
             <Alert
+              component="h2"
               variant="danger"
               isInline
               isPlain
-              title={t("agentic.archetype.generatorsLoadFailed")}
+              title={t("message.generatorsLoadFailed")}
             />
           ) : (
             <TargetProfileGeneratorsField
@@ -196,10 +195,11 @@ const CreateTargetProfileForm: React.FC<{
           )}
           {isAnalysisProfilesError ? (
             <Alert
+              component="h2"
               variant="danger"
               isInline
               isPlain
-              title={t("agentic.archetype.analysisProfilesLoadFailed")}
+              title={t("message.analysisProfilesLoadFailed")}
             />
           ) : (
             <TargetProfileAnalysisProfileField
@@ -257,10 +257,8 @@ export const EditTargetProfileModal: React.FC<
       <ModalHeader
         labelId={TITLE_ID}
         descriptorId={DESCRIPTION_ID}
-        title={t("dialog.title.updateTargetProfile")}
-        description={t(
-          "agentic.archetype.targetProfilesDescriptionWithoutPlans"
-        )}
+        title={t("dialog.title.renameTargetProfile")}
+        description={t("message.targetProfilesDescription")}
       />
       <ModalBody>
         <Form
@@ -274,7 +272,7 @@ export const EditTargetProfileModal: React.FC<
               {
                 onSuccess: () => {
                   pushNotification({
-                    title: t("toastr.success.targetProfileUpdated", {
+                    title: t("toastr.success.targetProfileRenamed", {
                       profile: name,
                     }),
                     variant: "success",
