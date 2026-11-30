@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import {
@@ -30,6 +29,7 @@ import {
 
 import { Agent, EntityId, ModelProjection } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 
 /** One stage of a plan definition, saved or still in the wizard. */
 export interface StagesTableRow {
@@ -51,7 +51,7 @@ export interface StagesTableProps {
   /** True while agents or models load: the Model cells show a skeleton. */
   isLoading: boolean;
   /** Agent names link to the agent; without it (wizard Review) they are plain text. */
-  agentLinkTo?: (agentId: EntityId) => LocationDescriptor;
+  agentLinkTo?: (agentId: EntityId) => LinkTarget;
   /**
    * Added to the row indexes PF names the toggles by (`simple-node{n}`):
    * each `Td expand` table on one page needs its own range (the edit
@@ -143,7 +143,7 @@ export const StagesTable: React.FC<StagesTableProps> = ({
       return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
     }
     return agentLinkTo != null ? (
-      <Link to={agentLinkTo(row.agentId)}>{name}</Link>
+      <Link {...agentLinkTo(row.agentId)}>{name}</Link>
     ) : (
       name
     );

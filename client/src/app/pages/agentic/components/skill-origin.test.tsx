@@ -86,8 +86,7 @@ describe("formatSkillOrigin", () => {
 describe("linkToPath", () => {
   it("passes the query and the hash as the search", () => {
     const linkTo = jest.fn((pathname: string, search: string) => ({
-      pathname,
-      search,
+      to: { pathname, search },
     }));
     linkToPath(linkTo, "/archetypes/1/target-profiles#target-profile-11");
     expect(linkTo).toHaveBeenLastCalledWith(
@@ -117,7 +116,9 @@ describe("searchWithFrom", () => {
 });
 
 describe("SkillOriginList", () => {
-  const linkTo = (pathname: string, search = "") => `${pathname}${search}`;
+  const linkTo = (pathname: string, search = "") => ({
+    to: `${pathname}${search}`,
+  });
 
   it("renders one line per origin, the archetype outside the link", () => {
     render(

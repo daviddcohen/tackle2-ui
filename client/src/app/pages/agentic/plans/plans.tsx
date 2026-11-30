@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import {
@@ -47,7 +46,7 @@ import {
   TableRowContentWithControls,
 } from "@app/components/TableControls";
 import { useLocalTableControls } from "@app/hooks/table-controls";
-import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
+import { LinkTarget, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import {
   useFetchAgents,
   useFetchGateways,
@@ -72,7 +71,7 @@ import { getRunBlocker, preflightPlanOf } from "./components/plan-run-blocker";
 import { TargetProfilesCell } from "./components/target-profiles-cell";
 import { PlanWizard } from "./plan-wizard/plan-wizard";
 
-type LinkTo = (pathname: string) => LocationDescriptor;
+type LinkTo = (pathname: string) => LinkTarget;
 
 /** Page-unique id of a row menu item, so its disabled reason shows on focus. */
 const rowActionId = (plan: MigrationPlan, action: string) =>
@@ -95,7 +94,7 @@ const PlanNameCell: React.FC<{
   const details = issues.map((check) => t(check.detailKey, check.detailValues));
   return (
     <>
-      <Link to={linkTo(planPath(plan.id))}>{plan.name}</Link>
+      <Link {...linkTo(planPath(plan.id))}>{plan.name}</Link>
       {details.length > 0 && (
         // No break between the name and the icon: the non-breaking spaces
         // and the icon sit in one nowrap span (plans residual).

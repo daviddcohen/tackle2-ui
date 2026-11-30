@@ -1,7 +1,6 @@
 jest.unmock("react-router-dom");
 
-import { createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 
 import { ApplicationMigrationView, PlanRun } from "@app/agentic";
 import { render, screen } from "@app/test-config/test-utils";
@@ -65,13 +64,13 @@ const run = (id: string, applicationIds: number[]): PlanRun => ({
 
 const renderTab = () =>
   render(
-    <Router history={createMemoryHistory()}>
+    <MemoryRouter>
       <PlanRunsTab
         applicationId={1}
         applicationName="Customer Management"
         linkCrumbs={[]}
       />
-    </Router>
+    </MemoryRouter>
   );
 
 describe("PlanRunsTab", () => {

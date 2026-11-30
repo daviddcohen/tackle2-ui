@@ -166,7 +166,7 @@ const StageRunsSection: React.FC<{
                       >
                         <Td {...getTdProps({ columnKey: "run" })}>
                           <Link
-                            to={breadcrumbTo(
+                            {...breadcrumbTo(
                               generatePath(DevPaths.planRunDetails, {
                                 runId: run.id,
                               }),
@@ -179,7 +179,7 @@ const StageRunsSection: React.FC<{
                         </Td>
                         <Td {...getTdProps({ columnKey: "stage" })}>
                           <Link
-                            to={breadcrumbTo(
+                            {...breadcrumbTo(
                               generatePath(DevPaths.stageRunDetails, {
                                 runId: run.id,
                                 stageId: stageRun.stageId,
@@ -271,7 +271,7 @@ const AddedSkillsCell: React.FC<{
           textMaxWidth="18ch"
           render={({ className, content, componentRef }) => (
             <Link
-              to={breadcrumbTo(
+              {...breadcrumbTo(
                 generatePath(DevPaths.skillDetails, { skillId: skill.id }),
                 "",
                 linkCrumbs
@@ -418,7 +418,7 @@ const TestRunsSection: React.FC<{
                         {...getTdProps({ columnKey: "run" })}
                       >
                         <Link
-                          to={breadcrumbTo(
+                          {...breadcrumbTo(
                             generatePath(DevPaths.agentTestRunDetails, {
                               agentId: run.agent.id,
                               runId: run.id,
@@ -432,7 +432,7 @@ const TestRunsSection: React.FC<{
                       </Td>
                       <Td {...getTdProps({ columnKey: "application" })}>
                         <Link
-                          to={breadcrumbTo(
+                          {...breadcrumbTo(
                             generatePath(DevPaths.applicationDetails, {
                               applicationId: String(run.application.id),
                             }),

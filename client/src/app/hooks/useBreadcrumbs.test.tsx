@@ -1,8 +1,10 @@
 jest.unmock("react-router-dom");
 
+import * as React from "react";
 import { act, renderHook } from "@testing-library/react";
-import { createMemoryHistory } from "history";
-import { Router } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
+
+import { createLocationProbe } from "@app/test-config/location-probe";
 
 import { breadcrumbTo, useBreadcrumbs } from "./useBreadcrumbs";
 import { useUrlParams } from "./useUrlParams";
@@ -18,9 +20,7 @@ describe("contextual breadcrumbs", () => {
   it("restores the ancestor view and removes descendants on a cross-entity cycle", () => {
     const destination = breadcrumbTo("/applications/7", "?from=skill-4", trail);
     expect(destination).toEqual({
-      pathname: "/applications/7",
-      search: "?tab=plan-runs",
-      hash: "",
+      to: { pathname: "/applications/7", search: "?tab=plan-runs", hash: "" },
       state: { breadcrumbs: trail.slice(0, 1) },
     });
   });
@@ -48,23 +48,26 @@ describe("contextual breadcrumbs", () => {
       "",
       [entry]
     );
-    expect(destination.hash).toBe("#target-profile-42");
+    expect(destination.to.hash).toBe("#target-profile-42");
     expect(destination.state.breadcrumbs).toEqual([entry]);
   });
 
   it("captures the actual URL and carries a flat trail without nesting location state", () => {
-    const history = createMemoryHistory({
-      initialEntries: [
-        {
-          pathname: "/skills/4",
-          search: "?tab=associations",
-          hash: "#details",
-          state: { breadcrumbs: trail.slice(0, 3), unrelated: "retained" },
-        },
-      ],
-    });
     const { result } = renderHook(() => useBreadcrumbs("Skill", []), {
-      wrapper: ({ children }) => <Router history={history}>{children}</Router>,
+      wrapper: ({ children }) => (
+        <MemoryRouter
+          initialEntries={[
+            {
+              pathname: "/skills/4",
+              search: "?tab=associations",
+              hash: "#details",
+              state: { breadcrumbs: trail.slice(0, 3), unrelated: "retained" },
+            },
+          ]}
+        >
+          {children}
+        </MemoryRouter>
+      ),
     });
     expect(result.current.linkCrumbs.at(-1)).toEqual({
       title: "Skill",
@@ -75,23 +78,26 @@ describe("contextual breadcrumbs", () => {
   });
 
   it("ignores malformed and external ancestor paths", () => {
-    const history = createMemoryHistory({
-      initialEntries: [
-        {
-          pathname: "/skills/4",
-          state: {
-            breadcrumbs: [
-              null,
-              { title: "External", path: "//example.com" },
-              { title: "Missing", path: 7 },
-              trail[0],
-            ],
-          },
-        },
-      ],
-    });
     const { result } = renderHook(() => useBreadcrumbs("Skill", []), {
-      wrapper: ({ children }) => <Router history={history}>{children}</Router>,
+      wrapper: ({ children }) => (
+        <MemoryRouter
+          initialEntries={[
+            {
+              pathname: "/skills/4",
+              state: {
+                breadcrumbs: [
+                  null,
+                  { title: "External", path: "//example.com" },
+                  { title: "Missing", path: 7 },
+                  trail[0],
+                ],
+              },
+            },
+          ]}
+        >
+          {children}
+        </MemoryRouter>
+      ),
     });
     expect(result.current.breadcrumbs).toEqual([trail[0], { title: "Skill" }]);
   });
@@ -101,18 +107,7 @@ describe("contextual breadcrumbs", () => {
       breadcrumbs: trail.slice(0, 3),
       unrelated: { selection: 7 },
     };
-    const history = createMemoryHistory({
-      initialEntries: [
-        {
-          pathname: "/skills/4",
-          search: "?tab=details",
-          hash: "#details",
-          state,
-        },
-      ],
-    });
-    // The hook reads document.location for query merging, so match the memory route in jsdom.
-    window.history.replaceState({}, "", "/skills/4?tab=details#details");
+    const probe = createLocationProbe();
     const { result } = renderHook(
       () =>
         useUrlParams<string, "", "tab">({
@@ -123,13 +118,25 @@ describe("contextual breadcrumbs", () => {
         }),
       {
         wrapper: ({ children }) => (
-          <Router history={history}>{children}</Router>
+          <MemoryRouter
+            initialEntries={[
+              {
+                pathname: "/skills/4",
+                search: "?tab=details",
+                hash: "#details",
+                state,
+              },
+            ]}
+          >
+            {children}
+            <probe.LocationProbe />
+          </MemoryRouter>
         ),
       }
     );
     act(() => result.current[1]("associations"));
-    expect(history.location.state).toEqual(state);
-    expect(history.location.hash).toBe("#details");
-    expect(history.location.search).toBe("?tab=associations");
+    expect(probe.location().state).toEqual(state);
+    expect(probe.location().hash).toBe("#details");
+    expect(probe.location().search).toBe("?tab=associations");
   });
 });

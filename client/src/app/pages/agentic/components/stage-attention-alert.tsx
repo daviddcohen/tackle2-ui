@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import {
   ActionList,
@@ -16,6 +15,7 @@ import {
 
 import { PlanRun, StageRun, getOrderedStageRuns } from "@app/agentic";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 
 /** What a run or stage needs from a person, if anything. */
@@ -103,13 +103,13 @@ export type StageAttentionSurface =
 export type StageAttentionAlertProps = StageAttentionSurface & {
   planRun: PlanRun;
   /** Link to a stage page ("Review stage"); the stage page never links to itself. */
-  reviewStageTo?: (stageRun: StageRun) => LocationDescriptor;
+  reviewStageTo?: (stageRun: StageRun) => LinkTarget;
   /**
    * The stage page: its Logs tab. A failed stage or one that needs approval
    * then links to it ("View logs") where other surfaces offer
    * "Review stage". Ignored on the other surfaces.
    */
-  viewLogsTo?: LocationDescriptor;
+  viewLogsTo?: LinkTarget;
   /**
    * The stage page: called when "View logs" is followed, so the page can
    * move focus to the log once it shows.
@@ -146,7 +146,7 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
    * otherwise holds "Review stage" reads "View plan run".
    * The run page itself passes nothing.
    */
-  planRunTo?: LocationDescriptor;
+  planRunTo?: LinkTarget;
   /**
    * Places the alert in the caller's layout (a page section, a stack item).
    * It is called only when there is something to show, so the caller renders

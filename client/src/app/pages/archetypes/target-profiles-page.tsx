@@ -1,9 +1,13 @@
 import { useState } from "react";
 import * as React from "react";
 import { isAxiosError } from "axios";
-import { createPath, parsePath } from "history";
 import { useTranslation } from "react-i18next";
-import { useLocation, useParams } from "react-router-dom";
+import {
+  createPath,
+  parsePath,
+  useLocation,
+  useParams,
+} from "react-router-dom";
 import {
   Alert,
   Button,
@@ -31,7 +35,7 @@ import {
   TablePersistenceKeyPrefix,
   isAgenticEnabled,
 } from "@app/Constants";
-import { ArchetypeTargetProfilesRoute, DevPaths } from "@app/Paths";
+import { DevPaths } from "@app/Paths";
 import type { TargetProfile } from "@app/api/models";
 import { useHasSomeScopes } from "@app/auth";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
@@ -134,7 +138,7 @@ const drawerArchetypeId = (path: string | undefined) => {
 const TargetProfilesPage: React.FC = () => {
   const { t } = useTranslation();
   const location = useLocation();
-  const { archetypeId } = useParams<ArchetypeTargetProfilesRoute>();
+  const { archetypeId } = useParams<"archetypeId">();
   // Target profiles are part of the archetype resource; assigning a plan
   // writes the plan's migration path.
   const canWriteProfiles = useHasSomeScopes(archetypesWriteScopes);

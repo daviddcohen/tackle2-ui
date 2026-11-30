@@ -180,7 +180,7 @@ export const SkillCollectionsTab: React.FC = () => {
     if (collection.skills.length === 1) {
       return (
         <Link
-          to={to(
+          {...to(
             generatePath(DevPaths.skillDetails, {
               skillId: String(onlySkill.id),
             })
@@ -213,7 +213,7 @@ export const SkillCollectionsTab: React.FC = () => {
     if (using.length === 1) {
       return (
         <Link
-          to={to(
+          {...to(
             generatePath(DevPaths.agentDetails, {
               agentId: String(using[0].id),
             })
@@ -328,7 +328,7 @@ export const SkillCollectionsTab: React.FC = () => {
                         rowIndex={rowIndex}
                       >
                         <Td {...getTdProps({ columnKey: "name" })}>
-                          <Link to={to(collectionPath(collection))}>
+                          <Link {...to(collectionPath(collection))}>
                             {collection.name}
                           </Link>
                         </Td>

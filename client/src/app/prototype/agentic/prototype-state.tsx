@@ -9,8 +9,12 @@ import {
 } from "react";
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { createPath, parsePath } from "history";
-import { useHistory, useLocation } from "react-router-dom";
+import {
+  createPath,
+  parsePath,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 
 import { AdminPaths, DevPaths } from "@app/Paths";
 import { useMasqueradeDispatch } from "@app/auth/masquerade/MasqueradeAuthStrategy";
@@ -103,8 +107,8 @@ const isOneOf = <T extends string>(
 export const AgenticPrototypeProvider: React.FC<React.PropsWithChildren> = ({
   children,
 }) => {
-  const history = useHistory();
-  const location = useLocation<BreadcrumbState>();
+  const navigate = useNavigate();
+  const location = useLocation();
   const incomingBreadcrumbs = useIncomingBreadcrumbs();
   const queryClient = useQueryClient();
   const switchMasquerade = useMasqueradeDispatch();
@@ -140,6 +144,11 @@ export const AgenticPrototypeProvider: React.FC<React.PropsWithChildren> = ({
 
   useEffect(() => {
     lastStateRef.current = state;
+    // A child effect in the same commit (a route's <Navigate>) may already
+    // have moved the browser on: replacing from this render's location would
+    // undo it. The next render canonicalizes the new location instead.
+    const browserKey = (window.history.state as { key?: string } | null)?.key;
+    if (browserKey != null && browserKey !== location.key) return;
     const params = new URLSearchParams(location.search);
     params.set("protoPersona", state.persona);
     params.set("protoScenario", state.scenario);
@@ -155,16 +164,19 @@ export const AgenticPrototypeProvider: React.FC<React.PropsWithChildren> = ({
       const handlersSawDifferentFixture =
         (seenScenario != null && seenScenario !== state.scenario) ||
         (seenStage != null && seenStage !== String(state.stageIndex));
-      history.replace({
-        ...location,
-        pathname: location.pathname,
-        search: canonicalSearch,
-      });
+      navigate(
+        {
+          pathname: location.pathname,
+          search: canonicalSearch,
+          hash: location.hash,
+        },
+        { replace: true, state: location.state }
+      );
       if (handlersSawDifferentFixture) {
         queryClient.invalidateQueries();
       }
     }
-  }, [history, location, queryClient, state]);
+  }, [navigate, location, queryClient, state]);
 
   const writeState = useCallback(
     (
@@ -182,8 +194,8 @@ export const AgenticPrototypeProvider: React.FC<React.PropsWithChildren> = ({
       params.set("protoScenario", next.scenario);
       params.set("protoStage", String(next.stageIndex));
       // Explicit scenario changes apply to the entire demo, including saved return views.
-      const navigationState = {
-        ...location.state,
+      const navigationState: BreadcrumbState = {
+        ...(location.state as BreadcrumbState | null),
         breadcrumbs: incomingBreadcrumbs?.map((entry) => {
           if (entry.path == null) return entry;
           const savedLocation = parsePath(entry.path);
@@ -200,20 +212,17 @@ export const AgenticPrototypeProvider: React.FC<React.PropsWithChildren> = ({
           };
         }),
       };
-      history.push({
-        pathname,
-        search: params.toString(),
-        hash:
-          !resetNavigation && pathname === location.pathname
-            ? location.hash
-            : "",
-        state:
-          !resetNavigation && pathname === location.pathname
-            ? navigationState
-            : undefined,
-      });
+      const isSamePage = !resetNavigation && pathname === location.pathname;
+      navigate(
+        {
+          pathname,
+          search: params.toString(),
+          hash: isSamePage ? location.hash : "",
+        },
+        { state: isSamePage ? navigationState : undefined }
+      );
     },
-    [history, incomingBreadcrumbs, location, queryClient]
+    [navigate, incomingBreadcrumbs, location, queryClient]
   );
 
   useLayoutEffect(() => {

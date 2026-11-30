@@ -138,7 +138,8 @@ test("a missing stage of a known run goes back to that run by name", async ({
 test("/applications/abc is not an application id: the inventory is shown", async ({
   page,
 }) => {
-  // The application detail route only matches numeric ids.
+  // The application detail page takes numeric ids only and sends anything
+  // else to the inventory.
   await page.goto(protoUrl("/applications/abc"));
   await expect(mainHeading(page)).toHaveText("Application inventory");
   await expect(page.getByText("Loading...")).toHaveCount(0);

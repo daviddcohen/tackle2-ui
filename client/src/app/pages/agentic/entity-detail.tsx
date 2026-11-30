@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { useHistory } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   Button,
   Divider,
@@ -145,7 +145,7 @@ export const EntityDetailUnavailable: React.FC<
   backLabel,
   backPath,
 }) => {
-  const history = useHistory();
+  const navigate = useNavigate();
   return (
     <PageSection hasBodyWrapper={false}>
       <BreadCrumbPath breadcrumbs={breadcrumbs} />
@@ -158,7 +158,7 @@ export const EntityDetailUnavailable: React.FC<
           <EmptyStateBody>{notFoundBody}</EmptyStateBody>
           <EmptyStateFooter>
             <EmptyStateActions>
-              <Button variant="primary" onClick={() => history.push(backPath)}>
+              <Button variant="primary" onClick={() => navigate(backPath)}>
                 {backLabel}
               </Button>
             </EmptyStateActions>

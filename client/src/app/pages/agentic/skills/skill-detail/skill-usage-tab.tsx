@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, generatePath } from "react-router-dom";
 import {
@@ -25,6 +24,7 @@ import {
 import { Archetype } from "@app/api/models";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ConditionalTableBody } from "@app/components/TableControls";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import {
   SkillLinkTo,
   SkillOriginList,
@@ -80,7 +80,7 @@ export interface SkillUsageTabProps {
    * The same, plus `?from=` this skill (for entity pages that read it), then
    * an optional `#hash`.
    */
-  childLinkTo: (path: string, hash?: string) => LocationDescriptor;
+  childLinkTo: (path: string, hash?: string) => LinkTarget;
 }
 
 /**
@@ -189,7 +189,7 @@ const InCollectionsSection: React.FC<{
   isLoading: boolean;
   isError: boolean;
   agents: Agent[] | undefined;
-  childLinkTo: (path: string, hash?: string) => LocationDescriptor;
+  childLinkTo: (path: string, hash?: string) => LinkTarget;
 }> = ({ collections, isLoading, isError, agents, childLinkTo }) => {
   const { t } = useTranslation();
   const hasRows = collections != null && collections.length > 0;
@@ -205,7 +205,7 @@ const InCollectionsSection: React.FC<{
     if (using.length === 1)
       return (
         <Link
-          to={childLinkTo(
+          {...childLinkTo(
             generatePath(DevPaths.agentDetails, { agentId: using[0].id })
           )}
         >
@@ -259,7 +259,7 @@ const InCollectionsSection: React.FC<{
               {(collections ?? []).map((collection) => (
                 <Tr key={collection.id}>
                   <Td dataLabel={t("agentic.entity.skillCollection")}>
-                    <Link to={childLinkTo(collectionPath(collection.id))}>
+                    <Link {...childLinkTo(collectionPath(collection.id))}>
                       {collection.name}
                     </Link>
                   </Td>
@@ -295,7 +295,7 @@ const UsedInPlansSection: React.FC<{
   isLoading: boolean;
   error: unknown;
   linkTo: SkillLinkTo;
-  childLinkTo: (path: string) => LocationDescriptor;
+  childLinkTo: (path: string) => LinkTarget;
 }> = ({ skill, plans, isLoading, error, linkTo, childLinkTo }) => {
   const { t } = useTranslation();
   const count = plans?.length;
@@ -353,7 +353,7 @@ const UsedInPlansSection: React.FC<{
         {plans.map(({ plan, placements }) => {
           const planLink = (
             <Link
-              to={childLinkTo(
+              {...childLinkTo(
                 generatePath(DevPaths.migrationPlanDetails, {
                   planId: String(plan.id),
                 })
@@ -421,7 +421,7 @@ const UsedInPlansSection: React.FC<{
                             components={{
                               agentLink: (
                                 <Link
-                                  to={childLinkTo(
+                                  {...childLinkTo(
                                     generatePath(DevPaths.agentDetails, {
                                       agentId: agent.id,
                                     })

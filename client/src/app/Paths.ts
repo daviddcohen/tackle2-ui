@@ -159,33 +159,3 @@ export interface TaskDetailsAttachmentRoute {
 export interface ArchetypeTargetProfilesRoute {
   archetypeId: string;
 }
-
-export interface PlanRunDetailsRoute {
-  runId: string;
-}
-
-export interface StageRunDetailsRoute {
-  runId: string;
-  stageId: string;
-}
-
-export interface AgentDetailsRoute {
-  agentId: string;
-}
-
-export interface AgentTestRunDetailsRoute {
-  agentId: string;
-  runId: string;
-}
-
-export interface SkillDetailsRoute {
-  skillId: string;
-}
-
-export interface SkillCollectionDetailsRoute {
-  collectionId: string;
-}
-
-export interface ApplicationDetailsRoute {
-  applicationId: string;
-}

@@ -13,6 +13,8 @@ const IGNORED_CONSOLE = [
   /\[rspack-dev-server\]/,
   /\[HMR\]/,
   /hot-update/,
+  // React Router 6 announces v7 behaviour changes in development builds only.
+  /React Router Future Flag Warning/,
 ];
 
 export interface Diagnostics {

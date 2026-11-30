@@ -64,7 +64,7 @@ const ArchetypeLinks: React.FC<{
           }
           const archetype = archetypes[next++];
           return (
-            <Link key={index} to={to(archetype)}>
+            <Link key={index} {...to(archetype)}>
               {archetype.name}
             </Link>
           );

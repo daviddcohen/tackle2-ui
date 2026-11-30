@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { rest } from "msw";
-import { MemoryRouter, Route } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { AgentTestRun } from "@app/agentic";
@@ -83,9 +83,12 @@ const useTranscript = (agentMessage: string) =>
 const renderPage = (runId = "9003", search = "", queryClient?: QueryClient) => {
   const page = (
     <MemoryRouter initialEntries={[`/agents/2/test-runs/${runId}${search}`]}>
-      <Route path={DevPaths.agentTestRunDetails}>
-        <TestRunDetail />
-      </Route>
+      <Routes>
+        <Route
+          path={DevPaths.agentTestRunDetails}
+          element={<TestRunDetail />}
+        />
+      </Routes>
     </MemoryRouter>
   );
   return render(

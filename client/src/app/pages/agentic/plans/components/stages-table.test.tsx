@@ -59,7 +59,7 @@ const renderTable = (
 
 describe("StagesTable", () => {
   it("shows each stage with its agent, model, provider and markers", () => {
-    renderTable({ agentLinkTo: (id) => `/agents/${id}` });
+    renderTable({ agentLinkTo: (id) => ({ to: `/agents/${id}` }) });
     const [, first, second] = screen.getAllByRole("row");
     expect(within(first).getByText("agentic.plan.requiresApproval"));
     expect(

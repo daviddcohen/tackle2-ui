@@ -1,6 +1,6 @@
 import { type ComponentType, Suspense, lazy } from "react";
 import { ErrorBoundary } from "react-error-boundary";
-import { Redirect, Switch, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import {
   AdminPathValues,
@@ -131,22 +131,10 @@ const ProvidersPage = lazy(
   () => import("./pages/administration/providers/providers")
 );
 
-export interface IRoute<T> {
-  path: T;
+export interface IRoute<T extends string = string> {
+  path: T | `${T}/*`;
   comp: ComponentType;
-  exact?: boolean;
-  /**
-   * Only match when every `:somethingId` param is numeric, so a sibling word
-   * path (e.g. `/applications/analysis-tab`) is not captured as an id.
-   */
-  numericIds?: boolean;
 }
-
-const ID_PARAM = /:(\w+Id)(?=\/|$)/g;
-
-/** The react-router path pattern to register for a route. */
-export const toRoutePath = ({ path, numericIds }: IRoute<string>): string =>
-  numericIds ? path.replace(ID_PARAM, ":$1(\\d+)") : path;
 
 /**
  * Skill collections are a tab of the Skills page, so the declared
@@ -157,364 +145,112 @@ const SkillCollectionsRedirect = () => {
   const params = new URLSearchParams(location.search);
   params.set("tab", "collections");
   return (
-    <Redirect to={{ pathname: Paths.skills, search: params.toString() }} />
+    <Navigate
+      to={{ pathname: Paths.skills, search: params.toString() }}
+      replace
+    />
   );
 };
 
 export const migrationRoutes: IRoute<DevPathValues>[] = [
-  {
-    path: Paths.applicationsImportsDetails,
-    comp: ImportDetails,
-    exact: false,
-  },
-  {
-    path: Paths.applicationsAnalysisDetails,
-    comp: AnalysisDetails,
-    exact: true,
-  },
-  {
-    path: Paths.applicationsTaskDetails,
-    comp: TaskDetails,
-    exact: true,
-  },
-  {
-    path: Paths.applicationsTaskDetailsAttachment,
-    comp: TaskDetails,
-    exact: false,
-  },
-  {
-    path: Paths.applicationsAnalysisDetailsAttachment,
-    comp: AnalysisDetails,
-    exact: false,
-  },
-  {
-    path: Paths.applicationsImports,
-    comp: ManageImports,
-    exact: false,
-  },
-  {
-    path: Paths.archetypeReview,
-    comp: Review,
-    exact: false,
-  },
-  {
-    path: Paths.applicationsReview,
-    comp: Review,
-    exact: false,
-  },
-  {
-    path: Paths.applicationAssessmentActions,
-    comp: AssessmentActions,
-    exact: false,
-  },
-  {
-    path: Paths.archetypeAssessmentActions,
-    comp: AssessmentActions,
-    exact: false,
-  },
-  {
-    path: Paths.viewArchetypes,
-    comp: ViewArchetypes,
-    exact: false,
-  },
-  {
-    path: Paths.applicationAssessmentSummary,
-    comp: AssessmentSummary,
-    exact: false,
-  },
-  {
-    path: Paths.archetypeAssessmentSummary,
-    comp: AssessmentSummary,
-    exact: false,
-  },
-  // applicationDetails must come before applications (exact: false) to avoid being shadowed
-  {
-    path: Paths.applicationDetails,
-    comp: ApplicationDetail,
-    exact: true,
-    numericIds: true,
-  },
-  {
-    path: Paths.applications,
-    comp: Applications,
-    exact: false,
-  },
-  {
-    path: Paths.controls,
-    comp: Controls,
-    exact: false,
-  },
-  {
-    path: Paths.reports,
-    comp: Reports,
-    exact: false,
-  },
-  {
-    path: Paths.migrationWaves,
-    comp: MigrationWaves,
-    exact: false,
-  },
+  { path: Paths.applicationsImportsDetails, comp: ImportDetails },
+  { path: Paths.applicationsAnalysisDetails, comp: AnalysisDetails },
+  { path: Paths.applicationsTaskDetails, comp: TaskDetails },
+  { path: Paths.applicationsTaskDetailsAttachment, comp: TaskDetails },
+  { path: Paths.applicationsAnalysisDetailsAttachment, comp: AnalysisDetails },
+  { path: Paths.applicationsImports, comp: ManageImports },
+  { path: Paths.archetypeReview, comp: Review },
+  { path: Paths.applicationsReview, comp: Review },
+  { path: Paths.applicationAssessmentActions, comp: AssessmentActions },
+  { path: Paths.archetypeAssessmentActions, comp: AssessmentActions },
+  { path: Paths.viewArchetypes, comp: ViewArchetypes },
+  { path: Paths.applicationAssessmentSummary, comp: AssessmentSummary },
+  { path: Paths.archetypeAssessmentSummary, comp: AssessmentSummary },
+  { path: Paths.applicationDetails, comp: ApplicationDetail },
+  { path: Paths.applications, comp: Applications },
+  { path: `${Paths.controls}/*`, comp: Controls },
+  { path: Paths.reports, comp: Reports },
+  { path: Paths.migrationWaves, comp: MigrationWaves },
   {
     path: Paths.issuesAllAffectedApplications,
     comp: IssuesAffectedApplications,
-    exact: false,
   },
-  {
-    path: Paths.issuesAllTab,
-    comp: Issues,
-    exact: false,
-  },
-  {
-    path: Paths.issuesSingleAppTab,
-    comp: Issues,
-    exact: false,
-  },
-  {
-    path: Paths.issuesSingleAppSelected,
-    comp: Issues,
-    exact: false,
-  },
-  {
-    path: Paths.issues,
-    comp: Issues,
-    exact: false,
-  },
+  { path: Paths.issuesAllTab, comp: Issues },
+  { path: Paths.issuesSingleAppTab, comp: Issues },
+  { path: Paths.issuesSingleAppSelected, comp: Issues },
+  { path: Paths.issues, comp: Issues },
   {
     path: Paths.insightsAllAffectedApplications,
     comp: InsightsAffectedApplications,
-    exact: false,
   },
-  {
-    path: Paths.insightsAllTab,
-    comp: Insights,
-    exact: false,
-  },
-  {
-    path: Paths.insightsSingleAppTab,
-    comp: Insights,
-    exact: false,
-  },
-  {
-    path: Paths.insightsSingleAppSelected,
-    comp: Insights,
-    exact: false,
-  },
-  {
-    path: Paths.insights,
-    comp: Insights,
-    exact: false,
-  },
-  {
-    path: Paths.dependencies,
-    comp: Dependencies,
-    exact: false,
-  },
-  // Target profiles route must come before archetypes route due to route matching order
-  {
-    path: Paths.archetypeTargetProfiles,
-    comp: TargetProfilesPage,
-    exact: false,
-  },
-  {
-    path: Paths.archetypes,
-    comp: Archetypes,
-    exact: false,
-  },
-  {
-    path: Paths.migrationTargets,
-    comp: MigrationTargets,
-    exact: false,
-  },
-  {
-    path: Paths.analysisProfiles,
-    comp: AnalysisProfiles,
-    exact: false,
-  },
+  { path: Paths.insightsAllTab, comp: Insights },
+  { path: Paths.insightsSingleAppTab, comp: Insights },
+  { path: Paths.insightsSingleAppSelected, comp: Insights },
+  { path: Paths.insights, comp: Insights },
+  { path: Paths.dependencies, comp: Dependencies },
+  { path: Paths.archetypeTargetProfiles, comp: TargetProfilesPage },
+  { path: Paths.archetypes, comp: Archetypes },
+  { path: Paths.migrationTargets, comp: MigrationTargets },
+  { path: Paths.analysisProfiles, comp: AnalysisProfiles },
 ];
 
 /**
  * The agentic migration UI. Registered only when AGENTIC_ENABLED opts the
  * deployment in (it defaults on when MOCK stubs the agentic endpoints): its
  * pages need the hub's agentic endpoints, so a deployment without that
- * backend gets no routes at all rather than routes that error. More specific
- * paths must come before less specific ones.
+ * backend gets no routes at all rather than routes that error.
  *
- * Detail ids are deliberately not constrained to digits: the prototype mocks
- * numeric ids, but the agentic controller keys its resources by name, so the
- * pages (not the router) own invalid-id handling.
+ * Detail ids are not constrained to digits: the mocks use numeric ids, but
+ * the agentic controller keys its resources by name, so the pages own
+ * invalid-id handling.
  */
 export const agenticRoutes: IRoute<DevPathValues>[] = isAgenticEnabled
   ? [
-      {
-        path: Paths.stageRunDetails,
-        comp: StageRunDetail,
-        exact: true,
-      },
-      {
-        path: Paths.planRunDetails,
-        comp: PlanRunDetail,
-        exact: true,
-      },
-      {
-        path: Paths.planRuns,
-        comp: PlanRunsPage,
-        exact: true,
-      },
-      {
-        path: Paths.migrationPlanDetails,
-        comp: MigrationPlanDetails,
-        exact: true,
-      },
-      {
-        path: Paths.migrationPlans,
-        comp: MigrationPlans,
-        exact: true,
-      },
-      {
-        path: Paths.agentTestRunDetails,
-        comp: AgentTestRunDetail,
-        exact: true,
-      },
-      {
-        path: Paths.agentDetails,
-        comp: AgentDetail,
-        exact: true,
-      },
-      {
-        path: Paths.agents,
-        comp: AgentsPage,
-        exact: true,
-      },
-      // Skill collection paths must come before skills to avoid /skills matching first
-      {
-        path: Paths.skillCollections,
-        comp: SkillCollectionsRedirect,
-        exact: true,
-      },
-      {
-        path: Paths.skillCollectionDetails,
-        comp: SkillCollectionDetail,
-        exact: true,
-      },
-      {
-        path: Paths.skillDetails,
-        comp: SkillDetail,
-        exact: true,
-      },
-      {
-        path: Paths.skills,
-        comp: SkillsPage,
-        exact: true,
-      },
+      { path: Paths.stageRunDetails, comp: StageRunDetail },
+      { path: Paths.planRunDetails, comp: PlanRunDetail },
+      { path: Paths.planRuns, comp: PlanRunsPage },
+      { path: Paths.migrationPlanDetails, comp: MigrationPlanDetails },
+      { path: Paths.migrationPlans, comp: MigrationPlans },
+      { path: Paths.agentTestRunDetails, comp: AgentTestRunDetail },
+      { path: Paths.agentDetails, comp: AgentDetail },
+      { path: Paths.agents, comp: AgentsPage },
+      { path: Paths.skillCollections, comp: SkillCollectionsRedirect },
+      { path: Paths.skillCollectionDetails, comp: SkillCollectionDetail },
+      { path: Paths.skillDetails, comp: SkillDetail },
+      { path: Paths.skills, comp: SkillsPage },
     ]
   : [];
 
 export const universalRoutes: IRoute<UniversalPathValues>[] = [
-  {
-    path: Paths.tasks,
-    comp: TaskManager,
-    exact: true,
-  },
-  {
-    path: Paths.taskDetails,
-    comp: TaskDetails,
-    exact: true,
-  },
-  {
-    path: Paths.taskDetailsAttachment,
-    comp: TaskDetails,
-    exact: false,
-  },
-  {
-    comp: TokensPage,
-    path: Paths.tokens,
-    exact: false,
-  },
+  { path: Paths.tasks, comp: TaskManager },
+  { path: Paths.taskDetails, comp: TaskDetails },
+  { path: Paths.taskDetailsAttachment, comp: TaskDetails },
+  { comp: TokensPage, path: Paths.tokens },
 ];
 
 export const administrationRoutes: IRoute<AdminPathValues>[] = [
-  {
-    comp: General,
-    path: Paths.general,
-    exact: false,
-  },
-  {
-    comp: Identities,
-    path: Paths.identities,
-    exact: false,
-  },
-  {
-    comp: RepositoriesGit,
-    path: Paths.repositoriesGit,
-    exact: false,
-  },
-  {
-    comp: RepositoriesSvn,
-    path: Paths.repositoriesSvn,
-    exact: false,
-  },
-  {
-    comp: RepositoriesMvn,
-    path: Paths.repositoriesMvn,
-    exact: false,
-  },
-  {
-    path: Paths.assessment,
-    comp: AssessmentSettings,
-    exact: false,
-  },
-  {
-    path: Paths.questionnaire,
-    comp: Questionnaire,
-    exact: false,
-  },
-  { comp: Proxies, path: Paths.proxies, exact: false },
-  {
-    comp: Jira,
-    path: Paths.jira,
-    exact: false,
-  },
-  {
-    comp: SourcePlatforms,
-    path: Paths.sourcePlatforms,
-    exact: false,
-  },
-  {
-    comp: AssetGenerators,
-    path: Paths.assetGenerators,
-    exact: false,
-  },
-  {
-    comp: UsersPage,
-    path: Paths.users,
-    exact: false,
-  },
-  {
-    comp: RolesPage,
-    path: Paths.roles,
-    exact: false,
-  },
-  {
-    comp: ScopesPage,
-    path: Paths.scopes,
-    exact: false,
-  },
+  { comp: General, path: Paths.general },
+  { comp: Identities, path: Paths.identities },
+  { comp: RepositoriesGit, path: Paths.repositoriesGit },
+  { comp: RepositoriesSvn, path: Paths.repositoriesSvn },
+  { comp: RepositoriesMvn, path: Paths.repositoriesMvn },
+  { path: Paths.assessment, comp: AssessmentSettings },
+  { path: Paths.questionnaire, comp: Questionnaire },
+  { comp: Proxies, path: Paths.proxies },
+  { comp: Jira, path: Paths.jira },
+  { comp: SourcePlatforms, path: Paths.sourcePlatforms },
+  { comp: AssetGenerators, path: Paths.assetGenerators },
+  { comp: UsersPage, path: Paths.users },
+  { comp: RolesPage, path: Paths.roles },
+  { comp: ScopesPage, path: Paths.scopes },
 ];
 
 /** Agentic administration (Models, Providers); see `agenticRoutes`. */
 export const agenticAdministrationRoutes: IRoute<AdminPathValues>[] =
   isAgenticEnabled
     ? [
-        {
-          comp: ProvidersPage,
-          path: Paths.providers,
-          exact: false,
-        },
-        {
-          comp: ModelsPage,
-          path: Paths.models,
-          exact: false,
-        },
+        { comp: ProvidersPage, path: Paths.providers },
+        { comp: ModelsPage, path: Paths.models },
       ]
     : [];
 
@@ -525,7 +261,6 @@ export const devtoolRoutes: IRoute<DevtoolPathValues>[] = isDevtoolsEnabled
           () => import("./devtools/schema-defined/schema-defined-page")
         ),
         path: DevtoolPaths.schemaDefined,
-        exact: false,
       },
     ]
   : [];
@@ -536,43 +271,54 @@ export const AppRoutes = () => {
   return (
     <Suspense fallback={<AppPlaceholder />}>
       <ErrorBoundary FallbackComponent={ErrorFallback} key={location.pathname}>
-        <Switch>
+        <Routes>
           {[...migrationRoutes, ...agenticRoutes, ...universalRoutes].map(
-            (route, index) => (
-              <RouteWrapper
-                comp={route.comp}
+            ({ comp, path }, index) => (
+              <Route
                 key={index}
-                requiredScopes={migrationViewScopes}
-                path={toRoutePath(route)}
-                exact={route.exact}
+                path={path}
+                element={
+                  <RouteWrapper
+                    comp={comp}
+                    requiredScopes={migrationViewScopes}
+                  />
+                }
               />
             )
           )}
           {[...administrationRoutes, ...agenticAdministrationRoutes].map(
-            (route, index) => (
-              <RouteWrapper
-                comp={route.comp}
+            ({ comp, path }, index) => (
+              <Route
                 key={index}
-                requiredScopes={adminViewScopes}
-                path={toRoutePath(route)}
-                exact={route.exact}
+                path={path}
+                element={
+                  <RouteWrapper comp={comp} requiredScopes={adminViewScopes} />
+                }
               />
             )
           )}
-          {devtoolRoutes.map(({ comp, path, exact }, index) => (
-            <RouteWrapper
-              comp={comp}
+          {devtoolRoutes.map(({ comp, path }, index) => (
+            <Route
               key={index}
-              requiredScopes={migrationViewScopes}
               path={path}
-              exact={exact}
+              element={
+                <RouteWrapper
+                  comp={comp}
+                  requiredScopes={migrationViewScopes}
+                />
+              }
             />
           ))}
-          <Redirect
-            from="*"
-            to={{ pathname: "/applications", search: location.search }}
+          <Route
+            path="*"
+            element={
+              <Navigate
+                to={{ pathname: Paths.applications, search: location.search }}
+                replace
+              />
+            }
           />
-        </Switch>
+        </Routes>
       </ErrorBoundary>
     </Suspense>
   );

@@ -35,7 +35,9 @@ const rows = () =>
 
 describe("StageRunsTable on a plan run", () => {
   it("lists stages in order with links, status, start and duration", () => {
-    const linkTo = (pathname: string, search = "") => `${pathname}${search}`;
+    const linkTo = (pathname: string, search = "") => ({
+      to: `${pathname}${search}`,
+    });
     render(
       <MemoryRouter>
         <StageRunsTable
@@ -117,7 +119,7 @@ describe("StageRunsTable Context column", () => {
       <MemoryRouter>
         <StageRunsTable
           runId="1"
-          linkTo={(pathname) => pathname}
+          linkTo={(pathname) => ({ to: pathname })}
           stageRuns={stageRuns}
           agentRuns={{
             agentRuns,
@@ -186,7 +188,7 @@ describe("StageRunsTable Context column", () => {
       <MemoryRouter>
         <StageRunsTable
           runId="1"
-          linkTo={(pathname) => pathname}
+          linkTo={(pathname) => ({ to: pathname })}
           stageRuns={stageRuns}
           agentRuns={{
             agentRuns: [
@@ -235,7 +237,7 @@ describe("StageRunsTable Context column", () => {
       <MemoryRouter>
         <StageRunsTable
           runId="1"
-          linkTo={(pathname) => pathname}
+          linkTo={(pathname) => ({ to: pathname })}
           stageRuns={stageRuns}
           agentRuns={{
             agentRuns: [1, 2].map((id) => ({
@@ -261,7 +263,7 @@ describe("StageRunsTable Context column", () => {
       <MemoryRouter>
         <StageRunsTable
           runId="1"
-          linkTo={(pathname) => pathname}
+          linkTo={(pathname) => ({ to: pathname })}
           stageRuns={stageRuns}
         />
       </MemoryRouter>
@@ -277,7 +279,7 @@ describe("StageRunsTable, values that cannot be derived", () => {
         <MemoryRouter>
           <StageRunsTable
             runId="1"
-            linkTo={(pathname) => pathname}
+            linkTo={(pathname) => ({ to: pathname })}
             stageRuns={[stage]}
           />
         </MemoryRouter>

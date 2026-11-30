@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import {
@@ -16,6 +15,7 @@ import type { Archetype, Ref, TargetProfile } from "@app/api/models";
 import { useHasSomeScopes } from "@app/auth";
 import { adminViewScopes } from "@app/auth/roles-to-scopes";
 import { NotificationsContext } from "@app/components/NotificationsContext";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { useFetchGenerators } from "@app/queries/generators";
 import { isSameSet } from "@app/utils/agentic";
@@ -43,7 +43,7 @@ const FIRST_FIELD = `#${GENERATORS_FIELD_ID} input`;
 export interface ManageGeneratorsModalProps {
   archetype: Archetype;
   profile: TargetProfile;
-  linkTo: (pathname: string) => LocationDescriptor;
+  linkTo: (pathname: string) => LinkTarget;
   onClose: () => void;
 }
 

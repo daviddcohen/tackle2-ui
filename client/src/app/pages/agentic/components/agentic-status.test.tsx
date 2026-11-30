@@ -193,7 +193,10 @@ describe("status components", () => {
   it("link the status text itself when given a target", () => {
     render(
       <MemoryRouter>
-        <MigrationStatus status="running" to="/applications/1?tab=migration" />
+        <MigrationStatus
+          status="running"
+          to={{ to: "/applications/1?tab=migration" }}
+        />
       </MemoryRouter>
     );
     expect(

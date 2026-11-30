@@ -1,10 +1,10 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 import type { Archetype } from "@app/api/models";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import {
   targetProfilePath,
   targetProfilesPath,
@@ -17,7 +17,7 @@ import {
  */
 const LinkToArchetypeTargetProfiles: React.FC<{
   archetype: Archetype;
-  linkTo: (pathname: string) => LocationDescriptor;
+  linkTo: (pathname: string) => LinkTarget;
 }> = ({ archetype, linkTo }) => {
   const { t } = useTranslation();
   const profiles = archetype.profiles ?? [];
@@ -27,13 +27,13 @@ const LinkToArchetypeTargetProfiles: React.FC<{
   }
   if (profiles.length === 1) {
     return (
-      <Link to={linkTo(targetProfilePath(archetype.id, profiles[0].id))}>
+      <Link {...linkTo(targetProfilePath(archetype.id, profiles[0].id))}>
         {profiles[0].name}
       </Link>
     );
   }
   return (
-    <Link to={linkTo(targetProfilesPath(archetype.id))}>
+    <Link {...linkTo(targetProfilesPath(archetype.id))}>
       {t("agentic.archetype.targetProfileCount", { count: profiles.length })}
     </Link>
   );

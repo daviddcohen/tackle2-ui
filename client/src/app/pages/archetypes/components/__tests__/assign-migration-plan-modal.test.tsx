@@ -67,7 +67,7 @@ describe("AssignMigrationPlanModal", () => {
             assignedPlan={undefined}
             plans={[plan("1", "Java EE to Quarkus")]}
             isPlansError={false}
-            linkTo={(pathname) => pathname}
+            linkTo={(pathname) => ({ to: pathname })}
             onClose={onClose}
           />
         </MemoryRouter>
@@ -114,7 +114,7 @@ describe("AssignMigrationPlanModal", () => {
           assignedPlan={undefined}
           plans={[]}
           isPlansError
-          linkTo={(pathname) => pathname}
+          linkTo={(pathname) => ({ to: pathname })}
           onClose={jest.fn()}
         />
       </MemoryRouter>

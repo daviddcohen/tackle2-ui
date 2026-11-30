@@ -38,7 +38,7 @@ export const BreadCrumbPath: React.FC<BreadCrumbPathProps> = ({
           typeof crumb.path === "string" ? (
             <Link
               className="pf-v6-c-breadcrumb__link"
-              to={breadcrumbTo(
+              {...breadcrumbTo(
                 crumb.path,
                 "",
                 breadcrumbs

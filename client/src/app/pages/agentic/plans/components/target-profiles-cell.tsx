@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Button, List, ListItem, Popover } from "@patternfly/react-core";
@@ -7,9 +6,10 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { MigrationPath } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { targetProfilePath } from "@app/pages/agentic/entity-paths";
 
-type LinkTo = (pathname: string) => LocationDescriptor;
+type LinkTo = (pathname: string) => LinkTarget;
 
 /**
  * "Quarkus 3.x (Java EE Application)": the profile name links to the
@@ -25,7 +25,7 @@ const TargetProfilePath: React.FC<{
     values={{ profile: targetProfile.name, archetype: archetype.name }}
     components={{
       profileLink: (
-        <Link to={linkTo(targetProfilePath(archetype.id, targetProfile.id))} />
+        <Link {...linkTo(targetProfilePath(archetype.id, targetProfile.id))} />
       ),
     }}
   />

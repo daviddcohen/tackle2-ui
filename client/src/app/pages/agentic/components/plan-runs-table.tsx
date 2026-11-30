@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LocationDescriptor } from "history";
 import { useTranslation } from "react-i18next";
 import { Link, generatePath } from "react-router-dom";
 import { Toolbar, ToolbarContent, ToolbarItem } from "@patternfly/react-core";
@@ -18,6 +17,7 @@ import {
   TableRowContentWithControls,
 } from "@app/components/TableControls";
 import { useLocalTableControls } from "@app/hooks/table-controls";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import {
   formatDuration,
   getCurrentStage,
@@ -82,7 +82,7 @@ export interface PlanRunsTableProps {
   /** List mode only: shown when there are no runs at all; it says where runs come from. */
   emptyState?: React.ReactNode;
   /** Builds a link with the caller's breadcrumb trail. */
-  linkTo: (pathname: string, search?: string) => LocationDescriptor;
+  linkTo: (pathname: string, search?: string) => LinkTarget;
   /** `?from=` origin of the caller's page, added to every link (legacy shared URLs). */
   origin?: string;
   /** The application whose page shows the table: its name is text, not a link to the same page. */
@@ -242,7 +242,7 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
                   >
                     <Td {...getTdProps({ columnKey: "name" })}>
                       <Link
-                        to={linkTo(
+                        {...linkTo(
                           generatePath(DevPaths.planRunDetails, {
                             runId: run.id,
                           }),
@@ -255,7 +255,7 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
                     {showPlan && (
                       <Td {...getTdProps({ columnKey: "plan" })}>
                         <Link
-                          to={linkTo(
+                          {...linkTo(
                             generatePath(DevPaths.migrationPlanDetails, {
                               planId: run.planId,
                             }),
@@ -275,7 +275,7 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
                         run.applications[0].name
                       ) : run.applications.length === 1 ? (
                         <Link
-                          to={linkTo(
+                          {...linkTo(
                             generatePath(DevPaths.applicationDetails, {
                               applicationId: String(run.applications[0].id),
                             }),

@@ -1,11 +1,11 @@
 import * as React from "react";
-import { LocationDescriptor, parsePath } from "history";
 import { Trans } from "react-i18next";
-import { Link, generatePath } from "react-router-dom";
+import { Link, generatePath, parsePath } from "react-router-dom";
 import { List, ListItem } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
 import { SkillOrigin } from "@app/agentic";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import {
   applicationSkillsPath,
   archetypePath,
@@ -98,10 +98,7 @@ export const formatSkillOrigin = (
  * (the archetype drawer's tab, a target profile anchor): a caller that adds
  * its own `?from=` merges it with `searchWithFrom`, so those are kept.
  */
-export type SkillLinkTo = (
-  pathname: string,
-  search: string
-) => LocationDescriptor;
+export type SkillLinkTo = (pathname: string, search: string) => LinkTarget;
 
 /**
  * `search` (a query and an optional hash) with `from` set: the caller's
@@ -146,7 +143,7 @@ export const SkillOriginText: React.FC<SkillOriginTextProps> = ({
       components={{
         nameLink:
           linkTo != null && path != null ? (
-            <Link to={linkToPath(linkTo, path)} />
+            <Link {...linkToPath(linkTo, path)} />
           ) : (
             <span />
           ),

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
-import { useHistory } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Button } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
@@ -31,7 +31,7 @@ export const useStartMigrations = (
   ) => void
 ) => {
   const { t } = useTranslation();
-  const history = useHistory();
+  const navigate = useNavigate();
   const { pushNotification } = React.useContext(NotificationsContext);
   const PlanRunsLink = useLinkComponent(
     breadcrumbTo(DevPaths.planRuns, "", linkCrumbs)
@@ -48,7 +48,12 @@ export const useStartMigrations = (
           variant: "danger",
         });
       } else if (planRuns.length === 1) {
-        history.push(breadcrumbTo(planRunPath(planRuns[0].id), "", linkCrumbs));
+        const target = breadcrumbTo(
+          planRunPath(planRuns[0].id),
+          "",
+          linkCrumbs
+        );
+        navigate(target.to, { state: target.state });
       } else {
         pushNotification({
           title: t("agentic.execution.planRunsStarted", {

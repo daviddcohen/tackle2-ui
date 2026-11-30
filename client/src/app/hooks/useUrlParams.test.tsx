@@ -3,16 +3,14 @@ jest.unmock("react-router-dom");
 
 import * as React from "react";
 import { act, renderHook } from "@testing-library/react";
-import { createBrowserHistory } from "history";
-import { Router } from "react-router-dom";
+import { BrowserRouter } from "react-router-dom";
 
 import { useUrlParams } from "./useUrlParams";
 
 const renderUnder = (basename: string, url: string) => {
   window.history.replaceState(null, "", url);
-  const history = createBrowserHistory({ basename });
   const wrapper: React.FC<React.PropsWithChildren> = ({ children }) => (
-    <Router history={history}>{children}</Router>
+    <BrowserRouter basename={basename}>{children}</BrowserRouter>
   );
   return renderHook(
     () =>

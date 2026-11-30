@@ -56,7 +56,7 @@ const ArchetypeSkillsHelp: React.FC<{ archetype: Archetype }> = ({
           i18nKey="agentic.attachedSkills.archetypeHelp"
           components={{
             targetProfilesLink: (
-              <Link to={to(targetProfilesPath(archetype.id))} />
+              <Link {...to(targetProfilesPath(archetype.id))} />
             ),
           }}
         />
