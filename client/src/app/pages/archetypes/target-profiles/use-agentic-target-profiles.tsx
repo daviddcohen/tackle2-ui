@@ -19,11 +19,14 @@ import {
 } from "@app/pages/agentic/components/manage-skills-modal";
 import { useModalReturnFocus } from "@app/pages/agentic/components/menu-return-focus";
 import { useFetchSkills } from "@app/queries/agentic";
-import { agenticWorkflowsReadScopes, archetypesWriteScopes } from "@app/scopes";
+import { archetypesWriteScopes } from "@app/scopes";
 
 import { AssignMigrationPlanModal } from "../components/assign-migration-plan-modal";
 import { AssignedMigrationPlan } from "../components/assigned-migration-plan";
-import { useTargetProfilePlans } from "../hooks/useTargetProfilePlans";
+import {
+  useCanShowTargetProfilePlans,
+  useTargetProfilePlans,
+} from "../hooks/useTargetProfilePlans";
 
 import { CREATE_BUTTON_ID } from "./target-profile-row-actions";
 
@@ -41,8 +44,8 @@ export interface AgenticTargetProfilesOptions {
  * the agentic API it adds nothing, and the page is the archetype's own.
  *
  * On a server that does not record a profile's plan (`targetProfilePlans`),
- * and for a user who may not read plans, the Migration plan column and the
- * plan actions are left out; on a server that keeps no skills on target
+ * and for a user who may not read plans, the Migration plan column, the
+ * plan actions and the copy that mentions plans are left out; on a server that keeps no skills on target
  * profiles (`hubScopeSkills`) the Skills column and Manage skills are.
  * Neither column reads "Unavailable" in every row.
  */
@@ -52,14 +55,15 @@ export const useAgenticTargetProfiles = ({
   linkTo,
 }: AgenticTargetProfilesOptions) => {
   const { t } = useTranslation();
-  const hasPlans = isAgenticEnabled && capabilities.targetProfilePlans;
+  // Plans, and the copy that mentions them, only for a user who may read
+  // plans on a server that records a profile's plan.
+  const hasPlans = useCanShowTargetProfilePlans();
   const hasSkills = isAgenticEnabled && capabilities.hubScopeSkills;
   // Assigning writes the target profile, a part of the archetype, so it takes
   // the archetype write scope, and plan read to list the plans. Writing plans
   // themselves is not needed.
   const canWriteArchetype = useHasSomeScopes(archetypesWriteScopes);
-  const canReadPlans = useHasSomeScopes(agenticWorkflowsReadScopes);
-  const canAssignPlans = canWriteArchetype && canReadPlans && hasPlans;
+  const canAssignPlans = canWriteArchetype && hasPlans;
   const canManageSkills = useCanManageSkills();
 
   const plans = useTargetProfilePlans(archetypeId);
@@ -69,8 +73,6 @@ export const useAgenticTargetProfiles = ({
     fetchError: skillsError,
   } = useFetchSkills({ enabled: hasSkills });
   const isPlansError = hasPlans && plans.isError;
-  // No plan column where no profile's plan can be shown.
-  const hasPlanColumn = !plans.isUnavailable;
   const isSkillsError = hasSkills && skillsError != null;
   const profileSkills = (profile: TargetProfile) =>
     attachedSkillsFor(skills, "targetProfile", profile.id);
@@ -165,10 +167,10 @@ export const useAgenticTargetProfiles = ({
       </Alert>
     ),
     isLoading: plans.isLoading || isSkillsLoading,
-    columnCount: (hasPlanColumn ? 1 : 0) + (hasSkills ? 1 : 0),
+    columnCount: (hasPlans ? 1 : 0) + (hasSkills ? 1 : 0),
     headerCells: (
       <>
-        {hasPlanColumn && <Th>{t("agentic.entity.migrationPlan")}</Th>}
+        {hasPlans && <Th>{t("agentic.entity.migrationPlan")}</Th>}
         {hasSkills && (
           <Th
             info={{
@@ -184,7 +186,7 @@ export const useAgenticTargetProfiles = ({
     ),
     rowCells: (profile: TargetProfile) => (
       <>
-        {hasPlanColumn && (
+        {hasPlans && (
           <Td dataLabel={t("agentic.entity.migrationPlan")}>
             <AssignedMigrationPlan
               plan={plans.getAssignedPlan(profile.id)}
@@ -209,7 +211,9 @@ export const useAgenticTargetProfiles = ({
     rowActions,
     // Without the plans or skills query the confirm could not say which plan
     // or skills stop applying. A plan does not block Delete: the reference
-    // lives on the profile, so it goes with it (the confirm says so).
+    // lives on the profile, so it goes with it (the confirm says so). A user
+    // who may not read plans deletes as any archetype writer does, and the
+    // confirm names no plan.
     deleteBlocker:
       isPlansError || isSkillsError
         ? t("agentic.common.usageUnchecked")

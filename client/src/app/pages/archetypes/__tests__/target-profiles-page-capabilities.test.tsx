@@ -4,6 +4,7 @@ import { withCapabilities } from "@app/test-config/capabilities";
 import { screen, within } from "@app/test-config/test-utils";
 
 import {
+  archetype,
   mockGrantedScopes,
   mockUseHasSomeScopes,
   openKebab,
@@ -245,5 +246,38 @@ describe("TargetProfilesPage for a user who may not read migration plans", () =>
       screen.queryByText("Migration plans and skills could not be loaded")
     ).toBeNull();
     expect(planRequests).toEqual([]);
+  });
+
+  it("says nothing about plans, in the description or the delete confirm", async () => {
+    mockGrantedScopes.denied = [agenticWorkflowsReadScopes];
+    serve();
+    renderPage();
+
+    await row("Quarkus 3.x");
+    expect(screen.queryByText(/migration plan/i)).toBeNull();
+
+    // Delete stays on, as for any archetype writer; the plan the user
+    // cannot read is not named.
+    const confirm = await openRowAction("Quarkus 3.x", "Delete");
+    expect(
+      within(confirm).getByText(
+        "Quarkus 3.x will be deleted. The 2 skills attached to it are not deleted, but agents no longer get them from this target profile. This action cannot be undone."
+      )
+    ).toBeInTheDocument();
+    expect(within(confirm).queryByText(/Java EE to Quarkus/)).toBeNull();
+  });
+
+  it("leaves the plan step out of the empty state", async () => {
+    mockGrantedScopes.denied = [agenticWorkflowsReadScopes];
+    serve({
+      archetypeResolver: (_req, res, ctx) =>
+        res(ctx.json({ ...archetype, profiles: [] })),
+    });
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", { name: "No target profiles yet" })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/migration plan/i)).toBeNull();
   });
 });

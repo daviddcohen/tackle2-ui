@@ -79,17 +79,18 @@ const StageRunsSection: React.FC<{
   // read Unavailable in every row, they are left out until a row has one.
   const hasTimes = rows.some(({ stageRun }) => stageRun.startedAt != null);
 
+  const columnNames = {
+    run: t("agentic.agentDetail.planRun"),
+    stage: t("agentic.agentDetail.stage"),
+    status: t("terms.status"),
+    started: t("terms.started"),
+    duration: t("agentic.stageRunsTable.duration"),
+  };
   const tableControls = useLocalTableControls({
     tableName: "agent-stage-runs-table",
     idProperty: "id",
     items: rows,
-    columnNames: {
-      run: t("agentic.agentDetail.planRun"),
-      stage: t("agentic.agentDetail.stage"),
-      status: t("terms.status"),
-      started: t("terms.started"),
-      duration: t("agentic.stageRunsTable.duration"),
-    },
+    columnNames,
     isSortEnabled: true,
     sortableColumns: ["started"],
     initialSort: { columnKey: "started", direction: "desc" },
@@ -104,7 +105,10 @@ const StageRunsSection: React.FC<{
     }),
     isPaginationEnabled: true,
     initialItemsPerPage: 10,
-    forceNumRenderedColumns: hasTimes ? undefined : 3,
+    // Without times the Started and Duration columns are left out.
+    forceNumRenderedColumns: hasTimes
+      ? undefined
+      : Object.keys(columnNames).length - 2,
     isLoading,
   });
   const {

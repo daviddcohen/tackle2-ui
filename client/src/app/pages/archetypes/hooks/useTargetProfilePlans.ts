@@ -27,9 +27,9 @@ export const useCanShowTargetProfilePlans = () => {
  *
  * Without the agentic API, on a server whose plans do not record their
  * target profiles (`targetProfilePlans`), or for a user who may not read
- * plans, there is no plans query and every profile's plan is unavailable
- * (`isUnavailable`): never read that as "Not assigned", nor as a failed
- * query. Plans come sorted by name, for the Assign migration plan select.
+ * plans, there is no plans query: callers show no plans then
+ * (`useCanShowTargetProfilePlans`), never "Not assigned" nor a failed query.
+ * Plans come sorted by name, for the Assign migration plan select.
  */
 export const useTargetProfilePlans = (archetypeId: number | undefined) => {
   const isUnavailable = !useCanShowTargetProfilePlans();
@@ -62,6 +62,5 @@ export const useTargetProfilePlans = (archetypeId: number | undefined) => {
     isLoading,
     isSuccess,
     isError: fetchError != null,
-    isUnavailable,
   };
 };

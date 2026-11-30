@@ -25,9 +25,11 @@ import { LiveSessionNotice } from "../../components/stage-attention-alert";
  * the stage and its shown agent run (`live`), and while that agent run
  * runs a stage that requires approval, the page attaches to its live
  * session (with `agenticAcpScopes`). `permissionRequest` is the agent's
- * request the page shows, and `approve` lets the agent go ahead with it;
- * a toast then says what the agent did ("Request approved" once the action
- * runs). A request that closes without this page's answer is reported in a
+ * request the page shows, and `approve` lets the agent go ahead with the
+ * request its confirm was opened for (`requestId`), never another one; a
+ * toast then says what the agent did ("Request approved" once the action
+ * runs), or that the request had already closed and nothing was sent. A
+ * request that closes without this page's answer is reported in a
  * toast, and `liveSession` is the page's notice while it cannot approve
  * the agent's requests (the session lost, or requests denied after one went
  * unanswered). Without a request `approve` is undefined, as on a page that
@@ -99,9 +101,9 @@ export const useApproveStage = (
       ),
   });
   const request = session.pending;
-  const approveRequest = async () => {
-    if (request == null) return;
-    if (!session.approve(request.id)) {
+  const approveRequest = async (_stageRun: StageRun, requestId?: string) => {
+    if (requestId == null) return;
+    if (!session.approve(requestId)) {
       pushNotification({
         title: t("agentic.stageAttention.liveNotSent"),
         message: t("agentic.stageAttention.liveNotSentBody"),

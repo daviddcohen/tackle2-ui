@@ -5,20 +5,21 @@ import { Content } from "@patternfly/react-core";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
-import { isAgenticEnabled } from "@app/Constants";
-import { capabilities } from "@app/agentic/capabilities";
 import type { Archetype } from "@app/api/models";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { targetProfilePath } from "@app/pages/archetypes/paths";
 
-import { useTargetProfilePlans } from "../hooks/useTargetProfilePlans";
+import {
+  useCanShowTargetProfilePlans,
+  useTargetProfilePlans,
+} from "../hooks/useTargetProfilePlans";
 
 import { AssignedMigrationPlan } from "./assigned-migration-plan";
 
 /** The empty state for those who can create, with the plan step. */
 export const useTargetProfilePlansEmptyBody = () => {
   const { t } = useTranslation();
-  return isAgenticEnabled && capabilities.targetProfilePlans
+  return useCanShowTargetProfilePlans()
     ? t("agentic.archetype.noTargetProfilesBody")
     : undefined;
 };
@@ -48,8 +49,9 @@ export const TargetProfilePlansTable: React.FC<{
   linkTo: (pathname: string) => LinkTarget;
 }> = ({ archetype, linkTo }) => {
   const { t } = useTranslation();
-  const { getAssignedPlan, isLoading, isError, isUnavailable } =
-    useTargetProfilePlans(archetype.id);
+  const { getAssignedPlan, isLoading, isError } = useTargetProfilePlans(
+    archetype.id
+  );
   return (
     <Table aria-label={t("terms.targetProfiles")} variant="compact">
       <Thead>
@@ -71,7 +73,6 @@ export const TargetProfilePlansTable: React.FC<{
                 plan={getAssignedPlan(profile.id)}
                 isLoading={isLoading}
                 isError={isError}
-                isUnavailable={isUnavailable}
                 linkTo={linkTo}
               />
             </Td>
