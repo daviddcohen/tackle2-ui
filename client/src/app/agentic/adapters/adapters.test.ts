@@ -504,6 +504,42 @@ describe("AgentRun -> Agent test run", () => {
     expect(bare).toMatchObject({ phase: "Running" });
   });
 
+  it("reads the branch it pushes to and why it failed, as the harness says", () => {
+    // The env carries the branch; the reason is the real Hub's condition
+    // JSON (from a run that had sent none).
+    const failed = toAgentTestRun({
+      ...testRun,
+      spec: {
+        ...testRun.spec,
+        env: [
+          { name: "APP_ID", value: "7" },
+          { name: "TARGET_BRANCH", value: "konveyor/migration-1796041261" },
+        ],
+      },
+      status: {
+        phase: "Failed",
+        conditions: [
+          {
+            type: "Succeeded",
+            status: "False",
+            reason: "Failed",
+            message:
+              '{"exitCode":1,"outcome":"failed","stopReason":"config: required env var TARGET_BRANCH is not set"}',
+            lastTransitionTime: "2026-11-30T12:21:01Z",
+          },
+        ],
+      },
+    });
+    expect(failed).toMatchObject({
+      phase: "Failed",
+      targetBranch: "konveyor/migration-1796041261",
+      failureReason: "config: required env var TARGET_BRANCH is not set",
+    });
+    // A run that has not failed has no reason; one with no branch, no branch.
+    expect(toAgentTestRun(testRun)).not.toHaveProperty("failureReason");
+    expect(toAgentTestRun(testRun)).not.toHaveProperty("targetBranch");
+  });
+
   it("tells test runs from workflow stage runs", () => {
     expect(isAgentTestRun(testRun)).toBe(true);
     expect(isAgentTestRun(agentRuns[0])).toBe(false);

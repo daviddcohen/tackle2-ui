@@ -508,6 +508,17 @@ describe("MigrationPreflightModal alerts and empty states", () => {
     expect(
       screen.getByText("agentic.execution.planBlocked")
     ).toBeInTheDocument();
+    // The row of the blocked plan does not read Ready, and says why.
+    const row = screen.getByRole("row", { name: /Customer Management/ });
+    expect(
+      within(row).getByText("agentic.migrationStatus.preflightBlocked")
+    ).toBeInTheDocument();
+    expect(
+      within(row).getByText("agentic.execution.preflightReason.noModel")
+    ).toBeInTheDocument();
+    expect(
+      within(row).queryByText("agentic.migrationStatus.preflightReady")
+    ).toBeNull();
     // The rest of the dialog settles well within this; the plan stays blocked.
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(startButton()).toBeDisabled();

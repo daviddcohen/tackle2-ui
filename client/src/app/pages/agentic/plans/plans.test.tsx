@@ -84,13 +84,15 @@ const basePlan: MigrationPlan = {
 const useEndpoints = ({
   plans = [basePlan],
   models = [model],
+  agents = [agent],
 }: {
   plans?: MigrationPlan[];
   models?: ModelProjection[];
+  agents?: Agent[];
 }) => {
   stubAgentic(server, {
     plans,
-    agents: [agent],
+    agents,
     models,
     applicationMigrations: {},
   });
@@ -234,6 +236,22 @@ describe("MigrationPlansPage", () => {
         "agentic.plan.configurationCheck.models.unavailable"
       )
     ).toBeInTheDocument();
+  });
+
+  it("marks a plan whose stage agent has no model as such, not as an unverified model", async () => {
+    useEndpoints({ agents: [{ ...agent, model: { id: "", name: "" } }] });
+    renderList();
+    const plan = await row("Java EE to Quarkus");
+    expect(
+      await within(plan).findByLabelText(
+        "agentic.plan.configurationCheck.agentModels.missing"
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(plan).queryByLabelText(
+        /agentic\.plan\.configurationCheck\.models\.unavailable/
+      )
+    ).toBeNull();
   });
 
   it("marks no plan for having no target profile", async () => {

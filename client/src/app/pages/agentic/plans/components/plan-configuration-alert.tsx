@@ -15,6 +15,7 @@ import {
   MigrationPlan,
   ModelProjection,
   getStagesWithUnverifiedModel,
+  getStagesWithoutModel,
 } from "@app/agentic";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { statusPresentation } from "@app/pages/agentic/components/agentic-status";
@@ -39,9 +40,9 @@ interface Issue {
 
 /**
  * The plan's one configuration alert: shown only when
- * a check is an issue. The title names the problem; for unverified models
- * the body lists each affected stage with its agent and model. Several
- * issues share one alert.
+ * a check is an issue. The title names the problem; for agents with no
+ * model and for unverified models the body lists each affected stage with
+ * its agent (and model). Several issues share one alert.
  */
 export const PlanConfigurationAlert: React.FC<PlanConfigurationAlertProps> = ({
   plan,
@@ -66,6 +67,32 @@ export const PlanConfigurationAlert: React.FC<PlanConfigurationAlertProps> = ({
       id: "stages",
       title: t("agentic.plan.noStagesTitle"),
       body: t("agentic.plan.noStagesBody"),
+    });
+  }
+  if (issueIds.includes("agentModels")) {
+    const affected = getStagesWithoutModel(plan, agents);
+    issues.push({
+      id: "agentModels",
+      title: t("agentic.plan.configurationCheck.agentModels.missing", {
+        count: affected.length,
+      }),
+      body: (
+        <Content>
+          <Content component="p">
+            {t("agentic.plan.noModelStagesIntro")}
+          </Content>
+          <Content component="ul">
+            {affected.map(({ stage, agent }) => (
+              <Content component="li" key={stage.id}>
+                {t("agentic.plan.affectedStageNoModel", {
+                  stage: stage.name,
+                  agent: agent.name,
+                })}
+              </Content>
+            ))}
+          </Content>
+        </Content>
+      ),
     });
   }
   if (issueIds.includes("models")) {

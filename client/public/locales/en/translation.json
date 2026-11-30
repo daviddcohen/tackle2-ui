@@ -1330,8 +1330,8 @@
       "testApplicationSelect": "Select application",
       "testApplicationsLoading": "Loading applications.",
       "testApplicationsUnavailable": "Applications could not be loaded. Try again later.",
-      "testDescription": "Runs {{agent}} once on one application. Results are for review only; the repository is not changed.",
-      "testDescriptionSkill": "Runs an agent once on one application with {{skill}} added to its skills. Results are for review only; the repository is not changed.",
+      "testDescription": "Runs {{agent}} once on one application and pushes its commits to the target branch.",
+      "testDescriptionSkill": "Runs an agent once on one application with {{skill}} added to its skills, and pushes its commits to the target branch.",
       "testNoModel": "{{agent}} has no model",
       "testNoModelHelp": "A test run needs a model. Edit the agent to choose one.",
       "testNoModelHelpAdmin": "A test run needs a model. Ask a Hub administrator to set one for this agent.",
@@ -1441,6 +1441,13 @@
       "createTitle": "Create migration plan",
       "closeWizard": "Close wizard",
       "configurationCheck": {
+        "agentModels": {
+          "label": "Stage agents have a model",
+          "missing_one": "A stage uses an agent with no model",
+          "missing_other": "{{count}} stages use an agent with no model",
+          "notEvaluated": "Whether the stage agents have a model could not be checked.",
+          "passed": "Every stage agent has a model."
+        },
         "models": {
           "available": "Every stage uses a verified model.",
           "label": "Models verified",
@@ -1503,6 +1510,8 @@
       "noStagesBody": "Add at least one stage before this plan can run.",
       "affectedStagesIntro": "Agents can use a model only after it is verified. Affected stages:",
       "affectedStage": "{{stage}}: {{agent}} uses {{model}} ({{status}})",
+      "affectedStageNoModel": "{{stage}}: {{agent}} has no model",
+      "noModelStagesIntro": "A plan run cannot start until each of these agents has a model. Affected stages:",
       "viewModels": "View models",
       "configurationIssues_one": "{{count}} configuration issue",
       "configurationIssues_other": "{{count}} configuration issues",
@@ -1868,7 +1877,7 @@
       "singlePlan": "Use one migration plan for all applications",
       "singlePlanDescription": "Runs the selected migration plan on every ready application.",
       "targetBranch": "Target branch",
-      "targetBranchDescription": "The Git branch the agents commit their changes to.",
+      "targetBranchDescription": "The Git branch the run pushes its commits to. Pick one that is not the repository's default or source branch.",
       "targetBranchRequired": "A target branch is required.",
       "targetBranchInvalid": "Enter a valid Git branch name. It cannot contain \"..\", \"~\", \"^\" or \":\", start or end with \"/\", or end with \".lock\".",
       "targetBranchIsSource_one": "This is the source branch of {{application}}. Enter another branch.",
@@ -2227,6 +2236,7 @@
       "notFoundTitle": "Test run not found",
       "notFoundBody": "This test run may have been deleted, or the link is out of date.",
       "goToTestRuns": "Go to test runs",
+      "failedTitle": "Test run failed",
       "transcriptNotStarted": "The transcript appears when this test run starts."
     },
     "stageRun": {
@@ -2418,8 +2428,8 @@
       "planStagesEmpty": "This agent has not run in a plan run yet.",
       "testRunsTitle": "Test runs",
       "testRunsTitleCount": "Test runs ({{count}})",
-      "testRunsDescription": "Each test runs this agent once on one application, with any skills you add. The repository is not changed.",
-      "testRunsDescriptionOwnSkills": "Each test runs this agent once on one application, with its own skills. The repository is not changed.",
+      "testRunsDescription": "Each test runs this agent once on one application, with any skills you add, and pushes its commits to the target branch you choose for the test.",
+      "testRunsDescriptionOwnSkills": "Each test runs this agent once on one application, with its own skills, and pushes its commits to the target branch you choose for the test.",
       "testRunsEmpty": "No test runs yet.",
       "testRunsStart": "Start a test run",
       "addedSkills": "Added skills",

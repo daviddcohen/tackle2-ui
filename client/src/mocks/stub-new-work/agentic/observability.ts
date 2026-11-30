@@ -106,6 +106,7 @@ import {
   type MockAgentTestRun,
   type MockPlanRun,
   type MockStageRun,
+  TEST_RUN_FAILURE,
   mockAgentTestRuns,
   mockAgents,
   mockGateways,
@@ -480,9 +481,6 @@ const startedStages = (run: MockPlanRun, now: number): StageContext[] => {
 const TEST_RUN_STAGE_ID = "test-run";
 /** How long a test run started in the prototype runs (catalog: 3 s). */
 const STARTED_TEST_RUN_MS = 3_000;
-/** Why a test run fails: what the skills added to run 9003 cover. */
-const TEST_RUN_FAILURE =
-  "The build still fails: the service layer uses Spring annotations that none of this agent's skills convert.";
 
 /**
  * A test run as a run of one stage on its application, whose instructions
@@ -533,7 +531,9 @@ const testRunContext = (
     status: testRun.phase,
     startedAt: testRun.startedAt,
     completedAt,
-    ...(testRun.phase === "Failed" ? { output: TEST_RUN_FAILURE } : {}),
+    ...(testRun.phase === "Failed"
+      ? { output: testRun.failureReason ?? TEST_RUN_FAILURE }
+      : {}),
   };
   const run: MockPlanRun = {
     id: `test-${testRun.id}`,
@@ -542,7 +542,7 @@ const testRunContext = (
     planName: "",
     applications: testRun.application != null ? [testRun.application] : [],
     status: testRun.phase,
-    targetBranch: "main",
+    targetBranch: testRun.targetBranch ?? "",
     startedAt: testRun.startedAt,
     completedAt,
     stageRuns: [stage],
@@ -855,9 +855,8 @@ const buildScript = (ctx: StageContext): Script => {
     prep: string,
     task: string,
     push: string,
-    pushContent = ctx.testRun != null
-      ? "Report the results (a test run pushes nothing)"
-      : `Push the results to ${branch}`,
+    // A test run pushes to its target branch too.
+    pushContent = `Push the results to ${branch}`,
     pushMeta: Record<string, unknown> = {}
   ) => ({
     sessionUpdate: "plan",
@@ -1106,7 +1105,7 @@ const buildScript = (ctx: StageContext): Script => {
   }
 
   if (ctx.testRun != null) {
-    // A test run reports its results and pushes nothing.
+    // A test run ends with its results; its pushes went to its target branch.
     const at = FINISH_MS;
     if (ctx.phase === "Failed") {
       const output = ctx.output ?? TEST_RUN_FAILURE;
