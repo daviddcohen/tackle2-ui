@@ -60,8 +60,8 @@ npm run test -w client -- --watch
 
 For end-to-end testing with Cypress, see [cypress/README.md](/cypress/README.md).
 
-The agentic migration prototype has its own Playwright suite against the
-MSW-mocked backend: `npm run test:e2e:prototype` (starts the dev server with
+The agentic migration UI has its own Playwright suite against the
+MSW-mocked backend: `npm run test:e2e:mock` (starts the dev server with
 `MOCK=stub`). See [e2e/README.md](/e2e/README.md) for what each folder covers,
 how to run a subset or point it at your own server, and its conventions.
 

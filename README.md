@@ -18,7 +18,7 @@ MOCK=stub AUTH_REQUIRED=false npm run start:dev
 
 Choose the mock data set by opening any page with `?mockWorld=<scenario>` (for example `configured`, `running`, `actionRequired`, `failed`, `completed`, or `loading` and `apiError`) and, for runs, `&mockStage=<n>`; the mock keeps the choice for the browser tab and removes the parameters from the URL. Choose the role (Admin, Architect, Migrator) in the masquerade panel in the masthead. The agentic UI is gated by `AGENTIC_ENABLED`, which defaults on when `MOCK` stubs the agentic endpoints and off otherwise.
 
-To connect the agentic UI to the real Konveyor backend, follow [docs/agentic-handoff.md](docs/agentic-handoff.md). The Playwright specs run with `npm run test:e2e:mock`.
+Against a real Hub, run with `MOCK` unset and `AGENTIC_ENABLED=true`; [docs/agentic-handoff.md](docs/agentic-handoff.md) says what works there and what waits on the backend. The Playwright specs run with `npm run test:e2e:mock`.
 
 # Build and Test Status
 
@@ -129,12 +129,13 @@ The React and Patternfly based UI is composed of web pages served by an http ser
 - The agentic migration UI is feature-flagged. The server passes two variables to the browser
   with the rest of the environment:
   - `AGENTIC_ENABLED` &rarr; `true` shows the agentic pages, Administration &gt; Providers and
-    Models, and the agentic parts of the inventory, application detail and archetypes. On this
-    branch those pages call the prototype API (`/hub/prototype/agentic/*`), which only the
-    development mock serves; [docs/agentic-handoff.md](docs/agentic-handoff.md) covers wiring
-    the real Hub.
+    Models, and the agentic parts of the inventory, application detail and archetypes. Those
+    pages call the Hub's agentic routes (`/hub/agentic/*`); a feature the Hub does not serve yet
+    stays hidden until its capability is switched on (`client/src/app/agentic/capabilities.ts`).
+    [docs/agentic-handoff.md](docs/agentic-handoff.md) says what works on today's Hub and what
+    waits on the backend.
   - `AGENTIC_STEER_ENABLED` &rarr; upstream's switch for steering a live run from its chat panel.
-    This branch has no chat panel, so the flag has no effect.
+    This branch has no chat panel, so the flag is reserved and has no effect.
 
   An explicit value always wins. Otherwise `AGENTIC_ENABLED` is `true` only when `MOCK` stubs the
   agentic endpoints (`server/src/serverConfig.js`, `client/config/rspack.dev.mts`), and
