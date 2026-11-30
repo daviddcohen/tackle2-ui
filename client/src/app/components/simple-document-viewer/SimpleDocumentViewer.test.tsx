@@ -109,7 +109,7 @@ describe("SimpleDocumentViewer", () => {
     renderViewer({ onRefresh });
     await screen.findByText("state: Running");
 
-    await user.click(screen.getByRole("button", { name: "refresh-task" }));
+    await user.click(screen.getByRole("button", { name: "terms.refresh" }));
 
     expect(onRefresh).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(fetchTaskDocument).toHaveBeenCalledTimes(2));
@@ -126,7 +126,7 @@ describe("SimpleDocumentViewer", () => {
       const editor = lastEditor();
       editor.lastVisibleLine = lastVisibleLine;
 
-      await user.click(screen.getByRole("button", { name: "refresh-task" }));
+      await user.click(screen.getByRole("button", { name: "terms.refresh" }));
       await waitFor(() => expect(editor.value).toContain("line 4"));
       expect(lastEditor()).toBe(editor);
       return editor;
