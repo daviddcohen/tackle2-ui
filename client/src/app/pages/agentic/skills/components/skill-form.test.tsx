@@ -199,6 +199,38 @@ describe("SkillModal", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    ["the attachments are unknown", { ...skill, associations: undefined }],
+  ])("does not read the archetypes while %s", async (_, unknownSkill) => {
+    const archetypeReads = jest.fn();
+    server.use(
+      rest.get("/hub/archetypes", (_req, res, ctx) => {
+        archetypeReads();
+        return res(ctx.json(archetypes));
+      })
+    );
+    render(
+      <SkillModal isOpen formKey={1} skill={unknownSkill} onClose={jest.fn()} />
+    );
+
+    await waitFor(() => expect(picker("Skill collections")).toBeEnabled());
+    expect(picker("Archetypes")).toBeDisabled();
+    expect(archetypeReads).not.toHaveBeenCalled();
+  });
+
+  it("reads the archetypes when the pickers are usable", async () => {
+    const archetypeReads = jest.fn();
+    server.use(
+      rest.get("/hub/archetypes", (_req, res, ctx) => {
+        archetypeReads();
+        return res(ctx.json(archetypes));
+      })
+    );
+    render(<SkillModal isOpen formKey={1} skill={null} onClose={jest.fn()} />);
+
+    await waitFor(() => expect(archetypeReads).toHaveBeenCalled());
+  });
+
   it("does not warn on edit while the attachments are unknown", async () => {
     render(
       <SkillModal

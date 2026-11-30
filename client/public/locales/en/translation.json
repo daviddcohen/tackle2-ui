@@ -1262,7 +1262,6 @@
       "modelNotVerifiedHelp": "Agents cannot use it until it is verified.",
       "modelSelect": "Model select dropdown",
       "modelsUnavailable": "Models could not be loaded. Try again later.",
-      "nameReadOnly": "Names cannot be changed after creation.",
       "parameterDefault": "Default value",
       "parameterName": "Parameter name",
       "parameters": "Parameters",
@@ -1393,7 +1392,6 @@
       "modelPlaceholder": "Select a model ID",
       "modelHelp": "Select a provider first.",
       "modelIdHelp": "The ID the provider uses for the model, for example claude-sonnet-4-5.",
-      "nameReadOnly": "Names cannot be changed after creation.",
       "saveFailed": "Model could not be saved",
       "setDefault": "Set as default",
       "setDefaultUnverified": "Only verified models can be the default.",
@@ -1586,7 +1584,6 @@
         "unavailable": "The applications of this migration plan could not be loaded. Reload the page to try again.",
         "fromApplications": "The applications of this migration plan are not reported. To run it, select applications in the Application inventory and choose Run migration plan."
       },
-      "nameReadOnly": "Names cannot be changed after creation.",
       "skillsIntroStages": "Each stage gets its agent's skills and the skills in Every stage.",
       "skillsIntroExclusions": "Clear a skill to exclude it from this plan; it is then left out of every stage. Skills attached to an application stay included: a plan cannot exclude them, only a run can.",
       "requireApprovalDescriptionLive": "The run asks for approval in the stage's live session, on its stage page. A request no one answers in time is denied."
@@ -1981,7 +1978,6 @@
       "agentsSaveFailed": "Some agent changes could not be saved",
       "agentsSaveFailedUpdated": "The skill collection was saved. {{reason}}",
       "agentsSaveFailedCreated": "The skill collection was created. {{reason}}",
-      "nameReadOnly": "Names cannot be changed after creation.",
       "filterByName": "Filter by name"
     },
     "runStatus": {
@@ -2021,6 +2017,7 @@
     "common": {
       "actions": "Actions",
       "unavailable": "Unavailable",
+      "nameReadOnly": "Names cannot be changed after creation.",
       "usageUnchecked": "Usage could not be checked. Try again later.",
       "managedByKonveyor": "Managed by Konveyor. Changes are reverted automatically.",
       "stagePosition": "Stage {{position}} of {{total}}: {{stage}}"

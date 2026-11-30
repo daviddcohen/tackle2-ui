@@ -171,7 +171,7 @@ describe("ModelForm", () => {
     expect(nameInput()).toBeDisabled();
     expect(nameInput()).toHaveValue("Claude 3.7 Sonnet");
     expect(nameInput()).toHaveAccessibleDescription(
-      "agentic.model.nameReadOnly"
+      "agentic.common.nameReadOnly"
     );
   });
 
@@ -620,6 +620,29 @@ describe("ModelForm", () => {
       );
     });
   });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])(
+    "reads the credentials only with the credentials capability (modelCredentials %s)",
+    async (modelCredentials, reads) => {
+      withCapabilities({ modelCredentials });
+      const credentialReads = jest.fn();
+      server.use(
+        rest.get(hub`/identities`, (_req, res, ctx) => {
+          credentialReads();
+          return res(ctx.json(identities));
+        })
+      );
+      renderForm({ model, onClose: jest.fn() });
+      await waitFor(() =>
+        expect(providerInput()).toHaveValue("Anthropic Production")
+      );
+
+      expect(credentialReads).toHaveBeenCalledTimes(reads);
+    }
+  );
 
   it("keeps the Model's credential without Hub credentials (modelCredentials off)", async () => {
     withCapabilities({ modelCredentials: false });

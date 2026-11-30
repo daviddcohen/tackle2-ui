@@ -401,7 +401,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({
               isRequired
               isDisabled={agent != null}
               helperText={
-                agent != null ? t("agentic.agent.nameReadOnly") : undefined
+                agent != null ? t("agentic.common.nameReadOnly") : undefined
               }
             />
             {capabilities.entityDescriptions && (
