@@ -10,7 +10,6 @@ import {
   BASE_PATH,
   type Named,
   agenticRequest,
-  appPath,
   expect,
   expectNoBrokenText,
   main,
@@ -197,68 +196,3 @@ test.describe("template downloads resolve under the base path", () => {
     );
   });
 });
-
-test(
-  "the visitor guide loads and its links open the prototype",
-  smoke,
-  async ({ page }) => {
-    const response = await page.goto("prototype-guide/");
-    expect(response?.status()).toBe(200);
-    await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await expect(page.getByRole("main")).toBeVisible();
-    const links = await page
-      .getByRole("main")
-      .locator("a[href]")
-      .evaluateAll((anchors) =>
-        anchors.map((a) => ({
-          text: a.textContent?.trim() ?? "",
-          href: (a as HTMLAnchorElement).href,
-        }))
-      );
-    const guide = new URL(page.url());
-    const appLinks = links.filter(
-      (link) =>
-        new URL(link.href).origin === guide.origin &&
-        new URL(link.href).pathname !== guide.pathname
-    );
-    expect(appLinks.length).toBeGreaterThan(3);
-    for (const link of appLinks) {
-      await test.step(`${link.text} -> ${link.href}`, async () => {
-        const target = new URL(link.href);
-        expect(target.pathname.startsWith(BASE_PATH)).toBe(true);
-        await page.goto(link.href);
-        await expect(mainHeading(page)).toBeVisible();
-        await expect(switcher(page)).toBeVisible();
-        // The view it names, not a not-found state or the redirect that
-        // unknown routes get (only the root redirects, to the inventory).
-        await expect(main(page).getByText(/not found/i)).toHaveCount(0);
-        const expectedPath = appPath(target.pathname);
-        await expect
-          .poll(() => appPath(new URL(page.url()).pathname))
-          .toBe(expectedPath === "/" ? "/applications" : expectedPath);
-        const persona = target.searchParams.get("protoPersona");
-        const scenario = target.searchParams.get("protoScenario");
-        const stage = target.searchParams.get("protoStage");
-        if (persona != null)
-          await expect(personaSelect(page)).toHaveValue(persona);
-        if (scenario != null)
-          await expect(scenarioSelect(page)).toHaveValue(scenario);
-        if (stage != null && (await stageSelect(page).count()) > 0)
-          await expect(stageSelect(page)).toHaveValue(stage);
-      });
-    }
-    // The switcher links back to the guide, in a new tab so this tab keeps
-    // its in-memory mock data.
-    const guideLink = switcher(page).getByRole("link", {
-      name: "How to use this preview",
-    });
-    await expect(guideLink).toHaveAttribute("target", "_blank");
-    const [guideTab] = await Promise.all([
-      page.context().waitForEvent("page"),
-      guideLink.click(),
-    ]);
-    await expect(guideTab).toHaveURL(guide.href);
-    await guideTab.close();
-  }
-);

@@ -263,16 +263,12 @@ test.describe("unknown and retired routes", () => {
     "/workflow-runs",
     "/gateways",
   ]) {
-    test(`${path} redirects to the inventory and keeps prototype state`, async ({
-      page,
-    }) => {
+    test(`${path} redirects to the inventory`, async ({ page }) => {
       await page.goto(
         protoUrl(path, { persona: "hubMigrator", scenario: "running" })
       );
       await expect(mainHeading(page)).toHaveText("Application inventory");
       expect(appPath(new URL(page.url()).pathname)).toBe("/applications");
-      expect(searchParam(page, "protoPersona")).toBe("hubMigrator");
-      expect(searchParam(page, "protoScenario")).toBe("running");
     });
   }
 

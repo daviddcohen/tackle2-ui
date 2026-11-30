@@ -10,8 +10,10 @@ import {
   Paths,
   UniversalPathValues,
 } from "@app/Paths";
+import { capabilities } from "@app/agentic/capabilities";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ErrorFallback } from "@app/components/ErrorFallback";
+import { agenticConfigurationReadScopes } from "@app/scopes";
 
 import { isAgenticEnabled, isDevtoolsEnabled } from "./Constants";
 import { adminViewScopes, migrationViewScopes } from "./auth/roles-to-scopes";
@@ -198,7 +200,9 @@ export const migrationRoutes: IRoute<DevPathValues>[] = [
  * The agentic migration UI. Registered only when AGENTIC_ENABLED opts the
  * deployment in (it defaults on when MOCK stubs the agentic endpoints): its
  * pages need the hub's agentic endpoints, so a deployment without that
- * backend gets no routes at all rather than routes that error.
+ * backend gets no routes at all rather than routes that error. A viewer
+ * without agentic read scopes is sent away like from any other route they
+ * cannot see.
  *
  * Detail ids are not constrained to digits: the mocks use numeric ids, but
  * the agentic controller keys its resources by name, so the pages own
@@ -245,11 +249,16 @@ export const administrationRoutes: IRoute<AdminPathValues>[] = [
   { comp: ScopesPage, path: Paths.scopes },
 ];
 
-/** Agentic administration (Models, Providers); see `agenticRoutes`. */
+/**
+ * Agentic administration (Models, and Providers while the backend serves
+ * them, see `capabilities.providers`); see `agenticRoutes`.
+ */
 export const agenticAdministrationRoutes: IRoute<AdminPathValues>[] =
   isAgenticEnabled
     ? [
-        { comp: ProvidersPage, path: Paths.providers },
+        ...(capabilities.providers
+          ? [{ comp: ProvidersPage, path: Paths.providers }]
+          : []),
         { comp: ModelsPage, path: Paths.models },
       ]
     : [];
@@ -272,7 +281,7 @@ export const AppRoutes = () => {
     <Suspense fallback={<AppPlaceholder />}>
       <ErrorBoundary FallbackComponent={ErrorFallback} key={location.pathname}>
         <Routes>
-          {[...migrationRoutes, ...agenticRoutes, ...universalRoutes].map(
+          {[...migrationRoutes, ...universalRoutes].map(
             ({ comp, path }, index) => (
               <Route
                 key={index}
@@ -286,6 +295,18 @@ export const AppRoutes = () => {
               />
             )
           )}
+          {agenticRoutes.map(({ comp, path }, index) => (
+            <Route
+              key={`agentic-${index}`}
+              path={path}
+              element={
+                <RouteWrapper
+                  comp={comp}
+                  requiredScopes={agenticConfigurationReadScopes}
+                />
+              }
+            />
+          ))}
           {[...administrationRoutes, ...agenticAdministrationRoutes].map(
             ({ comp, path }, index) => (
               <Route
@@ -311,12 +332,7 @@ export const AppRoutes = () => {
           ))}
           <Route
             path="*"
-            element={
-              <Navigate
-                to={{ pathname: Paths.applications, search: location.search }}
-                replace
-              />
-            }
+            element={<Navigate to={Paths.applications} replace />}
           />
         </Routes>
       </ErrorBoundary>

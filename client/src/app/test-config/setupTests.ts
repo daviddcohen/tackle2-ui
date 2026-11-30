@@ -9,7 +9,14 @@ import { server } from "@mocks/server";
 import "@app/dayjs";
 import "@app/yup";
 
+import { resetCapabilities } from "./capabilities";
+
 configure({ reactStrictMode: true });
+
+// Every agentic capability is on, as against the development mock; a test
+// sees the real-Hub state of a feature with `withCapabilities()`.
+resetCapabilities();
+beforeEach(() => resetCapabilities());
 
 // Mock the auth module so tests don't need a real OIDC provider.
 // useAuth returns a fully-authenticated state with allScopesGranted: true by default
