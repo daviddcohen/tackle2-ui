@@ -1,6 +1,4 @@
 import * as React from "react";
-import { AxiosError } from "axios";
-import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
   Link,
@@ -10,7 +8,6 @@ import {
   useParams,
 } from "react-router-dom";
 import {
-  ButtonVariant,
   Content,
   Flex,
   FlexItem,
@@ -22,11 +19,9 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { DevPaths } from "@app/Paths";
-import { Agent } from "@app/agentic";
+import { Agent, SkillCollection } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
-import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
-import { NotificationsContext } from "@app/components/NotificationsContext";
 import { PageHeader } from "@app/components/PageHeader";
 import { ConditionalTableBody } from "@app/components/TableControls";
 import {
@@ -36,6 +31,7 @@ import {
 } from "@app/components/entity-detail/entity-detail";
 import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
+import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteSkillCollectionMutation,
   useFetchAgents,
@@ -44,7 +40,6 @@ import {
   useFetchSkills,
 } from "@app/queries/agentic";
 import { agenticSkillCollectionsWriteScopes } from "@app/scopes";
-import { getAxiosErrorMessage } from "@app/utils/utils";
 
 import {
   DetailSection,
@@ -66,12 +61,11 @@ const SkillCollectionDetail: React.FC = () => {
   const { collectionId = "" } = useParams<"collectionId">();
   const navigate = useNavigate();
   const { hash } = useLocation();
-  const { pushNotification } = React.useContext(NotificationsContext);
   const canManageCollections = useHasSomeScopes(
     agenticSkillCollectionsWriteScopes
   );
 
-  const { skillCollection, isLoading, fetchError, isNotFound, refetch } =
+  const { skillCollection, isLoading, fetchError, isNotFound } =
     useFetchSkillCollectionById(collectionId);
   const {
     agents,
@@ -86,23 +80,15 @@ const SkillCollectionDetail: React.FC = () => {
   const { models } = useFetchModels();
 
   const [isEditOpen, setIsEditOpen] = React.useState(false);
-  const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
-
-  const { mutate: deleteCollection } = useDeleteSkillCollectionMutation(
-    () => {
-      pushNotification({
-        title: t("agentic.skillCollection.deleted"),
-        variant: "success",
-      });
-      // Leave before the invalidated queries re-render this page, which
-      // would refetch the deleted collection and log a 404.
-      flushSync(() => navigate(COLLECTIONS_LIST_PATH));
-    },
-    (error: AxiosError) =>
-      pushNotification({
-        title: getAxiosErrorMessage(error),
-        variant: "danger",
-      })
+  const { requestDelete, deleteDialog } = useDeleteWithConfirm<SkillCollection>(
+    {
+      useDeleteMutation: useDeleteSkillCollectionMutation,
+      title: t("agentic.skillCollection.deleteTitle"),
+      message: (item) =>
+        t("agentic.skillCollection.deleteDescription", { name: item.name }),
+      deletedMessage: t("agentic.skillCollection.deleted"),
+      onDeleted: () => navigate(COLLECTIONS_LIST_PATH),
+    }
   );
 
   // Agents and the delete blocker wait for the agents query.
@@ -153,8 +139,7 @@ const SkillCollectionDetail: React.FC = () => {
     );
   }
 
-  const childLink = (path: string) =>
-    breadcrumbTo(path, `?from=collection-${collectionId}`, linkCrumbs);
+  const childLink = (path: string) => breadcrumbTo(path, "", linkCrumbs);
 
   const memberCount = skillCollection.skills.length;
   // Same order as the Skills list (by name).
@@ -191,7 +176,7 @@ const SkillCollectionDetail: React.FC = () => {
             canManageCollections && (
               <EntityDetailActions
                 onEdit={() => setIsEditOpen(true)}
-                onDelete={() => setIsDeleteOpen(true)}
+                onDelete={() => requestDelete(skillCollection)}
                 managedReason={managedReason}
                 deleteDisabledReason={getCollectionDeleteBlockedReason(
                   t,
@@ -371,30 +356,10 @@ const SkillCollectionDetail: React.FC = () => {
       <SkillCollectionModal
         isOpen={isEditOpen}
         collection={skillCollection}
-        onClose={() => {
-          setIsEditOpen(false);
-          refetch();
-        }}
+        onClose={() => setIsEditOpen(false)}
       />
 
-      {isDeleteOpen && (
-        <ConfirmDialog
-          title={t("agentic.skillCollection.deleteTitle")}
-          message={t("agentic.skillCollection.deleteDescription", {
-            name: skillCollection.name,
-          })}
-          isOpen
-          confirmBtnVariant={ButtonVariant.danger}
-          confirmBtnLabel={t("actions.delete")}
-          cancelBtnLabel={t("actions.cancel")}
-          onCancel={() => setIsDeleteOpen(false)}
-          onClose={() => setIsDeleteOpen(false)}
-          onConfirm={() => {
-            deleteCollection(skillCollection.id);
-            setIsDeleteOpen(false);
-          }}
-        />
-      )}
+      {deleteDialog}
     </>
   );
 };

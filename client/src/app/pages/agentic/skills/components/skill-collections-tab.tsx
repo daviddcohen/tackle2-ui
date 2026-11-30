@@ -1,5 +1,4 @@
 import * as React from "react";
-import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 import { Link, generatePath } from "react-router-dom";
 import {
@@ -27,11 +26,9 @@ import { SkillCollection } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
-import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { FilterToolbar, FilterType } from "@app/components/FilterToolbar";
 import { NoDataEmptyState } from "@app/components/NoDataEmptyState";
-import { NotificationsContext } from "@app/components/NotificationsContext";
 import { SimplePagination } from "@app/components/SimplePagination";
 import {
   ConditionalTableBody,
@@ -45,16 +42,14 @@ import {
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
+import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
+import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteSkillCollectionMutation,
   useFetchAgents,
   useFetchSkillCollections,
 } from "@app/queries/agentic";
 import { agenticSkillCollectionsWriteScopes } from "@app/scopes";
-import {
-  getAxiosErrorMessage,
-  openModalAfterMenuClose,
-} from "@app/utils/utils";
 
 import { CountLink } from "../../components/count-link";
 import {
@@ -72,9 +67,8 @@ export const SkillCollectionsTab: React.FC = () => {
   const canManageCollections = useHasSomeScopes(
     agenticSkillCollectionsWriteScopes
   );
-  const { pushNotification } = React.useContext(NotificationsContext);
 
-  const { skillCollections, isFetching, fetchError, refetch } =
+  const { skillCollections, isFetching, fetchError } =
     useFetchSkillCollections();
   const {
     agents,
@@ -88,26 +82,18 @@ export const SkillCollectionsTab: React.FC = () => {
   const [formModalState, setFormModalState] = useFormModalState<
     "create" | SkillCollection
   >();
-  const closeFormModal = () => {
-    setFormModalState(null);
-    refetch();
-  };
-  const [collectionToDelete, setCollectionToDelete] =
-    React.useState<SkillCollection>();
-
-  const { mutate: deleteCollection } = useDeleteSkillCollectionMutation(
-    () => {
-      pushNotification({
-        title: t("agentic.skillCollection.deleted"),
-        variant: "success",
-      });
-      refetch();
-    },
-    (error: AxiosError) =>
-      pushNotification({
-        title: getAxiosErrorMessage(error),
-        variant: "danger",
-      })
+  const createButtonRef = React.useRef<HTMLButtonElement>(null);
+  const { requestDelete, deleteDialog } = useDeleteWithConfirm<SkillCollection>(
+    {
+      useDeleteMutation: useDeleteSkillCollectionMutation,
+      title: t("agentic.skillCollection.deleteTitle"),
+      message: (collection) =>
+        t("agentic.skillCollection.deleteDescription", {
+          name: collection.name,
+        }),
+      deletedMessage: t("agentic.skillCollection.deleted"),
+      focusAfterDelete: createButtonRef,
+    }
   );
 
   const collectionPath = (collection: SkillCollection) =>
@@ -163,8 +149,10 @@ export const SkillCollectionsTab: React.FC = () => {
     },
   } = tableControls;
 
-  const createButton = (
+  // The toolbar's button takes focus after a delete.
+  const renderCreateButton = (ref?: React.Ref<HTMLButtonElement>) => (
     <Button
+      ref={ref}
       type="button"
       id="create-skill-collection"
       variant={ButtonVariant.primary}
@@ -256,7 +244,9 @@ export const SkillCollectionsTab: React.FC = () => {
               <FilterToolbar {...filterToolbarProps} breakpoint="lg" />
               {canManageCollections && (
                 <ToolbarGroup variant="action-group">
-                  <ToolbarItem>{createButton}</ToolbarItem>
+                  <ToolbarItem>
+                    {renderCreateButton(createButtonRef)}
+                  </ToolbarItem>
                 </ToolbarGroup>
               )}
               <ToolbarItem {...paginationToolbarItemProps}>
@@ -309,7 +299,7 @@ export const SkillCollectionsTab: React.FC = () => {
                         ? t("agentic.skillCollection.emptyDescription")
                         : t("agentic.skillCollection.emptyDescriptionReadOnly")
                     }
-                    actions={canManageCollections && createButton}
+                    actions={canManageCollections && renderCreateButton()}
                   />
                 )
               }
@@ -362,10 +352,7 @@ export const SkillCollectionsTab: React.FC = () => {
                               items={[
                                 {
                                   title: t("actions.edit"),
-                                  onClick: () =>
-                                    openModalAfterMenuClose(() =>
-                                      setFormModalState(collection)
-                                    ),
+                                  onClick: () => setFormModalState(collection),
                                   ...managedActionProps(
                                     collection.operatorManaged,
                                     managedTooltip,
@@ -376,10 +363,7 @@ export const SkillCollectionsTab: React.FC = () => {
                                 { isSeparator: true },
                                 {
                                   title: t("actions.delete"),
-                                  onClick: () =>
-                                    openModalAfterMenuClose(() =>
-                                      setCollectionToDelete(collection)
-                                    ),
+                                  onClick: () => requestDelete(collection),
                                   ...deleteActionProps(
                                     collection.operatorManaged
                                       ? managedTooltip
@@ -388,6 +372,7 @@ export const SkillCollectionsTab: React.FC = () => {
                                   ),
                                 },
                               ]}
+                              {...rowActionsFocusProps}
                             />
                           </Td>
                         )}
@@ -409,27 +394,10 @@ export const SkillCollectionsTab: React.FC = () => {
       <SkillCollectionModal
         isOpen={formModalState !== null}
         collection={formModalState !== "create" ? formModalState : null}
-        onClose={closeFormModal}
+        onClose={() => setFormModalState(null)}
       />
 
-      {collectionToDelete != null && (
-        <ConfirmDialog
-          title={t("agentic.skillCollection.deleteTitle")}
-          message={t("agentic.skillCollection.deleteDescription", {
-            name: collectionToDelete.name,
-          })}
-          isOpen
-          confirmBtnVariant={ButtonVariant.danger}
-          confirmBtnLabel={t("actions.delete")}
-          cancelBtnLabel={t("actions.cancel")}
-          onCancel={() => setCollectionToDelete(undefined)}
-          onClose={() => setCollectionToDelete(undefined)}
-          onConfirm={() => {
-            deleteCollection(collectionToDelete.id);
-            setCollectionToDelete(undefined);
-          }}
-        />
-      )}
+      {deleteDialog}
     </PageSection>
   );
 };

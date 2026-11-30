@@ -101,7 +101,7 @@ describe("AgentRunsTab", () => {
     expect(rows[1]).toHaveTextContent("52m");
     expect(
       within(rows[1]).getByRole("link", { name: "Stage 1" })
-    ).toHaveAttribute("href", "/plan-runs/1/stages/1?from=agent-2");
+    ).toHaveAttribute("href", "/plan-runs/1/stages/1");
   });
 
   it("lists the test runs without a type column", () => {

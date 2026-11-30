@@ -1,9 +1,7 @@
 import * as React from "react";
-import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  ButtonVariant,
   Content,
   PageSection,
   Tab,
@@ -12,9 +10,8 @@ import {
 } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
+import { Agent } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
-import { ConfirmDialog } from "@app/components/ConfirmDialog";
-import { NotificationsContext } from "@app/components/NotificationsContext";
 import { PageHeader } from "@app/components/PageHeader";
 import {
   DetailTabPanel,
@@ -25,6 +22,7 @@ import {
 import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
+import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteAgentMutation,
   useFetchAgentById,
@@ -37,7 +35,6 @@ import {
   agenticAgentRunsCreateScopes,
   agenticAgentsWriteScopes,
 } from "@app/scopes";
-import { getAxiosErrorMessage } from "@app/utils/utils";
 
 import {
   getPlansUsingAgent,
@@ -57,13 +54,12 @@ const AgentDetail: React.FC = () => {
   const { t } = useTranslation();
   const { agentId = "" } = useParams<"agentId">();
   const navigate = useNavigate();
-  const { pushNotification } = React.useContext(NotificationsContext);
   const canManageAgents = useHasSomeScopes(agenticAgentsWriteScopes);
   const canTestAgents = useHasSomeScopes(agenticAgentRunsCreateScopes);
   const deleteBlockedReason = useAgentDeleteBlockedReason();
   const [isTestOpen, setIsTestOpen] = React.useState(false);
 
-  const { agent, isLoading, fetchError, isNotFound, refetch } =
+  const { agent, isLoading, fetchError, isNotFound } =
     useFetchAgentById(agentId);
   const {
     migrationPlans,
@@ -94,19 +90,14 @@ const AgentDetail: React.FC = () => {
 
   const [editModal, setEditModal, editFormKey] = useFormModalState<true>();
   const isEditOpen = editModal !== null;
-  const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
-
-  const onDeleteSuccess = () => {
-    pushNotification({ title: t("agentic.agent.deleted"), variant: "success" });
-    navigate(DevPaths.agents);
-  };
-  const onDeleteError = (error: AxiosError) => {
-    pushNotification({ title: getAxiosErrorMessage(error), variant: "danger" });
-  };
-  const { mutate: deleteAgent } = useDeleteAgentMutation(
-    onDeleteSuccess,
-    onDeleteError
-  );
+  const { requestDelete, deleteDialog } = useDeleteWithConfirm<Agent>({
+    useDeleteMutation: useDeleteAgentMutation,
+    title: t("agentic.agent.deleteTitle"),
+    message: (item) =>
+      t("agentic.agent.deleteDescription", { agent: item.name }),
+    deletedMessage: t("agentic.agent.deleted"),
+    onDeleted: () => navigate(DevPaths.agents),
+  });
 
   // Plans that use this agent in any stage
   const plansUsingAgent = agent
@@ -163,7 +154,7 @@ const AgentDetail: React.FC = () => {
                   : []
               }
               onDelete={
-                canManageAgents ? () => setIsDeleteOpen(true) : undefined
+                canManageAgents ? () => requestDelete(agent) : undefined
               }
               deleteDisabledReason={deleteBlockedReason(
                 hasPlans ? plansUsingAgent.length : undefined
@@ -243,10 +234,7 @@ const AgentDetail: React.FC = () => {
         agent={agent}
         isOpen={isEditOpen}
         formKey={editFormKey}
-        onClose={() => {
-          setEditModal(null);
-          refetch();
-        }}
+        onClose={() => setEditModal(null)}
       />
 
       <AgentTestModal
@@ -254,24 +242,7 @@ const AgentDetail: React.FC = () => {
         onClose={() => setIsTestOpen(false)}
       />
 
-      {isDeleteOpen && (
-        <ConfirmDialog
-          title={t("agentic.agent.deleteTitle")}
-          message={t("agentic.agent.deleteDescription", {
-            agent: agent.name,
-          })}
-          isOpen
-          confirmBtnVariant={ButtonVariant.danger}
-          confirmBtnLabel={t("actions.delete")}
-          cancelBtnLabel={t("actions.cancel")}
-          onCancel={() => setIsDeleteOpen(false)}
-          onClose={() => setIsDeleteOpen(false)}
-          onConfirm={() => {
-            deleteAgent(agent.id);
-            setIsDeleteOpen(false);
-          }}
-        />
-      )}
+      {deleteDialog}
     </>
   );
 };

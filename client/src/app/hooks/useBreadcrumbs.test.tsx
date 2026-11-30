@@ -18,7 +18,7 @@ describe("contextual breadcrumbs", () => {
   ];
 
   it("restores the ancestor view and removes descendants on a cross-entity cycle", () => {
-    const destination = breadcrumbTo("/applications/7", "?from=skill-4", trail);
+    const destination = breadcrumbTo("/applications/7", "?tab=skills", trail);
     expect(destination).toEqual({
       to: { pathname: "/applications/7", search: "?tab=plan-runs", hash: "" },
       state: { breadcrumbs: trail.slice(0, 1) },

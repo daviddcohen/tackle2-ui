@@ -1,5 +1,4 @@
 import * as React from "react";
-import { AxiosError } from "axios";
 import { useTranslation } from "react-i18next";
 import { Link, generatePath } from "react-router-dom";
 import {
@@ -32,12 +31,10 @@ import { Skill, SkillSourceType } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ConditionalRender } from "@app/components/ConditionalRender";
-import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { FilterToolbar, FilterType } from "@app/components/FilterToolbar";
 import { KebabDropdown } from "@app/components/KebabDropdown";
 import { NoDataEmptyState } from "@app/components/NoDataEmptyState";
-import { NotificationsContext } from "@app/components/NotificationsContext";
 import { SimplePagination } from "@app/components/SimplePagination";
 import {
   ConditionalTableBody,
@@ -51,16 +48,14 @@ import {
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
+import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
+import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteSkillMutation,
   useFetchSkillCollections,
   useFetchSkills,
 } from "@app/queries/agentic";
 import { agenticSkillsWriteScopes } from "@app/scopes";
-import {
-  getAxiosErrorMessage,
-  openModalAfterMenuClose,
-} from "@app/utils/utils";
 
 import { CountLink } from "../../components/count-link";
 import {
@@ -79,9 +74,8 @@ export const SkillsTab: React.FC = () => {
   const { t } = useTranslation();
   const { to } = useBreadcrumbs(t("sidebar.skills"), []);
   const canManageSkills = useHasSomeScopes(agenticSkillsWriteScopes);
-  const { pushNotification } = React.useContext(NotificationsContext);
 
-  const { skills, isFetching, fetchError, refetch } = useFetchSkills();
+  const { skills, isFetching, fetchError } = useFetchSkills();
   const {
     skillCollections,
     isLoading: isLoadingCollections,
@@ -97,25 +91,16 @@ export const SkillsTab: React.FC = () => {
     "create" | Skill
   >();
   const skillToUpdate = formModalState !== "create" ? formModalState : null;
-  const closeFormModal = () => {
-    setFormModalState(null);
-    refetch();
-  };
   const [isImportModalOpen, setIsImportModalOpen] = React.useState(false);
-  const [skillToDelete, setSkillToDelete] = React.useState<Skill>();
-
-  const { mutate: deleteSkill } = useDeleteSkillMutation(
-    () =>
-      pushNotification({
-        title: t("agentic.skill.deleted"),
-        variant: "success",
-      }),
-    (error: AxiosError) =>
-      pushNotification({
-        title: getAxiosErrorMessage(error),
-        variant: "danger",
-      })
-  );
+  const createButtonRef = React.useRef<HTMLButtonElement>(null);
+  const { requestDelete, deleteDialog } = useDeleteWithConfirm<Skill>({
+    useDeleteMutation: useDeleteSkillMutation,
+    title: t("agentic.skill.deleteTitle"),
+    message: (skill) =>
+      t("agentic.skill.deleteDescription", { name: skill.name }),
+    deletedMessage: t("agentic.skill.deleted"),
+    focusAfterDelete: createButtonRef,
+  });
 
   const sourceLabel = (sourceType: SkillSourceType) =>
     t(`agentic.skill.sourceTypes.${sourceType}`);
@@ -182,8 +167,10 @@ export const SkillsTab: React.FC = () => {
     },
   } = tableControls;
 
-  const createButton = (
+  // The toolbar's button takes focus after a delete.
+  const renderCreateButton = (ref?: React.Ref<HTMLButtonElement>) => (
     <Button
+      ref={ref}
       type="button"
       id="create-skill"
       variant={ButtonVariant.primary}
@@ -216,7 +203,9 @@ export const SkillsTab: React.FC = () => {
               <FilterToolbar {...filterToolbarProps} breakpoint="lg" />
               {canManageSkills && (
                 <ToolbarGroup variant="action-group">
-                  <ToolbarItem>{createButton}</ToolbarItem>
+                  <ToolbarItem>
+                    {renderCreateButton(createButtonRef)}
+                  </ToolbarItem>
                   <ToolbarItem>
                     <KebabDropdown
                       ariaLabel={t("agentic.skill.toolbarActions")}
@@ -281,7 +270,7 @@ export const SkillsTab: React.FC = () => {
                     actions={
                       canManageSkills && (
                         <>
-                          {createButton}
+                          {renderCreateButton()}
                           <Button
                             variant={ButtonVariant.link}
                             onClick={() => setIsImportModalOpen(true)}
@@ -403,10 +392,7 @@ export const SkillsTab: React.FC = () => {
                               items={[
                                 {
                                   title: t("actions.edit"),
-                                  onClick: () =>
-                                    openModalAfterMenuClose(() =>
-                                      setFormModalState(skill)
-                                    ),
+                                  onClick: () => setFormModalState(skill),
                                   ...managedActionProps(
                                     skill.operatorManaged,
                                     managedTooltip,
@@ -417,10 +403,7 @@ export const SkillsTab: React.FC = () => {
                                 { isSeparator: true },
                                 {
                                   title: t("actions.delete"),
-                                  onClick: () =>
-                                    openModalAfterMenuClose(() =>
-                                      setSkillToDelete(skill)
-                                    ),
+                                  onClick: () => requestDelete(skill),
                                   ...deleteActionProps(
                                     skill.operatorManaged
                                       ? managedTooltip
@@ -429,6 +412,7 @@ export const SkillsTab: React.FC = () => {
                                   ),
                                 },
                               ]}
+                              {...rowActionsFocusProps}
                             />
                           </Td>
                         )}
@@ -450,7 +434,7 @@ export const SkillsTab: React.FC = () => {
       <SkillModal
         isOpen={formModalState !== null}
         skill={skillToUpdate}
-        onClose={closeFormModal}
+        onClose={() => setFormModalState(null)}
       />
 
       <ImportSkillModal
@@ -458,24 +442,7 @@ export const SkillsTab: React.FC = () => {
         onClose={() => setIsImportModalOpen(false)}
       />
 
-      {skillToDelete != null && (
-        <ConfirmDialog
-          title={t("agentic.skill.deleteTitle")}
-          message={t("agentic.skill.deleteDescription", {
-            name: skillToDelete.name,
-          })}
-          isOpen
-          confirmBtnVariant={ButtonVariant.danger}
-          confirmBtnLabel={t("actions.delete")}
-          cancelBtnLabel={t("actions.cancel")}
-          onCancel={() => setSkillToDelete(undefined)}
-          onClose={() => setSkillToDelete(undefined)}
-          onConfirm={() => {
-            deleteSkill(skillToDelete.id);
-            setSkillToDelete(undefined);
-          }}
-        />
-      )}
+      {deleteDialog}
     </PageSection>
   );
 };

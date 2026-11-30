@@ -138,22 +138,6 @@ export interface IRoute<T extends string = string> {
   comp: ComponentType;
 }
 
-/**
- * Skill collections are a tab of the Skills page, so the declared
- * collections path opens that tab.
- */
-const SkillCollectionsRedirect = () => {
-  const location = useLocation();
-  const params = new URLSearchParams(location.search);
-  params.set("tab", "collections");
-  return (
-    <Navigate
-      to={{ pathname: Paths.skills, search: params.toString() }}
-      replace
-    />
-  );
-};
-
 export const migrationRoutes: IRoute<DevPathValues>[] = [
   { path: Paths.applicationsImportsDetails, comp: ImportDetails },
   { path: Paths.applicationsAnalysisDetails, comp: AnalysisDetails },
@@ -218,7 +202,6 @@ export const agenticRoutes: IRoute<DevPathValues>[] = isAgenticEnabled
       { path: Paths.agentTestRunDetails, comp: AgentTestRunDetail },
       { path: Paths.agentDetails, comp: AgentDetail },
       { path: Paths.agents, comp: AgentsPage },
-      { path: Paths.skillCollections, comp: SkillCollectionsRedirect },
       { path: Paths.skillCollectionDetails, comp: SkillCollectionDetail },
       { path: Paths.skillDetails, comp: SkillDetail },
       { path: Paths.skills, comp: SkillsPage },

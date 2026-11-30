@@ -92,23 +92,9 @@ export const formatSkillOrigin = (
 /**
  * Builds a link with the caller's breadcrumb trail (see `StageSkillsTable`).
  * `search` is always given (may be ""), and may hold a query and a hash
- * (the archetype drawer's tab, a target profile anchor): a caller that adds
- * its own `?from=` merges it with `searchWithFrom`, so those are kept.
+ * (the archetype drawer's tab, a target profile anchor), which the link keeps.
  */
 export type SkillLinkTo = (pathname: string, search: string) => LinkTarget;
-
-/**
- * `search` (a query and an optional hash) with `from` set: the caller's
- * origin (`run-4`, `plan-1`) for links that also carry their own query.
- */
-export const searchWithFrom = (search: string, from: string) => {
-  const hashIndex = search.indexOf("#");
-  const query = hashIndex >= 0 ? search.slice(0, hashIndex) : search;
-  const hash = hashIndex >= 0 ? search.slice(hashIndex) : "";
-  const params = new URLSearchParams(query);
-  params.set("from", from);
-  return `?${params}${hash}`;
-};
 
 /**
  * Splits a path into the caller's `linkTo(pathname, search)`; the search

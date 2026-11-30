@@ -310,28 +310,34 @@ for (const group of GROUPS) {
             // A link to another tab of the same page (the skill's Usage fact
             // opens its Usage tab) switches tabs:
             // the trail stays the source's, and Back returns to the source.
-            expect(
-              await breadcrumbTitles(page),
-              `${source} -> ${href}: same page trail`
-            ).toEqual(sourceTitles);
+            await expect
+              .poll(() => breadcrumbTitles(page), {
+                message: `${source} -> ${href}: same page trail`,
+              })
+              .toEqual(sourceTitles);
             await page.goBack();
             await expect(page).toHaveURL(sourceURL);
             await ready(page);
-            expect(await breadcrumbTitles(page)).toEqual(sourceTitles);
+            await expect
+              .poll(() => breadcrumbTitles(page))
+              .toEqual(sourceTitles);
             checked++;
             return;
           }
           const ancestor = ancestorPaths.indexOf(destination.pathname);
           if (ancestor >= 0) {
             // Returning to an ancestor drops its descendants (useBreadcrumbs).
-            expect(
-              await breadcrumbTitles(page),
-              `${source} -> ${href}: ancestor trail`
-            ).toEqual(sourceTitles.slice(0, ancestor + 1));
+            await expect
+              .poll(() => breadcrumbTitles(page), {
+                message: `${source} -> ${href}: ancestor trail`,
+              })
+              .toEqual(sourceTitles.slice(0, ancestor + 1));
             await page.goBack();
             await expect(page).toHaveURL(sourceURL);
             await ready(page);
-            expect(await breadcrumbTitles(page)).toEqual(sourceTitles);
+            await expect
+              .poll(() => breadcrumbTitles(page))
+              .toEqual(sourceTitles);
             checked++;
             return;
           }
@@ -347,17 +353,22 @@ for (const group of GROUPS) {
             owner != null &&
             sourceTrail.at(-1) !== owner &&
             isArchetypeDrawer(new URL(sourceURL));
-          expect(
-            (await trailTitles(page)).slice(0, -1),
-            `${source} -> ${href}: source context lost`
-          ).toEqual(
-            owner != null && sourceTrail.at(-1) !== owner
-              ? [
-                  ...(replacesDrawer ? sourceTrail.slice(0, -1) : sourceTrail),
-                  owner,
-                ]
-              : sourceTrail
-          );
+          // Polled: a crumb that names a fetched entity (the owning
+          // archetype) renders once that entity has loaded.
+          await expect
+            .poll(async () => (await trailTitles(page)).slice(0, -1), {
+              message: `${source} -> ${href}: source context lost`,
+            })
+            .toEqual(
+              owner != null && sourceTrail.at(-1) !== owner
+                ? [
+                    ...(replacesDrawer
+                      ? sourceTrail.slice(0, -1)
+                      : sourceTrail),
+                    owner,
+                  ]
+                : sourceTrail
+            );
           if (replacesDrawer) await page.goBack();
           else
             await breadcrumb(page)
@@ -366,7 +377,7 @@ for (const group of GROUPS) {
               .click();
           await expect(page).toHaveURL(sourceURL);
           await ready(page);
-          expect(await trailTitles(page)).toEqual(sourceTitles);
+          await expect.poll(() => trailTitles(page)).toEqual(sourceTitles);
           checked++;
         });
       }

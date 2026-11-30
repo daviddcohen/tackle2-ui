@@ -5,10 +5,13 @@ import { Agent, MigrationPlan, ModelProjection } from "@app/agentic";
 import {
   AgenticFixtures,
   agenticError,
+  defaultReply,
+  recordAgenticWrites,
   stubAgentic,
   stubAgenticError,
   stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -346,6 +349,48 @@ describe("AgentsPage", () => {
       renderPage();
       await openMenu("Code Migrator");
       expect(menuItems()).toEqual(["Test agent"]);
+    });
+
+    it("returns focus to the row kebab when Edit, Test agent or Delete closes", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ plans: [] });
+      renderPage();
+      await within(await waitFor(() => row("Test Runner"))).findByText("None");
+      const toggle = within(row("Test Runner")).getByRole("button", {
+        name: "Kebab toggle",
+      });
+      for (const item of ["Edit", "Test agent", "Delete"]) {
+        await chooseFromMenu(user, toggle, item);
+        await screen.findByRole("dialog");
+        await user.keyboard("{Escape}");
+        // The test modal returns focus once it has faded out.
+        await waitFor(() => expect(toggle).toHaveFocus());
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      }
+    });
+
+    it("moves focus to Create agent once a delete is confirmed", async () => {
+      const user = userEvent.setup();
+      useEndpoints({ plans: [] });
+      const writes = recordAgenticWrites(server, "agents", {
+        delete: defaultReply,
+      });
+      renderPage();
+      await within(await waitFor(() => row("Test Runner"))).findByText("None");
+      await chooseFromMenu(
+        user,
+        within(row("Test Runner")).getByRole("button", {
+          name: "Kebab toggle",
+        }),
+        "Delete"
+      );
+      const dialog = await screen.findByRole("dialog");
+      within(dialog).getByRole("button", { name: "Delete" }).focus();
+      await user.keyboard("{Enter}");
+      expect(
+        screen.getByRole("button", { name: "Create agent" })
+      ).toHaveFocus();
+      await waitFor(() => expect(writes.delete).toEqual(["2"]));
     });
 
     it("has no actions column without any write scope", async () => {

@@ -1,3 +1,4 @@
+import { useIsFetching } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -9,7 +10,8 @@ import {
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
-import { render, screen, within } from "@app/test-config/test-utils";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
+import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import SkillCollectionDetail from "./skill-collection-detail";
@@ -93,6 +95,11 @@ const renderPage = () =>
       </Routes>
     </MemoryRouter>
   );
+
+/** The list page's stand-in: says "settled" once no query is fetching. */
+const SkillsListStandIn = () => (
+  <p>{useIsFetching() === 0 ? "Skills list, settled" : "Skills list"}</p>
+);
 
 describe("SkillCollectionDetail", () => {
   afterEach(() => {
@@ -217,7 +224,7 @@ describe("SkillCollectionDetail", () => {
             path={DevPaths.skillCollectionDetails}
             element={<SkillCollectionDetail />}
           />
-          <Route path={DevPaths.skills} element={<p>Skills list</p>} />
+          <Route path={DevPaths.skills} element={<SkillsListStandIn />} />
         </Routes>
       </MemoryRouter>
     );
@@ -230,11 +237,35 @@ describe("SkillCollectionDetail", () => {
       within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" })
     );
 
-    expect(await screen.findByText("Skills list")).toBeInTheDocument();
     // The page is gone before the invalidated queries re-render it, so the
     // detail query never asks for the deleted collection (a 404).
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // Once no query is fetching, every read the delete set off is answered.
+    expect(await screen.findByText("Skills list, settled")).toBeInTheDocument();
     expect(readsAfterDelete).toBe(0);
+  });
+
+  it("returns focus to Actions when Edit or Delete closes", async () => {
+    // No agent uses the collection, so Delete is enabled.
+    useEndpoints({ agents: [] });
+    renderPage();
+    const user = userEvent.setup();
+    await screen.findByRole("heading", { level: 1, name: collection.name });
+    const toggle = screen.getByRole("button", { name: "Actions" });
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("menuitem", { name: "Delete" })
+      ).not.toHaveAttribute("aria-disabled", "true")
+    );
+    await user.click(toggle);
+    for (const item of ["Edit", "Delete"]) {
+      await chooseFromMenu(user, toggle, item);
+      await screen.findByRole("dialog");
+      await user.keyboard("{Escape}");
+      // A modal that fades out returns focus once it is gone.
+      await waitFor(() => expect(toggle).toHaveFocus());
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
   });
 
   it("has no Actions menu without the write scope", async () => {

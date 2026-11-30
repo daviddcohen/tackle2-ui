@@ -224,6 +224,9 @@ export const EntityDetailActions: React.FC<EntityDetailActionsProps> = ({
       isOpen={isOpen}
       onOpenChange={setIsOpen}
       onSelect={() => setIsOpen(false)}
+      // Back on the toggle once an entry is chosen, so a modal the entry
+      // opens returns focus there when it closes.
+      shouldFocusToggleOnSelect
       // Aligned to the toggle's right edge: the toggle sits at the right of
       // the header, and a left-aligned menu spills past the content card.
       popperProps={{ position: "end" }}

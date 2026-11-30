@@ -43,7 +43,6 @@ describe("StageRunsTable on a plan run", () => {
         <StageRunsTable
           runId="1"
           linkTo={linkTo}
-          origin="?from=run-1"
           stageRuns={[
             stageRun({ order: 2, name: "Migrate" }),
             stageRun({
@@ -77,13 +76,13 @@ describe("StageRunsTable on a plan run", () => {
       ],
       ["2", "Migrate", "Agent 2", "Pending", "Not started", "Not started"],
     ]);
-    // The stage is a child of the run (no origin); the agent is not.
+    // Stage and agent names link through the caller's linkTo.
     expect(
       screen.getByRole("link", { name: "Prepare proposal" })
     ).toHaveAttribute("href", "/plan-runs/1/stages/s1");
     expect(screen.getByRole("link", { name: "Agent 1" })).toHaveAttribute(
       "href",
-      "/agents/1?from=run-1"
+      "/agents/1"
     );
   });
 });

@@ -38,10 +38,10 @@ describe("useUrlTab", () => {
   );
 
   it("writes the selected tab to the URL and keeps other parameters", () => {
-    const { result, search } = renderAt("/plans/1?from=run-2");
+    const { result, search } = renderAt("/plans/1?other=1");
     act(() => result.current[1]("runs"));
     expect(result.current[0]).toBe("runs");
-    expect(new URLSearchParams(search()).get("from")).toBe("run-2");
+    expect(new URLSearchParams(search()).get("other")).toBe("1");
     expect(new URLSearchParams(search()).get("tab")).toBe("runs");
   });
 

@@ -3,10 +3,13 @@ import { MemoryRouter } from "react-router-dom";
 
 import { ModelProjection, Provider } from "@app/agentic";
 import {
+  defaultReply,
+  recordAgenticWrites,
   stubAgentic,
   stubAgenticError,
   stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -159,5 +162,100 @@ describe("ProvidersPage", () => {
     expect(
       screen.getByRole("menuitem", { name: "actions.delete" })
     ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  describe("modals opened from the row kebab", () => {
+    const kebabOf = async (name: string) =>
+      within((await screen.findByText(name)).closest("tr")!).getByRole(
+        "button",
+        { name: "Kebab toggle" }
+      );
+
+    it("describes an edit by the provider's verification status", async () => {
+      const user = userEvent.setup();
+      useEndpoints({
+        providers: [
+          provider,
+          {
+            ...provider,
+            id: "p2",
+            name: "Unreachable Provider",
+            verificationStatus: "unreachable",
+          },
+        ],
+      });
+      renderPage();
+
+      // No alert says that saving verifies it again, so the description does.
+      await chooseFromMenu(
+        user,
+        await kebabOf("Anthropic Production"),
+        "actions.edit"
+      );
+      const verified = await screen.findByRole("dialog");
+      expect(verified).toHaveAccessibleName("agentic.provider.edit");
+      expect(verified).toHaveAccessibleDescription(
+        "agentic.provider.editVerifiedDescription"
+      );
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+      // The status alert already says it.
+      await chooseFromMenu(
+        user,
+        await kebabOf("Unreachable Provider"),
+        "actions.edit"
+      );
+      expect(await screen.findByRole("dialog")).toHaveAccessibleDescription(
+        "agentic.provider.editDescription"
+      );
+    });
+
+    it("returns focus to the row kebab when Edit or Delete closes", async () => {
+      const user = userEvent.setup();
+      useEndpoints({});
+      renderPage();
+      const toggle = await kebabOf("Anthropic Production");
+
+      await chooseFromMenu(user, toggle, "actions.edit");
+      await screen.findByRole("dialog");
+      await user.keyboard("{Escape}");
+      expect(toggle).toHaveFocus();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+      await waitFor(() =>
+        expect(
+          within(toggle.closest("tr")!).getByText("agentic.provider.notUsed")
+        ).toBeInTheDocument()
+      );
+      await chooseFromMenu(user, toggle, "actions.delete");
+      await screen.findByRole("dialog");
+      await user.keyboard("{Escape}");
+      expect(toggle).toHaveFocus();
+    });
+
+    it("moves focus to Create once a delete is confirmed", async () => {
+      const user = userEvent.setup();
+      useEndpoints({});
+      const writes = recordAgenticWrites(server, "providers", {
+        delete: defaultReply,
+      });
+      renderPage();
+      const toggle = await kebabOf("Anthropic Production");
+      await waitFor(() =>
+        expect(
+          within(toggle.closest("tr")!).getByText("agentic.provider.notUsed")
+        ).toBeInTheDocument()
+      );
+
+      await chooseFromMenu(user, toggle, "actions.delete");
+      const dialog = await screen.findByRole("dialog");
+      within(dialog).getByRole("button", { name: "actions.delete" }).focus();
+      await user.keyboard("{Enter}");
+      expect(
+        screen.getByRole("button", { name: "agentic.provider.create" })
+      ).toHaveFocus();
+      await waitFor(() => expect(writes.delete).toEqual(["p1"]));
+    });
   });
 });

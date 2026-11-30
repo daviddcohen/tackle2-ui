@@ -1,11 +1,8 @@
 import * as React from "react";
-import { AxiosError } from "axios";
-import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { Components } from "react-markdown";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
-  ButtonVariant,
   ClipboardCopy,
   Content,
   FlexItem,
@@ -25,10 +22,8 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { DevPaths } from "@app/Paths";
 import { Skill, SkillCollection } from "@app/agentic";
 import { useHasSomeScopes } from "@app/auth";
-import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ExternalLink } from "@app/components/ExternalLink";
-import { NotificationsContext } from "@app/components/NotificationsContext";
 import { PageHeader } from "@app/components/PageHeader";
 import {
   DetailTabPanel,
@@ -40,6 +35,7 @@ import { markdownPFComponents } from "@app/components/markdownPFComponents";
 import { breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
+import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteSkillMutation,
   useFetchAgents,
@@ -52,7 +48,7 @@ import {
   agenticAgentRunsCreateScopes,
   agenticSkillsWriteScopes,
 } from "@app/scopes";
-import { formatDate, getAxiosErrorMessage } from "@app/utils/utils";
+import { formatDate } from "@app/utils/utils";
 
 import { AgentTestModal } from "../../agents/components/agent-test-modal";
 import { CountLink } from "../../components/count-link";
@@ -131,11 +127,10 @@ const SkillDetail: React.FC = () => {
   const { t } = useTranslation();
   const { skillId = "" } = useParams<"skillId">();
   const navigate = useNavigate();
-  const { pushNotification } = React.useContext(NotificationsContext);
   const canManageSkills = useHasSomeScopes(agenticSkillsWriteScopes);
   const canTestAgents = useHasSomeScopes(agenticAgentRunsCreateScopes);
 
-  const { skill, isLoading, fetchError, isNotFound, refetch } =
+  const { skill, isLoading, fetchError, isNotFound } =
     useFetchSkillById(skillId);
   const { archetypes, isFetching: isLoadingArchetypes } = useFetchArchetypes();
   const {
@@ -178,25 +173,16 @@ const SkillDetail: React.FC = () => {
   );
   const activeTab = isLegacyUsageTab ? "usage" : urlTab;
   const [isEditOpen, setIsEditOpen] = React.useState(false);
-  const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
   const [isTestOpen, setIsTestOpen] = React.useState(false);
 
-  const onDeleteSuccess = () => {
-    pushNotification({
-      title: t("agentic.skill.deleted"),
-      variant: "success",
-    });
-    // Leave before the invalidated queries re-render this page, which would
-    // refetch the deleted skill and log a 404.
-    flushSync(() => navigate(DevPaths.skills));
-  };
-  const onDeleteError = (error: AxiosError) => {
-    pushNotification({ title: getAxiosErrorMessage(error), variant: "danger" });
-  };
-  const { mutate: deleteSkill } = useDeleteSkillMutation(
-    onDeleteSuccess,
-    onDeleteError
-  );
+  const { requestDelete, deleteDialog } = useDeleteWithConfirm<Skill>({
+    useDeleteMutation: useDeleteSkillMutation,
+    title: t("agentic.skill.deleteTitle"),
+    message: (item) =>
+      t("agentic.skill.deleteDescription", { name: item.name }),
+    deletedMessage: t("agentic.skill.deleted"),
+    onDeleted: () => navigate(DevPaths.skills),
+  });
 
   const collectionsContainingSkill = React.useMemo(
     () =>
@@ -226,9 +212,6 @@ const SkillDetail: React.FC = () => {
       />
     );
   }
-
-  const childLink = (path: string, hash = "") =>
-    breadcrumbTo(path, `?from=skill-${skillId}${hash}`, childLinkCrumbs);
 
   const knownCollections =
     isLoadingCollections || collectionsError != null
@@ -270,7 +253,7 @@ const SkillDetail: React.FC = () => {
                   : []
               }
               onDelete={
-                canManageSkills ? () => setIsDeleteOpen(true) : undefined
+                canManageSkills ? () => requestDelete(skill) : undefined
               }
               managedReason={managedReason}
               deleteDisabledReason={deleteBlockedReason}
@@ -362,7 +345,6 @@ const SkillDetail: React.FC = () => {
             linkTo={(pathname, search) =>
               breadcrumbTo(pathname, search, childLinkCrumbs)
             }
-            childLinkTo={childLink}
           />
         </PageSection>
       </DetailTabPanel>
@@ -370,10 +352,7 @@ const SkillDetail: React.FC = () => {
       <SkillModal
         isOpen={isEditOpen}
         skill={skill}
-        onClose={() => {
-          setIsEditOpen(false);
-          refetch();
-        }}
+        onClose={() => setIsEditOpen(false)}
       />
 
       <AgentTestModal
@@ -381,29 +360,14 @@ const SkillDetail: React.FC = () => {
         onClose={() => setIsTestOpen(false)}
       />
 
-      {isDeleteOpen && (
-        <ConfirmDialog
-          title={t("agentic.skill.deleteTitle")}
-          message={t("agentic.skill.deleteDescription", { name: skill.name })}
-          isOpen
-          confirmBtnVariant={ButtonVariant.danger}
-          confirmBtnLabel={t("actions.delete")}
-          cancelBtnLabel={t("actions.cancel")}
-          onCancel={() => setIsDeleteOpen(false)}
-          onClose={() => setIsDeleteOpen(false)}
-          onConfirm={() => {
-            deleteSkill(skill.id);
-            setIsDeleteOpen(false);
-          }}
-        />
-      )}
+      {deleteDialog}
     </>
   );
 };
 
 /**
- * The Usage tab of this page, as a link that keeps the rest of the query
- * (`?from=`) and the breadcrumb trail in history state.
+ * The Usage tab of this page, as a link that keeps the rest of the query and
+ * the breadcrumb trail in history state.
  */
 const useUsageTabLink = () => {
   const { pathname, search, state } = useLocation();
