@@ -14,10 +14,10 @@ import { AgentRunUsage, RunStatus } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 
 import {
-  contextPercent,
+  ContextUsageState,
+  contextUsageState,
   formatPercent,
   formatTokens,
-  hasUsageReading,
   isContextNearlyFull,
 } from "./usage-format";
 
@@ -57,15 +57,24 @@ const useContextLabel = () => {
 };
 
 /**
- * A running stage whose agent run has not reported any usage reading yet.
- * Decided from the data, not from a timestamp: a backend
- * that reports usage only when the run ends (today's harness) says "Not
- * reported yet" for the whole run, and promises no update.
+ * The words for a stage whose context has no reading to show, as the other
+ * agent run facts say them.
  */
-export const hasNoUsageYet = (
-  phase: RunStatus,
-  usage: AgentRunUsage | undefined
-) => phase === "Running" && !hasUsageReading(usage);
+const NoReading: React.FC<{
+  state: Extract<
+    ContextUsageState,
+    { kind: "notReportedYet" | "unavailable" | "notReported" }
+  >;
+}> = ({ state }) => {
+  const { t } = useTranslation();
+  const message =
+    state.kind === "notReportedYet"
+      ? t("agentic.agentRun.notReportedYet")
+      : state.kind === "unavailable"
+        ? t("agentic.common.unavailable")
+        : t("agentic.agentRun.context.notReported");
+  return <EmptyTextMessage message={message} />;
+};
 
 export type ContextUsageValueProps = ContextUsageSource;
 
@@ -88,9 +97,9 @@ export const ContextUsageValue: React.FC<ContextUsageValueProps> = ({
   const { t } = useTranslation();
   const contextLabel = useContextLabel();
   const helperId = `context-usage-help-${React.useId().replace(/:/g, "")}`;
-  if (phase === "Pending") return null;
-
-  if (isLoading) {
+  const state = contextUsageState({ phase, usage, isLoading, isUnavailable });
+  if (state.kind === "pending") return null;
+  if (state.kind === "loading") {
     return (
       <Skeleton
         fontSize="sm"
@@ -99,23 +108,10 @@ export const ContextUsageValue: React.FC<ContextUsageValueProps> = ({
       />
     );
   }
-  if (hasNoUsageYet(phase, usage) && !isUnavailable) {
-    return <EmptyTextMessage message={t("agentic.agentRun.notReportedYet")} />;
-  }
-  const percent = contextPercent(usage);
-  if (percent == null || usage == null) {
-    return (
-      <EmptyTextMessage
-        message={
-          isUnavailable
-            ? t("agentic.common.unavailable")
-            : t("agentic.agentRun.context.notReported")
-        }
-      />
-    );
-  }
+  if (state.kind !== "reading") return <NoReading state={state} />;
 
-  const reading = contextLabel(usage, percent, phase);
+  const { percent } = state;
+  const reading = contextLabel(state.usage, percent, phase);
   const nearlyFull = isContextNearlyFull(percent, phase);
   return (
     <Stack hasGutter>
@@ -172,10 +168,11 @@ export const ContextUsageCell: React.FC<ContextUsageCellProps> = ({
 }) => {
   const { t } = useTranslation();
   const contextLabel = useContextLabel();
-  if (phase === "Pending") {
+  const state = contextUsageState({ phase, usage, isLoading, isUnavailable });
+  if (state.kind === "pending") {
     return <EmptyTextMessage message={t("terms.notStarted")} />;
   }
-  if (isLoading) {
+  if (state.kind === "loading") {
     return (
       <Skeleton
         fontSize="sm"
@@ -183,21 +180,8 @@ export const ContextUsageCell: React.FC<ContextUsageCellProps> = ({
       />
     );
   }
-  if (hasNoUsageYet(phase, usage) && !isUnavailable) {
-    return <EmptyTextMessage message={t("agentic.agentRun.notReportedYet")} />;
-  }
-  const percent = contextPercent(usage);
-  if (percent == null || usage == null) {
-    return (
-      <EmptyTextMessage
-        message={
-          isUnavailable
-            ? t("agentic.common.unavailable")
-            : t("agentic.agentRun.context.notReported")
-        }
-      />
-    );
-  }
+  if (state.kind !== "reading") return <NoReading state={state} />;
+  const { percent } = state;
   const severalValues =
     several != null
       ? {
@@ -226,7 +210,7 @@ export const ContextUsageCell: React.FC<ContextUsageCellProps> = ({
       }
       valueText={
         severalValues == null
-          ? contextLabel(usage, percent, phase)
+          ? contextLabel(state.usage, percent, phase)
           : // The lowest adds nothing for one reading or equal readings.
             hasLowest
             ? isPartial

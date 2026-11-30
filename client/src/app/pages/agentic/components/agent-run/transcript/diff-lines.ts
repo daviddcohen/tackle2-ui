@@ -14,10 +14,13 @@ export type DiffLine =
   /** Unchanged lines left out between two changes. */
   | { kind: "skipped" };
 
-const splitLines = (text: string | undefined) => {
+/**
+ * The lines of a text: a trailing newline ends the last line, it does not
+ * start a new one; no text has no lines.
+ */
+export const splitLines = (text: string | undefined) => {
   if (text == null || text === "") return [];
   const lines = text.split("\n");
-  // A trailing newline ends the last line; it does not start a new one.
   if (lines[lines.length - 1] === "") lines.pop();
   return lines;
 };

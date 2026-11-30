@@ -1,10 +1,17 @@
 import { act, render, screen } from "@testing-library/react";
 
-import { UpdatedAgo } from "./live-status";
+import { UpdatedAgo, secondsSince } from "./live-status";
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
 );
+
+describe("secondsSince", () => {
+  it("counts whole seconds since an update", () => {
+    expect(secondsSince(1_000, 6_999)).toBe(5);
+    expect(secondsSince(5_000, 1_000)).toBe(0);
+  });
+});
 
 describe("UpdatedAgo", () => {
   beforeEach(() => {
