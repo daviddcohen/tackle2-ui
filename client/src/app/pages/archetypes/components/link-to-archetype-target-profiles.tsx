@@ -13,7 +13,7 @@ import {
 /**
  * The archetype's target profiles as a link, the same element as the
  * Applications count beside it: one profile is its name
- * linking to its row, several are a count linking to the page (4.10).
+ * linking to its row, several are a count linking to the page.
  */
 const LinkToArchetypeTargetProfiles: React.FC<{
   archetype: Archetype;
@@ -34,7 +34,7 @@ const LinkToArchetypeTargetProfiles: React.FC<{
   }
   return (
     <Link {...linkTo(targetProfilesPath(archetype.id))}>
-      {t("agentic.archetype.targetProfileCount", { count: profiles.length })}
+      {t("message.targetProfileCount", { count: profiles.length })}
     </Link>
   );
 };

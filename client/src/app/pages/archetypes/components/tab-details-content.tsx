@@ -19,6 +19,7 @@ import { RiskLabel } from "@app/components/RiskLabel";
 import { DrawerTabContent } from "@app/components/detail-drawer";
 import { LabelsFromItems } from "@app/components/labels/labels-from-items/labels-from-items";
 import { LabelsFromTags } from "@app/components/labels/labels-from-tags/labels-from-tags";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { ManageSkillsTarget } from "@app/pages/agentic/components/manage-skills-modal";
 import { dedupeArrayOfObjects } from "@app/utils/utils";
 
@@ -39,9 +40,10 @@ const StakeholderGroupsLabels: React.FC<{ archetype: Archetype }> = ({
 
 export const TabDetailsContent: React.FC<{
   archetype: Archetype;
+  linkTo: (pathname: string) => LinkTarget;
   /** Opens the page's Manage skills modal for the archetype. */
   onManageSkills: (target: ManageSkillsTarget) => void;
-}> = ({ archetype, onManageSkills }) => {
+}> = ({ archetype, linkTo, onManageSkills }) => {
   const { t } = useTranslation();
 
   const manualTags: TagRef[] = useMemo(() => {
@@ -73,6 +75,7 @@ export const TabDetailsContent: React.FC<{
           <DescriptionListDescription>
             <LinkToArchetypeApplications
               archetype={archetype}
+              linkTo={linkTo}
               noApplicationsMessage={
                 <EmptyTextMessage message={t("terms.none")} />
               }
@@ -84,10 +87,11 @@ export const TabDetailsContent: React.FC<{
           <DescriptionListGroup>
             <ArchetypeSkillsTerm
               archetype={archetype}
+              linkTo={linkTo}
               onManageSkills={onManageSkills}
             />
             <DescriptionListDescription>
-              <ArchetypeSkills archetype={archetype} />
+              <ArchetypeSkills archetype={archetype} linkTo={linkTo} />
             </DescriptionListDescription>
           </DescriptionListGroup>
         )}

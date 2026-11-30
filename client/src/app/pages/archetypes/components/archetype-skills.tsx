@@ -1,11 +1,10 @@
 import * as React from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Link, generatePath } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   Button,
   DescriptionListTermHelpText,
   Popover,
-  Skeleton,
   Split,
   SplitItem,
 } from "@patternfly/react-core";
@@ -13,39 +12,31 @@ import { RhUiQuestionMarkCircleIcon } from "@patternfly/react-icons";
 import flex from "@patternfly/react-styles/css/utilities/Flex/flex";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { DevPaths } from "@app/Paths";
 import { attachedSkillsFor } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import { Archetype } from "@app/api/models";
-import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
-import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
-import { LinkLabels } from "@app/pages/agentic/components/detail-section";
-import { useLoadPolicyMarker } from "@app/pages/agentic/components/load-policy-marker";
+import { LinkTarget } from "@app/hooks/useBreadcrumbs";
+import {
+  AttachedSkillLabels,
+  ManageSkillsButton,
+} from "@app/pages/agentic/components/attached-skill-labels";
 import {
   ManageSkillsTarget,
-  manageSkillsButtonId,
   useCanManageSkills,
 } from "@app/pages/agentic/components/manage-skills-modal";
 import { targetProfilesPath } from "@app/pages/archetypes/paths";
 import { useFetchSkills } from "@app/queries/agentic";
-import { universalComparator } from "@app/utils/utils";
-
-const useArchetypeLinks = (archetype: Archetype) => {
-  const { t } = useTranslation();
-  return useEntityBreadcrumbs(archetype.name, [
-    { title: t("sidebar.archetypes"), path: DevPaths.archetypes },
-  ]).to;
-};
 
 /**
  * The help on the Skills term: archetype skills reach every migration path,
  * and each target profile adds its own skills only when a run uses it, so
  * the drawer does not list them.
  */
-const ArchetypeSkillsHelp: React.FC<{ archetype: Archetype }> = ({
-  archetype,
-}) => {
+const ArchetypeSkillsHelp: React.FC<{
+  archetype: Archetype;
+  linkTo: (pathname: string) => LinkTarget;
+}> = ({ archetype, linkTo }) => {
   const { t } = useTranslation();
-  const to = useArchetypeLinks(archetype);
   return (
     <Popover
       headerContent={t("agentic.archetype.skills")}
@@ -54,7 +45,7 @@ const ArchetypeSkillsHelp: React.FC<{ archetype: Archetype }> = ({
           i18nKey="agentic.attachedSkills.archetypeHelp"
           components={{
             targetProfilesLink: (
-              <Link {...to(targetProfilesPath(archetype.id))} />
+              <Link {...linkTo(targetProfilesPath(archetype.id))} />
             ),
           }}
         />
@@ -71,10 +62,9 @@ const ArchetypeSkillsHelp: React.FC<{ archetype: Archetype }> = ({
   );
 };
 
-export interface ArchetypeSkillsTermProps {
+export interface ArchetypeSkillsProps {
   archetype: Archetype;
-  /** Opens the page's Manage skills modal for the archetype. */
-  onManageSkills: (target: ManageSkillsTarget) => void;
+  linkTo: (pathname: string) => LinkTarget;
 }
 
 /**
@@ -87,10 +77,12 @@ export interface ArchetypeSkillsTermProps {
  * renders its children straight in the `dt`, so the Split grows to the
  * term's full width. A unit test pins that structure.
  */
-export const ArchetypeSkillsTerm: React.FC<ArchetypeSkillsTermProps> = ({
-  archetype,
-  onManageSkills,
-}) => {
+export const ArchetypeSkillsTerm: React.FC<
+  ArchetypeSkillsProps & {
+    /** Opens the page's Manage skills modal for the archetype. */
+    onManageSkills: (target: ManageSkillsTarget) => void;
+  }
+> = ({ archetype, linkTo, onManageSkills }) => {
   const { t } = useTranslation();
   const canManageSkills = useCanManageSkills();
   const target: ManageSkillsTarget = {
@@ -103,22 +95,15 @@ export const ArchetypeSkillsTerm: React.FC<ArchetypeSkillsTermProps> = ({
       <Split hasGutter className={flex.flexGrow_1}>
         <SplitItem isFilled>
           {t("agentic.archetype.skills")}{" "}
-          <ArchetypeSkillsHelp archetype={archetype} />
+          <ArchetypeSkillsHelp archetype={archetype} linkTo={linkTo} />
         </SplitItem>
         {canManageSkills && (
           // The term is bold; the action reads as a link, as elsewhere.
           <SplitItem className={textStyles.fontWeightNormal}>
-            <Button
-              id={manageSkillsButtonId(target)}
-              variant="link"
-              isInline
-              aria-label={t("agentic.skill.manageSkills.titleFor", {
-                name: archetype.name,
-              })}
+            <ManageSkillsButton
+              target={target}
               onClick={() => onManageSkills(target)}
-            >
-              {t("agentic.skill.manageSkills.title")}
-            </Button>
+            />
           </SplitItem>
         )}
       </Split>
@@ -132,42 +117,21 @@ export const ArchetypeSkillsTerm: React.FC<ArchetypeSkillsTermProps> = ({
  * like the tags below it. Target profile skills are not listed: they belong
  * to one migration path each (`ArchetypeSkillsHelp`).
  */
-export const ArchetypeSkills: React.FC<{ archetype: Archetype }> = ({
+export const ArchetypeSkills: React.FC<ArchetypeSkillsProps> = ({
   archetype,
+  linkTo,
 }) => {
   const { t } = useTranslation();
-  const to = useArchetypeLinks(archetype);
-  const markerOf = useLoadPolicyMarker();
-  const { skills, isLoading, fetchError } = useFetchSkills();
-
-  if (isLoading) {
-    return (
-      <Skeleton
-        width="40%"
-        screenreaderText={t("agentic.plan.loadingSkillsShort")}
-      />
-    );
-  }
-  if (fetchError) {
-    // A failed query is not "no skills".
-    return <EmptyTextMessage message={t("agentic.common.unavailable")} />;
-  }
-
-  const attached = attachedSkillsFor(skills, "archetype", archetype.id).sort(
-    (a, b) => universalComparator(a.skill.name, b.skill.name)
-  );
-
-  return attached.length > 0 ? (
-    <LinkLabels
+  const { skills, isLoading, fetchError } = useFetchSkills({
+    enabled: capabilities.hubScopeSkills,
+  });
+  return (
+    <AttachedSkillLabels
+      attached={attachedSkillsFor(skills, "archetype", archetype.id)}
       aria-label={t("agentic.skill.skillsOf", { name: archetype.name })}
-      items={attached.map(({ skill, loadPolicy }) => ({
-        id: skill.id,
-        name: skill.name,
-        marker: markerOf(loadPolicy),
-        to: to(generatePath(DevPaths.skillDetails, { skillId: skill.id })),
-      }))}
+      linkTo={linkTo}
+      isLoading={isLoading}
+      isError={fetchError != null}
     />
-  ) : (
-    <EmptyTextMessage message={t("terms.none")} />
   );
 };

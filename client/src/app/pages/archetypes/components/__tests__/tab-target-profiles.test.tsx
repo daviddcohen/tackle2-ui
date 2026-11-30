@@ -2,15 +2,20 @@ import { MemoryRouter } from "react-router-dom";
 
 import { MigrationPlan } from "@app/agentic";
 import { Archetype } from "@app/api/models";
+import { agenticWorkflowsReadScopes, archetypesWriteScopes } from "@app/scopes";
 import {
+  type AgenticFixtures,
+  agenticError,
   stubAgentic,
-  stubAgenticError,
   stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import { TabTargetProfiles } from "../tab-target-profiles";
+
+const linkTo = (pathname: string) => ({ to: pathname });
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
@@ -24,10 +29,12 @@ jest.mock("@app/Constants", () => ({
   },
 }));
 
-const mockGrantedScopes = { all: true };
+// `denied` holds scope lists (compared by identity) refused on their own.
+const mockGrantedScopes = { all: true, denied: [] as string[][] };
 jest.mock("@app/auth", () => ({
   ...jest.requireActual("@app/auth"),
-  useHasSomeScopes: () => mockGrantedScopes.all,
+  useHasSomeScopes: (scopes: string[]) =>
+    mockGrantedScopes.all && !mockGrantedScopes.denied.includes(scopes),
 }));
 
 const archetype: Archetype = {
@@ -58,17 +65,19 @@ const plan = (
   })),
 });
 
-const servePlans = (plans: MigrationPlan[]) => stubAgentic(server, { plans });
+const servePlans = (plans: AgenticFixtures["plans"]) =>
+  stubAgentic(server, { plans });
 
 const renderTab = (value: Archetype = archetype) =>
   render(
     <MemoryRouter>
-      <TabTargetProfiles archetype={value} />
+      <TabTargetProfiles archetype={value} linkTo={linkTo} />
     </MemoryRouter>
   );
 
 beforeEach(() => {
   mockGrantedScopes.all = true;
+  mockGrantedScopes.denied = [];
   mockAgentic.enabled = true;
 });
 
@@ -128,22 +137,76 @@ describe("TabTargetProfiles", () => {
   });
 
   it("never reads a failed plans query as not assigned", async () => {
-    stubAgenticError(server, "plans", 403);
+    servePlans(agenticError(403));
     renderTab();
 
     expect(await screen.findAllByText("Unavailable")).toHaveLength(2);
     expect(screen.queryByText("Not assigned")).toBeNull();
   });
 
-  it("never reads plans that do not report their paths as not assigned", async () => {
-    // The real Hub today: plans come without `migrationPaths`.
-    servePlans([
-      { ...plan("1", "Java EE to Quarkus", []), migrationPaths: undefined },
-    ]);
+  it("keeps upstream's table and asks for no plans where plans do not record their target profiles", () => {
+    withCapabilities({ targetProfilePlans: false });
+    const requests: string[] = [];
+    servePlans(() => {
+      requests.push("plans");
+      return [plan("1", "Java EE to Quarkus", [])];
+    });
+    renderTab({
+      ...archetype,
+      profiles: [
+        {
+          id: 11,
+          name: "Quarkus 3.x",
+          generators: [{ id: 2, name: "OpenShift manifests" }],
+          analysisProfile: { id: 1, name: "Java EE to Quarkus" },
+        },
+        { id: 12, name: "OpenShift lift and shift", generators: [] },
+      ],
+    });
+
+    const table = screen.getByRole("grid", { name: "Target profiles" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent)
+    ).toEqual(["Name", "Generators", "Analysis profile"]);
+    const quarkus = within(table).getByRole("row", { name: /Quarkus 3.x/ });
+    expect(quarkus).toHaveTextContent("OpenShift manifests");
+    expect(quarkus).toHaveTextContent("Java EE to Quarkus");
+    expect(
+      within(table).getByRole("row", { name: /OpenShift lift and shift/ })
+    ).toHaveTextContent("Not assigned");
+    expect(screen.queryByText("Unavailable")).toBeNull();
+    expect(screen.queryByText(/can use one migration plan/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Manage target profiles" })
+    ).toHaveAttribute("href", "/archetypes/1/target-profiles");
+    expect(requests).toEqual([]);
+  });
+
+  it("explains where profiles come from without the plan step where plans do not record their target profiles", () => {
+    withCapabilities({ targetProfilePlans: false });
+    renderTab({ ...archetype, profiles: [] });
+
+    expect(
+      screen.getByRole("heading", { name: "No target profiles yet", level: 3 })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/assign a migration plan/)).toBeNull();
+  });
+
+  it("says Unavailable and requests no plans for a user who may not read them", () => {
+    mockGrantedScopes.denied = [agenticWorkflowsReadScopes];
+    const requests: string[] = [];
+    servePlans(() => {
+      requests.push("plans");
+      return agenticError(403);
+    });
     renderTab();
 
-    expect(await screen.findAllByText("Unavailable")).toHaveLength(2);
+    expect(screen.getAllByText("Unavailable")).toHaveLength(2);
     expect(screen.queryByText("Not assigned")).toBeNull();
+    expect(screen.queryAllByText("Loading")).toHaveLength(0);
+    expect(requests).toEqual([]);
   });
 
   it("shows a skeleton, not 'Not assigned', while plans load", () => {
@@ -155,7 +218,7 @@ describe("TabTargetProfiles", () => {
   });
 
   it("has no manage link without the archetype write scope", async () => {
-    mockGrantedScopes.all = false;
+    mockGrantedScopes.denied = [archetypesWriteScopes];
     servePlans([]);
     renderTab();
 

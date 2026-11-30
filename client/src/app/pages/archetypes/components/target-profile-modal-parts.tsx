@@ -95,13 +95,14 @@ export const TargetProfileModalNotice: React.FC<{
 };
 
 /**
- * Focus on the form's first field once it is shown. The modal's own initial
- * focus (`elementToFocus`) only applies when it opens, so it misses a form
- * that replaces a spinner.
+ * Focus on the form's first field (`selector`, within the form) once it is
+ * shown: pass the returned ref to the form. The modal's own initial focus
+ * (`elementToFocus`) only applies when it opens, so it misses a form that
+ * replaces a spinner.
  */
 export const useFocusOnMount = (selector: string) =>
-  React.useEffect(() => {
-    document.querySelector<HTMLElement>(selector)?.focus();
-    // Once, when the form mounts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  React.useCallback(
+    (form: HTMLFormElement | null) =>
+      form?.querySelector<HTMLElement>(selector)?.focus(),
+    [selector]
+  );

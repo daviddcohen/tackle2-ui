@@ -14,6 +14,7 @@ import {
   stubAgenticError,
   stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   createMockNotifications,
   render,
@@ -617,10 +618,125 @@ describe("ManageSkillsModal return focus per group", () => {
   });
 });
 
+describe("ManageSkillsModal with ids that share digits", () => {
+  // Archetype 1 and archetype 10, target profile 1 and target profile 11:
+  // ids are compared whole, never as a prefix or a substring.
+  const nearSkills: Skill[] = [
+    skill(
+      "21",
+      "Jakarta EE namespace migration",
+      [
+        {
+          scope: "archetype",
+          resource: { id: 1, name: "Java EE Application" },
+        },
+        { scope: "archetype", resource: { id: 10, name: "Spring Boot" } },
+      ],
+      "Rename javax packages to jakarta."
+    ),
+    {
+      ...skill("22", "Spring Boot 3 upgrade", [
+        { scope: "archetype", resource: { id: 10, name: "Spring Boot" } },
+      ]),
+      loadPolicy: "rule",
+    },
+    skill("23", "Quarkus best practices", [
+      { scope: "targetProfile", resource: { id: 1, name: "Quarkus 3.x" } },
+    ]),
+    skill("24", "Native image tuning", [
+      { scope: "targetProfile", resource: { id: 11, name: "Quarkus native" } },
+    ]),
+    skill("25", "Logging conventions", [
+      { scope: "archetype", resource: { id: 11, name: "Batch jobs" } },
+    ]),
+  ];
+
+  it("preselects only archetype 1's own skills, not archetype 10's", async () => {
+    serveSkills(nearSkills);
+    renderModal(archetype);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Manage skills for Java EE Application",
+    });
+    expect(
+      await within(dialog).findByRole("button", {
+        name: "Remove Jakarta EE namespace migration",
+      })
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", {
+        name: "Remove Spring Boot 3 upgrade",
+      })
+    ).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", {
+        name: "Remove Logging conventions",
+      })
+    ).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", {
+        name: "Remove Quarkus best practices",
+      })
+    ).toBeNull();
+  });
+
+  it("preselects only target profile 1's own skills, not target profile 11's", async () => {
+    serveSkills(nearSkills);
+    renderModal(targetProfile);
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Manage skills for Quarkus 3.x (Java EE Application)",
+    });
+    expect(
+      await within(dialog).findByRole("button", {
+        name: "Remove Quarkus best practices",
+      })
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", {
+        name: "Remove Native image tuning",
+      })
+    ).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", {
+        name: "Remove Jakarta EE namespace migration",
+      })
+    ).toBeNull();
+  });
+
+  it("names only the archetypes that really have the skill as inherited", async () => {
+    serveSkills(nearSkills);
+    renderModal({
+      ...application,
+      archetypes: [
+        { id: 1, name: "Java EE Application" },
+        { id: 10, name: "Spring Boot" },
+      ],
+    });
+    await openPicker();
+
+    const options = await screen.findAllByRole("menuitem");
+    // How agents use it, then where it is inherited from, then the
+    // description. Archetype 11 is not one of the application's.
+    expect(options.map((option) => option.textContent?.trim())).toEqual([
+      "Jakarta EE namespace migrationAvailable when needed · Inherited from Java EE Application, Spring Boot · Rename javax packages to jakarta.",
+      "Logging conventionsAvailable when needed",
+      "Native image tuningAvailable when needed",
+      "Quarkus best practicesAvailable when needed",
+      "Spring Boot 3 upgradeAlways followed · Inherited from Spring Boot",
+    ]);
+  });
+});
+
 describe("useCanManageSkills", () => {
   it("needs the skill write scope", () => {
     expect(renderHook(() => useCanManageSkills()).result.current).toBe(true);
     mockGrantedScopes.all = false;
+    expect(renderHook(() => useCanManageSkills()).result.current).toBe(false);
+  });
+
+  it("is false on a server that keeps no attached skills, even with the scope", () => {
+    withCapabilities({ hubScopeSkills: false });
     expect(renderHook(() => useCanManageSkills()).result.current).toBe(false);
   });
 });

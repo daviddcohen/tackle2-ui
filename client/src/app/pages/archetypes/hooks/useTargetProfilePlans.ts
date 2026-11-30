@@ -2,29 +2,36 @@ import * as React from "react";
 
 import { isAgenticEnabled } from "@app/Constants";
 import type { MigrationPlan } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
+import { useHasSomeScopes } from "@app/auth";
 import { useFetchMigrationPlans } from "@app/queries/agentic";
+import { agenticWorkflowsReadScopes } from "@app/scopes";
 import { universalComparator } from "@app/utils/utils";
 
 /**
  * The one source for the migration plan each target profile of an archetype
  * uses, shared by the drawer Target profiles tab and the target profiles
- * page so the two never disagree (archetypes residual): the plan whose
- * `migrationPaths` lists the profile. Any plan can be assigned to any
- * target profile: profiles of several archetypes can share one.
+ * page so the two never disagree: the plan whose `migrationPaths` lists the
+ * profile. Any plan can be assigned to any target profile: profiles of
+ * several archetypes can share one.
  *
- * Without the agentic API there is no plans query. A plan list where any
- * plan lacks `migrationPaths` (the real Hub today) leaves every profile's
- * plan unknown (`isUnknown`): never read that as "Not assigned". Plans come
- * sorted by name, for the Assign migration plan select.
+ * Without the agentic API, on a server whose plans do not record their
+ * target profiles (`targetProfilePlans`), or for a user who may not read
+ * plans, there is no plans query and every profile's plan is unavailable
+ * (`isUnavailable`): never read that as "Not assigned", nor as a failed
+ * query. Plans come sorted by name, for the Assign migration plan select.
  */
 export const useTargetProfilePlans = (archetypeId: number | undefined) => {
+  const canReadPlans = useHasSomeScopes(agenticWorkflowsReadScopes);
+  const isUnavailable =
+    !isAgenticEnabled || !capabilities.targetProfilePlans || !canReadPlans;
   const {
     migrationPlans: plans,
     isLoading,
     isSuccess,
     fetchError,
   } = useFetchMigrationPlans({
-    enabled: isAgenticEnabled && archetypeId != null,
+    enabled: !isUnavailable && archetypeId != null,
   });
   const migrationPlans = React.useMemo(
     () => [...plans].sort((a, b) => universalComparator(a.name, b.name)),
@@ -47,6 +54,6 @@ export const useTargetProfilePlans = (archetypeId: number | undefined) => {
     isLoading,
     isSuccess,
     isError: fetchError != null,
-    isUnknown: isSuccess && plans.some((plan) => plan.migrationPaths == null),
+    isUnavailable,
   };
 };

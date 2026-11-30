@@ -22,16 +22,24 @@ import {
   NoEntitySelected,
 } from "@app/components/detail-drawer";
 import { ReviewFields } from "@app/components/detail-drawer/review-fields";
-import { BreadcrumbEntry } from "@app/hooks/useBreadcrumbs";
+import { BreadcrumbEntry, LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useUrlParams } from "@app/hooks/useUrlParams";
 import { ManageSkillsTarget } from "@app/pages/agentic/components/manage-skills-modal";
 
-import { ArchetypeDrawerTab as TabKey } from "./archetype-drawer-tabs";
 import { TabDetailsContent } from "./tab-details-content";
 import { TabTargetProfiles } from "./tab-target-profiles";
 
+/** The drawer's tabs, in order; the URL stores the number (`ar:tab`). */
+enum TabKey {
+  Details = 0,
+  TargetProfiles,
+  Reviews,
+}
+
 interface IArchetypeDetailDrawerProps {
   breadcrumbs: BreadcrumbEntry[];
+  /** A link from the drawer that keeps the page's trail. */
+  linkTo: (pathname: string) => LinkTarget;
   onCloseClick: () => void;
   archetype: Archetype | null;
   /** Opens the page's Manage skills modal for the archetype (Details tab). */
@@ -40,6 +48,7 @@ interface IArchetypeDetailDrawerProps {
 
 const ArchetypeDetailDrawer: React.FC<IArchetypeDetailDrawerProps> = ({
   breadcrumbs,
+  linkTo,
   onCloseClick,
   archetype,
   onManageSkills,
@@ -90,9 +99,7 @@ const ArchetypeDetailDrawer: React.FC<IArchetypeDetailDrawerProps> = ({
                 {t("titles.archetypeDrawer")}
               </Content>
               <Title headingLevel="h2" size="lg" className={spacing.mtXs}>
-                {archetype
-                  ? archetype.name
-                  : t("agentic.archetype.noneSelected")}
+                {archetype ? archetype.name : t("message.noArchetypeSelected")}
               </Title>
             </Content>
           </StackItem>
@@ -111,6 +118,7 @@ const ArchetypeDetailDrawer: React.FC<IArchetypeDetailDrawerProps> = ({
             >
               <TabDetailsContent
                 archetype={archetype}
+                linkTo={linkTo}
                 onManageSkills={onManageSkills}
               />
             </Tab>
@@ -118,7 +126,7 @@ const ArchetypeDetailDrawer: React.FC<IArchetypeDetailDrawerProps> = ({
               eventKey={TabKey.TargetProfiles}
               title={<TabTitleText>{t("terms.targetProfiles")}</TabTitleText>}
             >
-              <TabTargetProfiles archetype={archetype} />
+              <TabTargetProfiles archetype={archetype} linkTo={linkTo} />
             </Tab>
             <Tab
               eventKey={TabKey.Reviews}

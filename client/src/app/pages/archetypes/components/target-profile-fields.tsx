@@ -11,9 +11,8 @@ import {
   HookFormPFGroupController,
   HookFormPFTextInput,
 } from "@app/components/HookFormPFFields";
+import { DualListSelector } from "@app/components/dual-list-selector";
 import { duplicateNameCheck } from "@app/utils/utils";
-
-import { DualListSelector } from "../../../components/dual-list-selector";
 
 import "./target-profile-fields.css";
 
@@ -95,10 +94,8 @@ export const TargetProfileGeneratorsField: React.FC<
       name="generators"
       label={t("terms.generators")}
       labelIcon={
-        <Popover bodyContent={t("agentic.archetype.generatorsHelp")}>
-          <FormGroupLabelHelp
-            aria-label={t("agentic.archetype.generatorsHelpLabel")}
-          />
+        <Popover bodyContent={t("message.generatorsHelp")}>
+          <FormGroupLabelHelp aria-label={t("message.generatorsHelpLabel")} />
         </Popover>
       }
       fieldId={GENERATORS_FIELD_ID}
@@ -114,8 +111,8 @@ export const TargetProfileGeneratorsField: React.FC<
                 generators.filter(({ name }) => chosenNames.includes(name))
               )
             }
-            allOptionsTitle={t("message.generatorsAvailable")}
-            chosenOptionsTitle={t("message.generatorsChosen")}
+            allOptionsTitle={t("terms.available")}
+            chosenOptionsTitle={t("terms.chosen")}
           />
         </div>
       )}
@@ -136,9 +133,9 @@ export const TargetProfileAnalysisProfileField: React.FC<
       name="analysisProfile"
       label={t("terms.analysisProfile")}
       labelIcon={
-        <Popover bodyContent={t("agentic.archetype.analysisProfileHelp")}>
+        <Popover bodyContent={t("message.analysisProfileHelp")}>
           <FormGroupLabelHelp
-            aria-label={t("agentic.archetype.analysisProfileHelpLabel")}
+            aria-label={t("message.analysisProfileHelpLabel")}
           />
         </Popover>
       }
@@ -147,7 +144,7 @@ export const TargetProfileAnalysisProfileField: React.FC<
         // Clearing the selection means no analysis profile.
         <TypeaheadSelect
           toggleId={ANALYSIS_PROFILE_TOGGLE_ID}
-          placeholderText={t("agentic.archetype.analysisProfilePlaceholder")}
+          placeholderText={t("wizard.label.selectAnalysisProfile")}
           toggleAriaLabel={t("terms.analysisProfile")}
           ariaLabel={t("terms.analysisProfile")}
           inputAriaLabel={t("terms.analysisProfile")}
