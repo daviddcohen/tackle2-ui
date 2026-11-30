@@ -16,7 +16,8 @@ import {
   agenticWorkflowRunsCreateScopes,
 } from "@app/scopes";
 import { stubAgentic } from "@app/test-config/agentic-stubs";
-import { render, screen, within } from "@app/test-config/test-utils";
+import { chooseFromMenu } from "@app/test-config/menu-keyboard";
+import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import { DecoratedApplication } from "../useDecoratedApplications";
@@ -31,12 +32,15 @@ import { ApplicationsTable } from "./applications-table";
 const mockState: {
   canRun: boolean;
   canManageSkills: boolean;
+  /** The launcher's `open`. */
+  open: jest.Mock;
   migration: ApplicationMigrationView;
   /** A second application (id 2) and its migration, when a test needs one. */
   other?: { name: string; migration: ApplicationMigrationView };
 } = {
   canRun: true,
   canManageSkills: true,
+  open: jest.fn(),
   migration: {
     configured: true,
     intervention: "none",
@@ -149,12 +153,15 @@ jest.mock("../useDecoratedApplications", () => ({
 }));
 
 // The launcher gives no `open` without the run write scope, like the real one.
-jest.mock("@app/pages/agentic/components/run-migration-plan-launcher", () => ({
-  useRunMigrationPlanLauncher: () => ({
-    open: mockState.canRun ? jest.fn() : undefined,
-    modal: null,
-  }),
-}));
+jest.mock(
+  "@app/pages/agentic/components/run-migration-plan/run-migration-plan-launcher",
+  () => ({
+    useRunMigrationPlanLauncher: () => ({
+      open: mockState.canRun ? mockState.open : undefined,
+      modal: null,
+    }),
+  })
+);
 
 // The migrations are read when asked for, so a test can set them first. The
 // Manage skills dialog reads the skills.
@@ -185,18 +192,20 @@ const runItem = () =>
 const openToolbarKebab = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole("button", { name: "Application actions" }));
 
-const openRowActions = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(
-    within(screen.getByRole("row", { name: /Customer Management/ })).getByRole(
-      "button",
-      { name: "actions.rowActions" }
-    )
+const rowActionsToggle = () =>
+  within(screen.getByRole("row", { name: /Customer Management/ })).getByRole(
+    "button",
+    { name: "actions.rowActions" }
   );
+
+const openRowActions = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(rowActionsToggle());
 
 describe("ApplicationsTable agentic actions", () => {
   beforeEach(() => {
     mockState.canRun = true;
     mockState.canManageSkills = true;
+    mockState.open = jest.fn();
     mockState.migration = {
       ...mockState.migration,
       preflight: "ready",
@@ -278,6 +287,51 @@ describe("ApplicationsTable agentic actions", () => {
         name: "agentic.skill.manageSkills.titleFor",
       })
     ).toBeInTheDocument();
+  });
+
+  it("opens Manage skills from the row menu with the keyboard and returns focus to the toggle", async () => {
+    const user = userEvent.setup();
+    await renderTable();
+    const toggle = rowActionsToggle();
+    await chooseFromMenu(user, toggle, "agentic.skill.manageSkills.title");
+    await screen.findByRole("dialog", {
+      name: "agentic.skill.manageSkills.titleFor",
+    });
+    await user.keyboard("{Escape}");
+    // A modal that fades out returns focus once it is gone.
+    await waitFor(() => expect(toggle).toHaveFocus());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("opens Run migration plan for the row's application from its menu with the keyboard", async () => {
+    const user = userEvent.setup();
+    await renderTable();
+    await chooseFromMenu(
+      user,
+      rowActionsToggle(),
+      "agentic.execution.startMigration"
+    );
+    expect(mockState.open).toHaveBeenCalledWith([
+      { id: 1, name: "Customer Management" },
+    ]);
+  });
+
+  it("opens Run migration plan for the selected applications from the toolbar kebab with the keyboard", async () => {
+    const user = userEvent.setup();
+    await renderTable();
+    await user.click(
+      within(
+        screen.getByRole("row", { name: /Customer Management/ })
+      ).getByRole("checkbox")
+    );
+    await chooseFromMenu(
+      user,
+      screen.getByRole("button", { name: "Application actions" }),
+      "agentic.execution.startMigration"
+    );
+    expect(mockState.open).toHaveBeenCalledWith([
+      { id: 1, name: "Customer Management" },
+    ]);
   });
 
   it("offers no Manage skills without the skill write scope", async () => {

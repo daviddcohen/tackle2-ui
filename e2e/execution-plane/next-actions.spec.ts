@@ -219,7 +219,7 @@ test.describe("Migration next actions", () => {
     });
   }
 
-  test("a failed plan run starts a new run prefilled with its Plan and branch", async ({
+  test("a failed plan run starts a new run prefilled with its Plan on a fresh branch", async ({
     page,
   }) => {
     await gotoWorld(page, "/plan-runs/2", { scenario: "failed" });
@@ -229,9 +229,10 @@ test.describe("Migration next actions", () => {
     await expect(
       dialog.getByLabel("Use the migration plan of each target profile")
     ).toBeChecked();
+    // Never the failed run's branch: a rerun pushes to a fresh one.
     await expect(
       dialog.getByRole("textbox", { name: /Target branch/ })
-    ).toHaveValue("konveyor/spring-quarkus");
+    ).toHaveValue(/^konveyor\/migration-\d+$/);
     await dialog
       .getByRole("button", { name: /^Run on \d+ applications?$/ })
       .click();

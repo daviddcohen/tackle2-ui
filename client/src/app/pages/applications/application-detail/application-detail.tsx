@@ -44,7 +44,7 @@ import { TabTasksContent } from "../application-detail-drawer/tab-tasks-content"
 import { useDecoratedApplications } from "../useDecoratedApplications";
 
 import {
-  AGENTIC_APPLICATION_TABS,
+  agenticApplicationTabs,
   useAgenticApplicationTabs,
 } from "./agentic-application-tabs";
 
@@ -61,9 +61,9 @@ type UpstreamTab = keyof typeof UPSTREAM_TABS;
 const isUpstreamTab = (tab: string): tab is UpstreamTab =>
   Object.hasOwn(UPSTREAM_TABS, tab);
 
-const APP_DETAIL_TABS: readonly string[] = [
+const appDetailTabs = (): string[] => [
   ...Object.keys(UPSTREAM_TABS),
-  ...AGENTIC_APPLICATION_TABS,
+  ...agenticApplicationTabs(),
 ];
 
 const TAB_PREFIX = "application-detail";
@@ -92,7 +92,8 @@ const ApplicationDetail: React.FC<{ applicationId: number }> = ({
   const navigate = useNavigate();
   const isValidId = Number.isSafeInteger(applicationId);
 
-  const [activeTab, setActiveTab] = useUrlTab(APP_DETAIL_TABS, "details");
+  const tabs = appDetailTabs();
+  const [activeTab, setActiveTab] = useUrlTab(tabs, "details");
 
   // Polling stops by itself once the application cannot be read at all.
   const { application: baseApplication, fetchError: applicationsFetchError } =
@@ -210,7 +211,7 @@ const ApplicationDetail: React.FC<{ applicationId: number }> = ({
           onSelect={(_e, key) => setActiveTab(key)}
           tabListAriaLabel={t("titles.applicationDetails")}
         >
-          {APP_DETAIL_TABS.map((tab) => (
+          {tabs.map((tab) => (
             <Tab
               key={tab}
               eventKey={tab}
@@ -229,7 +230,7 @@ const ApplicationDetail: React.FC<{ applicationId: number }> = ({
       </PageSection>
 
       {/* Only the open tab renders, so only its queries load. */}
-      {APP_DETAIL_TABS.map((tab) => (
+      {tabs.map((tab) => (
         <DetailTabPanel
           key={tab}
           prefix={TAB_PREFIX}
