@@ -12,13 +12,13 @@
 import type { Locator, Page } from "@playwright/test";
 
 import {
-  agenticGet,
-  agenticRequest,
   bootMockApi,
   dialog,
+  excludeSkillsOnPlan,
   expect,
   main,
   pickRunTargetProfile,
+  readPlanRun,
   spaNavigate,
   test,
 } from "../support";
@@ -36,44 +36,10 @@ interface Ref {
 interface SkillEntry {
   skill: Ref;
 }
-interface StoredPlan {
-  name: string;
-  description: string;
-  stages: {
-    id: string;
-    name: string;
-    agent: Ref;
-    instructions: string;
-    requiresApproval: boolean;
-  }[];
-}
-interface StageSkillRow extends SkillEntry {
-  excluded: boolean;
-}
-interface Run {
-  skills: {
-    stages: { skills: StageSkillRow[] }[];
-    everyStage: { skills: StageSkillRow[] }[];
-  };
-}
 
 /** Saves plan 5 with one excluded skill, as the plan wizard does. */
-const excludeSkillOnPlan = async (page: Page) => {
-  const plan = await agenticGet<StoredPlan>(page, `/plans/${PLAN_ID}`);
-  const saved = await agenticRequest(page, "PUT", `/plans/${PLAN_ID}`, {
-    name: plan.name,
-    description: plan.description,
-    stages: plan.stages.map((stage) => ({
-      id: stage.id,
-      name: stage.name,
-      agent: { id: stage.agent.id },
-      instructions: stage.instructions,
-      requiresApproval: stage.requiresApproval,
-    })),
-    excludedSkills: [{ id: EXCLUDED_SKILL_ID }],
-  });
-  expect(saved.status, "PUT plan").toBeLessThan(300);
-};
+const excludeSkillOnPlan = (page: Page) =>
+  excludeSkillsOnPlan(page, PLAN_ID, [EXCLUDED_SKILL_ID]);
 
 /** The skill loader's resource name for a skill (lower case, dashes). */
 const resourceName = (name: string) =>
@@ -111,10 +77,12 @@ test("a run with an excluded skill: skills, context and the skill loader agree",
     "Java 17 on OpenShift"
   );
   await preflight.getByRole("button", { name: "Run on 1 application" }).click();
-  await expect(page).toHaveURL(/\/plan-runs\/\d+(\?|$)/);
+  await expect(page).toHaveURL(/\/plan-runs\/[^/?]+(\?|$)/);
   const runId = new URL(page.url()).pathname.split("/")[2];
-  const run = await agenticGet<Run>(page, `/plan-runs/${runId}`);
-  const rows = [...run.skills.stages, ...run.skills.everyStage].flatMap(
+  const run = await readPlanRun(page, runId);
+  expect(run.skills, "the run's skills snapshot").toBeDefined();
+  const skills = run.skills!;
+  const rows = [...skills.stages, ...skills.everyStage].flatMap(
     (group) => group.skills
   );
   const used = names(rows.filter((row) => !row.excluded));
@@ -164,7 +132,7 @@ test("a run with an excluded skill: skills, context and the skill loader agree",
   const loader = main(page).getByRole("region", { name: "Skill loader log" });
   // The first stage gets its own group and the application's context.
   const stageGets = names(
-    [...run.skills.stages[0].skills, ...run.skills.everyStage[0].skills].filter(
+    [...skills.stages[0].skills, ...skills.everyStage[0].skills].filter(
       ({ excluded }) => !excluded
     )
   );

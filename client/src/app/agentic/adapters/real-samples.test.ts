@@ -34,9 +34,9 @@ import {
 import {
   controllerOwnedSkills,
   toAgent,
+  toAgentRunCreate,
   toAgentSpec,
   toAgentTestRun,
-  toCreateRunInput,
   toGatewaySpec,
   toMigrationPlan,
   toModel,
@@ -44,7 +44,7 @@ import {
   toSkillCardSpec,
   toSkillCollection,
   toSkillCollectionSpec,
-  toWorkflowRunInputs,
+  toWorkflowRunCreate,
   toWorkflowSpec,
 } from "./index";
 
@@ -260,19 +260,24 @@ describe("agentic-controller default and sample objects", () => {
       phase: "Pending",
     });
     expect(
-      toCreateRunInput({
-        agentId: testRun.agent.id,
-        applicationId: testRun.application?.id ?? 0,
-        task: testRun.task,
-        modelId: run.spec.gateway,
-        targetBranch: "konveyor/migration",
-      })
+      toAgentRunCreate(
+        {
+          agentId: testRun.agent.id,
+          applicationId: testRun.application?.id ?? 0,
+          task: testRun.task,
+          modelId: run.spec.gateway,
+          targetBranch: "konveyor/migration",
+        },
+        "migration-run-002"
+      ).spec
     ).toEqual({
       agentRef: "migration-agent",
-      applicationRef: "1",
       instructions: run.spec.instructions,
       gateway: "gcp-vertex-ai",
-      targetBranch: "konveyor/migration",
+      env: [
+        { name: "APP_ID", value: "1" },
+        { name: "TARGET_BRANCH", value: "konveyor/migration" },
+      ],
     });
   });
 
@@ -297,20 +302,20 @@ describe("agentic-controller default and sample objects", () => {
 
     const [workflow] = ofKind("AgentWorkflow");
     expect(
-      toWorkflowRunInputs({
-        applicationIds: [1],
-        planSelection: "single",
-        planId: workflow.metadata.name,
-        targetBranch: "konveyor/migration-1",
-        modelId: "anthropic-claude",
-      })
-    ).toEqual([
-      {
-        workflowRef: workflow.metadata.name,
-        applicationRef: "1",
+      toWorkflowRunCreate({
+        planRunId: "r",
+        workflowRef: workflow.metadata.name ?? "",
+        applicationId: 1,
         targetBranch: "konveyor/migration-1",
         gateway: "anthropic-claude",
-      },
-    ]);
+      }).spec
+    ).toEqual({
+      workflowRef: workflow.metadata.name,
+      gateway: "anthropic-claude",
+      env: [
+        { name: "APP_ID", value: "1" },
+        { name: "TARGET_BRANCH", value: "konveyor/migration-1" },
+      ],
+    });
   });
 });

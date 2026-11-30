@@ -31,9 +31,9 @@ import {
 } from "@app/api/rest/agentic/paths";
 import { server } from "@mocks/server";
 
+import handlers from "./crd/handlers";
 import { db, resetAgenticDb } from "./db";
 import { resetExecutionWorld } from "./execution";
-import handlers from "./handlers";
 import { setMockWorld } from "./mock-world";
 
 const statusOf = async (promise: Promise<unknown>) => {
@@ -331,7 +331,7 @@ describe("PUT /applications/:id/skills", () => {
     expect(otherAssociations(after, "application", 1)).toEqual(
       otherAssociations(before, "application", 1)
     );
-    const migrations = await getApplicationMigrations([1]);
+    const migrations = await getApplicationMigrations([1], (key) => key);
     const sources = migrations[1].skills?.everyStage
       .flatMap((group) => group.skills)
       .filter((entry) =>

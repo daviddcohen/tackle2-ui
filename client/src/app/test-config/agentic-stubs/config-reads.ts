@@ -1,6 +1,6 @@
 /**
  * The Hub reads of the configuration plane, answered from the fixture graph
- * (`config-graph.ts`): each domain fixture goes on the wire through the
+ * (`fixture-graph.ts`): each domain fixture goes on the wire through the
  * inverse adapters (`@app/agentic/adapters/inverse`), as the Hub would hold
  * it.
  *
@@ -18,6 +18,7 @@ import type { DefaultBodyType, RestContext, RestHandler } from "msw";
 
 import type {
   Agent,
+  EntityId,
   ModelProjection,
   Provider,
   Skill,
@@ -46,12 +47,14 @@ import {
   type ConfigWriteGroup,
   type HubObject,
   NOT_STUBBED,
-  anyConfigStubbed,
+  anyStubbed,
   currentGraph,
+  knownData,
   literalData,
   noteServed,
   resolveGroup,
-} from "./config-graph";
+  settled,
+} from "./fixture-graph";
 import { AgenticError, type Res, failure, handler } from "./replies";
 
 const API_VERSION = "konveyor.io/v1alpha1";
@@ -168,6 +171,35 @@ const encode = (kind: ConfigKind, data: unknown[]): HubObject[] => {
   }
 };
 
+/** The execution groups whose fixtures name Agents and Skills. */
+const EXECUTION_REFERRERS = ["plans", "planRuns", "agentTestRuns"] as const;
+
+/** The Agents the execution fixtures run: plan stages, runs, test runs. */
+const executionAgents = () => [
+  ...(knownData("plans") ?? []).flatMap(({ stages }) =>
+    stages.map(({ agent }) => agent)
+  ),
+  ...(knownData("planRuns") ?? []).flatMap(({ stageRuns }) =>
+    stageRuns.map(({ agent }) => agent)
+  ),
+  ...(knownData("agentTestRuns") ?? []).flatMap(({ agent }) =>
+    agent != null ? [agent] : []
+  ),
+];
+
+/** The SkillCards the execution fixtures exclude or add. */
+const executionSkills = () => [
+  ...(knownData("plans") ?? []).flatMap(
+    ({ excludedSkills }) => excludedSkills ?? []
+  ),
+  ...(knownData("planRuns") ?? []).flatMap(
+    ({ excludedSkills }) => excludedSkills ?? []
+  ),
+  ...(knownData("agentTestRuns") ?? []).flatMap(
+    ({ addedSkills }) => addedSkills ?? []
+  ),
+];
+
 /** The objects of a kind the other fixtures reference. */
 const referenced = (kind: ConfigKind): HubObject[] => {
   const agents = literalData("agents") ?? [];
@@ -180,6 +212,7 @@ const referenced = (kind: ConfigKind): HubObject[] => {
           ...(literalData("skillCollections") ?? []).flatMap(
             (collection) => collection.skills ?? []
           ),
+          ...executionSkills(),
         ]).map(
           (ref): Skill => ({
             ...ref,
@@ -230,28 +263,34 @@ const referenced = (kind: ConfigKind): HubObject[] => {
         )
       );
     case "agents":
-      return encode(
-        kind,
-        uniqueById(
-          (literalData("skills") ?? []).flatMap((skill) =>
-            (skill.associations ?? []).flatMap((association) =>
-              association.scope === "agent" ? [association.resource] : []
-            )
-          )
-        ).map(
-          (ref): Agent => ({
-            ...ref,
-            description: "",
-            model: { id: "", name: "" },
-            skills: [],
-            prompt: "",
-            capabilities: [],
-            parameters: [],
-          })
-        )
-      );
+      return agentsOf([...executionAgents(), ...skillAgents()]);
   }
 };
+
+/** The Agents the Skills' `agent` associations name. */
+const skillAgents = () =>
+  (literalData("skills") ?? []).flatMap((skill) =>
+    (skill.associations ?? []).flatMap((association) =>
+      association.scope === "agent" ? [association.resource] : []
+    )
+  );
+
+/** Agents made from references. */
+const agentsOf = (refs: { id: EntityId; name: string }[]) =>
+  encode(
+    "agents",
+    uniqueById(refs).map(
+      (ref): Agent => ({
+        ...ref,
+        description: "",
+        model: { id: "", name: "" },
+        skills: [],
+        prompt: "",
+        capabilities: [],
+        parameters: [],
+      })
+    )
+  );
 
 const isRecordedFor = (kind: ConfigKind) =>
   KINDS[kind].writers.some((group) => currentGraph().recorded.has(group));
@@ -267,7 +306,9 @@ const withAssociatedAgents = (kind: ConfigKind, objects: HubObject[]) => {
   const names = new Set(objects.map(({ metadata }) => metadata.name));
   return [
     ...objects,
-    ...referenced("agents").filter(({ metadata }) => !names.has(metadata.name)),
+    ...agentsOf(skillAgents()).filter(
+      ({ metadata }) => !names.has(metadata.name)
+    ),
   ];
 };
 
@@ -278,7 +319,11 @@ const listOf = async (kind: ConfigKind): Promise<Answer> => {
   if (data !== NOT_STUBBED) {
     return withAssociatedAgents(kind, encode(kind, data as unknown[]));
   }
-  if (anyConfigStubbed()) return referenced(kind);
+  if (anyStubbed()) {
+    // What a fixture function names is known once it answered.
+    await settled(...EXECUTION_REFERRERS);
+    return referenced(kind);
+  }
   return isRecordedFor(kind) ? [] : NOT_STUBBED;
 };
 
@@ -304,12 +349,13 @@ const itemOf = async (kind: ConfigKind, name: string): Promise<Answer> => {
     return created ?? associated ?? notFound(kind, name);
   }
   if (created != null) return created;
-  const reference = anyConfigStubbed()
+  if (anyStubbed()) await settled(...EXECUTION_REFERRERS);
+  const reference = anyStubbed()
     ? referenced(kind).find(({ metadata }) => metadata.name === name)
     : undefined;
   if (reference != null) return reference;
   if (isRecordedFor(kind)) return KINDS[kind].bare(name);
-  return anyConfigStubbed() ? notFound(kind, name) : NOT_STUBBED;
+  return anyStubbed() ? notFound(kind, name) : NOT_STUBBED;
 };
 
 const send = (kind: ConfigKind, answer: Answer, res: Res, ctx: RestContext) => {
@@ -374,7 +420,7 @@ export const configReadHandlers = (): RestHandler[] => [
       : res(ctx.json(data));
   }),
   handler("get", P.skillAttachments, async (_req, res, ctx) => {
-    if (!anyConfigStubbed()) return undefined;
+    if (!anyStubbed()) return undefined;
     const skills = await resolveGroup("skills", {});
     if (skills instanceof AgenticError || skills === NOT_STUBBED) {
       return res(ctx.json([]));
@@ -392,7 +438,7 @@ export const configReadHandlers = (): RestHandler[] => [
     return res(ctx.json(fromSkillAttachments(skills)));
   }),
   handler("get", P.defaultGateway, async (_req, res, ctx) => {
-    if (!anyConfigStubbed()) return undefined;
+    if (!anyStubbed()) return undefined;
     const id = await defaultModelOf();
     return res(ctx.json(id != null ? String(id) : ""));
   }),

@@ -1,4 +1,6 @@
 // init @testing-library
+import { TextDecoder, TextEncoder } from "util";
+
 import type { ReactNode } from "react";
 import "@testing-library/jest-dom";
 import { configure } from "@testing-library/react";
@@ -12,6 +14,9 @@ import "@app/yup";
 import { resetCapabilities } from "./capabilities";
 
 configure({ reactStrictMode: true });
+
+// jsdom has no TextDecoder; agent run logs are decoded from UTF-8 bytes.
+Object.assign(globalThis, { TextDecoder, TextEncoder });
 
 // Every agentic capability is on, as against the development mock; a test
 // sees the real-Hub state of a feature with `withCapabilities()`.

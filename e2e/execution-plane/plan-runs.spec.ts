@@ -2,13 +2,15 @@ import type { Page } from "@playwright/test";
 
 import {
   AGENTIC_STATUS,
-  agenticGet,
   expect,
   expectNoBrokenText,
   expectVisibleAfterClock,
   gotoWorld,
+  hubAgenticGet,
   hubRequest,
   main,
+  readPlanRun,
+  readPlanRuns,
   stageLinks,
   stagesTable,
   test,
@@ -35,9 +37,7 @@ const runsOfArchetype = async (page: Page, name: string) => {
   const members = new Set(
     (archetype!.applications ?? []).map((application) => application.id)
   );
-  const runs = await agenticGet<
-    { name: string; applications: { id: number }[] }[]
-  >(page, "/plan-runs");
+  const runs = await readPlanRuns(page);
   return runs
     .filter((run) => run.applications.some((app) => members.has(app.id)))
     .map((run) => run.name)
@@ -63,13 +63,7 @@ test.describe("Plan runs list", () => {
     await gotoWorld(page, "/plan-runs", { scenario: "configured" });
     // The seeded run that waits for approval on a stage with no agent
     // message yet: nothing stops its clock, so its duration is not known.
-    const runs = await agenticGet<
-      {
-        name: string;
-        status: string;
-        stageRuns: { status: string; messages?: { role: string }[] }[];
-      }[]
-    >(page, "/plan-runs");
+    const runs = await readPlanRuns(page);
     const waiting = runs.find(
       (run) =>
         run.status === "AwaitingApproval" &&
@@ -377,27 +371,39 @@ test.describe("Plan run stages: context and failed stage logs", () => {
     // Run 1 is on three applications: each stage shows its fullest agent
     // run, with the lowest in the accessible value. Exact values from the
     // mock's agent runs.
-    const run = await agenticGet<{
-      stageRuns: { stageId: string; name: string }[];
-    }>(page, "/plan-runs/1");
-    const agentRuns = await agenticGet<
-      {
-        stageId: string;
-        usage?: { contextUsed?: number; contextSize?: number };
-      }[]
-    >(page, "/plan-runs/1/agent-runs");
+    const run = await readPlanRun(page, "1");
+    // A finished AgentRun reports its usage in `status.terminationData`
+    // (what the harness writes), or in the proposed `status.usage`.
+    interface Usage {
+      contextUsed?: number;
+      contextSize?: number;
+    }
+    const usageOf = async (name: string) => {
+      const { status } = await hubAgenticGet<{
+        status?: { usage?: Usage; terminationData?: { usage?: Usage } };
+      }>(page, `/agentruns/${name}`);
+      return status?.usage ?? status?.terminationData?.usage;
+    };
     for (const stage of ["Prepare proposal", "Migrate"]) {
       const stageId = run.stageRuns.find((s) => s.name === stage)?.stageId;
-      const percents = agentRuns
-        .filter((agentRun) => agentRun.stageId === stageId)
-        .map(({ usage }) =>
-          Math.min(
-            100,
-            Math.floor(
-              ((usage?.contextUsed ?? 0) / (usage?.contextSize ?? 1)) * 100
+      // Each application's workflow run names its stage AgentRun.
+      const usages = await Promise.all(
+        run.workflowRuns.flatMap((workflowRun) =>
+          (workflowRun.status?.stages ?? [])
+            .filter(
+              ({ name, agentRunName }) => name === stageId && agentRunName
             )
+            .map(({ agentRunName }) => usageOf(agentRunName!))
+        )
+      );
+      const percents = usages.map((usage) =>
+        Math.min(
+          100,
+          Math.floor(
+            ((usage?.contextUsed ?? 0) / (usage?.contextSize ?? 1)) * 100
           )
-        );
+        )
+      );
       expect(percents).toHaveLength(3);
       const highest = Math.max(...percents);
       const lowest = Math.min(...percents);

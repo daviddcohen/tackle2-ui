@@ -15,7 +15,15 @@
  * hub branch endpoint. docs/agentic-handoff.md (section 4) maps every field to its
  * source and says which sources are merged, proposed or hub branch only.
  */
-import { AgentTestRun, EntityId, HubRef, RunStatus } from "./types";
+import { isTerminalRunPhase } from "./projection";
+import {
+  AgentTestRun,
+  EntityId,
+  HubRef,
+  PlanRun,
+  RunStatus,
+  StageMessage,
+} from "./types";
 
 /**
  * State of an agent run's transcript recording (the hub branch recorder's
@@ -93,12 +101,27 @@ export interface StageAgentRun {
   phase: RunStatus;
   /** Sandbox pod (`status.sandboxName`). */
   podName?: string;
+  /**
+   * Whether the agent's ACP endpoint accepts connections: true when the
+   * AgentRun's `ACPReady` condition is True, false while it is not (not
+   * listening yet, or the run ended). Absent when the AgentRun reports no
+   * such condition. A live session dials only a Running agent run with
+   * this true: Running starts before the agent listens.
+   */
+  acpReady?: boolean;
   /** Pod containers with a log, in start order (`["skill-loader", "agent"]`). */
   containers: string[];
   startedAt?: string;
   completedAt?: string;
   usage?: AgentRunUsage;
   logSource?: AgentRunLogSource;
+  /**
+   * The messages of this agent run's live session so far, while it runs or
+   * waits for a decision. Absent when the backend relays none.
+   */
+  liveMessages?: StageMessage[];
+  /** Why it failed (`runFailureReason`); only for a failed agent run. */
+  failureReason?: string;
 }
 
 /**
@@ -135,6 +158,59 @@ export const stageAgentRunsOf = (
   stageId: EntityId
 ): StageAgentRun[] =>
   agentRuns.filter((agentRun) => agentRun.stageId === stageId);
+
+const earliest = (times: (string | undefined)[]) =>
+  times.filter((time): time is string => !!time).sort()[0];
+
+const latest = (times: (string | undefined)[]) =>
+  times
+    .filter((time): time is string => !!time)
+    .sort()
+    .pop();
+
+/**
+ * A plan run with what its stage agent runs tell and its workflow runs do
+ * not: each stage's times (the earliest start; the latest end once the
+ * stage ended and every application's agent run ended) and a failed
+ * stage's reason (its first failed agent run's).
+ * What the plan run has is kept. The agent runs are read apart from the
+ * plan run, so the run shows while they load and when they cannot be read.
+ */
+export const withStageAgentRuns = (
+  planRun: PlanRun,
+  agentRuns: readonly StageAgentRun[]
+): PlanRun =>
+  agentRuns.length === 0
+    ? planRun
+    : {
+        ...planRun,
+        stageRuns: planRun.stageRuns.map((stage) => {
+          const runs = stageAgentRunsOf(agentRuns, stage.stageId);
+          const startedAt =
+            stage.startedAt ?? earliest(runs.map((run) => run.startedAt));
+          // The latest end only once every application's agent run is read
+          // and has ended: one left out (the Hub no longer has it) or
+          // without an end would make it early.
+          const completedAt =
+            stage.completedAt ??
+            (isTerminalRunPhase(stage.status) &&
+            runs.length >= planRun.applications.length &&
+            runs.every((run) => run.completedAt != null)
+              ? latest(runs.map((run) => run.completedAt))
+              : undefined);
+          const output =
+            stage.output ??
+            (stage.status === "Failed"
+              ? runs.find((run) => run.phase === "Failed")?.failureReason
+              : undefined);
+          return {
+            ...stage,
+            ...(startedAt != null ? { startedAt } : {}),
+            ...(completedAt != null ? { completedAt } : {}),
+            ...(output != null ? { output } : {}),
+          };
+        }),
+      };
 
 /** The agent run of one application among a stage's agent runs. */
 export const stageAgentRunFor = (

@@ -420,17 +420,14 @@ describe("PlanWizard Skills step", () => {
   });
 
   it("seeds the exclusions from the plan, and sends an empty list once they are cleared", async () => {
+    // The plan as stored: an update clears the exclusions it has.
+    const excluding = withExclusions([
+      { id: "9", name: "EJB to CDI conversion patterns" },
+    ]);
+    stubAgentic(server, { plans: [excluding] });
     expectWrites({ update: defaultReply });
     const actor = user();
-    render(
-      <PlanWizard
-        isOpen
-        plan={withExclusions([
-          { id: "9", name: "EJB to CDI conversion patterns" },
-        ])}
-        onClose={jest.fn()}
-      />
-    );
+    render(<PlanWizard isOpen plan={excluding} onClose={jest.fn()} />);
     await actor.click(stepButton("Skills"));
     expect(
       await screen.findByText("1 skill excluded from this plan.")

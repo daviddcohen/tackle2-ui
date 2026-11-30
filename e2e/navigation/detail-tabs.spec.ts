@@ -6,7 +6,7 @@
 import type { Page } from "@playwright/test";
 
 import {
-  agenticRequest,
+  type WorkflowRun,
   bootMockApi,
   breadcrumb,
   expect,
@@ -14,7 +14,9 @@ import {
   main,
   mainHeading,
   spaNavigate,
+  startWorkflowRun,
   test,
+  toPlanRuns,
 } from "../support";
 
 test("an application name in the inventory opens its detail page, and the crumb returns", async ({
@@ -99,21 +101,9 @@ test("a stage link on the Migration tab opens the stage for this application", a
   );
 });
 
-/** Starts `planId` on one application through the mock API ("one plan for all"). */
-const startPlan = async (page: Page, applicationId: number, planId: string) => {
-  const started = await agenticRequest(
-    page,
-    "POST",
-    "/application-migrations",
-    {
-      applicationIds: [applicationId],
-      planSelection: "single",
-      planId,
-      targetBranch: "main",
-    }
-  );
-  expect(started.status, "POST /application-migrations").toBe(202);
-};
+/** Starts `planId` on one application through the Hub route ("one plan for all"). */
+const startPlan = (page: Page, applicationId: number, planId: string) =>
+  startWorkflowRun(page, { planId, applicationId });
 
 test("the Migration tab names both plans when the latest run ran another one", async ({
   page,
@@ -127,13 +117,12 @@ test("the Migration tab names both plans when the latest run ran another one", a
   const planRunsRead = page.waitForResponse(
     (response) =>
       response.request().method() === "GET" &&
-      // The unfiltered list, not one filtered by plan.
-      /\/hub\/prototype\/agentic\/plan-runs$/.test(response.url())
+      /\/hub\/agentic\/workflowruns$/.test(response.url())
   );
   await spaNavigate(page, "/applications/4?tab=migration");
-  const planRuns = (await (await planRunsRead).json()) as {
-    applications: { id: number }[];
-  }[];
+  const planRuns = toPlanRuns(
+    (await (await planRunsRead).json()) as WorkflowRun[]
+  );
   expect(
     planRuns.filter((run) => run.applications.some(({ id }) => id === 4))
   ).toHaveLength(1);
@@ -144,7 +133,7 @@ test("the Migration tab names both plans when the latest run ran another one", a
   // The Plan run fact is the one link to the run.
   await expect(
     latest.getByRole("link", { name: /^Run #\d+: Java lift and shift$/ })
-  ).toHaveAttribute("href", /\/plan-runs\/\d+/);
+  ).toHaveAttribute("href", /\/plan-runs\/[^/?]+$/);
   await expect(latest.locator('a[href*="/plan-runs/"]')).toHaveCount(1);
   await expect(
     latest.getByRole("link", { name: "Spring Boot to Quarkus", exact: true })

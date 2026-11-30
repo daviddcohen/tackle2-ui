@@ -1,7 +1,9 @@
 /**
  * Application Inventory "Migration" column, attention alert, row/bulk start actions
- * and the preflight modal. Expectations are derived from the projection in
- * client/src/app/prototype/agentic/projection.ts (portfolio is fixed at 13 applications).
+ * and the preflight modal. Expectations are derived from the mock's migration views
+ * (`getApplicationMigrations` in client/src/mocks/stub-new-work/agentic/execution.ts,
+ * served at /hub/agentic/applicationmigrations) over the portfolio fixed at 13
+ * applications (client/src/mocks/stub-new-work/agentic/portfolio.ts).
  */
 import {
   AGENTIC_STATUS,
@@ -274,8 +276,8 @@ test.describe("Inventory attention alert", () => {
         ...rest: unknown[]
       ) {
         const target = String(url).replace(
-          "/application-migrations",
-          "/application-migrations-unavailable"
+          "/hub/agentic/applicationmigrations",
+          "/hub/agentic/applicationmigrations-unavailable"
         );
         return (open as (...args: unknown[]) => void).call(
           this,

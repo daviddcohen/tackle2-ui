@@ -21,8 +21,9 @@ import { server } from "@mocks/server";
 import * as catalog from "../catalog";
 import { resetAgenticDb } from "../db";
 import { resetExecutionWorld } from "../execution";
-import handlers from "../handlers";
 import { setMockWorld } from "../mock-world";
+
+import handlers from "./handlers";
 
 beforeEach(() => {
   server.use(...handlers);

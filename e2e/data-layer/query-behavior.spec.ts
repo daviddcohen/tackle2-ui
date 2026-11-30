@@ -11,24 +11,26 @@ test("plan run detail renders from the run snapshot without failing requests", a
 }) => {
   const planRequests: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/hub/prototype/agentic/plans/"))
+    if (request.url().includes("/hub/agentic/workflows/"))
       planRequests.push(request.url());
   });
   await gotoWorld(page, "/plan-runs/1", { scenario: "completed" });
   await expect(mainHeading(page)).toHaveText("Run #1: Java EE to Quarkus");
   await expect(stageLinks(page).first()).toBeVisible();
-  expect(planRequests.filter((url) => /\/plans\/0(\?|$)/.test(url))).toEqual(
-    []
-  );
+  expect(
+    planRequests.filter((url) => /\/workflows\/0(\?|$)/.test(url))
+  ).toEqual([]);
   expect(diagnostics.failedHubRequests).toEqual([]);
 });
 
 test("an unknown plan run shows not-found after a single request (no retries on 404)", async ({
   page,
 }) => {
+  // A plan run is the batch of workflow runs with its label: the page reads
+  // the workflow runs list and finds none.
   const hits: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("/hub/prototype/agentic/plan-runs/99999"))
+    if (/\/hub\/agentic\/workflowruns(\?|$)/.test(request.url()))
       hits.push(request.url());
   });
   await gotoWorld(page, "/plan-runs/99999", { scenario: "completed" });

@@ -15,34 +15,58 @@
  * request (sync or async) that returns either, called per request. Later
  * calls override earlier ones for the groups they name, as `server.use` does.
  *
- * Modules: `replies.ts` and `fixtures.ts` hold the shared types; `reads.ts`
- * and `writes.ts` are the entry points.
- * - The configuration plane (Skills, Skill collections, Models, Providers,
- *   Agents) is Hub resources that reference each other by name, and one
- *   domain read is several Hub reads. Its fixtures go into one per-test
- *   graph (`config-graph.ts`); `config-reads.ts` serves the Hub and
- *   proposed routes from it, encoding domain fixtures with the inverse
- *   adapters (`@app/agentic/adapters/inverse`), and `config-writes.ts`
- *   decodes the Hub writes back into the domain payloads the tests read.
- *   An operation the REST layer spreads over several PUTs
- *   (`skills.setCollections`, `skillCollections.setAgents`, a Skill's
- *   agent associations) is rebuilt from them against what the last list
- *   served: the members in list order, then the added ones in request
- *   order. A write that changes nothing sends no PUT, so it logs nothing.
- * - The execution plane keeps one request per operation: `read-routes.ts`
- *   and `write-routes.ts` hold its transport (paths, wire shapes, status
- *   codes, headers).
+ * Modules: `replies.ts` and `fixtures.ts` hold the shared types,
+ * `read-routes.ts` and `write-routes.ts` the domain data of each read and
+ * write group; `reads.ts` and `writes.ts` are the entry points. Every
+ * group is served on the Hub and proposed routes the REST layer calls:
+ * the fixtures go into one per-test graph (`fixture-graph.ts`), the read
+ * modules (`config-reads.ts`, `execution-reads.ts`) encode them with the
+ * inverse adapters (`@app/agentic/adapters/inverse`, `.../execution-inverse`)
+ * and the write modules (`config-writes.ts`, `execution-writes.ts`) decode
+ * the Hub writes back into the domain payloads the tests read. Each stub
+ * call registers every route (`hub-handlers.ts`); a route none of whose
+ * groups the test stubbed or records passes the request on.
  *
  * Transport changes. Paths, wire shapes, status codes and headers live only
- * in the route and config modules, so a transport change edits those and
- * not the tests. Still to map when the execution plane moves to the Hub:
- * - `applicationMigrations.start`: one workflow run per application; the
- *   request (plan selection, target profiles) is not in any one of them.
- * - Reads `applicationMigrations` and `stageAgentRuns`: the client composes
- *   them from several resources, so the encoders must invert that.
- * The configuration graph is the pattern: share fixture state between
- * reads and writes so a decoder can rebuild the domain payload, or move the
- * assertion to a test of the REST function.
+ * in those read and write modules, so a transport change edits them and not
+ * the tests. Where one domain operation is several Hub requests:
+ * - Configuration: `skills.setCollections`, `skillCollections.setAgents` and
+ *   a Skill's agent associations are one PUT per changed resource, rebuilt
+ *   against what the last list served: the members in list order, then the
+ *   added ones in request order. A write that changes nothing sends no
+ *   PUT, so it logs nothing.
+ * - `plans.update` reads the workflow, then PUTs it: a stage keeps its id
+ *   when the workflow read had it, and exclusions the read had and the PUT
+ *   drops log as `excludedSkills: []`. `plans.create` logs stages without
+ *   ids (the client makes up their names).
+ * - `planRuns.approve` reads the batch, then POSTs a decision on each of
+ *   its workflow runs whose stage awaits one: the decisions on one stage
+ *   between two workflow run list reads log as one `{ runId, stageId }`.
+ * - `applicationMigrations.decide` reads the workflow runs, then POSTs the
+ *   decision on the application's latest awaiting stage: it logs
+ *   `{ applicationId, decision }`.
+ * - `applicationMigrations.start` reads the migration paths, then POSTs one
+ *   workflow run per application. Each POST logs what it was started with
+ *   (`WorkflowRunStart`): the request is not rebuilt, as the plan
+ *   selection and the picks that led to each run are not on the wire.
+ * And where one domain read is composed from several:
+ * - `planRuns`: the workflow runs of a batch and the plans, agents and
+ *   applications they reference. `stageAgentRuns`: the stage AgentRuns the
+ *   workflow runs name (by name, one read each), read apart from the plan
+ *   run, so their fixture failing or holding leaves the plan run read
+ *   alone. A stage AgentRun's resource (`agentRunResources`) is the same
+ *   route: a failure of it fails those reads too.
+ * - `plans`: the workflows, joined with the workflow runs (`runCount`, in
+ *   the list only: one plan's count comes from its plan runs), the
+ *   migration paths (`migrationPaths`, `applicationImpact`) and the agents
+ *   and skills they name. The Hub reports the migration paths of every plan
+ *   or of none: with every plan's `migrationPaths` undefined their read
+ *   fails, else a plan without them has none; `applicationImpact` counts
+ *   the applications its migration paths list.
+ * - `agentTestRuns`: the AgentRuns without a workflow run, joined with the
+ *   agents, skills and applications they name.
+ * - `applicationMigrations`: one aggregate read
+ *   (`/hub/agentic/applicationmigrations?application=`).
  */
 export { AgenticError, type AgenticReply, agenticError } from "./replies";
 export {

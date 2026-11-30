@@ -55,14 +55,14 @@ import {
   PROPOSED_AGENTIC_PATHS as P,
 } from "@app/api/rest/agentic/paths";
 
+import { KINDS } from "./config-reads";
 import {
   type ConfigKind,
   type ConfigWriteGroup,
   type HubObject,
   type SkillWrite,
   currentGraph,
-} from "./config-graph";
-import { KINDS } from "./config-reads";
+} from "./fixture-graph";
 import {
   AgenticError,
   type Res,
@@ -73,22 +73,22 @@ import {
 } from "./replies";
 import { reportUnexpected } from "./unexpected";
 
-type Outcome =
+export type Outcome =
   | { kind: "ok"; body?: unknown }
   | { kind: "error"; error: AgenticError }
   | { kind: "unexpected"; name: string };
 
-const recording = (group: ConfigWriteGroup) =>
-  currentGraph().recorded.get(group);
+const recording = (group: string) => currentGraph().recorded.get(group);
 
-const log = (group: ConfigWriteGroup, op: string, payload: unknown) => {
+/** Logs a decoded payload under the group's operation. */
+export const log = (group: string, op: string, payload: unknown) => {
   const payloads = recording(group)?.log[op];
   payloads?.push(payload);
 };
 
 /** The reply the test gave the operation, for `payload`. */
-const answer = async (
-  group: ConfigWriteGroup,
+export const answer = async (
+  group: string,
   op: string,
   payload: unknown,
   report = true
@@ -109,7 +109,7 @@ const answer = async (
     : { kind: "ok", body };
 };
 
-const respond = (
+export const respond = (
   outcome: Outcome,
   res: Res,
   ctx: RestContext,
@@ -130,7 +130,7 @@ const respond = (
 
 const noContent = (res: Res, ctx: RestContext) => () => res(ctx.status(204));
 
-const bodyOf = async <T>(req: RestRequest): Promise<T> => {
+export const bodyOf = async <T>(req: RestRequest): Promise<T> => {
   const text = await req.text();
   return (text === "" ? undefined : JSON.parse(text)) as T;
 };

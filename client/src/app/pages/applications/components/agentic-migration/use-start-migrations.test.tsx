@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
 import {
+  PartialStartError,
   StartApplicationMigrationsRequest,
   StartApplicationMigrationsResponse,
 } from "@app/agentic";
@@ -21,12 +22,15 @@ const mockMutation: {
     response: StartApplicationMigrationsResponse,
     request: StartApplicationMigrationsRequest
   ) => void;
+  onError?: (error: unknown) => void;
 } = {};
 jest.mock("@app/queries/agentic", () => ({
   useStartApplicationMigrationsMutation: (
-    onSuccess: typeof mockMutation.onSuccess
+    onSuccess: typeof mockMutation.onSuccess,
+    onError: typeof mockMutation.onError
   ) => {
     mockMutation.onSuccess = onSuccess;
+    mockMutation.onError = onError;
     return { mutate: jest.fn(), isPending: false };
   },
 }));
@@ -137,5 +141,41 @@ describe("useStartMigrations", () => {
       title: "agentic.execution.noPlanRunStarted",
       variant: "danger",
     });
+  });
+
+  it("stays, says which applications did not start and links the plan run", async () => {
+    const crumbs = [{ title: "Application inventory", path: "/applications" }];
+    const { probe, pushNotification, onStarted } = start(crumbs);
+    act(() =>
+      mockMutation.onError?.(
+        new PartialStartError(
+          [{ planRunId: "7", planId: "to-quarkus", applicationIds: [1, 3] }],
+          [{ applicationId: 2, reason: "quota exceeded" }],
+          "Started on Inventory, Orders. Not started: Billing (quota exceeded)."
+        )
+      )
+    );
+    expect(probe.location().pathname).toBe("/applications");
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(pushNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title:
+          "Started on Inventory, Orders. Not started: Billing (quota exceeded).",
+        variant: "warning",
+      })
+    );
+    const { message } = pushNotification.mock.calls[0][0];
+    const toastProbe = createLocationProbe();
+    render(
+      <MemoryRouter initialEntries={["/applications"]}>
+        {message}
+        <toastProbe.LocationProbe />
+      </MemoryRouter>
+    );
+    await userEvent.click(
+      screen.getByRole("link", { name: "agentic.execution.viewPlanRun" })
+    );
+    expect(toastProbe.location().pathname).toBe("/plan-runs/7");
+    expect(toastProbe.location().state).toEqual({ breadcrumbs: crumbs });
   });
 });

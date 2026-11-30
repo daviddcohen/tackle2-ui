@@ -21,6 +21,8 @@ import type {
   ProposedAgentRunStatus,
 } from "@app/api/agentic/proposed";
 
+import { fromStageAgentRun } from "./execution-inverse";
+
 import {
   RecordedTranscriptLine,
   foldTranscript,
@@ -531,6 +533,36 @@ describe("toStageAgentRun", () => {
     expect(
       toStageAgentRun(running, { runId: "1", stageId: "2" })
     ).not.toHaveProperty("application");
+  });
+
+  it("reads ACPReady: True is ready, False is not, absent is unset", () => {
+    const withAcp = (status: Crd.Condition["status"]) =>
+      agentRun({
+        ...running.status,
+        conditions: [{ type: "ACPReady", status, reason: "Listening" }],
+      });
+    const context = { runId: "1", stageId: "2" };
+    expect(toStageAgentRun(withAcp("True"), context).acpReady).toBe(true);
+    expect(toStageAgentRun(withAcp("False"), context).acpReady).toBe(false);
+    expect(toStageAgentRun(running, context)).not.toHaveProperty("acpReady");
+  });
+
+  it("serves acpReady back through the inverse, for the stubs", () => {
+    const context = { runId: "1", stageId: "2" };
+    const shown = toStageAgentRun(running, context);
+    for (const acpReady of [true, false]) {
+      const served = fromStageAgentRun(
+        { ...shown, acpReady },
+        { workflowRunName: "run-1" }
+      );
+      expect(toStageAgentRun(served, context).acpReady).toBe(acpReady);
+    }
+    expect(
+      toStageAgentRun(
+        fromStageAgentRun(shown, { workflowRunName: "run-1" }),
+        context
+      )
+    ).not.toHaveProperty("acpReady");
   });
 
   it("has no pod, start, usage or log source before the pod exists", () => {

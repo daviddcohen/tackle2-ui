@@ -5,6 +5,7 @@ import type {
   AgentRequest,
   MigrationPlanRequest,
   ModelProjection,
+  PlanRun,
   Skill,
   SkillRequest,
 } from "@app/agentic";
@@ -33,6 +34,36 @@ import {
   recordAgenticWrites,
   stubAgentic,
 } from ".";
+
+const t = ((key: string) => key) as never;
+
+/** A plan run whose one stage awaits a decision on each application. */
+const awaitingRun = (id: string, applicationIds: number[]): PlanRun => ({
+  id,
+  name: `Run ${id}`,
+  planId: "plan-1",
+  planName: "Plan",
+  applications: applicationIds.map((applicationId) => ({
+    id: applicationId,
+    name: `app-${applicationId}`,
+  })),
+  status: "AwaitingApproval",
+  targetBranch: "main",
+  startedAt: "2026-11-10T10:00:00Z",
+  stageRuns: [
+    {
+      stageId: "4",
+      name: "Review",
+      agent: { id: "7", name: "Code Migrator" },
+      instructions: "",
+      requiresApproval: true,
+      order: 0,
+      status: "AwaitingApproval",
+      startedAt: "2026-11-10T10:00:00Z",
+      awaitingSince: "2026-11-10T10:05:00Z",
+    },
+  ],
+});
 
 const statusOf = async (request: Promise<unknown>) => {
   try {
@@ -116,10 +147,23 @@ describe("recordAgenticWrites", () => {
     const plans = recordAgenticWrites(server, "plans", {
       create: defaultReply,
     });
-    const plan = { name: "Plan" } as MigrationPlanRequest;
-    expect(await createMigrationPlan(plan)).toEqual({
-      id: "created-1",
+    const plan: MigrationPlanRequest = {
       name: "Plan",
+      description: "Moves it.",
+      stages: [
+        {
+          name: "Migrate",
+          agent: { id: "7" },
+          instructions: "Go.",
+          requiresApproval: false,
+        },
+      ],
+    };
+    // The created plan, named as the client named it.
+    expect(await createMigrationPlan(plan)).toMatchObject({
+      name: "Plan",
+      description: "Moves it.",
+      stages: [{ name: "Migrate", agent: { id: "7" } }],
     });
     expect(plans.create).toEqual([plan]);
 
@@ -131,12 +175,36 @@ describe("recordAgenticWrites", () => {
     await expect(setDefaultModel("3")).resolves.toBeUndefined();
     expect(models.setDefault).toEqual(["3"]);
 
-    recordAgenticWrites(server, "applicationMigrations", {
+    // One entry per workflow run, each as it was started.
+    const migrations = recordAgenticWrites(server, "applicationMigrations", {
       start: defaultReply,
     });
-    expect(
-      await startApplicationMigrations({ applications: [] } as never)
-    ).toEqual({ planRuns: [] });
+    const { planRuns } = await startApplicationMigrations(
+      {
+        applicationIds: [5, 6],
+        planSelection: "single",
+        planId: "plan-1",
+        targetBranch: "main",
+      },
+      t
+    );
+    expect(planRuns).toEqual([
+      {
+        id: migrations.start[0].planRunId,
+        name: migrations.start[0].planRunId,
+      },
+    ]);
+    expect(migrations.start).toEqual([
+      expect.objectContaining({
+        workflowRef: "plan-1",
+        applicationId: 5,
+        targetBranch: "main",
+      }),
+      expect.objectContaining({
+        planRunId: migrations.start[0].planRunId,
+        applicationId: 6,
+      }),
+    ]);
   });
 
   it("decodes every sub-resource write into the payload the app passed", async () => {
@@ -215,25 +283,40 @@ describe("recordAgenticWrites", () => {
       { archetypeId: 4, targetProfileId: 11, planId: "1" },
     ]);
 
+    // A decision on each application's workflow run, rebuilt into one.
+    stubAgentic(server, {
+      planRuns: [awaitingRun("2", [5, 6]), awaitingRun("3", [8])],
+    });
     const runs = recordAgenticWrites(server, "planRuns", {
-      approve: ({ runId }) => ({ id: runId, stageRuns: [] }) as never,
+      approve: defaultReply,
     });
-    expect(await approveStageRun({ runId: "2", stageId: "4" })).toEqual({
-      id: "2",
-      stageRuns: [],
-    });
+    await approveStageRun({ runId: "2", stageId: "4" }, t);
     expect(runs.approve).toEqual([{ runId: "2", stageId: "4" }]);
 
     const migrations = recordAgenticWrites(server, "applicationMigrations", {
       decide: defaultReply,
+      start: ({ applicationId }) =>
+        applicationId === 9 ? { displayName: "Wave 1" } : undefined,
     });
-    await resolveApplicationMigrationRequest({
-      applicationId: 5,
-      decision: "reject",
-    });
+    await resolveApplicationMigrationRequest(
+      { applicationId: 8, decision: "reject" },
+      t
+    );
     expect(migrations.decide).toEqual([
-      { applicationId: 5, decision: "reject" },
+      { applicationId: 8, decision: "reject" },
     ]);
+    // A start reply names the plan run as the Hub names it.
+    expect(
+      await startApplicationMigrations(
+        {
+          applicationIds: [9],
+          planSelection: "single",
+          planId: "plan-1",
+          targetBranch: "main",
+        },
+        t
+      )
+    ).toMatchObject({ planRuns: [{ name: "Wave 1" }] });
   });
 
   it("answers the replies given and records failed writes too", async () => {

@@ -11,13 +11,16 @@ import type { Page } from "@playwright/test";
 
 import {
   type Role,
-  agenticGet,
   dataRows,
   dialog,
   expect,
   expectTooltipOnHover,
   filterBy,
   gotoWorld,
+  readMigrationViews,
+  readPlanRun,
+  readPlanRuns,
+  readPlans,
   rowActions,
   test,
 } from "../support";
@@ -38,11 +41,6 @@ interface Plan {
   migrationPaths?: MigrationPath[];
   operatorManaged?: boolean;
   applicationImpact?: { matching: number; applications?: Ref[] };
-}
-interface Run {
-  id: string;
-  planId: string;
-  applications: Ref[];
 }
 
 // runBlocker mirrors getRunBlocker (plan-run-blocker.ts) on purpose: the
@@ -75,17 +73,25 @@ const runBlocker = (plan: Plan) => {
 };
 
 const loadData = async (page: Page) => ({
-  plans: await agenticGet<Plan[]>(page, "/plans"),
-  runs: await agenticGet<Run[]>(page, "/plan-runs"),
+  plans: (await readPlans(page)).map(
+    (plan): Plan => ({
+      ...plan,
+      applicationImpact: {
+        matching: plan.applications.length,
+        applications: plan.applications,
+      },
+    })
+  ),
+  runs: await readPlanRuns(page),
 });
 
 /** The plan's applications that the dialog reports ready to start. */
 const readyApplications = async (page: Page, plan: Plan) => {
   const applications = plan.applicationImpact?.applications ?? [];
   if (applications.length === 0) return [];
-  const views = await agenticGet<Record<number, { preflight?: string }>>(
+  const views = await readMigrationViews(
     page,
-    `/application-migrations?applicationIds=${applications.map((application) => application.id).join(",")}`
+    applications.map((application) => application.id)
   );
   return applications.filter(
     (application) => views[application.id]?.preflight === "ready"
@@ -148,7 +154,7 @@ const runOnOne = async (page: Page, application: Ref, ready: number) => {
   await preflight.getByRole("button", { name: "Run on 1 application" }).click();
   await expect(preflight).toBeHidden();
   await expect(page).toHaveURL((url) =>
-    /^\/plan-runs\/\d+$/.test(url.pathname)
+    /^\/plan-runs\/[^/]+$/.test(url.pathname)
   );
   return new URL(page.url()).pathname.split("/").pop()!;
 };
@@ -303,7 +309,7 @@ test.describe("Migration plans list and running a plan", () => {
     await expect(preflight.getByRole("radio")).toHaveCount(0);
     const runId = await runOnOne(page, ready[0], ready.length);
     expect(runs.map((run) => run.id)).not.toContain(runId);
-    const created = await agenticGet<Run>(page, `/plan-runs/${runId}`);
+    const created = await readPlanRun(page, runId);
     expect(created.planId).toBe(plan.id);
     expect(created.applications.map((application) => application.id)).toEqual([
       ready[0].id,
@@ -360,10 +366,10 @@ test.describe("Migration plans list and running a plan", () => {
     await runButton.click();
     await expect(preflight).toBeHidden();
     await expect(page).toHaveURL((url) =>
-      /^\/plan-runs\/\d+$/.test(url.pathname)
+      /^\/plan-runs\/[^/]+$/.test(url.pathname)
     );
     const runId = new URL(page.url()).pathname.split("/").pop()!;
-    const created = await agenticGet<Run>(page, `/plan-runs/${runId}`);
+    const created = await readPlanRun(page, runId);
     expect(created.planId).toBe(plan.id);
     expect(
       created.applications.map((application) => application.id).sort()
@@ -391,7 +397,7 @@ test.describe("Migration plans list and running a plan", () => {
       )
     ).toBeVisible();
     const runId = await runOnOne(page, ready[0], ready.length);
-    const created = await agenticGet<Run>(page, `/plan-runs/${runId}`);
+    const created = await readPlanRun(page, runId);
     expect(created.planId).toBe(plan.id);
   });
 

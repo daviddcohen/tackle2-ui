@@ -12,7 +12,6 @@ import {
   ResolvePlanSkillsRequest,
 } from "@app/agentic";
 import {
-  AGENTIC_ENDPOINTS,
   approveStageRun,
   assignPlanToTargetProfile,
   createAgent,
@@ -47,12 +46,16 @@ import {
   updateProvider,
   updateSkill,
 } from "@app/api/rest/agentic";
-import { HUB_AGENTIC_PATHS as H } from "@app/api/rest/agentic/paths";
+import {
+  HUB_AGENTIC_PATHS as H,
+  PROPOSED_AGENTIC_PATHS as P,
+  pathOf,
+} from "@app/api/rest/agentic/paths";
 import { server } from "@mocks/server";
 
+import handlers from "./crd/handlers";
 import { db, resetAgenticDb } from "./db";
 import { resetExecutionWorld } from "./execution";
-import handlers from "./handlers";
 import { MockScenario, setMockWorld } from "./mock-world";
 
 const statusOf = async (promise: Promise<unknown>) => {
@@ -65,17 +68,20 @@ const statusOf = async (promise: Promise<unknown>) => {
   }
 };
 
-/** The error message: `{ error }` on Hub routes, `{ message }` on prototype ones. */
+/** The error message, `{ error }` as the Hub answers it. */
 const messageOf = async (promise: Promise<unknown>) => {
   try {
     await promise;
     return "";
   } catch (error) {
-    const data = (error as AxiosError<{ error?: string; message?: string }>)
-      .response?.data;
-    return data?.error ?? data?.message ?? "";
+    return (
+      (error as AxiosError<{ error?: string }>).response?.data?.error ?? ""
+    );
   }
 };
+
+/** The translation the REST client words its own refusals with. */
+const t = (key: string) => key;
 
 const setScenario = (scenario: MockScenario, stage = 1) =>
   setMockWorld({ scenario, stage });
@@ -210,15 +216,20 @@ describe("REST semantics", () => {
     ).toBe(400);
     expect(await getSkills()).toHaveLength(skillsBefore);
     expect(await getAgents()).toHaveLength(agentsBefore);
+    // A workflow run with a field the Hub does not know starts nothing.
+    const runsBefore = (await getPlanRuns()).length;
     expect(
-      await statusOf(
-        startApplicationMigrations({
-          applicationIds: [],
-          planSelection: "single",
-          targetBranch: "main",
+      await messageOf(
+        axios.post(H.workflowRuns, {
+          metadata: {
+            name: "strict-1",
+            labels: { "konveyor.io/planrun": "strict" },
+          },
+          spec: { workflowRef: "1", priority: "high" },
         })
       )
-    ).toBe(400);
+    ).toBe('json: unknown field "priority"');
+    expect(await getPlanRuns()).toHaveLength(runsBefore);
   });
 
   it("refuses a taken name or display name with a 500, as Kubernetes does", async () => {
@@ -444,18 +455,24 @@ describe("agent test runs", () => {
   });
 
   it("400s malformed or unknown added skills", async () => {
-    const start = (addedSkills: unknown) =>
+    // Malformed skill cards, as an AgentRun carries the added skills.
+    const post = (skillCards: unknown) =>
       messageOf(
-        startAgentTestRun({
-          ...request,
-          addedSkills,
-        } as unknown as Parameters<typeof startAgentTestRun>[0])
+        axios.post(H.agentRuns, {
+          metadata: {
+            name: "malformed-cards",
+            labels: { "konveyor.io/application": "5" },
+          },
+          spec: { agentRef: "2", instructions: request.task, skillCards },
+        })
       );
-    expect(await start("16")).toBe("addedSkills must be an array.");
-    expect(await start([{ id: 16 }])).toBe(
-      "addedSkills must reference an entity by id."
-    );
-    expect(await start([{ id: "9999" }])).toBe('Skill "9999" does not exist.');
+    expect(await post("16")).toMatch(/spec\.skillCards/);
+    expect(await post([{ ref: 16 }])).toMatch(/spec\.skillCards/);
+    expect(
+      await messageOf(
+        startAgentTestRun({ ...request, addedSkills: [{ id: "9999" }] })
+      )
+    ).toBe('Skill "9999" does not exist.');
     expect(
       await statusOf(
         startAgentTestRun({ ...request, addedSkills: [{ id: "9999" }] })
@@ -509,8 +526,10 @@ describe("plans", () => {
         },
       ],
     });
-    expect(created.runCount).toBe(0);
-    expect(created.migrationPaths).toEqual([]);
+    // A read joins the migration paths; its runs are read apart.
+    const read = await getMigrationPlanById(created.id);
+    expect(read.migrationPaths).toEqual([]);
+    expect(await getPlanRuns(created.id)).toEqual([]);
     // The preview with a target profile: it reaches every stage.
     const { everyStage } = await resolvePlanSkills({
       stages: created.stages.map(({ agent }) => ({ agent: { id: agent.id } })),
@@ -545,7 +564,7 @@ describe("plans", () => {
     expect(pathsOf("5")?.map(({ targetProfile }) => targetProfile.id)).toEqual([
       31,
     ]);
-    // Same validation as before.
+    // A target profile of another archetype, or an unknown workflow: 404.
     expect(
       await statusOf(
         assignPlanToTargetProfile({
@@ -563,7 +582,7 @@ describe("plans", () => {
           planId: "9999",
         })
       )
-    ).toBe(400);
+    ).toBe(404);
   });
 
   it("refuses to delete a Plan that target profiles use, naming them", async () => {
@@ -590,7 +609,8 @@ describe("plans", () => {
       targetProfileId: 11,
       planId: created.id,
     });
-    expect(await statusOf(deleteMigrationPlan(created.id))).toBe(409);
+    // The catalog's conflict is a 500 on the Hub, with its message.
+    expect(await statusOf(deleteMigrationPlan(created.id))).toBe(500);
     expect(await messageOf(deleteMigrationPlan(created.id))).toBe(
       'Plan "Shared plan" is used by target profiles Quarkus 3.x (Java EE Application), Quarkus 3.x (Spring Boot Application). Assign them another plan first.'
     );
@@ -712,7 +732,7 @@ describe("plan skill review", () => {
     // An application view resolves its plan's stages the same way, with
     // its own context instead of the plan's (Order Service: one path with a
     // plan, its default).
-    const migrations = await getApplicationMigrations([4]);
+    const migrations = await getApplicationMigrations([4], t);
     const view = migrations[4];
     const plan = await getMigrationPlanById(view.plan!.id);
     const forApplication = await resolvePlanSkills({
@@ -838,7 +858,7 @@ describe("plan skill review", () => {
 
   it("rejects a malformed body with 400", async () => {
     const post = (body: unknown) =>
-      statusOf(axios.post(AGENTIC_ENDPOINTS.planSkillsResolve, body));
+      statusOf(axios.post(P.workflowSkillsResolve, body));
     expect(await post({})).toBe(400);
     expect(await post({ stages: [{ agent: "2" }] })).toBe(400);
     expect(await post({ stages: [], targetProfiles: [{ id: "31" }] })).toBe(
@@ -951,7 +971,8 @@ describe("plan skill review", () => {
       { id: "9", name: "Java runtime modernization" },
       { id: "3", name: expect.any(String) },
     ];
-    expect(created.excludedSkills).toEqual(excluded);
+    // The create answers with the workflow alone; a read joins the names.
+    expect(created.excludedSkills?.map(({ id }) => id)).toEqual(["9", "3"]);
     expect((await getMigrationPlanById(created.id)).excludedSkills).toEqual(
       excluded
     );
@@ -1015,7 +1036,8 @@ describe("execution: one source of truth", () => {
       const detail = await getPlanRunById("2");
       expect(list.find((r) => r.id === "2")?.status).toBe(detail.status);
       const migrations = await getApplicationMigrations(
-        detail.applications.map((a) => a.id)
+        detail.applications.map((a) => a.id),
+        t
       );
       detail.applications.forEach((application) => {
         const view = migrations[application.id];
@@ -1037,7 +1059,7 @@ describe("execution: one source of truth", () => {
       const ids = [
         ...new Set(runs.flatMap((r) => r.applications.map((a) => a.id))),
       ];
-      const migrations = await getApplicationMigrations(ids);
+      const migrations = await getApplicationMigrations(ids, t);
       const byNumber = (a: number, b: number) => a - b;
       expect(Object.keys(migrations).map(Number).sort(byNumber)).toEqual(
         ids.sort(byNumber)
@@ -1047,27 +1069,44 @@ describe("execution: one source of truth", () => {
 
   it("approving the awaiting stage advances, and the last approval completes the run", async () => {
     setScenario("actionRequired", 1);
-    const advanced = await approveStageRun({ runId: "2", stageId: "4" });
+    await approveStageRun({ runId: "2", stageId: "4" }, t);
+    const advanced = await getPlanRunById("2");
     expect(advanced.stageRuns[0].status).toBe("Succeeded");
     expect(advanced.stageRuns[1].status).toBe("Running");
-    expect(await statusOf(approveStageRun({ runId: "2", stageId: "4" }))).toBe(
-      409
-    );
+    // The decision again is accepted and changes nothing; the other one is
+    // a conflict, and so is a decision on a stage that never waited.
+    const decide = (stage: string, decision: "approve" | "reject") =>
+      statusOf(
+        axios.post(pathOf(P.stageDecision, { name: "run-2", stage }), {
+          decision,
+        })
+      );
+    expect(await decide("4", "approve")).toBe(200);
+    expect(await decide("4", "reject")).toBe(409);
+    expect(await decide("5", "approve")).toBe(409);
+    expect((await getPlanRunById("2")).stageRuns[1].status).toBe("Running");
 
     setScenario("actionRequired", 3);
-    const completed = await approveStageRun({ runId: "2", stageId: "6" });
-    expect(completed.status).toBe("Succeeded");
+    await approveStageRun({ runId: "2", stageId: "6" }, t);
     expect((await getPlanRunById("2")).status).toBe("Succeeded");
   });
 
   it("starts one run per resolved Plan and returns the created runs", async () => {
-    const { planRuns } = await startApplicationMigrations({
-      applicationIds: [4, 15],
-      planSelection: "recommended",
-      targetBranch: "feature/x",
-    });
+    const { planRuns } = await startApplicationMigrations(
+      {
+        applicationIds: [4, 15],
+        planSelection: "recommended",
+        targetBranch: "feature/x",
+      },
+      t
+    );
     expect(planRuns).toHaveLength(2);
-    const migrations = await getApplicationMigrations([4, 15]);
+    // Named as the Hub names them, numbered after the seeded runs.
+    expect(planRuns.map(({ name }) => name)).toEqual([
+      expect.stringMatching(/^Run #8: /),
+      expect.stringMatching(/^Run #9: /),
+    ]);
+    const migrations = await getApplicationMigrations([4, 15], t);
     for (const ref of planRuns) {
       const run = await getPlanRunById(ref.id);
       expect(run.targetBranch).toBe("feature/x");
@@ -1076,34 +1115,37 @@ describe("execution: one source of truth", () => {
         expect(migrations[application.id].plan?.id).toBe(run.planId);
       });
     }
-    // The started applications are no longer startable: no duplicate runs.
+    // A started application is not startable. The view says so
+    // and the UI holds the start: the Hub runs no preflight, so a start
+    // that is sent anyway is a run of its own.
     expect(migrations[4].preflight).toBe("blocked");
-    expect(
-      await statusOf(
-        startApplicationMigrations({
-          applicationIds: [4],
-          planSelection: "recommended",
-          targetBranch: "main",
-        })
-      )
-    ).toBe(409);
+    const again = await startApplicationMigrations(
+      {
+        applicationIds: [4],
+        planSelection: "recommended",
+        targetBranch: "main",
+      },
+      t
+    );
+    expect(again.planRuns).toHaveLength(1);
+    expect(again.planRuns[0].id).not.toBe(planRuns[0].id);
   });
 
   it("marks applications with an active or succeeded run as not startable", async () => {
     setScenario("running");
-    const running = await getApplicationMigrations([1]);
+    const running = await getApplicationMigrations([1], t);
     expect(running[1].preflight).toBe("blocked");
     setScenario("completed");
-    const completed = await getApplicationMigrations([1]);
+    const completed = await getApplicationMigrations([1], t);
     expect(completed[1].preflight).toBe("blocked");
     setScenario("failed");
-    const failed = await getApplicationMigrations([1]);
+    const failed = await getApplicationMigrations([1], t);
     expect(failed[1].preflight).toBe("ready");
   });
 
   it("surfaces action required in the inventory for the actionRequired scenario", async () => {
     setScenario("actionRequired");
-    const migrations = await getApplicationMigrations([1, 2, 3, 4, 5]);
+    const migrations = await getApplicationMigrations([1, 2, 3, 4, 5], t);
     expect(
       Object.values(migrations).some((m) => m.intervention === "actionRequired")
     ).toBe(true);

@@ -54,8 +54,17 @@ export const failure = (res: Res, ctx: RestContext, error: AgenticError) =>
 
 export type Method = "get" | "post" | "put" | "delete";
 
+/** The handlers the stubs made, told apart from a test's own. */
+const stubHandlers = new WeakSet<object>();
+
+export const isStubHandler = (candidate: object) => stubHandlers.has(candidate);
+
 export const handler = (
   method: Method,
   path: string,
   resolver: Parameters<typeof rest.get>[1]
-): RestHandler => rest[method](path, resolver);
+): RestHandler => {
+  const made = rest[method](path, resolver);
+  stubHandlers.add(made);
+  return made;
+};
