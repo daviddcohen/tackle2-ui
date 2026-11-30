@@ -21,6 +21,7 @@ import {
 import { DevPaths } from "@app/Paths";
 import { Agent, Skill } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
+import { useHasSomeScopes } from "@app/auth";
 import { FilterSelectOptionProps } from "@app/components/FilterToolbar/FilterToolbar";
 import { MultiSelect } from "@app/components/FilterToolbar/components/MultiSelect";
 import TypeaheadSelect from "@app/components/FilterToolbar/components/TypeaheadSelect";
@@ -36,6 +37,7 @@ import {
   useStartAgentTestRunMutation,
 } from "@app/queries/agentic";
 import { useFetchApplications } from "@app/queries/applications";
+import { agenticAgentsWriteScopes } from "@app/scopes";
 import { getAxiosErrorMessage } from "@app/utils/utils";
 
 import {
@@ -185,6 +187,16 @@ const AgentTestModalContent: React.FC<{
     (!hasModels || models.some((model) => model.isOrganizationDefault));
   const hasNoModel =
     agent != null && agent.model.id === "" && !mayUseDefaultModel;
+  // The fix the no-model alert offers: Edit only where the Agents list and
+  // the agent page offer it (the agents write scope, and not an Agent the
+  // operator manages); otherwise who can give the test run a model.
+  const canManageAgents = useHasSomeScopes(agenticAgentsWriteScopes);
+  const noModelHelp =
+    canManageAgents && !agent?.operatorManaged
+      ? t("agentic.agent.testNoModelHelp")
+      : capabilities.defaultModel
+        ? t("agentic.agent.testNoModelHelpDefault")
+        : t("agentic.agent.testNoModelHelpAdmin");
   const {
     options: skillOptions,
     isSelectable,
@@ -373,7 +385,7 @@ const AgentTestModalContent: React.FC<{
               component="h2"
               title={t("agentic.agent.testNoModel", { agent: agent.name })}
             >
-              {t("agentic.agent.testNoModelHelp")}
+              {noModelHelp}
             </Alert>
           )}
           <HookFormPFGroupController

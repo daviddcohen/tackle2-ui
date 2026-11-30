@@ -9,6 +9,16 @@ import { agenticWorkflowsReadScopes } from "@app/scopes";
 import { universalComparator } from "@app/utils/utils";
 
 /**
+ * Whether the migration plans of target profiles can be shown: the agentic
+ * API is on, the server's plans record their target profiles
+ * (`targetProfilePlans`), and the user may read plans.
+ */
+export const useCanShowTargetProfilePlans = () => {
+  const canReadPlans = useHasSomeScopes(agenticWorkflowsReadScopes);
+  return isAgenticEnabled && capabilities.targetProfilePlans && canReadPlans;
+};
+
+/**
  * The one source for the migration plan each target profile of an archetype
  * uses, shared by the drawer Target profiles tab and the target profiles
  * page so the two never disagree: the plan whose `migrationPaths` lists the
@@ -22,9 +32,7 @@ import { universalComparator } from "@app/utils/utils";
  * query. Plans come sorted by name, for the Assign migration plan select.
  */
 export const useTargetProfilePlans = (archetypeId: number | undefined) => {
-  const canReadPlans = useHasSomeScopes(agenticWorkflowsReadScopes);
-  const isUnavailable =
-    !isAgenticEnabled || !capabilities.targetProfilePlans || !canReadPlans;
+  const isUnavailable = !useCanShowTargetProfilePlans();
   const {
     migrationPlans: plans,
     isLoading,
