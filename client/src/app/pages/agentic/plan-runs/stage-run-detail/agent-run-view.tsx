@@ -19,29 +19,14 @@ import {
 } from "@app/agentic";
 
 import { AgentRunResource } from "../../components/agent-run/agent-run-resource";
+import { FullHeightView } from "../../components/agent-run/full-height-view";
 import { LiveSentence } from "../../components/agent-run/live-status";
 import { AgentRunLogs } from "../../components/agent-run/logs/agent-run-logs";
 import { AgentRunTranscript } from "../../components/agent-run/transcript/agent-run-transcript";
-import { useFillHeight } from "../../components/agent-run/use-fill-height";
 import { SectionEmpty } from "../../components/detail-section";
 
 import { useLogsFocus } from "./use-logs-focus";
 import { StageAgentRunSelection } from "./use-stage-agent-run";
-
-/**
- * A full height view (the transcript, the log, the YAML): it reaches the
- * bottom of the page with a floor of 480 px, and the page scrolls when there
- * is less room.
- * The view gets the height and passes it on to its
- * component's height prop. It mounts once the height is known,
- * so the log viewer and the editor lay out at their final size.
- */
-export const FullHeightView: React.FC<{
-  children: (height: number) => React.ReactNode;
-}> = ({ children }) => {
-  const [ref, height] = useFillHeight<HTMLDivElement>();
-  return <div ref={ref}>{height != null && children(height)}</div>;
-};
 
 interface AgentRunViewProps {
   /** The run's status: a run that ended before the stage started never runs it. */
@@ -57,8 +42,8 @@ interface AgentRunViewProps {
   updatedAt?: number;
   /** "Appears when this stage starts" for this view. */
   notStartedMessage: string;
-  /** The view of the agent run at its full height. */
-  children: (shown: StageAgentRun, height: number) => React.ReactNode;
+  /** The view of the agent run, shown at its full height. */
+  children: (shown: StageAgentRun) => React.ReactNode;
 }
 
 const NotStarted: React.FC<{ message: string }> = ({ message }) => (
@@ -100,9 +85,7 @@ const AgentRunView: React.FC<AgentRunViewProps> = ({
     );
   }
   if (agentRun != null) {
-    return (
-      <FullHeightView>{(height) => children(agentRun, height)}</FullHeightView>
-    );
+    return <FullHeightView>{children(agentRun)}</FullHeightView>;
   }
   if (isLoading) {
     return <Spinner size="lg" aria-label={t("agentic.stageRun.loadingView")} />;
@@ -173,7 +156,7 @@ export const StageAgentRunTab: React.FC<{
       updatedAt={selection.updatedAt}
       notStartedMessage={t(NOT_STARTED_KEYS[tab])}
     >
-      {(shown, height) =>
+      {(shown) =>
         tab === "transcript" ? (
           <AgentRunTranscript
             // Another application's agent run is another transcript: no
@@ -183,23 +166,17 @@ export const StageAgentRunTab: React.FC<{
             agentName={stageRun.agent.name}
             messages={shown.liveMessages}
             phase={shown.phase}
-            height={height}
             onViewLogs={logsFocus.viewLogs}
           />
         ) : tab === "logs" ? (
           <AgentRunLogs
             agentRun={shown}
             phase={shown.phase}
-            height={height}
             focusRequest={logsFocus.focusRequest}
             onFocused={logsFocus.onFocused}
           />
         ) : (
-          <AgentRunResource
-            agentRun={shown}
-            phase={shown.phase}
-            height={height}
-          />
+          <AgentRunResource agentRun={shown} phase={shown.phase} />
         )
       }
     </AgentRunView>

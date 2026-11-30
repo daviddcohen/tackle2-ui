@@ -8,6 +8,7 @@ import {
   fakeLogViewer,
   resetFakeLogViewer,
 } from "@app/test-config/fake-log-viewer";
+import { installFakeResizeObserver } from "@app/test-config/fake-resize-observer";
 import {
   act,
   render,
@@ -15,6 +16,11 @@ import {
   waitFor,
   within,
 } from "@app/test-config/test-utils";
+
+import {
+  FILLS_FULL_HEIGHT_VIEW,
+  FULL_HEIGHT_FLOOR_CLASS,
+} from "../full-height-view";
 
 import { AgentRunLogs } from "./agent-run-logs";
 
@@ -71,12 +77,16 @@ const agentRun = (overrides: Partial<StageAgentRun> = {}): StageAgentRun => ({
   ...overrides,
 });
 
-const renderLogs = (overrides: Partial<StageAgentRun> = {}) =>
+const renderLogs = (
+  overrides: Partial<StageAgentRun> = {},
+  options: { reactStrictMode?: boolean } = {}
+) =>
   render(
     <AgentRunLogs
       agentRun={agentRun(overrides)}
       phase={overrides.phase ?? "Running"}
-    />
+    />,
+    options
   );
 
 const shownLines = () =>
@@ -282,34 +292,70 @@ describe("AgentRunLogs", () => {
     }
   });
 
-  it("goes back to the end when its height changes while following", () => {
-    jest.useFakeTimers();
-    try {
-      const props = { agentRun: agentRun(), phase: "Running" as const };
-      const { rerender } = render(<AgentRunLogs {...props} height={600} />);
-      expect(fakeLogViewer.props?.height).toBe(600);
+  describe("when the log viewer's body changes height", () => {
+    let resizeObserver: ReturnType<typeof installFakeResizeObserver>;
+    beforeEach(() => {
+      jest.useFakeTimers();
+      resizeObserver = installFakeResizeObserver();
+    });
+    afterEach(() => {
+      resizeObserver.restore();
+      jest.useRealTimers();
+    });
+    const body = () =>
+      screen.getByRole("list", { name: "log lines" })
+        .parentElement as HTMLElement;
+    /** The body is `height` px tall: the observer reports it. */
+    const resizeBody = (height: number) => {
+      Object.defineProperty(body(), "clientHeight", {
+        configurable: true,
+        value: height,
+      });
+      act(() => resizeObserver.resize(body()));
       act(() => {
         jest.runOnlyPendingTimers();
       });
+    };
+    const openLogs = (options?: { reactStrictMode?: boolean }) => {
+      renderLogs({}, options);
+      act(() => {
+        jest.runOnlyPendingTimers();
+      });
+    };
+
+    it("keeps a followed log at its last line", () => {
+      openLogs();
+      // Opened 538 px tall, then 467 px once the status line is laid out.
+      resizeBody(538);
       fakeLogViewer.scrollToItem.mockClear();
-      rerender(<AgentRunLogs {...props} height={700} />);
-      expect(fakeLogViewer.props?.height).toBe(700);
-      act(() => {
-        jest.runOnlyPendingTimers();
-      });
+      resizeBody(467);
       expect(fakeLogViewer.scrollToItem).toHaveBeenCalledWith(2, "end");
 
       // Paused: the reader's place stays.
       scroll({ scrollDirection: "backward", scrollOffsetToBottom: 200 });
       fakeLogViewer.scrollToItem.mockClear();
-      rerender(<AgentRunLogs {...props} height={650} />);
-      act(() => {
-        jest.runOnlyPendingTimers();
-      });
+      resizeBody(600);
       expect(fakeLogViewer.scrollToItem).not.toHaveBeenCalled();
-    } finally {
-      jest.useRealTimers();
-    }
+    });
+
+    it("sizes the log viewer's list to the new height", () => {
+      openLogs();
+      for (const height of [538, 467, 600]) {
+        resizeBody(height);
+        expect(fakeLogViewer.listHeight).toBe(height);
+      }
+    });
+
+    it("does so for a log already loaded when the tab opens", () => {
+      // Lines show in the first render, as when the reader comes back to
+      // the tab. Without StrictMode, as in the app.
+      openLogs({ reactStrictMode: false });
+      resizeBody(538);
+      fakeLogViewer.scrollToItem.mockClear();
+      resizeBody(409);
+      expect(fakeLogViewer.listHeight).toBe(409);
+      expect(fakeLogViewer.scrollToItem).toHaveBeenCalledWith(2, "end");
+    });
   });
 
   it("brings the log into view once it has loaded, focusing only on a View logs request", () => {
@@ -473,6 +519,22 @@ describe("AgentRunLogs", () => {
     });
     renderLogs({ phase: "Succeeded", logSource: "saved" });
     expect(screen.getByText("This container wrote no log")).toBeVisible();
+  });
+
+  it("fills its full height view only once lines show", () => {
+    // A loading, missing or failed log keeps its own height.
+    serve({ agent: log({ isLoading: true, lastUpdatedAt: undefined }) });
+    const loading = renderLogs();
+    const region = () => screen.getByRole("region", { name: "Agent log" });
+    expect(region()).not.toHaveClass(FULL_HEIGHT_FLOOR_CLASS);
+    loading.unmount();
+    serve({ agent: log({ isNotFound: true, error: new Error("404") }) });
+    const notFound = renderLogs();
+    expect(region()).not.toHaveClass(FULL_HEIGHT_FLOOR_CLASS);
+    notFound.unmount();
+    serve({ agent: withLines(AGENT_LINES) });
+    renderLogs();
+    expect(region()).toHaveClass(FILLS_FULL_HEIGHT_VIEW);
   });
 
   it("shows loading, a missing container and a failure with a retry", async () => {
