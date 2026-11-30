@@ -1,14 +1,5 @@
-import type { ElementType } from "react";
 import { AxiosError } from "axios";
-import type { TooltipProps } from "@patternfly/react-core";
 
-import {
-  ControllerRunPhase,
-  PlanRun,
-  StageRun,
-  TERMINAL_RUN_PHASES,
-  getOrderedStageRuns,
-} from "@app/agentic";
 import type {
   AgentResource,
   AgentWorkflow,
@@ -16,102 +7,10 @@ import type {
 } from "@app/api/agentic/contract";
 import {
   APPLICATION_LABEL,
-  MANAGED_BY_LABEL,
-  OPERATOR_DEFAULTS_MANAGER,
   invalidTargetBranchReason,
 } from "@app/api/agentic/contract";
-import type { Application, Archetype } from "@app/api/models";
-import { disabledMenuItemButton } from "@app/components/disabled-menu-item-button";
+import type { Application } from "@app/api/models";
 import { getAxiosErrorMessage } from "@app/utils/utils";
-
-/**
- * True for the operator's curated default content. The operator owns these
- * objects and reverts any change on its next reconcile, so the UI offers no
- * edit or delete for them — users create their own instead.
- */
-export function isOperatorManaged(resource: {
-  metadata: { labels?: Record<string, string> };
-}): boolean {
-  return (
-    resource.metadata.labels?.[MANAGED_BY_LABEL] === OPERATOR_DEFAULTS_MANAGER
-  );
-}
-
-export interface DisabledActionProps {
-  id?: string;
-  component?: ElementType;
-  isAriaDisabled?: boolean;
-  tooltipProps?: { content: string; position?: TooltipProps["position"] };
-}
-
-/**
- * Spread into a row kebab or detail Actions menu item: aria-disabled with
- * `reason` as its tooltip when a reason is given, enabled otherwise. A row
- * kebab's Delete passes `position: "left"` so the tooltip does not cover
- * Edit.
- *
- * Pass `triggerId` for an item of a PatternFly table `ActionsColumn` (a row
- * kebab): that column puts `tooltipProps` around the whole list item, which
- * never takes focus, so the reason would show on hover only and never be read
- * out. With an id the item renders `disabledMenuItemButton` instead, which
- * shows the same tooltip on hover and keyboard focus and carries the reason as
- * its accessible description. The id must be unique on the page, such as
- * `{tableName}-row-{id}-{action}`. Detail page Actions menus (PF `Dropdown`)
- * bind `tooltipProps` to the item's button already and pass no id.
- */
-export function disabledActionProps(
-  reason?: string,
-  position?: TooltipProps["position"],
-  triggerId?: string
-): DisabledActionProps {
-  if (reason == null) return {};
-  if (triggerId != null) {
-    return {
-      isAriaDisabled: true,
-      id: triggerId,
-      component: disabledMenuItemButton({ reason, position }),
-    };
-  }
-  return {
-    isAriaDisabled: true,
-    tooltipProps:
-      position != null ? { content: reason, position } : { content: reason },
-  };
-}
-
-/**
- * Spread into a row kebab's Delete: disabled with `reason` as its tooltip on
- * the left, and danger only while it is enabled. Callers pass
- * the managed reason first, then the usage blocker
- * (`managedReason ?? usageReason`). `triggerId`: see `disabledActionProps`.
- */
-export function deleteActionProps(
-  reason?: string,
-  triggerId?: string
-): DisabledActionProps & { isDanger: boolean } {
-  return {
-    isDanger: reason == null,
-    ...disabledActionProps(reason, "left", triggerId),
-  };
-}
-
-/**
- * `disabledActionProps` for an Edit or Delete action of an operator-managed
- * object: disabled with `tooltip` saying why. Domain objects pass their
- * `operatorManaged` flag.
- */
-export function managedActionProps(
-  isManaged: boolean | undefined,
-  tooltip: string,
-  position?: TooltipProps["position"],
-  triggerId?: string
-): DisabledActionProps {
-  return disabledActionProps(
-    isManaged ? tooltip : undefined,
-    position,
-    triggerId
-  );
-}
 
 /** kubectl-style compact age: 45s, 12m, 3h, 2d. */
 export function formatAge(creationTimestamp?: string): string {
@@ -150,128 +49,9 @@ export function workflowRunDuration(run: AgentWorkflowRun): number | undefined {
   return ms >= 0 ? Math.round(ms / 1000) : undefined;
 }
 
-/**
- * When a stage awaiting approval stopped: its agent's last message. A
- * `StageRun` has no completion time until it is approved, but the waiting
- * is not the agent's work, so its clock stops there.
- */
-const awaitingSince = (stageRun?: Pick<StageRun, "messages">) => {
-  const times = (stageRun?.messages ?? [])
-    .filter((message) => message.role === "agent")
-    .map((message) => Date.parse(message.timestamp));
-  return times.length > 0 ? Math.max(...times) : Number.NaN;
-};
-
-/** Seconds from `startedAt` to `end`, or undefined when either is unknown. */
-const secondsBetween = (startedAt: string | undefined, end: number) => {
-  if (!startedAt) return undefined;
-  const seconds = Math.round((end - Date.parse(startedAt)) / 1000);
-  return seconds >= 0 ? seconds : undefined;
-};
-
-/**
- * The end of a run's or stage's clock: its completion, now while it is
- * running, or `awaiting()` while it waits for approval. NaN for a finished
- * one without a completion time.
- */
-const clockEnd = (
-  { status, completedAt }: { status: ControllerRunPhase; completedAt?: string },
-  awaiting: () => number,
-  now: number
-) =>
-  completedAt
-    ? Date.parse(completedAt)
-    : status === "AwaitingApproval"
-      ? awaiting()
-      : TERMINAL_RUN_PHASES.includes(status)
-        ? Number.NaN
-        : now;
-
-/**
- * Seconds a stage has taken: from start to completion, or to
- * now while it is running. A stage awaiting approval stops at its agent's
- * last message. Undefined while Pending, for a finished stage without a
- * completion time and for an awaiting stage without messages. `StageRun`
- * carries no duration field; this is the one place it is derived.
- */
-export function stageRunDurationSeconds(
-  stageRun: Pick<StageRun, "status" | "startedAt" | "completedAt" | "messages">,
-  now: number = Date.now()
-): number | undefined {
-  if (stageRun.status === "Pending") return undefined;
-  return secondsBetween(
-    stageRun.startedAt,
-    clockEnd(stageRun, () => awaitingSince(stageRun), now)
-  );
-}
-
-/**
- * Seconds a plan run has taken: from start to completion, or to
- * now while it is running. A run awaiting approval stops where its awaiting
- * stage stopped, so the wait for a decision does not count. Undefined while
- * Pending (a pending run's `startedAt` is not a start; see
- * docs/agentic-handoff.md), for a finished run without a completion time and
- * for an awaiting run whose stage has no messages. `PlanRun` carries no
- * duration field; this is the one place it is derived.
- */
-export function planRunDurationSeconds(
-  planRun: Pick<PlanRun, "status" | "startedAt" | "completedAt"> & {
-    stageRuns: Pick<StageRun, "status" | "messages">[];
-  },
-  now: number = Date.now()
-): number | undefined {
-  if (planRun.status === "Pending") return undefined;
-  return secondsBetween(
-    planRun.startedAt,
-    clockEnd(
-      planRun,
-      () =>
-        awaitingSince(
-          planRun.stageRuns.find((s) => s.status === "AwaitingApproval")
-        ),
-      now
-    )
-  );
-}
-
-/** Where a plan run is: one of its stages and that stage's place in the run. */
-export interface CurrentStage {
-  stageRun: StageRun;
-  /** 1-based position in stage order. */
-  position: number;
-  total: number;
-}
-
-/**
- * The stage a plan run is at, for the run status line ("Stage n of m:
- * {stage}") and the runs table: the stage awaiting
- * approval, else the running one, else the failed one. Undefined while no
- * stage is in one of these states (a pending or succeeded run).
- */
-export function getCurrentStage(planRun: PlanRun): CurrentStage | undefined {
-  const stageRuns = getOrderedStageRuns(planRun);
-  for (const status of ["AwaitingApproval", "Running", "Failed"] as const) {
-    const index = stageRuns.findIndex((stageRun) => stageRun.status === status);
-    if (index >= 0) {
-      return {
-        stageRun: stageRuns[index],
-        position: index + 1,
-        total: stageRuns.length,
-      };
-    }
-  }
-  return undefined;
-}
-
 export function truncate(text: string, max: number): string {
   return text.length <= max ? text : text.slice(0, max - 1) + "…";
 }
-
-/** Whether two id lists hold the same ids, in any order; a repeated id counts once. */
-export const isSameSet = (a: string[], b: string[]): boolean => {
-  const setB = new Set(b);
-  return new Set(a).size === setB.size && a.every((id) => setB.has(id));
-};
 
 // ------------------------------------------- application <-> run label
 
@@ -298,35 +78,6 @@ export const runApplicationDisplayName = (
   if (!id) return "";
   return applicationsById.get(id)?.name ?? `#${id}`;
 };
-
-// --------------------------------------------------- archetype <-> run
-
-/**
- * True when the run includes an application that is a member of the
- * archetype. Membership is the Hub's current `archetype.applications`, not
- * the migration path of the run's plan: a plan without a path, or one plan
- * run on applications of several archetypes, still counts for each of them.
- */
-export const runTouchesArchetype = (
-  run: Pick<PlanRun, "applications">,
-  archetype: Pick<Archetype, "applications">
-): boolean => {
-  const members = new Set(
-    (archetype.applications ?? []).map((application) => application.id)
-  );
-  return run.applications.some((application) => members.has(application.id));
-};
-
-/** The archetypes the run touches (see `runTouchesArchetype`), by name. */
-export const runArchetypes = <
-  T extends Pick<Archetype, "name" | "applications">,
->(
-  run: Pick<PlanRun, "applications">,
-  archetypes: T[]
-): T[] =>
-  archetypes
-    .filter((archetype) => runTouchesArchetype(run, archetype))
-    .sort((a, b) => a.name.localeCompare(b.name));
 
 // ------------------------------------------------- run eligibility
 

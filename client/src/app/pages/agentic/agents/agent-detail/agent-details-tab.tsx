@@ -14,14 +14,19 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { DevPaths } from "@app/Paths";
-import { Agent, EntityRef, Gateway, MigrationPlan } from "@app/agentic";
+import {
+  Agent,
+  EntityRef,
+  MigrationPlan,
+  Model,
+  planStagesInOrder,
+} from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { ConditionalTableBody } from "@app/components/TableControls";
 import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { useFetchSkills } from "@app/queries/agentic";
 import { formatDate } from "@app/utils/utils";
 
-import { useLoadPolicyMarker } from "../../components/attached-skills-list";
 import {
   DetailFacts,
   DetailSection,
@@ -30,12 +35,13 @@ import {
   MAX_LABELS,
   SectionEmpty,
 } from "../../components/detail-section";
+import { useLoadPolicyMarker } from "../../components/load-policy-marker";
 import { AgentModel } from "../components/agent-model";
 
 export interface AgentDetailsTabProps {
   agent: Agent;
   /** The agent's model record, once the models query has it. */
-  gateway?: Gateway;
+  gateway?: Model;
   /** The models query failed, so the model's provider and status are unknown. */
   isGatewayUnavailable?: boolean;
   /** The models query is still loading. */
@@ -298,8 +304,7 @@ export const AgentDetailsTab: React.FC<AgentDetailsTabProps> = ({
                       </Link>
                     </Td>
                     <Td dataLabel={t("agentic.agentDetail.stagesLabel")}>
-                      {[...plan.stages]
-                        .sort((a, b) => a.order - b.order)
+                      {planStagesInOrder(plan)
                         .filter((stage) => stage.agent?.id === agent.id)
                         // Numbered, as the skill page names stages.
                         .map((stage) =>

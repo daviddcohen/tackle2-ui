@@ -5,7 +5,12 @@ import { Toolbar, ToolbarContent, ToolbarItem } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { DevPaths } from "@app/Paths";
-import { PlanRun, isTerminalRunPhase } from "@app/agentic";
+import {
+  PlanRun,
+  getCurrentStage,
+  isTerminalRunPhase,
+  planRunDurationSeconds,
+} from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { FilterToolbar } from "@app/components/FilterToolbar";
 import { FilterCategory } from "@app/components/FilterToolbar/FilterToolbar";
@@ -18,11 +23,7 @@ import {
 } from "@app/components/TableControls";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
-import {
-  formatDuration,
-  getCurrentStage,
-  planRunDurationSeconds,
-} from "@app/utils/agentic";
+import { formatDuration } from "@app/utils/agentic";
 import { formatTableDate } from "@app/utils/utils";
 
 import { planRunsPersistenceKeyPrefix } from "../plan-runs/plan-runs-paths";

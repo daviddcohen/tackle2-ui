@@ -6,7 +6,10 @@ import { MemoryRouter } from "react-router-dom";
 import { ApplicationMigrationView } from "@app/agentic";
 import { Application } from "@app/api/models";
 import { serializeFilterUrlParams } from "@app/hooks/table-controls";
-import { agenticWorkflowRunsWriteScopes, skillsWriteScopes } from "@app/scopes";
+import {
+  agenticSkillsWriteScopes,
+  agenticWorkflowRunsCreateScopes,
+} from "@app/scopes";
 import { render, screen, within } from "@app/test-config/test-utils";
 
 import { DecoratedApplication } from "../useDecoratedApplications";
@@ -54,9 +57,9 @@ jest.mock("@app/Constants", () => ({
 jest.mock("@app/auth", () => ({
   ...jest.requireActual("@app/auth"),
   useHasSomeScopes: (scopes: string[]) =>
-    scopes === skillsWriteScopes
+    scopes === agenticSkillsWriteScopes
       ? mockState.canManageSkills
-      : scopes.some((scope) => agenticWorkflowRunsWriteScopes.includes(scope))
+      : scopes.some((scope) => agenticWorkflowRunsCreateScopes.includes(scope))
         ? mockState.canRun
         : true,
 }));

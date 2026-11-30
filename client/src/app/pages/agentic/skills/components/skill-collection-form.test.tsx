@@ -39,7 +39,9 @@ jest.mock("@app/auth", () => {
   return {
     ...jest.requireActual("@app/auth"),
     useHasSomeScopes: (required: string[]) =>
-      required === scopes.agentsWriteScopes ? mockGrantedScopes.agents : true,
+      required === scopes.agenticAgentsWriteScopes
+        ? mockGrantedScopes.agents
+        : true,
   };
 });
 

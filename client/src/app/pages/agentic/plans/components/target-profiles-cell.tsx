@@ -7,7 +7,7 @@ import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { MigrationPath } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
-import { targetProfilePath } from "@app/pages/agentic/entity-paths";
+import { targetProfilePath } from "@app/pages/archetypes/paths";
 
 type LinkTo = (pathname: string) => LinkTarget;
 

@@ -1,3 +1,4 @@
+import type { AgentRunPhase } from "@app/api/agentic/contract";
 import { Ref } from "@app/api/models";
 
 /**
@@ -141,7 +142,7 @@ export interface SkillCollectionRequest {
 // Models (controller Gateway) and Providers
 // ---------------------------------------------------------------------------
 
-export interface Gateway {
+export interface Model {
   id: EntityId;
   name: string;
   description?: string;
@@ -158,7 +159,7 @@ export interface Gateway {
   statusReason?: string;
 }
 
-export interface ModelProjection extends Gateway {
+export interface ModelProjection extends Model {
   /** Server-owned. Change it with `PUT /models/:id/default`. */
   isOrganizationDefault: boolean;
 }
@@ -206,10 +207,6 @@ export interface ProviderRequest {
 export interface AvailableModel {
   id: string;
   displayName: string;
-}
-
-export interface ExecutionPolicy {
-  interactionMode: "unattended" | "interactive";
 }
 
 // ---------------------------------------------------------------------------
@@ -298,10 +295,12 @@ export interface AgentTestRun {
    */
   name: string;
   agent: EntityRef;
-  application: HubRef;
+  /** Absent when the run names no application. */
+  application?: HubRef;
   task: string;
-  phase: ControllerRunPhase;
-  startedAt: string;
+  phase: RunStatus;
+  /** Absent when the run reports neither a start nor a creation time. */
+  startedAt?: string;
   /**
    * The skills the request added for this run only (`AgentTestRunRequest.
    * addedSkills`), not every skill the run had. Absent or empty when none
@@ -325,7 +324,7 @@ export interface PlanStage {
   order: number;
 }
 
-export interface PlanStageRequest {
+interface PlanStageRequest {
   /** Id of an existing stage to keep; omit for a new stage. */
   id?: EntityId;
   name: string;
@@ -424,7 +423,7 @@ export interface ResolvePlanSkillsRequest {
 }
 
 /** One application of a `ResolvePlanSkillsRequest`. */
-export interface ResolvePlanSkillsApplication extends IdRef<number> {
+interface ResolvePlanSkillsApplication extends IdRef<number> {
   /**
    * The target profile a run picks for this application: a profile of one of
    * its archetypes (`ApplicationMigrationView.migrationPaths`). Absent: the
@@ -465,7 +464,7 @@ export interface SkillPlansResponse {
   plans: SkillPlan[];
 }
 
-export interface PlanApplicationImpact {
+interface PlanApplicationImpact {
   matching: number;
   /**
    * Server-derived: the applications counted in `matching`, in name order.
@@ -538,33 +537,25 @@ export interface ConfigurationCheck {
 export type ApplicationPreflightStatus = "ready" | "blocked" | "reviewRequired";
 
 /**
- * Run phase. `AwaitingApproval` is a prototype simplification: the controller
- * phase is only Pending, Running, Succeeded or Failed and a pending approval is
- * an ACP permission request on the running stage (see backend-integration map).
+ * The status of a run, a stage run or an agent run: the controller phase, or
+ * `AwaitingApproval` while a stage waits for a decision. The controller has
+ * no such phase (a pending approval is an ACP permission request on the
+ * running stage, see the backend integration map), so it is a domain status
+ * the adapters derive; read it through `isAwaitingDecision`.
  */
-export type ControllerRunPhase =
-  | "Pending"
-  | "Running"
-  | "Succeeded"
-  | "Failed"
-  | "AwaitingApproval";
+export type RunStatus = AgentRunPhase | "AwaitingApproval";
 
-export const TERMINAL_RUN_PHASES: readonly ControllerRunPhase[] = [
-  "Succeeded",
-  "Failed",
-];
-
-export type HumanInterventionState = "none" | "actionRequired";
+type HumanInterventionState = "none" | "actionRequired";
 
 export interface ApplicationMigrationStageExecution {
   stageName: string;
-  phase: ControllerRunPhase;
+  phase: RunStatus;
   summary?: string;
   evidence?: string[];
   completedAt?: string;
 }
 
-export interface ApplicationMigrationAction {
+interface ApplicationMigrationAction {
   title: string;
   description: string;
   risk: "low" | "medium" | "high";
@@ -583,15 +574,6 @@ export interface ApplicationMigrationCommit {
    */
   application?: HubRef;
 }
-
-/** A commit belongs to an application when it names it or names none. */
-export const isCommitOf = (
-  commit: ApplicationMigrationCommit,
-  applicationId: number | undefined
-) =>
-  commit.application == null ||
-  applicationId == null ||
-  commit.application.id === applicationId;
 
 export interface ApplicationMigrationResult {
   repositoryName: string;
@@ -654,6 +636,14 @@ export interface ApplicationMigrationPath extends MigrationPath {
   plan?: EntityRef;
 }
 
+/** The migration plan a dialog opened from that plan runs. */
+export interface PreflightFixedPlan {
+  id: EntityId;
+  name: string;
+  /** Shown in the description when the plan has one. */
+  targetProfile?: string;
+}
+
 export interface ApplicationMigrationView {
   /** At least one of the application's migration paths has a plan. */
   configured: boolean;
@@ -683,7 +673,7 @@ export interface ApplicationMigrationView {
   migrationPaths?: ApplicationMigrationPath[];
   preflight?: ApplicationPreflightStatus;
   preflightReason?: string;
-  runPhase?: ControllerRunPhase;
+  runPhase?: RunStatus;
   currentStage?: string;
   intervention: HumanInterventionState;
   action?: ApplicationMigrationAction;
@@ -721,7 +711,7 @@ export interface StageRun {
   instructions: string;
   requiresApproval: boolean;
   order: number;
-  status: ControllerRunPhase;
+  status: RunStatus;
   startedAt?: string;
   completedAt?: string;
   approvedAt?: string;
@@ -736,7 +726,7 @@ export interface PlanRun {
   planId: EntityId;
   planName: string;
   applications: HubRef[];
-  status: ControllerRunPhase;
+  status: RunStatus;
   targetBranch: string;
   startedAt: string;
   completedAt?: string;

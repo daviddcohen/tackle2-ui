@@ -16,6 +16,7 @@ import {
   EntityRef,
   ResolvePlanSkillsRequest,
   SkillsByStage,
+  planStagesInOrder,
 } from "@app/agentic";
 import { StageSkillsTable } from "@app/pages/agentic/components/stage-skills-table";
 import { skillStagesText } from "@app/pages/agentic/plans/plan-wizard/plan-skills-step";
@@ -90,12 +91,10 @@ export const useRunGroupSkills = (
       ownSkills != null || migrationPlan == null || group.isTargetProfileMissing
         ? undefined
         : {
-            stages: [...migrationPlan.stages]
-              .sort((a, b) => a.order - b.order)
-              .map((stage) => ({
-                agent: { id: stage.agent.id },
-                name: stage.name,
-              })),
+            stages: planStagesInOrder(migrationPlan).map((stage) => ({
+              agent: { id: stage.agent.id },
+              name: stage.name,
+            })),
             excludedSkills: (migrationPlan.excludedSkills ?? []).map(
               (skill) => ({ id: skill.id })
             ),

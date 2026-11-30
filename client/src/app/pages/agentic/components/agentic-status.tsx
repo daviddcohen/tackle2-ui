@@ -19,7 +19,7 @@ import {
   ApplicationPreflightStatus,
   ConfigurationCheck,
   ConfigurationCheckStatus,
-  ControllerRunPhase,
+  RunStatus as RunStatusValue,
   VerificationStatus,
 } from "@app/agentic";
 import { IconedStatus } from "@app/components/Icons/IconedStatus";
@@ -69,7 +69,7 @@ const actionRequired: StatusPresentation = {
 };
 
 export const statusPresentation: {
-  run: Record<ControllerRunPhase, StatusPresentation>;
+  run: Record<RunStatusValue, StatusPresentation>;
   migration: Record<ApplicationMigrationDisplayStatus, StatusPresentation>;
   verification: Record<VerificationStatus, StatusPresentation>;
   configuration: Record<
@@ -235,7 +235,7 @@ const PresentedStatus: React.FC<
 
 /** Run, stage and agent test run status (5.1). */
 export const RunStatus: React.FC<
-  AgenticStatusProps & { status: ControllerRunPhase }
+  AgenticStatusProps & { status: RunStatusValue }
 > = ({ status, ...props }) => (
   <PresentedStatus
     presentation={statusPresentation.run[status]}

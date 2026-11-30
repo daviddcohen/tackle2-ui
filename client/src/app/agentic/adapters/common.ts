@@ -1,6 +1,8 @@
 import type { EnvVar, ObjectMeta } from "@app/api/agentic/contract";
 import {
   APPLICATION_LABEL,
+  MANAGED_BY_LABEL,
+  OPERATOR_DEFAULTS_MANAGER,
   runHubCoordinates,
 } from "@app/api/agentic/contract";
 
@@ -111,3 +113,16 @@ export const assertNotRenamed = (id: EntityId, requestedName: string) => {
     throw new RenameNotSupportedError(id, requestedName);
   }
 };
+
+/**
+ * True for the operator's curated default content. The operator owns these
+ * objects and reverts any change on its next reconcile, so the UI offers no
+ * edit or delete for them: users create their own instead.
+ */
+export function isOperatorManaged(resource: {
+  metadata: { labels?: Record<string, string> };
+}): boolean {
+  return (
+    resource.metadata.labels?.[MANAGED_BY_LABEL] === OPERATOR_DEFAULTS_MANAGER
+  );
+}

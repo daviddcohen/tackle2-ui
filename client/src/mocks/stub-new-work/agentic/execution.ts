@@ -24,13 +24,13 @@
 import {
   ApplicationMigrationStageExecution,
   ApplicationMigrationView,
-  ControllerRunPhase,
   EntityId,
   EntityRef,
   HubRef,
   PlanRun,
   PlanRunTargetProfile,
   PlanStage,
+  RunStatus,
   StageMessage,
   StageRun,
   StartApplicationMigrationsResponse,
@@ -1569,7 +1569,7 @@ export const resolveApplicationRequest = (
 };
 
 /** Test helper: the phase of every run in the current world. */
-export const runPhases = (): Record<EntityId, ControllerRunPhase> =>
+export const runPhases = (): Record<EntityId, RunStatus> =>
   Object.fromEntries(
     records().map((record) => [record.run.id, record.run.status])
   );

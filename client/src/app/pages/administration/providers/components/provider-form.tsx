@@ -27,7 +27,7 @@ import {
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import {
   useCreateProviderMutation,
-  useFetchGateways,
+  useFetchModels,
   useFetchProviders,
   useUpdateProviderMutation,
 } from "@app/queries/agentic";
@@ -73,10 +73,10 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
   // The in-use sentence counts models only once they are known: a
   // skeleton while they load, a usage-unchecked sentence if they fail.
   const {
-    gateways: models,
+    models,
     isSuccess: isModelsLoaded,
     fetchError: modelsError,
-  } = useFetchGateways();
+  } = useFetchModels();
   const usedByCount =
     provider != null && isModelsLoaded
       ? models.filter((model) => model.provider.id === provider.id).length

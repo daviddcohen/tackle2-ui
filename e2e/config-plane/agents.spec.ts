@@ -435,7 +435,7 @@ test.describe("Agent detail", () => {
     await expect(del).toHaveAttribute("aria-disabled", "true");
   });
 
-  // Regression guard: agent-detail.tsx renders the Actions dropdown without a useHasSomeScopes(agentsWriteScopes) check
+  // Regression guard: agent-detail.tsx renders the Actions dropdown without a useHasSomeScopes(agenticAgentsWriteScopes) check
   test("migrator gets only Test agent, no Edit/Delete, on the detail page", async ({
     page,
   }) => {

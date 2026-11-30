@@ -4,7 +4,7 @@ import { useLocation } from "react-router-dom";
 import { Button, Content, PageSection } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
-import { ControllerRunPhase, PlanRun } from "@app/agentic";
+import { PlanRun, RunStatus, runArchetypes } from "@app/agentic";
 import { Archetype } from "@app/api/models";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
@@ -18,8 +18,7 @@ import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { useFetchPlanRuns } from "@app/queries/agentic";
 import { useFetchArchetypes } from "@app/queries/archetypes";
-import { agenticWorkflowRunsWriteScopes } from "@app/scopes";
-import { runArchetypes } from "@app/utils/agentic";
+import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
 
 import { statusPresentation } from "../components/agentic-status";
 import { PlanRunsTable } from "../components/plan-runs-table";
@@ -30,7 +29,7 @@ import {
 } from "./plan-runs-paths";
 
 /** Status filter options: the runs that need a person first. */
-const runStatusFilterOrder: ControllerRunPhase[] = [
+const runStatusFilterOrder: RunStatus[] = [
   "AwaitingApproval",
   "Failed",
   "Running",
@@ -92,7 +91,7 @@ const PlanRunsPage: React.FC = () => {
   const { breadcrumbs, to } = useBreadcrumbs(t("sidebar.planRuns"), []);
   // Runs are started from the application inventory, so the empty list
   // points there; without the scope to run a plan it only says what appears.
-  const canRunPlans = useHasSomeScopes(agenticWorkflowRunsWriteScopes);
+  const canRunPlans = useHasSomeScopes(agenticWorkflowRunsCreateScopes);
   const inventoryLink = useLinkComponent(DevPaths.applications);
 
   const { search } = useLocation();

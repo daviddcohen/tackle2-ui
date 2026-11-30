@@ -426,7 +426,7 @@ test.describe("Skill detail", () => {
     ).toBeVisible();
   });
 
-  // Regression guard: skill-detail.tsx renders Actions without a skillsWriteScopes check
+  // Regression guard: skill-detail.tsx renders Actions without an agenticSkillsWriteScopes check
   test("migrator gets no Edit/Delete actions on skill detail", async ({
     page,
   }) => {
@@ -526,7 +526,7 @@ test.describe("Skill collections", () => {
     ).toBeDisabled();
   });
 
-  // Regression guard: skill-collection-detail.tsx renders Actions without a skillCollectionsWriteScopes check
+  // Regression guard: skill-collection-detail.tsx renders Actions without an agenticSkillCollectionsWriteScopes check
   test("migrator gets no Edit/Delete actions on collection detail", async ({
     page,
   }) => {

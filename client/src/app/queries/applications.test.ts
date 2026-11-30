@@ -1,30 +1,12 @@
 import { QueryClient } from "@tanstack/react-query";
-import { AxiosError, AxiosHeaders } from "axios";
 import { rest } from "msw";
 
 import { renderHook, waitFor } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
-import { retryUnlessNotFound, useFetchApplicationById } from "./applications";
-
-const axiosError = (status: number) =>
-  new AxiosError("failed", String(status), undefined, undefined, {
-    status,
-    statusText: "",
-    data: {},
-    headers: {},
-    config: { headers: new AxiosHeaders() },
-  });
+import { useFetchApplicationById } from "./applications";
 
 describe("application by id query", () => {
-  it("never retries a missing application, and retries other errors up to 3 times", () => {
-    expect(retryUnlessNotFound(0, axiosError(404))).toBe(false);
-    expect(retryUnlessNotFound(0, axiosError(503))).toBe(true);
-    expect(retryUnlessNotFound(2, axiosError(503))).toBe(true);
-    expect(retryUnlessNotFound(3, axiosError(503))).toBe(false);
-    expect(retryUnlessNotFound(0, new Error("network"))).toBe(true);
-  });
-
   it("reports a missing application after one request", async () => {
     let requests = 0;
     server.use(

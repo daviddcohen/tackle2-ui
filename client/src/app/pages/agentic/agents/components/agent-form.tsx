@@ -45,7 +45,7 @@ import {
 import {
   useCreateAgentMutation,
   useFetchAgents,
-  useFetchGateways,
+  useFetchModels,
   useFetchSkillCollections,
   useFetchSkills,
   useUpdateAgentMutation,
@@ -127,10 +127,10 @@ export const AgentForm: React.FC<AgentFormProps> = ({
 
   const { agents } = useFetchAgents();
   const {
-    gateways,
+    models,
     isSuccess: hasGateways,
-    fetchError: gatewaysError,
-  } = useFetchGateways();
+    fetchError: modelsError,
+  } = useFetchModels();
   const canViewModels = useHasSomeScopes(adminViewScopes);
   const { skills: availableSkills } = useFetchSkills();
   const { skillCollections: availableSkillCollections } =
@@ -180,7 +180,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({
   const isSaving = isCreating || isUpdating;
 
   // Verified Models, plus the Agent's current Model so an edit never loses it.
-  const usableGateways = gateways.filter(
+  const usableGateways = models.filter(
     (gateway) =>
       gateway.verificationStatus === "verified" ||
       gateway.id === agent?.model.id
@@ -201,8 +201,8 @@ export const AgentForm: React.FC<AgentFormProps> = ({
   // Nothing to choose until a model is verified; never while loading.
   const hasNoUsableModel = hasGateways && usableGateways.length === 0;
   // A failed read is not "no verified models": it says so instead.
-  const isGatewayUnavailable = gatewaysError != null && gateways.length === 0;
-  const defaultGateway = gateways.find(
+  const isGatewayUnavailable = modelsError != null && models.length === 0;
+  const defaultGateway = models.find(
     (gateway) =>
       gateway.isOrganizationDefault && gateway.verificationStatus === "verified"
   );
@@ -304,7 +304,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     name: "skillCollections",
   });
   const selectedModel = useWatch({ control, name: "model" });
-  const selectedGateway = gateways.find(
+  const selectedGateway = models.find(
     (gateway) => gateway.id === selectedModel
   );
   const isSelectedModelUnverified =

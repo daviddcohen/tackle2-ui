@@ -5,7 +5,7 @@
  * Numbers use `Intl` in English, like `formatDate`: compact token counts keep
  * three significant digits ("121K", "1.29M", "48.2K").
  */
-import { AgentRunUsage, ControllerRunPhase } from "@app/agentic";
+import { AgentRunUsage, RunStatus } from "@app/agentic";
 
 const LOCALE = "en";
 
@@ -73,10 +73,8 @@ const CONTEXT_NEARLY_FULL_PERCENT = 95;
  * required" and "Failed" status icons, which would contradict a Running
  * status, and a finished stage's context is not actionable.
  */
-export const isContextNearlyFull = (
-  percent: number,
-  phase: ControllerRunPhase
-) => phase === "Running" && percent >= CONTEXT_NEARLY_FULL_PERCENT;
+export const isContextNearlyFull = (percent: number, phase: RunStatus) =>
+  phase === "Running" && percent >= CONTEXT_NEARLY_FULL_PERCENT;
 
 /**
  * The run has reported a usage reading: context, tokens, turns, compactions

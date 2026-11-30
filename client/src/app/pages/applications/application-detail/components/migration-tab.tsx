@@ -24,6 +24,8 @@ import {
   StageRun,
   UNCONFIGURED_MIGRATION,
   getMigrationDisplayStatus,
+  getStageAttention,
+  isPreflightReady,
 } from "@app/agentic";
 import { Ref } from "@app/api/models";
 import { useHasSomeScopes } from "@app/auth";
@@ -48,30 +50,27 @@ import {
 } from "@app/pages/agentic/components/detail-section";
 import { useRunMigrationPlanLauncher } from "@app/pages/agentic/components/run-migration-plan-launcher";
 import { linkToPath } from "@app/pages/agentic/components/skill-origin";
-import {
-  StageAttentionAlert,
-  getStageAttention,
-} from "@app/pages/agentic/components/stage-attention-alert";
+import { StageAttentionAlert } from "@app/pages/agentic/components/stage-attention-alert";
 import { StageRunsTable } from "@app/pages/agentic/components/stage-runs-table";
+import { planRunPath } from "@app/pages/agentic/paths";
 import {
   archetypePath,
   targetProfilePath,
   targetProfilesPath,
-} from "@app/pages/agentic/entity-paths";
+} from "@app/pages/archetypes/paths";
 import {
   useFetchApplicationMigrations,
   useFetchPlanRun,
   useFetchPlanRuns,
   useResolveApplicationMigrationRequestMutation,
 } from "@app/queries/agentic";
-import { agenticWorkflowRunsWriteScopes } from "@app/scopes";
+import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
 import {
   formatTableDate,
   getAxiosErrorMessage,
   universalComparator,
 } from "@app/utils/utils";
 
-import { planRunPath } from "../../components/agentic-migration/paths";
 import { DecoratedApplication } from "../../useDecoratedApplications";
 
 interface MigrationTabProps {
@@ -94,7 +93,7 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
   const { t } = useTranslation();
   const location = useLocation();
   const { pushNotification } = React.useContext(NotificationsContext);
-  const canManageRun = useHasSomeScopes(agenticWorkflowRunsWriteScopes);
+  const canManageRun = useHasSomeScopes(agenticWorkflowRunsCreateScopes);
   const linkTo = (pathname: string, search = "") =>
     breadcrumbTo(pathname, search, linkCrumbs);
 
@@ -261,9 +260,7 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
         onRunMigrationPlan={runMigrationPlan.open}
         failureDetails={failedStage}
         restartBlockedReason={
-          migration.preflight != null && migration.preflight !== "ready"
-            ? migration.preflightReason
-            : undefined
+          !isPreflightReady(migration) ? migration.preflightReason : undefined
         }
         planRunTo={linkTo(planRunPath(planRun.id))}
       />

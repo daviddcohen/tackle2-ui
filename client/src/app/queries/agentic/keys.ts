@@ -1,0 +1,107 @@
+import { QueryClient } from "@tanstack/react-query";
+
+import { EntityId } from "@app/agentic";
+
+const AGENTIC_QUERY_ROOT = "agentic";
+
+export type AgenticQueryGroup =
+  | "skills"
+  | "skillCollections"
+  | "models"
+  | "providers"
+  | "availableModels"
+  | "agents"
+  | "agentTestRuns"
+  | "plans"
+  | "planSkills"
+  | "skillPlans"
+  | "planRuns"
+  | "applicationMigrations"
+  /** Stage agent runs: summaries, AgentRun resources, transcripts, logs. */
+  | "agentRunObservability";
+
+export const agenticKeys = {
+  all: [AGENTIC_QUERY_ROOT] as const,
+  group: (group: AgenticQueryGroup) => [AGENTIC_QUERY_ROOT, group] as const,
+  list: (group: AgenticQueryGroup, params?: unknown) =>
+    [AGENTIC_QUERY_ROOT, group, "list", params ?? null] as const,
+  detail: (group: AgenticQueryGroup, id: EntityId) =>
+    [AGENTIC_QUERY_ROOT, group, "detail", id] as const,
+};
+
+// ---------------------------------------------------------------------------
+// Invalidation matrix
+// ---------------------------------------------------------------------------
+
+/**
+ * For every write: the query groups whose server data the write can change
+ * (directly, through server-maintained relationships, or through name
+ * cascades on rename).
+ */
+export const MUTATION_EFFECTS = {
+  skill: [
+    "skills",
+    "skillCollections",
+    "agents",
+    "plans",
+    "planSkills",
+    "skillPlans",
+    "planRuns",
+    "applicationMigrations",
+  ],
+  skillCollection: [
+    "skillCollections",
+    "skills",
+    "agents",
+    "planSkills",
+    "skillPlans",
+    "applicationMigrations",
+  ],
+  model: ["models", "agents", "plans"],
+  provider: ["providers", "availableModels", "models"],
+  agent: [
+    "agents",
+    "skills",
+    "skillCollections",
+    "plans",
+    "planSkills",
+    "skillPlans",
+    "planRuns",
+    "agentTestRuns",
+    "applicationMigrations",
+  ],
+  agentTestRun: ["agentTestRuns"],
+  plan: [
+    "plans",
+    "planSkills",
+    "skillPlans",
+    "planRuns",
+    "applicationMigrations",
+  ],
+  startMigrations: [
+    "applicationMigrations",
+    "planRuns",
+    "plans",
+    "agentRunObservability",
+  ],
+  /**
+   * A Hub target profile created, renamed or deleted (an archetype write):
+   * plans derive their `migrationPaths` and application counts from target
+   * profiles, application views list every profile, and previews resolve
+   * the skills of the profiles a plan uses.
+   */
+  targetProfile: ["plans", "planSkills", "skillPlans", "applicationMigrations"],
+  runDecision: ["planRuns", "applicationMigrations", "agentRunObservability"],
+} as const satisfies Record<string, readonly AgenticQueryGroup[]>;
+
+export type AgenticMutationKind = keyof typeof MUTATION_EFFECTS;
+
+export const invalidateAgentic = (
+  queryClient: QueryClient,
+  kind: AgenticMutationKind
+) =>
+  Promise.all(
+    MUTATION_EFFECTS[kind].map((group) =>
+      queryClient.invalidateQueries({ queryKey: agenticKeys.group(group) })
+    )
+  );

@@ -40,12 +40,12 @@ import {
   deserializeFilterUrlParams,
   useLocalTableControls,
 } from "@app/hooks/table-controls";
+import { useEntityBreadcrumbs } from "@app/hooks/useEntityBreadcrumbs";
 import {
   ManageSkillsModal,
   ManageSkillsTarget,
   useCanManageSkills,
 } from "@app/pages/agentic/components/manage-skills-modal";
-import { useEntityBreadcrumbs } from "@app/pages/agentic/useEntityBreadcrumbs";
 import { useFetchArchetypes } from "@app/queries/archetypes";
 import {
   archetypesWriteScopes,
