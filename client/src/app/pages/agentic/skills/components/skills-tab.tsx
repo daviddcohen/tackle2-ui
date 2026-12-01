@@ -40,7 +40,7 @@ import {
 } from "@app/components/TableControls";
 import {
   deleteActionProps,
-  managedActionProps,
+  disabledActionProps,
 } from "@app/components/action-props";
 import { AgenticFetchError } from "@app/components/agentic-fetch-error";
 import { useLocalTableControls } from "@app/hooks/table-controls";
@@ -50,12 +50,16 @@ import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteSkillMutation,
+  useFetchAgentSkillUses,
   useFetchSkillCollections,
   useFetchSkills,
 } from "@app/queries/agentic";
 import { agenticSkillsWriteScopes } from "@app/scopes";
 
-import { useSkillDeleteBlockedReason } from "../skill-usage";
+import {
+  useSkillDeleteBlockedReason,
+  useSkillReadOnlyReason,
+} from "../skill-usage";
 import { SkillUsageSummary } from "../skill-usage-summary";
 
 import { ImportSkillModal } from "./import-skill-modal";
@@ -69,6 +73,7 @@ export const SkillsTab: React.FC = () => {
   const { to } = useBreadcrumbs(t("sidebar.skills"), []);
   const canManageSkills = useHasSomeScopes(agenticSkillsWriteScopes);
   const skillDeleteBlockedReason = useSkillDeleteBlockedReason();
+  const skillReadOnlyReason = useSkillReadOnlyReason();
 
   const { skills, isFetching, fetchError, refetch } = useFetchSkills();
   const {
@@ -81,6 +86,8 @@ export const SkillsTab: React.FC = () => {
     isLoadingCollections || collectionsError != null
       ? undefined
       : skillCollections;
+  // Agents the Agents list leaves out block a delete too.
+  const { agentSkillUses } = useFetchAgentSkillUses();
 
   const [formModalState, setFormModalState, formKey] = useFormModalState<
     "create" | Skill
@@ -174,8 +181,6 @@ export const SkillsTab: React.FC = () => {
       {t("agentic.skill.create")}
     </Button>
   );
-
-  const managedTooltip = t("agentic.common.managedByKonveyor");
 
   return (
     <PageSection hasBodyWrapper={false}>
@@ -296,9 +301,14 @@ export const SkillsTab: React.FC = () => {
             >
               <Tbody>
                 {currentPageItems.map((skill, rowIndex) => {
+                  const readOnlyReason = skillReadOnlyReason(
+                    skill,
+                    skillCollections
+                  );
                   const deleteBlockedReason = skillDeleteBlockedReason(
                     skill,
-                    knownCollections
+                    knownCollections,
+                    agentSkillUses
                   );
                   return (
                     <Tr key={skill.id} {...getTrProps({ item: skill })}>
@@ -365,9 +375,8 @@ export const SkillsTab: React.FC = () => {
                                 {
                                   title: t("actions.edit"),
                                   onClick: () => setFormModalState(skill),
-                                  ...managedActionProps(
-                                    skill.operatorManaged,
-                                    managedTooltip,
+                                  ...disabledActionProps(
+                                    readOnlyReason,
                                     undefined,
                                     `skills-table-row-${skill.id}-edit`
                                   ),
@@ -377,9 +386,7 @@ export const SkillsTab: React.FC = () => {
                                   title: t("actions.delete"),
                                   onClick: () => requestDelete(skill),
                                   ...deleteActionProps(
-                                    skill.operatorManaged
-                                      ? managedTooltip
-                                      : deleteBlockedReason,
+                                    readOnlyReason ?? deleteBlockedReason,
                                     `skills-table-row-${skill.id}-delete`
                                   ),
                                 },

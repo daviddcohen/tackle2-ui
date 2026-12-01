@@ -296,6 +296,63 @@ describe("SkillsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the skills an image collection generates, and that collection, read-only", async () => {
+    useEndpoints({
+      skillList: [
+        {
+          id: "bundle-plan",
+          name: "bundle-plan",
+          description: "",
+          sourceType: "oci",
+          associations: [],
+          generatedBy: "bundle",
+        },
+      ],
+      collectionList: [
+        {
+          id: "bundle",
+          name: "Konveyor bundle",
+          description: "",
+          skills: [{ id: "bundle-plan", name: "bundle-plan" }],
+          image: "quay.io/konveyor/skills:latest",
+        },
+      ],
+    });
+    renderAt();
+    const user = userEvent.setup();
+
+    const generated = await rowOf("bundle-plan");
+    await user.click(
+      within(generated).getByRole("button", { name: "Kebab toggle" })
+    );
+    const reason =
+      "Generated from the image of skill collection Konveyor bundle, which overwrites it on every read of the image and deletes it with the collection.";
+    await waitFor(() =>
+      expect(
+        screen.getByRole("menuitem", { name: "Edit" })
+      ).toHaveAccessibleDescription(reason)
+    );
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Delete" })
+    ).toHaveAccessibleDescription(reason);
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("tab", { name: "Skill collections" }));
+    const bundle = await rowOf("Konveyor bundle");
+    await user.click(
+      within(bundle).getByRole("button", { name: "Kebab toggle" })
+    );
+    const edit = await screen.findByRole("menuitem", { name: "Edit" });
+    expect(edit).toHaveAttribute("aria-disabled", "true");
+    expect(edit).toHaveAccessibleDescription(
+      "Its skills come from the image quay.io/konveyor/skills:latest and cannot be changed here."
+    );
+  });
+
   it.each([
     { tab: "skills", search: "", name: "API compatibility checklist" },
     {
@@ -338,6 +395,52 @@ describe("SkillsPage", () => {
       })
     ).toHaveAttribute("href", "/skills/2");
     expect(await within(single).findByText("None")).toBeInTheDocument();
+  });
+
+  it("counts the entries a collection names by repository or image", async () => {
+    useEndpoints({
+      collectionList: [
+        {
+          id: "3",
+          name: "GitOps pack",
+          description: "",
+          skills: [{ id: "2", name: "Jakarta EE namespace migration" }],
+          sourceEntries: [
+            {
+              name: "rules",
+              sourceType: "git",
+              location: "https://github.com/org/skills",
+            },
+          ],
+        },
+        {
+          id: "4",
+          name: "Image entry only",
+          description: "",
+          skills: [],
+          sourceEntries: [
+            {
+              name: "plan",
+              sourceType: "oci",
+              location: "quay.io/konveyor/skills:latest",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt("?tab=collections");
+
+    const gitops = await rowOf("GitOps pack");
+    expect(
+      within(gitops).getByRole("link", { name: "2 skills" })
+    ).toHaveAttribute("href", "/skills/collections/3");
+    // One entry is its name, with no skill page to link to.
+    const imageOnly = await rowOf("Image entry only");
+    const skillsCell = imageOnly.querySelector(
+      '[data-label="Skills"]'
+    ) as HTMLElement;
+    expect(skillsCell).toHaveTextContent(/^plan$/);
+    expect(within(skillsCell).queryByRole("link")).toBeNull();
   });
 
   it("hides the collections' Description column without stored descriptions", async () => {

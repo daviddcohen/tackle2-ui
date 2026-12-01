@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
+import { rest } from "msw";
 
 import {
   Agent,
@@ -7,6 +8,7 @@ import {
   SkillCollection,
   SkillCollectionRequest,
 } from "@app/agentic";
+import { HUB_AGENTIC_PATHS } from "@app/api/rest/agentic/paths";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { agenticKeys } from "@app/queries/agentic";
 import {
@@ -230,6 +232,39 @@ describe("SkillCollectionForm", () => {
     );
   });
 
+  it("counts the agents the Agents list leaves out in the edit warning", async () => {
+    stubAgentic(server, {
+      agents: [{ id: "2", name: "Test Runner" }] as Agent[],
+    });
+    // The Hub's whole Agents list, unfiltered: gitops-agent has no managed
+    // label, so the Agents list does not show it, but the edit reaches it.
+    server.use(
+      rest.get(`*${HUB_AGENTIC_PATHS.agents}`, (req, res, ctx) =>
+        req.url.searchParams.has("filter")
+          ? undefined
+          : res(
+              ctx.json([
+                {
+                  metadata: { name: "gitops-agent" },
+                  spec: { image: "agent", skillCollections: [{ ref: "1" }] },
+                },
+              ])
+            )
+      )
+    );
+    render(
+      <SkillCollectionModal
+        isOpen
+        formKey={1}
+        collection={collection}
+        onClose={jest.fn()}
+      />
+    );
+    expect(
+      await usageWarning("Used by 1 agent. Changes apply to it.")
+    ).toBeInTheDocument();
+  });
+
   it("has no warning on edit when no agent uses the collection", async () => {
     stubAgentic(server, {
       agents: [{ id: "2", name: "Test Runner" }] as Agent[],
@@ -300,6 +335,52 @@ describe("SkillCollectionForm", () => {
     await waitFor(() => expect(save).toBeDisabled());
     await user.type(descriptionInput(), " More.");
     await waitFor(() => expect(save).toBeEnabled());
+  });
+
+  it("saves with no skill selected while the collection has a repository or image entry", async () => {
+    const writes = recordAgenticWrites(server, "skillCollections", {
+      update: defaultReply,
+    });
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(
+      <SkillCollectionForm
+        collection={{
+          ...collection,
+          sourceEntries: [
+            {
+              name: "rules",
+              sourceType: "git",
+              location: "https://github.com/org/skills",
+            },
+          ],
+        }}
+        onClose={onClose}
+      />
+    );
+
+    expect(
+      screen.getByText(
+        "The collection also has rules, named by its repository or image. It is kept, and cannot be changed here."
+      )
+    ).toBeInTheDocument();
+    const skillsPicker = within(
+      screen.getByRole("button", { name: "Select skills" }).parentElement!
+    );
+    await user.click(
+      await skillsPicker.findByRole("button", {
+        name: "Remove Corporate coding standards",
+      })
+    );
+    const save = screen.getByRole("button", { name: "Save" });
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(screen.queryByText("Select at least one skill.")).toBeNull();
+    fireEvent.submit(document.getElementById("skill-collection-form")!);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.update).toEqual([
+      expect.objectContaining({ id: "1", skills: [] }),
+    ]);
   });
 
   it("hides the description and creates without one when descriptions are off", async () => {

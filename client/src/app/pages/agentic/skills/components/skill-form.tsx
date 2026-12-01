@@ -82,6 +82,13 @@ const SERVER_CHECKED_FIELDS = [
 /** The default first: absent means "skill" (the CRD default). */
 const LOAD_POLICIES: SkillLoadPolicy[] = ["skill", "rule"];
 
+/**
+ * The skill loader clones without credentials, so only an http or https URL
+ * of a public repository works: an ssh URL never does.
+ */
+const isPublicGitUrl = (url: string) =>
+  /^https?:\/\//i.test(url) && isValidGitUrl(url);
+
 /** The pickers of what the skill is attached to, one per scope. */
 export type SkillAttachmentField =
   | "agents"
@@ -226,7 +233,7 @@ export const SkillForm: React.FC<SkillFormProps> = ({
           .test(
             "git-url",
             t("agentic.skill.validation.repositoryUrl"),
-            (value) => value == null || isValidGitUrl(value.trim())
+            (value) => value == null || isPublicGitUrl(value.trim())
           ),
       otherwise: (schema) => schema.optional(),
     }),
@@ -262,8 +269,10 @@ export const SkillForm: React.FC<SkillFormProps> = ({
       sourceType: skill?.sourceType ?? "inline",
       content: skill?.content ?? "",
       repoUrl: skill?.repoUrl ?? "",
-      repoBranch: skill?.repoBranch || "main",
-      repoPath: skill?.repoPath || "/",
+      // As stored: an empty branch clones the repository's default branch.
+      repoBranch: skill?.repoBranch ?? "",
+      // Empty: the skill is at the root of its repository or image.
+      repoPath: skill?.repoPath ?? "",
       imageRef: skill?.imageRef ?? "",
       agents: idsOf("agent"),
       archetypes: idsOf("archetype"),
@@ -277,9 +286,10 @@ export const SkillForm: React.FC<SkillFormProps> = ({
   });
 
   // Membership is stored on each collection, so the field needs collection
-  // write access. The skill cannot leave a collection the operator
-  // reconciles, or one it is the only member of (a collection needs at least
-  // one skill).
+  // write access. The skill cannot join or leave a collection the operator
+  // reconciles or one whose skills come from an image, and cannot leave one
+  // it is the only entry of (a collection needs at least one; an entry that
+  // names a repository or image counts).
   const collections = useReverseMembershipField({
     holders: skillCollections,
     isLoading: isLoadingCollections,
@@ -292,17 +302,29 @@ export const SkillForm: React.FC<SkillFormProps> = ({
     lockOf: (collection) =>
       collection.operatorManaged
         ? "managedByKonveyor"
-        : skill != null &&
-            collection.skills.length === 1 &&
-            collection.skills[0].id === skill.id
-          ? "onlySkill"
-          : undefined,
+        : collection.image != null
+          ? "fromImage"
+          : skill != null &&
+              collection.skills.length === 1 &&
+              collection.skills[0].id === skill.id &&
+              (collection.sourceEntries ?? []).length === 0
+            ? "onlySkill"
+            : undefined,
     locks: [
       {
         id: "managedByKonveyor",
         description: t("agentic.common.managedByKonveyor"),
         helper: (names) =>
           t("agentic.skill.skillCollectionsLocked.managedByKonveyor", {
+            count: names.length,
+            names,
+          }),
+      },
+      {
+        id: "fromImage",
+        description: t("agentic.skill.collectionFromImage"),
+        helper: (names) =>
+          t("agentic.skill.skillCollectionsLocked.fromImage", {
             count: names.length,
             names,
           }),
@@ -329,6 +351,18 @@ export const SkillForm: React.FC<SkillFormProps> = ({
   React.useEffect(() => {
     if (getFieldState("name").isTouched) void trigger("name");
   }, [watchedContent, watchedSourceType, getFieldState, trigger]);
+
+  // A stored URL the loader cannot clone (an ssh one) shows why Save is off
+  // as soon as the form opens.
+  const storedRepoUrl = skill?.sourceType === "git" ? skill.repoUrl : undefined;
+  React.useEffect(() => {
+    if (storedRepoUrl && !isPublicGitUrl(storedRepoUrl.trim())) {
+      setValue("repoUrl", storedRepoUrl, {
+        shouldTouch: true,
+        shouldValidate: true,
+      });
+    }
+  }, [storedRepoUrl, setValue]);
 
   const selectedLoadPolicy = useWatch({ control, name: "loadPolicy" });
   const selectedCollections = useWatch({ control, name: "skillCollections" });
@@ -409,10 +443,11 @@ export const SkillForm: React.FC<SkillFormProps> = ({
       sourceType,
       content: sourceType === "inline" ? values.content.trim() : undefined,
       repoUrl: sourceType === "git" ? values.repoUrl.trim() : undefined,
-      repoBranch:
-        sourceType === "git" ? values.repoBranch.trim() || "main" : undefined,
+      repoBranch: sourceType === "git" ? values.repoBranch.trim() : undefined,
       repoPath:
-        sourceType === "git" ? values.repoPath.trim() || "/" : undefined,
+        sourceType === "git" || sourceType === "oci"
+          ? values.repoPath.trim()
+          : undefined,
       imageRef: sourceType === "oci" ? values.imageRef.trim() : undefined,
       // Unknown attachments, or attachments without the agents, are left as
       // they are.

@@ -38,6 +38,7 @@ import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteSkillMutation,
+  useFetchAgentSkillUses,
   useFetchAgents,
   useFetchSkillById,
   useFetchSkillCollections,
@@ -62,6 +63,7 @@ import { SkillModal } from "../components/skill-modal";
 import {
   getCollectionsContainingSkill,
   useSkillDeleteBlockedReason,
+  useSkillReadOnlyReason,
 } from "../skill-usage";
 import { SkillUsageSummary } from "../skill-usage-summary";
 
@@ -127,6 +129,7 @@ const SkillDetail: React.FC = () => {
   const { skillId = "" } = useParams<"skillId">();
   const navigate = useNavigate();
   const skillDeleteBlockedReason = useSkillDeleteBlockedReason();
+  const skillReadOnlyReason = useSkillReadOnlyReason();
   const canManageSkills = useHasSomeScopes(agenticSkillsWriteScopes);
   // The test modal adds this skill to the run; a Hub that cannot add skills
   // to a test run would run the agent without it.
@@ -152,6 +155,8 @@ const SkillDetail: React.FC = () => {
     isLoading: isLoadingPlans,
     fetchError: plansError,
   } = useFetchSkillPlans(capabilities.skillPlans ? skillId : undefined);
+  // Agents the Agents list leaves out block a delete too.
+  const { agentSkillUses } = useFetchAgentSkillUses();
 
   const [activeTab, setActiveTab] = useUrlTab<SkillDetailTab>(
     SKILL_DETAIL_TABS,
@@ -204,10 +209,12 @@ const SkillDetail: React.FC = () => {
     isLoadingCollections || collectionsError != null
       ? undefined
       : skillCollections;
-  const deleteBlockedReason = skillDeleteBlockedReason(skill, knownCollections);
-  const managedReason = skill.operatorManaged
-    ? t("agentic.common.managedByKonveyor")
-    : undefined;
+  const deleteBlockedReason = skillDeleteBlockedReason(
+    skill,
+    knownCollections,
+    agentSkillUses
+  );
+  const managedReason = skillReadOnlyReason(skill, knownCollections);
   const panelId = (tab: SkillDetailTab) => tabPanelId(TAB_PREFIX, tab);
 
   return (
@@ -388,6 +395,12 @@ const SkillFacts: React.FC<{
     <span className={textStyles.fontFamilyMonospace}>{value}</span>
   );
 
+  // The skill's directory in its repository or image; none at the root.
+  const pathFact: [string, React.ReactNode][] =
+    skill.repoPath && skill.repoPath !== "/"
+      ? [[t("agentic.skill.path"), monospace(skill.repoPath)]]
+      : [];
+
   const facts: [string, React.ReactNode][] = [
     [t("terms.source"), t(`agentic.skill.sourceTypes.${skill.sourceType}`)],
     [
@@ -413,9 +426,7 @@ const SkillFacts: React.FC<{
           ...(skill.repoBranch
             ? [[t("agentic.skill.branch"), monospace(skill.repoBranch)]]
             : []),
-          ...(skill.repoPath && skill.repoPath !== "/"
-            ? [[t("agentic.skill.path"), monospace(skill.repoPath)]]
-            : []),
+          ...pathFact,
         ] as [string, React.ReactNode][])
       : []),
     ...(skill.sourceType === "oci"
@@ -430,6 +441,7 @@ const SkillFacts: React.FC<{
               <EmptyTextMessage key="image" message={t("terms.none")} />
             ),
           ],
+          ...pathFact,
         ] as [string, React.ReactNode][])
       : []),
     [

@@ -626,8 +626,20 @@ describe("SkillCard -> Skill", () => {
     expect(toSkill(imageCard)).toMatchObject({
       sourceType: "oci",
       imageRef: "quay.io/konveyor/skills:latest",
-      repoPath: undefined,
+      repoPath: "quarkus",
     });
+  });
+
+  it("marks the cards a collection generates from its image", () => {
+    const generated = toSkill({
+      ...imageCard,
+      metadata: {
+        name: "bundle-plan",
+        labels: { "konveyor.io/skillcollection": "bundle" },
+      },
+    });
+    expect(generated.generatedBy).toBe("bundle");
+    expect(toSkill(imageCard)).not.toHaveProperty("generatedBy");
   });
 
   it("maps spec.type to the load policy, absent as skill", () => {
@@ -698,18 +710,26 @@ describe("SkillCard -> Skill", () => {
     });
   });
 
-  it("keeps an image card's subPath and treats '/' as the repository root", () => {
+  it("writes an image card's directory to subPath and treats '/' as the root", () => {
+    const oci = {
+      name: "Quarkus",
+      description: "d",
+      sourceType: "oci" as const,
+      imageRef: "quay.io/konveyor/skills:2",
+    };
     expect(
-      toSkillCardSpec(
-        {
-          name: "Quarkus",
-          description: "d",
-          sourceType: "oci",
-          imageRef: "quay.io/konveyor/skills:2",
-        },
-        imageCard.spec
-      )
+      toSkillCardSpec({ ...oci, repoPath: "quarkus" }, imageCard.spec)
     ).toMatchObject({ image: "quay.io/konveyor/skills:2", subPath: "quarkus" });
+    expect(toSkillCardSpec({ ...oci, repoPath: "/plan/" })).toMatchObject({
+      image: "quay.io/konveyor/skills:2",
+      subPath: "plan",
+    });
+    // Cleared: the skill is at the image root.
+    expect(
+      toSkillCardSpec({ ...oci, repoPath: "" }, imageCard.spec)
+    ).not.toHaveProperty("subPath", expect.anything());
+    // A Git card's subPath does not carry over to an image.
+    expect(toSkillCardSpec(oci, gitCard.spec).subPath).toBeUndefined();
     expect(
       toSkillCardSpec({
         name: "Rules",
@@ -737,8 +757,88 @@ describe("SkillCollection", () => {
         { id: "ejb-to-cdi", name: "EJB to CDI conversion patterns" },
         { id: "quarkus-patterns-panache", name: "quarkus-patterns-panache" },
       ],
+      sourceEntries: [
+        {
+          name: "panache",
+          sourceType: "git",
+          location: "https://git.example.com/skills",
+        },
+      ],
       operatorManaged: false,
     });
+  });
+
+  it("lists image and source entries as members with no skill", () => {
+    const gitops: SkillCollection = {
+      metadata: { name: "gitops", generation: 2 },
+      spec: {
+        skills: [
+          { name: "plan", image: "quay.io/konveyor/skills:latest" },
+          { name: "rules", source: "https://github.com/org/skills" },
+        ],
+      },
+      status: {
+        conditions: [
+          {
+            type: "Ready",
+            status: "False",
+            reason: "SkillsNotReady",
+            message: 'SkillCard "x" is not Ready',
+            observedGeneration: 2,
+            lastTransitionTime: created,
+          },
+        ],
+      },
+    };
+    const mapped = toSkillCollection(gitops);
+    expect(mapped.skills).toEqual([]);
+    expect(mapped.sourceEntries).toEqual([
+      {
+        name: "plan",
+        sourceType: "oci",
+        location: "quay.io/konveyor/skills:latest",
+      },
+      {
+        name: "rules",
+        sourceType: "git",
+        location: "https://github.com/org/skills",
+      },
+    ]);
+    expect(mapped.readiness).toEqual({
+      ready: false,
+      message: 'SkillCard "x" is not Ready',
+    });
+  });
+
+  it("reads the image a collection enumerates", () => {
+    const bundle = toSkillCollection({
+      metadata: { name: "bundle" },
+      spec: { image: "quay.io/konveyor/skills:latest" },
+      status: { resolvedSkills: ["bundle-plan"] },
+    });
+    expect(bundle.image).toBe("quay.io/konveyor/skills:latest");
+    expect(bundle.skills).toEqual([{ id: "bundle-plan", name: "bundle-plan" }]);
+    expect(toSkillCollection(collection)).not.toHaveProperty("image");
+  });
+
+  it("reads a Ready collection as ready, and one with only cards as having no entries", () => {
+    const ready = toSkillCollection({
+      metadata: { name: "c" },
+      spec: { skills: [{ name: "a", skillCardRef: "a" }] },
+      status: {
+        conditions: [
+          {
+            type: "Ready",
+            status: "True",
+            reason: "AllSkillsResolved",
+            message: "",
+            lastTransitionTime: created,
+          },
+        ],
+      },
+    });
+    expect(ready.readiness).toEqual({ ready: true });
+    expect(ready).not.toHaveProperty("sourceEntries");
   });
 
   it("writes skillCardRef entries and keeps source entries", () => {

@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { Agent, Skill, SkillCollection, SkillPlan } from "@app/agentic";
+import { HUB_AGENTIC_PATHS } from "@app/api/rest/agentic/paths";
 import {
   AgenticFixtures,
   agenticError,
@@ -350,6 +351,27 @@ describe("SkillDetail, Details tab", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the image of an OCI skill and its directory in the image", async () => {
+    useEndpoints({
+      skill: {
+        ...inlineSkill,
+        sourceType: "oci",
+        content: undefined,
+        imageRef: "quay.io/konveyor/skills:latest",
+        repoPath: "javaee-to-quarkus",
+      },
+    });
+    renderPage();
+
+    await findTitle();
+    expect(screen.getByText("OCI image")).toBeInTheDocument();
+    expect(
+      screen.getByText("quay.io/konveyor/skills:latest")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Path")).toBeInTheDocument();
+    expect(screen.getByText("javaee-to-quarkus")).toBeInTheDocument();
+  });
+
   it("says None without usage and Unavailable when the server leaves it out", async () => {
     useEndpoints({
       skill: { ...inlineSkill, associations: [] },
@@ -411,6 +433,44 @@ describe("SkillDetail, Details tab", () => {
     ).toBeInTheDocument();
   });
 
+  it("disables Delete while an agent the Agents list leaves out uses the skill", async () => {
+    useEndpoints({
+      skill: { ...inlineSkill, associations: [] },
+      collections: [],
+    });
+    // The Hub's whole Agents list, unfiltered: gitops-agent has no managed
+    // label, and the Hub would delete the skill it names.
+    server.use(
+      rest.get(`*${HUB_AGENTIC_PATHS.agents}`, (req, res, ctx) =>
+        req.url.searchParams.has("filter")
+          ? undefined
+          : res(
+              ctx.json([
+                {
+                  metadata: { name: "gitops-agent" },
+                  spec: { image: "agent", skillCards: [{ ref: "1" }] },
+                },
+              ])
+            )
+      )
+    );
+    renderPage();
+    const user = userEvent.setup();
+
+    await findTitle();
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    const remove = screen.getByRole("menuitem", { name: "Delete" });
+    await waitFor(() =>
+      expect(remove).toHaveAttribute("aria-disabled", "true")
+    );
+    await user.hover(remove);
+    expect(
+      await screen.findByText(
+        "Used by gitops-agent, an agent created outside the Hub that the Agents list does not show. Remove the skill from it before deleting it."
+      )
+    ).toBeInTheDocument();
+  });
+
   it("disables Edit and Delete for an operator-managed skill", async () => {
     useEndpoints({
       skill: { ...inlineSkill, associations: [], operatorManaged: true },
@@ -428,6 +488,38 @@ describe("SkillDetail, Details tab", () => {
       "aria-disabled",
       "true"
     );
+  });
+
+  it("disables Edit and Delete for a skill a collection generates from its image", async () => {
+    useEndpoints({
+      skill: { ...inlineSkill, associations: [], generatedBy: "bundle" },
+      collections: [
+        {
+          id: "bundle",
+          name: "Konveyor bundle",
+          description: "",
+          skills: [{ id: "1", name: inlineSkill.name }],
+          image: "quay.io/konveyor/skills:latest",
+        },
+      ],
+    });
+    renderPage();
+    const user = userEvent.setup();
+
+    await findTitle();
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    const edit = screen.getByRole("menuitem", { name: "Edit" });
+    expect(edit).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
+    await user.hover(edit);
+    expect(
+      await screen.findByText(
+        "Generated from the image of skill collection Konveyor bundle, which overwrites it on every read of the image and deletes it with the collection."
+      )
+    ).toBeInTheDocument();
   });
 
   it("leaves for the list before the deleted skill could be read again", async () => {

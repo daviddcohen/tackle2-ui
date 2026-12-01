@@ -1,6 +1,7 @@
 import axios from "axios";
 
 import {
+  AgentSkillUse,
   EntityId,
   IdRef,
   SkillPlansResponse,
@@ -9,6 +10,7 @@ import {
 } from "../../../agentic";
 import {
   isOperatorManaged,
+  toAgentSkillUse,
   toDisplayName,
   toSkill,
   toSkillCardSpec,
@@ -35,6 +37,7 @@ import { FieldPaths, assertAllExist, hubCall } from "./errors";
 import {
   joinedList,
   readAgents,
+  readAllAgents,
   readSkillAttachments,
   readSkillCards,
 } from "./lists";
@@ -89,6 +92,15 @@ export const getSkillById = async (skillId: EntityId) => {
   ]);
   return toSkill(card, agents, attachments);
 };
+
+/**
+ * The skills and skill collections every Agent on the Hub names, managed or
+ * not (the list is read unfiltered): the delete checks of skills and
+ * collections. The Hub deletes a SkillCard or SkillCollection an Agent still
+ * names, and that Agent then stops being Ready.
+ */
+export const getAgentSkillUses = async (): Promise<AgentSkillUse[]> =>
+  (await hubCall(readAllAgents)).map(toAgentSkillUse);
 
 /**
  * The migration plans whose resolved skills include the Skill, with its
