@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { PlanRun, StageAgentRun, StageRun } from "@app/agentic";
+import { liveRequestKey } from "@app/queries/agentic";
 import {
   agenticError,
   recordAgenticWrites,
@@ -27,10 +28,17 @@ jest.mock("@app/auth", () => ({
 }));
 
 // The live sessions, as the stage page's hook sees them.
+type MockRequest = {
+  agentRun: string;
+  key: string;
+  id: string;
+  title?: string;
+};
 const mockSession = {
-  pending: undefined as
-    | { agentRun: string; key: string; id: string; title?: string }
-    | undefined,
+  /** The oldest request, when `requests` is not given. */
+  pending: undefined as MockRequest | undefined,
+  /** Every request, oldest first. */
+  requests: undefined as MockRequest[] | undefined,
   states: [] as {
     agentRun: string;
     problem?: "lost" | "denying" | "refused";
@@ -63,8 +71,14 @@ jest.mock("@app/queries/agentic", () => ({
     mockSession.calls.push(names);
     mockSession.onClosedElsewhere = options.onClosedElsewhere;
     mockSession.onApproved = options.onApproved;
+    const requests =
+      names.length === 0
+        ? []
+        : (mockSession.requests ??
+          (mockSession.pending != null ? [mockSession.pending] : []));
     return {
-      pending: names.length > 0 ? mockSession.pending : undefined,
+      pending: requests[0],
+      requests,
       approve: (key: string) => {
         mockSession.approve(key);
         return mockSession.isSent;
@@ -104,6 +118,7 @@ beforeEach(() => {
   stubAgentic(server, { planRuns: [planRun] });
   mockGrantedScopes.all = true;
   mockSession.pending = undefined;
+  mockSession.requests = undefined;
   mockSession.states = [];
   mockSession.isSent = true;
   mockSession.calls = [];
@@ -127,7 +142,7 @@ const lastCall = () => mockSession.calls[mockSession.calls.length - 1];
 /** A request of `agentRun`, as the sessions report it. */
 const pendingOf = (id: string, title?: string, run = agentRun.name) => ({
   agentRun: run,
-  key: `${run}/${id}`,
+  key: liveRequestKey(run, id),
   id,
   title,
 });
@@ -287,16 +302,21 @@ describe("useApproveStage", () => {
         notifications,
       });
       expect(result.current.permissionRequest).toEqual({
-        id: "run-2-stage-4/kperm-1",
+        id: liveRequestKey("run-2-stage-4", "kperm-1"),
         title: "shell · mvn verify",
         applicationName: undefined,
       });
 
       await act(() =>
-        result.current.approve?.(runningStage, "run-2-stage-4/kperm-1")
+        result.current.approve?.(
+          runningStage,
+          liveRequestKey("run-2-stage-4", "kperm-1")
+        )
       );
 
-      expect(mockSession.approve).toHaveBeenCalledWith("run-2-stage-4/kperm-1");
+      expect(mockSession.approve).toHaveBeenCalledWith(
+        liveRequestKey("run-2-stage-4", "kperm-1")
+      );
       expect(writes.approve ?? []).toEqual([]);
       // Approved only once the agent says the action runs.
       expect(notifications.pushNotification).not.toHaveBeenCalled();
@@ -318,10 +338,91 @@ describe("useApproveStage", () => {
         { notifications: createMockNotifications() }
       );
       expect(result.current.permissionRequest).toEqual({
-        id: "run-2-stage-4-app-2/kperm-1",
+        id: liveRequestKey("run-2-stage-4-app-2", "kperm-1"),
         title: "shell · mvn verify",
         applicationName: "Inventory Service",
         applicationId: 2,
+      });
+    });
+
+    it("counts the requests that wait while one shows, and moves to the next", () => {
+      mockSession.requests = [
+        pendingOf("kperm-1", "shell · mvn verify"),
+        pendingOf("kperm-2", "shell · git push"),
+        pendingOf("kperm-3", "shell · rm -rf target"),
+      ];
+      const { result, rerender } = renderHook(
+        () => useApproveStage("2", live),
+        { notifications: createMockNotifications() }
+      );
+      expect(result.current.permissionRequest).toMatchObject({
+        id: liveRequestKey("run-2-stage-4", "kperm-1"),
+        waiting: { count: 2 },
+      });
+      expect(
+        result.current.permissionRequest?.waiting?.applicationNames
+      ).toBeUndefined();
+
+      act(() => result.current.permissionRequest?.waiting?.onShowNext());
+      expect(result.current.permissionRequest).toMatchObject({
+        id: liveRequestKey("run-2-stage-4", "kperm-2"),
+        title: "shell · git push",
+        waiting: { count: 2 },
+      });
+      act(() => result.current.permissionRequest?.waiting?.onShowNext());
+      act(() => result.current.permissionRequest?.waiting?.onShowNext());
+      // After the last, the oldest again.
+      expect(result.current.permissionRequest?.id).toBe(
+        liveRequestKey("run-2-stage-4", "kperm-1")
+      );
+
+      // Once the shown request closes, the oldest shows; the last one left
+      // has nothing to wait behind it.
+      act(() => result.current.permissionRequest?.waiting?.onShowNext());
+      mockSession.requests = [
+        pendingOf("kperm-1", "shell · mvn verify"),
+        pendingOf("kperm-3", "shell · rm -rf target"),
+      ];
+      rerender();
+      expect(result.current.permissionRequest).toMatchObject({
+        id: liveRequestKey("run-2-stage-4", "kperm-1"),
+        waiting: { count: 1 },
+      });
+      mockSession.requests = [pendingOf("kperm-3", "shell · rm -rf target")];
+      rerender();
+      expect(result.current.permissionRequest?.id).toBe(
+        liveRequestKey("run-2-stage-4", "kperm-3")
+      );
+      expect(result.current.permissionRequest?.waiting).toBeUndefined();
+    });
+
+    it("names the applications whose requests wait in a run on several", () => {
+      const billingRun: StageAgentRun = {
+        ...agentRun,
+        name: "run-2-stage-4-app-3",
+        application: billing,
+      };
+      mockSession.requests = [
+        pendingOf("kperm-1", "shell · mvn verify", inventoryRun.name),
+        pendingOf("kperm-1", "shell · git push", billingRun.name),
+        pendingOf("kperm-2", "shell · mvn test", inventoryRun.name),
+        pendingOf("kperm-1", "shell · ls", customerRun.name),
+      ];
+      const { result } = renderHook(
+        () =>
+          useApproveStage("2", several(customerRun, inventoryRun, billingRun)),
+        { notifications: createMockNotifications() }
+      );
+      expect(result.current.permissionRequest).toMatchObject({
+        applicationName: "Inventory Service",
+        waiting: {
+          count: 3,
+          applicationNames: [
+            "Billing",
+            "Inventory Service",
+            "Customer Management",
+          ],
+        },
       });
     });
 
@@ -373,11 +474,14 @@ describe("useApproveStage", () => {
       });
 
       await act(() =>
-        result.current.approve?.(runningStage, "run-2-stage-4/kperm-1")
+        result.current.approve?.(
+          runningStage,
+          liveRequestKey("run-2-stage-4", "kperm-1")
+        )
       );
 
       expect(mockSession.approve.mock.calls).toEqual([
-        ["run-2-stage-4/kperm-1"],
+        [liveRequestKey("run-2-stage-4", "kperm-1")],
       ]);
     });
 
@@ -402,11 +506,14 @@ describe("useApproveStage", () => {
       });
 
       await act(() =>
-        result.current.approve?.(runningStage, "run-2-stage-4/kperm-1")
+        result.current.approve?.(
+          runningStage,
+          liveRequestKey("run-2-stage-4", "kperm-1")
+        )
       );
 
       expect(mockSession.approve.mock.calls).toEqual([
-        ["run-2-stage-4/kperm-1"],
+        [liveRequestKey("run-2-stage-4", "kperm-1")],
       ]);
 
       expect(notifications.pushNotification.mock.calls).toEqual([

@@ -40,20 +40,51 @@ export const hasPendingVerification = (
   items: { verificationStatus: string }[] | undefined
 ) => (items ?? []).some((item) => item.verificationStatus === "pending");
 
-type ReadinessHolder = { readiness?: Readiness; isEnumerating?: boolean };
+type ReadinessHolder = {
+  readiness?: Readiness;
+  isEnumerating?: boolean;
+  readinessPending?: string;
+};
+
+/**
+ * How long a spec whose readiness the controller has not reported yet is
+ * read again: long enough for a controller that is behind, bounded so a
+ * Hub whose controller is down is not read every few seconds forever.
+ */
+export const READINESS_PENDING_MS = 60000;
+
+/** When each pending spec (`readinessPending`) was first read. */
+const pendingSince = new Map<string, number>();
+
+const awaitsController = (key: string): boolean => {
+  const now = Date.now();
+  const since = pendingSince.get(key);
+  if (since == null || since > now) {
+    pendingSince.set(key, now);
+    return true;
+  }
+  return now - since < READINESS_PENDING_MS;
+};
 
 /**
  * Poll interval for objects that carry the Hub's Ready condition: fast while
  * one shown reads not Ready, or is still being read (an image collection),
  * because the controller turns it Ready by itself once what it waits on is
  * (a Model verified, a referenced object created), and a Start or Run that
- * it holds should then release without a reload.
+ * it holds should then release without a reload. Fast too while the
+ * controller has not reported on one's current spec (`readinessPending`,
+ * right after a create or an edit, when the read can beat it), for at most
+ * `READINESS_PENDING_MS`.
  */
 export const readinessPollInterval = (
   items: readonly (ReadinessHolder | undefined)[] | undefined
 ): number | false =>
   (items ?? []).some(
-    (item) => item?.readiness?.ready === false || item?.isEnumerating === true
+    (item) =>
+      item?.readiness?.ready === false ||
+      item?.isEnumerating === true ||
+      (item?.readinessPending != null &&
+        awaitsController(item.readinessPending))
   )
     ? POLL_FAST_MS
     : false;

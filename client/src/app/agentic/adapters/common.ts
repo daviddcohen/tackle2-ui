@@ -125,6 +125,41 @@ export const toReadiness = (
 };
 
 /**
+ * A key for the spec whose Ready condition (or `type`) the controller has
+ * not reported yet: its uid (or name) and `metadata.generation`, set while
+ * the condition is missing or was set for an older generation, as right
+ * after a create or an edit. Undefined once it reports, and for a resource
+ * with no generation.
+ */
+export const toReadinessPending = (
+  resource: {
+    metadata?: ObjectMeta;
+    status?: { conditions?: Condition[]; observedGeneration?: number };
+  },
+  type = READY_CONDITION
+): string | undefined => {
+  const generation = resource.metadata?.generation;
+  if (generation == null) return undefined;
+  const ready = resource.status?.conditions?.find(
+    (condition) => condition.type === type
+  );
+  const observed =
+    ready?.observedGeneration ?? resource.status?.observedGeneration;
+  if (ready != null && (observed == null || observed >= generation)) {
+    return undefined;
+  }
+  return `${resource.metadata?.uid ?? resource.metadata?.name ?? ""}@${generation}`;
+};
+
+/** `readinessPending` for a domain object, when `toReadinessPending` sets it. */
+export const withReadinessPending = (
+  resource: Parameters<typeof toReadinessPending>[0]
+): { readinessPending?: string } => {
+  const readinessPending = toReadinessPending(resource);
+  return readinessPending != null ? { readinessPending } : {};
+};
+
+/**
  * Display names by entity id. Agentic CRDs reference each other by
  * `metadata.name` only, so a mapper that needs a ref's display name (a Skill's
  * `spec.displayName`, a Hub application name) takes one of these. Without it

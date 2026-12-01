@@ -14,7 +14,10 @@ import {
 import { agenticAcpScopes } from "@app/scopes";
 import { getAxiosErrorMessage } from "@app/utils/utils";
 
-import { LiveSessionNotice } from "../../components/stage-attention-alert";
+import {
+  LiveSessionNotice,
+  WaitingLiveRequests,
+} from "../../components/stage-attention-alert";
 
 /** How often the page reads the agent runs while one starts, so it attaches soon after the agent listens. */
 const STARTING_POLL_MS = 1_000;
@@ -51,6 +54,8 @@ export interface StagePermissionRequest {
   applicationName?: string;
   /** In a run on several applications, the id of that application. */
   applicationId?: number;
+  /** The stage's other requests, which wait while this one shows. */
+  waiting?: WaitingLiveRequests;
 }
 
 /** The agent asked a question the page holds and does not answer. */
@@ -74,8 +79,11 @@ export interface LiveQuestionNotice {
  * runs and listens (with `agenticAcpScopes`): in a run on several
  * applications every application's agent asks on its own, and a request no
  * page is attached for is denied at once. `permissionRequest` is the oldest
- * request across them, and `approve` lets the agent go ahead with the
- * request its confirm was opened for (`requestId`), never another one; a
+ * request across them, or the one the user moved to with
+ * `waiting.onShowNext`, which counts the others (each harness times its
+ * requests on its own, so one that waits unseen can be denied); `approve`
+ * lets the agent go ahead with the request its confirm was opened for
+ * (`requestId`), never another one; a
  * toast then says what the agent did ("Request approved" once the action
  * runs), or that the request had already closed and nothing was sent. A
  * request that closes without this page's answer is reported in a toast.
@@ -223,9 +231,28 @@ export const useApproveStage = (
       : undefined;
   const applicationNameOf = (agentRunName: string) =>
     applicationOf(agentRunName)?.name;
-  const pending = session.pending;
+  // The request shown: the one the user moved to while it is open, else
+  // the oldest.
+  const [shownKey, setShownKey] = React.useState<string>();
+  const { requests } = session;
+  const shownIndex = Math.max(
+    0,
+    requests.findIndex(({ key }) => key === shownKey)
+  );
+  const pending = requests[shownIndex];
+  const others = requests.filter((_, index) => index !== shownIndex);
   const requester =
     pending != null ? applicationOf(pending.agentRun) : undefined;
+  const otherApplications = live?.isSeveral
+    ? [
+        ...new Set(
+          others.flatMap(({ agentRun }) => {
+            const name = applicationNameOf(agentRun);
+            return name != null ? [name] : [];
+          })
+        ),
+      ]
+    : [];
   const request: StagePermissionRequest | undefined =
     pending != null
       ? {
@@ -233,6 +260,20 @@ export const useApproveStage = (
           title: pending.title,
           applicationName: requester?.name,
           ...(requester != null ? { applicationId: requester.id } : {}),
+          ...(others.length > 0
+            ? {
+                waiting: {
+                  count: others.length,
+                  ...(otherApplications.length > 0
+                    ? { applicationNames: otherApplications }
+                    : {}),
+                  onShowNext: () =>
+                    setShownKey(
+                      requests[(shownIndex + 1) % requests.length]?.key
+                    ),
+                },
+              }
+            : {}),
         }
       : undefined;
   const approveRequest = async (_stageRun: StageRun, requestId?: string) => {
@@ -280,7 +321,10 @@ export const useApproveStage = (
         ? approveRequest
         : undefined,
     isApproving: isPending,
-    /** The oldest live permission request of the stage's agent runs, while one is pending. */
+    /**
+     * The live permission request of the stage's agent runs the page shows
+     * (the oldest, or the one moved to), with the others that wait.
+     */
     permissionRequest: request,
     /** Why the page cannot approve some agent run's requests, with the way back. */
     liveSessions,

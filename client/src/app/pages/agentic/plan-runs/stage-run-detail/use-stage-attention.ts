@@ -105,11 +105,7 @@ export const useStageAttention = ({
   } = selection;
   const attentionApplications =
     isSeveral && planRun != null
-      ? stageAttentionApplications(
-          agentRuns,
-          stageRun?.status,
-          planRun.applications
-        )
+      ? stageAttentionApplications(agentRuns, stageRun, planRun.applications)
       : NO_APPLICATIONS;
   // The shown application's own part needs the person too when its agent
   // run is gone (deleted, which failed its run).

@@ -1032,7 +1032,9 @@ describe("execution: one source of truth", () => {
           expect(view.intervention).toBe(
             index === 0 ? "actionRequired" : "none"
           );
-          expect(view.runPhase).toBe("Running");
+          expect(view.runPhase).toBe(
+            index === 0 ? "AwaitingApproval" : "Running"
+          );
         } else {
           expect(view.runPhase).toBe(detail.status);
         }
@@ -1045,9 +1047,7 @@ describe("execution: one source of truth", () => {
     // guards the route's wiring, not the composition: the next test checks
     // each application's view against fixed expectations.
     const runFields = (view: ApplicationMigrationView) => ({
-      // The aggregate reads a run that waits for a decision as Running.
-      runPhase:
-        view.runPhase === "AwaitingApproval" ? "Running" : view.runPhase,
+      runPhase: view.runPhase,
       currentStage: view.currentStage,
       intervention: view.intervention,
       stages: view.stages.map(({ stageName, phase, completedAt }) => ({
@@ -1085,6 +1085,7 @@ describe("execution: one source of truth", () => {
     setScenario("actionRequired");
     let views = await getApplicationMigrations([1, 3], t);
     expect(views[1].intervention).toBe("actionRequired");
+    expect(views[1].runPhase).toBe("AwaitingApproval");
     expect(views[1].action).toBeDefined();
     expect(views[1].currentStage).toBe(
       views[1].stages.find((stage) => stage.phase === "AwaitingApproval")

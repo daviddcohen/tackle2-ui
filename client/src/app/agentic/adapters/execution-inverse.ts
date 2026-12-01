@@ -239,7 +239,10 @@ const applicationRunStatus = (run: PlanRun, application: HubRef): RunStatus => {
  * with no stage's reason (its plan deleted). A run whose stages carry an
  * application's own hold or failure (`StageApplicationStatus.heldReason`,
  * `failureReason`) holds or fails that way only the applications with
- * one; else the run's hold or failure reason is every run's.
+ * one; else the run's hold or failure reason is every run's. The reasons
+ * written are nominal (every hold `WorkflowNotReady`, every own failure
+ * `AgentRunDeleted`; the controller also holds with `AgentRunCreationFailed`
+ * and fails with `InvalidParams`): the client reads only the message.
  */
 const runConditions = (
   run: PlanRun,

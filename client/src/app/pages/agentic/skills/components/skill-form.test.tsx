@@ -1361,7 +1361,9 @@ describe("SkillForm Git source", () => {
       await user.paste(ssh);
       await waitFor(() =>
         expect(
-          screen.getByText("Enter the https URL of a public Git repository.")
+          screen.getByText(
+            "Enter the http or https URL of a public Git repository."
+          )
         ).toBeInTheDocument()
       );
       expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
@@ -1378,7 +1380,9 @@ describe("SkillForm Git source", () => {
     renderForm({ ...gitSkill, repoUrl: "git@github.com:org/skills.git" });
 
     expect(
-      await screen.findByText("Enter the https URL of a public Git repository.")
+      await screen.findByText(
+        "Enter the http or https URL of a public Git repository."
+      )
     ).toBeInTheDocument();
   });
 

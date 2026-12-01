@@ -41,6 +41,7 @@ import {
   useFetchAgents,
   useFetchModels,
   useFetchSkillCollectionById,
+  useFetchSkillCollections,
   useFetchSkills,
 } from "@app/queries/agentic";
 import { agenticSkillCollectionsWriteScopes } from "@app/scopes";
@@ -101,8 +102,18 @@ const SkillCollectionDetail: React.FC = () => {
   // The Used by agents section waits for the agents query.
   const knownAgents =
     isLoadingAgents || agentsError != null ? undefined : agents;
-  // The delete blocker reads every Agent, those the Agents list leaves out too.
+  // The delete blocker reads every Agent, those the Agents list leaves out
+  // too, and the other collections, which may name an image's skills.
   const { agentSkillUses } = useFetchAgentSkillUses();
+  const {
+    skillCollections,
+    isLoading: isLoadingCollections,
+    fetchError: collectionsError,
+  } = useFetchSkillCollections();
+  const knownCollections =
+    isLoadingCollections || collectionsError != null
+      ? undefined
+      : skillCollections;
   const agentsUsingCollection = React.useMemo(
     () =>
       [...getAgentsUsingCollection(collectionId, agents)].sort((a, b) =>
@@ -199,7 +210,8 @@ const SkillCollectionDetail: React.FC = () => {
                 )}
                 deleteDisabledReason={collectionDeleteBlockedReason(
                   skillCollection,
-                  agentSkillUses
+                  agentSkillUses,
+                  knownCollections
                 )}
               />
             )

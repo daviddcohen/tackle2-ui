@@ -231,9 +231,10 @@ describe("PlanRunDetail", () => {
       })
     );
     renderPage();
+    // Each application's own run ended there, so the alert counts them.
     expect(
       await screen.findByRole("heading", {
-        name: "Danger alert: Prepare proposal failed",
+        name: "Danger alert: Prepare proposal failed for 2 applications",
       })
     ).toBeInTheDocument();
     expect(
@@ -889,6 +890,48 @@ describe("PlanRunDetail", () => {
       "href",
       "/plan-runs/1/stages/1?tab=logs&application=1"
     );
+  });
+
+  it("names an application whose agent run was deleted among those that failed", async () => {
+    // Claims Processing's AgentRun was deleted: its own run failed the
+    // stage, and it has no agent run to read.
+    useRun(
+      run({
+        status: "Failed",
+        stageRuns: [
+          // No stage output: with one, the test data would give Claims
+          // Processing an agent run of its own.
+          stage(1, "Prepare proposal", "Failed", {
+            applicationStatuses: [
+              { applicationId: 1, status: "Failed", runEnded: true },
+              { applicationId: 3, status: "Failed", runEnded: true },
+            ],
+          }),
+          stage(2, "Migrate", "Pending"),
+        ],
+      })
+    );
+    useAgentRuns([
+      {
+        name: "run-1-prepare-proposal-app-1",
+        runId: "1",
+        stageId: "1",
+        application: { id: 1, name: "Customer Management" },
+        phase: "Failed" as const,
+        containers: ["agent"],
+      },
+    ]);
+    renderPage();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Danger alert: Prepare proposal failed for 2 applications",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "It failed for Customer Management and Claims Processing."
+      )
+    ).toBeInTheDocument();
   });
 
   it("opens a failed stage on Details on a server without logs", async () => {

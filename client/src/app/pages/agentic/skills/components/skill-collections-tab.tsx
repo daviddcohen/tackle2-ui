@@ -308,7 +308,8 @@ export const SkillCollectionsTab: React.FC = () => {
                 {currentPageItems.map((collection, rowIndex) => {
                   const deleteBlockedReason = collectionDeleteBlockedReason(
                     collection,
-                    agentSkillUses
+                    agentSkillUses,
+                    skillCollections
                   );
                   return (
                     <Tr
