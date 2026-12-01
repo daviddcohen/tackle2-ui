@@ -53,6 +53,7 @@ export interface StageDetailsTabProps {
     | "onDecided"
     | "onRunMigrationPlan"
     | "permissionRequest"
+    | "showApplication"
     | "failureDetails"
   >;
 }
@@ -172,6 +173,11 @@ export const StageDetailsTab: React.FC<StageDetailsTabProps> = ({
               ) : (
                 t("agentic.stageRun.agentStarting")
               )
+            ) : selection.heldReason != null ? (
+              // The agent run reads Running while the run is held.
+              t("agentic.common.heldReason", {
+                reason: selection.heldReason,
+              })
             ) : selection.phase === "Running" ? (
               <>
                 {t("agentic.agentRun.refreshesWhileRunning")}

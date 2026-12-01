@@ -7,6 +7,7 @@ import { Alert, Button } from "@patternfly/react-core";
 import {
   StageRun,
   UNCONFIGURED_MIGRATION,
+  applicationStageAgentRun,
   getMigrationDisplayStatus,
   getStageAttention,
   isPreflightReady,
@@ -183,6 +184,35 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
     />
   );
 
+  // The stage this application's run is starting (its agent run waits for
+  // its sandbox or its Agent) is the current stage the inventory and the
+  // run name: its row says so, with the controller's reason, as the stage
+  // page does.
+  const tableStages = migrationStages.map((stage, index) => {
+    if (
+      runEnded ||
+      stage.phase !== "Pending" ||
+      stage.stageName !== migration.currentStage ||
+      stage.summary
+    ) {
+      return stage;
+    }
+    const reason = applicationStageAgentRun(
+      stage,
+      index,
+      planRun,
+      agentRuns,
+      applicationId
+    )?.waitingReason;
+    return {
+      ...stage,
+      summary:
+        reason != null
+          ? t("agentic.stageRun.agentStartingReason", { reason })
+          : t("agentic.stageRun.agentStarting"),
+    };
+  });
+
   const archetypes = application.archetypes ?? [];
   const latestRun = (
     stagesTable: React.ReactNode,
@@ -218,9 +248,9 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
         {/* A run that used a plan chosen at launch is still shown. */}
         {migration.planRun != null &&
           latestRun(
-            migrationStages.length > 0 && (
+            tableStages.length > 0 && (
               <ApplicationStagesTable
-                stages={migrationStages}
+                stages={tableStages}
                 runEnded={runEnded}
               />
             )
@@ -242,10 +272,12 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
   const alertShowsFailure = attention?.kind === "failed";
   const stages =
     alertShowsFailure && failedStage != null
-      ? migrationStages.map((stage) =>
-          stage === failedStage ? { ...stage, summary: undefined } : stage
+      ? tableStages.map((stage, index) =>
+          migrationStages[index] === failedStage
+            ? { ...stage, summary: undefined }
+            : stage
         )
-      : migrationStages;
+      : tableStages;
   const hasRun = migration.planRun != null;
   const cannotStart =
     !hasRun &&

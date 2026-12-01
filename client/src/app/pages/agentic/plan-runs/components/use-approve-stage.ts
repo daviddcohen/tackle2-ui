@@ -37,6 +37,8 @@ export interface StagePermissionRequest {
   title?: string;
   /** In a run on several applications, the application whose agent asks. */
   applicationName?: string;
+  /** In a run on several applications, the id of that application. */
+  applicationId?: number;
 }
 
 /** The agent asked a question the page holds and does not answer. */
@@ -178,18 +180,23 @@ export const useApproveStage = (
     return () => clearInterval(timer);
   }, [isStarting]);
 
-  const applicationNameOf = (agentRunName: string) =>
+  const applicationOf = (agentRunName: string) =>
     live?.isSeveral
       ? agentRuns.find((agentRun) => agentRun.name === agentRunName)
-          ?.application?.name
+          ?.application
       : undefined;
+  const applicationNameOf = (agentRunName: string) =>
+    applicationOf(agentRunName)?.name;
   const pending = session.pending;
+  const requester =
+    pending != null ? applicationOf(pending.agentRun) : undefined;
   const request: StagePermissionRequest | undefined =
     pending != null
       ? {
           id: pending.key,
           title: pending.title,
-          applicationName: applicationNameOf(pending.agentRun),
+          applicationName: requester?.name,
+          ...(requester != null ? { applicationId: requester.id } : {}),
         }
       : undefined;
   const approveRequest = async (_stageRun: StageRun, requestId?: string) => {

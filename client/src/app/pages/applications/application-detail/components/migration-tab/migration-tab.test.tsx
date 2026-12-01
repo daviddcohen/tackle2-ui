@@ -985,6 +985,79 @@ describe("MigrationTab", () => {
       expect(stages[2]).not.toHaveTextContent("The agent hit its turn limit.");
     });
 
+    it.each([
+      [
+        "with its agent run's reason",
+        { waitingReason: "Waiting for sandbox pod" },
+        "agentic.stageRun.agentStartingReason",
+      ],
+      ["without a reason", {}, "agentic.stageRun.agentStarting"],
+    ] as const)(
+      "says the stage this application's run is starting is starting, %s",
+      (_, own, key) => {
+        // The view names the starting stage as current, like the inventory.
+        mockState.migration = view({
+          planRun: runRef,
+          runPhase: "Running",
+          currentStage: "Migrate",
+          stages: [
+            { stageName: "Prepare proposal", phase: "Succeeded" },
+            { stageName: "Migrate", phase: "Pending" },
+            { stageName: "Verify", phase: "Pending" },
+          ],
+        });
+        mockState.planRun = run("Running", [
+          stageRun(1, "Prepare proposal", "Succeeded"),
+          { ...stageRun(2, "Migrate", "Pending"), starting: true },
+          stageRun(3, "Verify", "Pending"),
+        ]);
+        const agentRun = (
+          applicationId: number,
+          overrides: Partial<StageAgentRun>
+        ): StageAgentRun => ({
+          name: `run-1-s2-${applicationId}`,
+          runId: "1",
+          stageId: "s2",
+          application: { id: applicationId, name: `App ${applicationId}` },
+          phase: "Pending",
+          containers: [],
+          ...overrides,
+        });
+        // Another application's reason is not this one's.
+        mockState.agentRuns = [
+          agentRun(2, { waitingReason: "Policy Administration waits" }),
+          agentRun(1, own),
+        ];
+        renderTab();
+        const rows = within(
+          screen.getByRole("grid", { name: "agentic.stageRunsTable.label" })
+        ).getAllByRole("row");
+        expect(rows[2]).toHaveTextContent(key);
+        expect(rows[2]).toHaveTextContent("agentic.runStatus.pending");
+        // A stage the run has not reached reads as before.
+        expect(rows[3]).not.toHaveTextContent("agentic.stageRun.agentStarting");
+        expect(rows[1]).not.toHaveTextContent("agentic.stageRun.agentStarting");
+      }
+    );
+
+    it("says no stage is starting once this application's run has ended", () => {
+      mockState.migration = view({
+        planRun: runRef,
+        runPhase: "Failed",
+        currentStage: "Migrate",
+        stages: [
+          { stageName: "Prepare proposal", phase: "Succeeded" },
+          { stageName: "Migrate", phase: "Pending" },
+        ],
+      });
+      mockState.planRun = run("Failed", [
+        stageRun(1, "Prepare proposal", "Succeeded"),
+        stageRun(2, "Migrate", "Pending"),
+      ]);
+      renderTab();
+      expect(screen.queryByText(/agentic\.stageRun\.agentStarting/)).toBeNull();
+    });
+
     it("shows no other application's failure while this application's run goes on", () => {
       mockState.migration = view({
         planRun: runRef,

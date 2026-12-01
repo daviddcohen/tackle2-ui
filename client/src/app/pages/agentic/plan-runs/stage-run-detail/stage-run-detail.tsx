@@ -214,6 +214,8 @@ const StageRunDetail: React.FC = () => {
         ? () => runMigrationPlan.open?.(undefined)
         : undefined,
     permissionRequest,
+    // Another application's request: "Show {application}" selects it.
+    showApplication: attention.showRequester,
     // In a run on several applications, a failure reads the shown
     // application's own reason, never another application's.
     failureDetails:
@@ -298,7 +300,19 @@ const StageRunDetail: React.FC = () => {
                 runEnded={runEnded}
                 focusRef={statusLineRef}
               >
-                {shown.startedAt ? (
+                {selection.heldReason != null ? (
+                  // A held run says why, as on the plan run page.
+                  <Trans
+                    i18nKey="agentic.stageRun.statusLineHeld"
+                    values={{
+                      ...position,
+                      held: t("agentic.common.heldReason", {
+                        reason: selection.heldReason,
+                      }),
+                    }}
+                    components={{ runLink }}
+                  />
+                ) : shown.startedAt ? (
                   <Trans
                     i18nKey="agentic.stageRun.statusLineStarted"
                     values={{

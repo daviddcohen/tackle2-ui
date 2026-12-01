@@ -44,7 +44,11 @@ export type StageAlertMode = "decision" | "pointer" | "plain";
  * A live permission request of one of the stage's agent runs
  * (`permissionRequest`) is an approval of that agent run's application,
  * whichever application the page shows: the decision alert shows, and
- * names that application in a run on several. A failed shown agent run is
+ * names that application in a run on several. While it is another
+ * application's than the shown one, "Show {application}" in the alert
+ * (`showRequester`) selects it, as the pointer does; the selection never
+ * moves by itself, and the confirm still answers only the request it was
+ * opened for. A failed shown agent run is
  * that application's failure while others still work on the stage: the
  * decision alert shows, and names the application in a run on several.
  */
@@ -123,6 +127,16 @@ export const useStageAttention = ({
               : "pointer";
   const pointerApplication =
     alertMode === "pointer" ? attentionApplications[0] : undefined;
+  // Like the Select, focus lands on the toggle, which then names it.
+  const show = (application: HubRef) => () => {
+    flushSync(() => select(application.id));
+    toggleRef.current?.focus();
+  };
+  const requesterId = permissionRequest?.applicationId;
+  const requester =
+    isSeveral && requesterId != null && requesterId !== selectedId
+      ? planRun?.applications.find(({ id }) => id === requesterId)
+      : undefined;
   return {
     attention,
     alertMode,
@@ -150,12 +164,16 @@ export const useStageAttention = ({
       pointerApplication != null
         ? {
             application: pointerApplication,
-            onShow: () => {
-              flushSync(() => select(pointerApplication.id));
-              // Like the Select, focus lands on the toggle.
-              toggleRef.current?.focus();
-            },
+            onShow: show(pointerApplication),
           }
+        : undefined,
+    /**
+     * "Show {application}" in the decision alert: the application whose
+     * live request it shows, while the page shows another one.
+     */
+    showRequester:
+      requester != null
+        ? { application: requester, onShow: show(requester) }
         : undefined,
     toggleRef,
   };

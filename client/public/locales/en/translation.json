@@ -2344,6 +2344,7 @@
       "backToRun": "Back to {{run}}",
       "statusLine": "Stage {{position}} of {{total}} in <runLink>{{run}}</runLink>",
       "statusLineStarted": "Stage {{position}} of {{total}} in <runLink>{{run}}</runLink> · Started {{started}}",
+      "statusLineHeld": "Stage {{position}} of {{total}} in <runLink>{{run}}</runLink> · {{held}}",
       "applicationLabel_one": "Application:",
       "applicationLabel_other": "Applications:",
       "approval": "Approval",
