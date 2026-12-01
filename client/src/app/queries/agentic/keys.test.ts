@@ -77,6 +77,16 @@ describe("invalidation matrix", () => {
     expect(MUTATION_EFFECTS.skill).toContain("agentTestRuns");
     expect(MUTATION_EFFECTS.model).toContain("agentRunObservability");
   });
+
+  it("refreshes every read that joins an application's name", () => {
+    expect(MUTATION_EFFECTS.application).toEqual(
+      expect.arrayContaining([
+        "planRuns",
+        "agentRunObservability",
+        "agentTestRuns",
+      ])
+    );
+  });
 });
 
 describe("the refetch after a write", () => {

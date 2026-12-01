@@ -222,8 +222,9 @@ export const usePreflightState = ({
       };
     });
 
-  // A plan whose stage Agent has no Model cannot run (the run sets none),
-  // nor one the Hub reports not Ready (its run would wait, never start).
+  // A plan whose stage Agent has no Model or several, or a required
+  // parameter without a default, cannot run (the run sets none), nor one the
+  // Hub reports not Ready (its run would wait, never start).
   const planBlockers = startGroups.flatMap((group) => {
     const blocker = group.migrationPlan?.runBlocker;
     return blocker != null ? [{ plan: group.plan, blocker }] : [];

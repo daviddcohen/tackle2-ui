@@ -847,7 +847,7 @@ describe("PlanRunDetail", () => {
     );
   });
 
-  it("names whose reason it shows when several applications failed", async () => {
+  it("names every application that failed, and whose reason it shows", async () => {
     // The stage output is the first failed agent run's reason.
     useRun(
       run({
@@ -877,8 +877,13 @@ describe("PlanRunDetail", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: "Danger alert: Prepare proposal failed",
+        name: "Danger alert: Prepare proposal failed for 2 applications",
       })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "It failed for Customer Management and Claims Processing."
+      )
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Review stage" })).toHaveAttribute(
       "href",

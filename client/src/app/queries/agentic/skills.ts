@@ -14,11 +14,17 @@ import {
   updateTargetProfileSkills,
 } from "@app/api/rest/agentic";
 
+import { pollThroughTransientErrors } from "../agentic-polling";
 import { agenticRetry, isNotFoundError } from "../retry";
 
 import { agenticKeys } from "./keys";
 import { useAgenticMutation } from "./mutation";
-import { AgenticListQueryOptions, OnError, isUsableId } from "./policy";
+import {
+  AgenticListQueryOptions,
+  OnError,
+  isUsableId,
+  readinessPollInterval,
+} from "./policy";
 
 export const useFetchSkills = ({
   enabled = true,
@@ -29,6 +35,8 @@ export const useFetchSkills = ({
       queryFn: getSkills,
       enabled,
       retry: agenticRetry,
+      refetchInterval: (skills, query) =>
+        pollThroughTransientErrors(query, readinessPollInterval(skills)),
     });
   return {
     skills: data || [],
@@ -70,6 +78,8 @@ export const skillDetailQuery = (id: EntityId | undefined) => ({
 export const useFetchSkillById = (id: EntityId | undefined) => {
   const { data, isFetching, isInitialLoading, error, refetch } = useQuery({
     ...skillDetailQuery(id),
+    refetchInterval: (skill, query) =>
+      pollThroughTransientErrors(query, readinessPollInterval([skill])),
   });
   return {
     skill: data,

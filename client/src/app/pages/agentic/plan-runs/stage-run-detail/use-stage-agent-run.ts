@@ -92,9 +92,19 @@ export const useStageAgentRun = ({
   const phase: RunStatus =
     agentRun?.phase ?? own?.status ?? stageRun?.status ?? "Pending";
   const shownRunEnded = own?.runEnded ?? runEnded;
-  // At this stage: it runs or waits, or its agent run is starting.
-  const isAtStage =
-    !isTerminalRunPhase(phase) && (phase !== "Pending" || agentRun != null);
+  // The selected application's part (in a run on one, the run's), which
+  // carries its own run's hold on the stage it is held at. Without parts,
+  // the run's hold while the application is at this stage: it runs or
+  // waits, or its agent run is starting.
+  const shownPart =
+    stageRun != null
+      ? stageApplicationStatusOf(stageRun, selectedId)
+      : undefined;
+  const isHeldHere =
+    shownPart != null
+      ? shownPart.heldReason != null
+      : !isTerminalRunPhase(phase) && (phase !== "Pending" || agentRun != null);
+  const shownHeldReason = shownPart?.heldReason ?? planRun?.heldReason;
   return {
     agentRuns,
     isLoading,
@@ -124,14 +134,21 @@ export const useStageAgentRun = ({
      */
     runEnded: shownRunEnded,
     /**
-     * Why the run, started, neither advances nor ends (`PlanRun.heldReason`,
-     * such as its migration plan turning not Ready), while the selected
-     * application's run is at this stage. The controller then keeps the
-     * stage's agent run Running, even once its pod has ended.
+     * Why the selected application's run, started, neither advances nor
+     * ends (`StageApplicationStatus.heldReason`, such as its migration plan
+     * turning not Ready or the stage's AgentRun failing to be created),
+     * while it is held at this stage and its agent run there has not ended.
+     * When the hold comes from the stage's own Agent, the controller keeps
+     * the agent run Running, even once its pod has ended; when another
+     * stage's Agent holds the plan, the agent run ends as usual and its
+     * stage page says nothing of the hold (the plan run page does).
      */
     heldReason:
-      planRun?.heldReason != null && !shownRunEnded && isAtStage
-        ? planRun.heldReason
+      shownHeldReason != null &&
+      !shownRunEnded &&
+      isHeldHere &&
+      !isTerminalRunPhase(phase)
+        ? shownHeldReason
         : undefined,
   };
 };

@@ -216,6 +216,21 @@ describe("useSkillDeleteBlockedReason", () => {
     );
   });
 
+  it("names the agents the Agents list leaves out next to what the skill page lists", () => {
+    expect(
+      getSkillDeleteBlockedReason(
+        skill(1),
+        [collection("1", ["7"])],
+        [
+          use("Agent 0", { skillIds: ["7"], isListed: true }),
+          use("gitops-agent", { skillIds: ["7"] }),
+        ]
+      )
+    ).toBe(
+      "This skill is attached to 1 agent, and is in 1 skill collection. Remove it from them before deleting it. It is also used by gitops-agent, an agent created outside the Hub that the Agents list does not show."
+    );
+  });
+
   it("counts only the agents without Hub-scope skills", () => {
     withCapabilities({ hubScopeSkills: false });
     expect(
@@ -245,7 +260,6 @@ describe("useCollectionDeleteBlockedReason", () => {
         use("a1", { collectionIds: ["1"], isListed: true }),
         use("a2", { collectionIds: ["1", "2"], isListed: true }),
         use("a3", { collectionIds: ["2"], isListed: true }),
-        use("gitops-agent", { collectionIds: ["1"] }),
       ])
     ).toBe("Used by 2 agents. Remove it from those agents before deleting it.");
     expect(
@@ -263,6 +277,19 @@ describe("useCollectionDeleteBlockedReason", () => {
       ])
     ).toBe(
       "Used by gitops-agent, an agent created outside the Hub that the Agents list does not show. Remove the collection from it before deleting it."
+    );
+  });
+
+  it("names the agents the Agents list leaves out next to the listed ones", () => {
+    // The Usage column counts the listed agent only: the reason names the
+    // other, so the two do not disagree without a word.
+    expect(
+      getCollectionDeleteBlockedReason(collection("1", []), [
+        use("a1", { collectionIds: ["1"], isListed: true }),
+        use("gitops-agent", { collectionIds: ["1"] }),
+      ])
+    ).toBe(
+      "Used by 1 agent and by gitops-agent, created outside the Hub, which the Agents list does not show. Remove the collection from them before deleting it."
     );
   });
 
@@ -303,11 +330,11 @@ describe("read-only skills and collections", () => {
         { ...collection("bundle", []), name: "Konveyor bundle" },
       ])
     ).toBe(
-      "Generated from the image of skill collection Konveyor bundle, which overwrites it on every read of the image and deletes it with the collection."
+      "Generated from the image of skill collection Konveyor bundle. Each read of the image overwrites it, and deleting the collection deletes it."
     );
     // Before the collections are known, the label's collection name.
     expect(getSkillReadOnlyReason(generated, undefined)).toMatch(
-      /skill collection bundle,/
+      /skill collection bundle\./
     );
     expect(
       getSkillReadOnlyReason({ ...skill(), operatorManaged: true }, [])

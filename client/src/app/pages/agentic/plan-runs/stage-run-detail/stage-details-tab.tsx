@@ -174,7 +174,7 @@ export const StageDetailsTab: React.FC<StageDetailsTabProps> = ({
                 t("agentic.stageRun.agentStarting")
               )
             ) : selection.heldReason != null ? (
-              // The agent run reads Running while the run is held.
+              // Held by its own Agent, the agent run reads Running.
               t("agentic.common.heldReason", {
                 reason: selection.heldReason,
               })

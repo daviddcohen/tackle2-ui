@@ -37,7 +37,6 @@ import {
 } from "@app/scopes";
 
 import {
-  countPlansUsingAgent,
   getPlansUsingAgent,
   useAgentDeleteBlockedReason,
 } from "../agent-usage";
@@ -153,9 +152,8 @@ const AgentDetail: React.FC = () => {
                 canManageAgents ? () => requestDelete(agent) : undefined
               }
               deleteDisabledReason={deleteBlockedReason(
-                hasPlanAgentUses
-                  ? countPlansUsingAgent(agent.id, planAgentUses)
-                  : undefined
+                agent.id,
+                hasPlanAgentUses ? planAgentUses : undefined
               )}
               managedReason={
                 agent.operatorManaged

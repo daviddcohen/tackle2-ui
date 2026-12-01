@@ -22,8 +22,9 @@ export const useRetryUnlessNotFound = () => {
 };
 
 /**
- * The agentic queries' rule: retry a transient failure once, never a 4xx (a
- * missing or forbidden resource does not appear by asking again).
+ * The agentic queries' rule: retry a transient failure once, never a 4xx
+ * other than 408 or 429 (a missing or forbidden resource does not appear by
+ * asking again).
  */
 export const agenticRetry = (failureCount: number, error: unknown) =>
   !isClientError(error) && failureCount < AGENTIC_QUERY_RETRY;

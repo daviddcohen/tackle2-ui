@@ -33,6 +33,11 @@ describe("isClientError", () => {
     expect(isClientError(axiosError())).toBe(false);
     expect(isClientError(new Error("failed"))).toBe(false);
   });
+
+  it("is false for a timeout or a rate limit, which pass", () => {
+    expect(isClientError(axiosError(408))).toBe(false);
+    expect(isClientError(axiosError(429))).toBe(false);
+  });
 });
 
 describe("pollThroughTransientErrors", () => {
@@ -68,6 +73,15 @@ describe("pollThroughTransientErrors", () => {
         3000
       )
     ).toBe(3000);
+  });
+
+  it("keeps polling a query with data through a rate limit", () => {
+    expect(
+      pollThroughTransientErrors(
+        query("error", { data: [], error: axiosError(429) }),
+        5000
+      )
+    ).toBe(5000);
   });
 
   it("stops a query with data after a 4xx", () => {

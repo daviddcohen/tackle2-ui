@@ -186,7 +186,7 @@ describe("AgentDetail", () => {
     // In use, not merely unchecked while the plans load.
     await user.hover(del);
     expect(
-      await screen.findByText("agentic.agent.deleteInUse", {
+      await screen.findByText("agentic.agent.deleteInUseUnlisted", {
         selector: '[role="tooltip"] *',
       })
     ).toBeInTheDocument();

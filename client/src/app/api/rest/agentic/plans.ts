@@ -37,7 +37,8 @@ import { joinedList, readAgents } from "./lists";
 // list (`runCounts`), `runCount` from the workflow runs (one per batch; a
 // single plan's comes from its runs, read apart:
 // `useFetchMigrationPlanById`), the stage agents' and excluded skills'
-// names, the stage Agent without a Model (`runBlocker`), and, while
+// names, the stage Agent a run fails on (`runBlocker`: no Model, several,
+// or a required parameter without a default), and, while
 // `targetProfilePlans` is on, the migration paths (`migrationPaths`,
 // `applicationImpact`). Readiness is the Ready condition. Proposed: the plan's and stages' `displayName` and the
 // `description` (`entityDescriptions`), and the exclusions as every stage's

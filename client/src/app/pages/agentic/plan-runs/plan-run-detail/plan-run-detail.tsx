@@ -163,8 +163,9 @@ const PlanRunDetail: React.FC = () => {
           planRun.applications
         )
       : [];
-  // Failed for several: the reason shown is the first failed agent run's,
-  // so the alert says whose, and "Review stage" opens that one.
+  // Failed for several: the alert names them all; the reason shown is the
+  // first failed agent run's, so it says whose, and "Review stage" opens
+  // that one.
   const failedStageRun =
     attentionStage?.kind === "failed" ? attentionStage.stageRun : undefined;
   const failureApplication =
@@ -306,6 +307,11 @@ const PlanRunDetail: React.FC = () => {
                 : undefined
             }
             failureApplicationName={failureApplication?.name}
+            failedApplicationNames={
+              failedStageRun != null
+                ? attentionApplications.map(({ name }) => name)
+                : undefined
+            }
             reviewStageTo={(stageRun) => {
               const search = new URLSearchParams();
               // A failure is read in the saved log, where the server

@@ -84,6 +84,11 @@ export interface LiveSessionNotice {
    * has the problem; undefined when it is more than one.
    */
   applicationName?: string;
+  /**
+   * In a run on several applications, how many applications' sessions
+   * have the problem: the notice speaks of them all when more than one.
+   */
+  applicationCount?: number;
   /** A reconnect is under way. */
   isReconnecting: boolean;
   /** Attaches again: the harness offers the agent's requests to this page. */
@@ -163,6 +168,12 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
    * shows. The reason then names it ("{application}: {reason}").
    */
   failureApplicationName?: string;
+  /**
+   * The plan run page of a run on several applications whose stage failed
+   * for more than one of them: their names. The title counts them and the
+   * alert names them all, before the first one's reason.
+   */
+  failedApplicationNames?: string[];
   /** Application tab: the failure as the application view reports it, instead of the stage output. */
   failureDetails?: { summary?: string; evidence?: string[] };
   /**
@@ -261,18 +272,27 @@ const useFocusOnLeave = (onLeave?: () => void, isDialogOpen = false) => {
 
 const LIVE_NOTICE_KEYS: Record<
   LiveSessionProblem,
-  { title: string; titleForApplication?: string; body: string }
+  {
+    title: string;
+    titleForApplication?: string;
+    body: string;
+    /** The body for several applications' sessions, with their `count`. */
+    bodyForApplications?: string;
+  }
 > = {
   lost: {
     title: "agentic.stageAttention.liveLostTitle",
     titleForApplication: "agentic.stageAttention.liveLostTitleForApplication",
     body: "agentic.stageAttention.liveLostBody",
+    bodyForApplications: "agentic.stageAttention.liveLostBodyForApplications",
   },
   denying: {
     title: "agentic.stageAttention.liveDenyingTitle",
     titleForApplication:
       "agentic.stageAttention.liveDenyingTitleForApplication",
     body: "agentic.stageAttention.liveDenyingBody",
+    bodyForApplications:
+      "agentic.stageAttention.liveDenyingBodyForApplications",
   },
   refused: {
     title: "agentic.stageAttention.liveRefusedTitle",
@@ -284,9 +304,10 @@ const LIVE_NOTICE_KEYS: Record<
  * The stage page's notice while it cannot approve the agent's live requests,
  * in the attention area of Details and of the view tabs, with Reconnect
  * unless the Hub refused the session. In a run on several applications it
- * names the application when only one has the problem. When it goes while
- * it holds focus (the reconnect attached), `onLeave` moves focus on, as
- * `onDecided` does for the decision alert.
+ * names the application when only one has the problem, and speaks of
+ * their sessions when several have it. When it goes while it holds focus (the
+ * reconnect attached), `onLeave` moves focus on, as `onDecided` does for the
+ * decision alert.
  */
 export const LiveSessionAlert: React.FC<{
   notice: LiveSessionNotice;
@@ -322,7 +343,9 @@ export const LiveSessionAlert: React.FC<{
       }
       {...focusProps}
     >
-      {t(keys.body)}
+      {(notice.applicationCount ?? 1) > 1 && keys.bodyForApplications != null
+        ? t(keys.bodyForApplications, { count: notice.applicationCount })
+        : t(keys.body)}
     </Alert>
   );
 };
@@ -444,6 +467,7 @@ const AttentionAlert: React.FC<
   planRunTo,
   applicationName,
   failureApplicationName,
+  failedApplicationNames,
   permissionRequest,
   showApplication,
 }) => {
@@ -527,6 +551,8 @@ const AttentionAlert: React.FC<
   );
 
   if (attention.kind === "failed") {
+    const failedSeveral =
+      failedApplicationNames != null && failedApplicationNames.length > 1;
     const hasFailureDetails =
       !!failureDetails?.summary || !!failureDetails?.evidence?.length;
     // Paragraph 1 is omitted when there is nothing to say.
@@ -577,11 +603,27 @@ const AttentionAlert: React.FC<
                   stage: stage.name,
                   application: applicationName,
                 })
-              : t("agentic.stageAttention.failedTitle", { stage: stage.name })
+              : failedSeveral
+                ? t("agentic.stageAttention.failedForApplications", {
+                    stage: stage.name,
+                    count: failedApplicationNames.length,
+                  })
+                : t("agentic.stageAttention.failedTitle", {
+                    stage: stage.name,
+                  })
         }
         actionLinks={onRunMigrationPlan == null ? reviewActionLink : undefined}
       >
         <Stack hasGutter>
+          {failedSeveral && (
+            <StackItem>
+              <Content component="p">
+                {t("agentic.stageAttention.failedApplications", {
+                  applications: failedApplicationNames,
+                })}
+              </Content>
+            </StackItem>
+          )}
           {details && <StackItem>{details}</StackItem>}
           {runReason != null && (
             <StackItem>

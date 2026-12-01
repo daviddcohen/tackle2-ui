@@ -10,11 +10,17 @@ import {
   updateAgent,
 } from "@app/api/rest/agentic";
 
+import { pollThroughTransientErrors } from "../agentic-polling";
 import { agenticRetry, isNotFoundError } from "../retry";
 
 import { agenticKeys } from "./keys";
 import { useAgenticMutation } from "./mutation";
-import { AgenticListQueryOptions, OnError, isUsableId } from "./policy";
+import {
+  AgenticListQueryOptions,
+  OnError,
+  isUsableId,
+  readinessPollInterval,
+} from "./policy";
 
 export const useFetchAgents = ({
   enabled = true,
@@ -25,6 +31,8 @@ export const useFetchAgents = ({
       queryFn: getAgents,
       enabled,
       retry: agenticRetry,
+      refetchInterval: (agents, query) =>
+        pollThroughTransientErrors(query, readinessPollInterval(agents)),
     });
   return {
     agents: data || [],
@@ -64,6 +72,8 @@ export const agentDetailQuery = (id: EntityId | undefined) => ({
 export const useFetchAgentById = (id: EntityId | undefined) => {
   const { data, isFetching, isInitialLoading, error, refetch } = useQuery({
     ...agentDetailQuery(id),
+    refetchInterval: (agent, query) =>
+      pollThroughTransientErrors(query, readinessPollInterval([agent])),
   });
   return {
     agent: data,

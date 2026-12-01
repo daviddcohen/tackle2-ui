@@ -29,7 +29,7 @@ test.describe("Plan impact and lifecycle", () => {
   // One alert names the problem and lists each affected
   // stage with its agent and model; the Configuration fact, which would say
   // the same with another count, is left out while the alert shows.
-  test("an unverified model is named with the stages it affects", async ({
+  test("a model agents cannot use is named with the stages it affects", async ({
     page,
   }) => {
     await gotoWorld(page, "/migration-plans/1", {
@@ -43,9 +43,7 @@ test.describe("Plan impact and lifecycle", () => {
         has: page.getByRole("term").getByText("Configuration", { exact: true }),
       });
     const alert = page.locator(".pf-v6-c-alert.pf-m-warning");
-    await expect(alert).toContainText(
-      "3 stages use a model that is not verified"
-    );
+    await expect(alert).toContainText("3 stages use a model agents cannot use");
     // Checked on the loaded page, once the alert is there.
     await expect(configuration).toHaveCount(0);
     await expect(alert.getByRole("listitem")).toHaveText([
@@ -79,15 +77,15 @@ test.describe("Plan impact and lifecycle", () => {
   test("a plan no target profile uses has no configuration issue", async ({
     page,
   }) => {
-    // With unverified models some plans get a marker: once one shows, the
-    // checks have run, and none names the missing target profile.
+    // With models agents cannot use some plans get a marker: once one shows,
+    // the checks have run, and none names the missing target profile.
     await gotoWorld(page, "/migration-plans", {
       scenario: "partialConfiguration",
     });
     await expect(
       page
         .getByRole("row", { name: /Java EE to Quarkus/ })
-        .getByLabel(/not verified/)
+        .getByLabel(/model agents cannot use/)
     ).toBeVisible();
     const row = page.getByRole("row", { name: /Spring Boot 3 modernization/ });
     await expect(row).toBeVisible();

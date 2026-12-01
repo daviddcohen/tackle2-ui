@@ -305,6 +305,56 @@ describe("AgentForm", () => {
     expect(saveButton()).toBeDisabled();
   });
 
+  it("says why Save is off after renaming a parameter that the saved prompt uses", async () => {
+    const user = userEvent.setup();
+    render(
+      <AgentForm
+        agent={{
+          ...agent,
+          prompt: "Migrate to $(agent.target).",
+          parameters: [{ name: "target", type: "string", description: "" }],
+        }}
+        onClose={jest.fn()}
+      />
+    );
+    await screen.findByLabelText("agentic.agent.skillsSelect");
+    expect(
+      screen.queryByText("agentic.agent.validation.promptUndeclaredParameter")
+    ).toBeNull();
+
+    await user.type(parameterName(0), "_version");
+    expect(
+      await screen.findByText(
+        "agentic.agent.validation.promptUndeclaredParameter"
+      )
+    ).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("shows a saved prompt's undeclared reference on open, so Save is never off without a reason", async () => {
+    const user = userEvent.setup();
+    render(
+      <AgentForm
+        agent={{ ...agent, prompt: "Migrate to $(agent.target)." }}
+        onClose={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByText(
+        "agentic.agent.validation.promptUndeclaredParameter"
+      )
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "agentic.agent.addParameter" })
+    );
+    await user.type(parameterName(0), "other");
+    expect(
+      screen.getByText("agentic.agent.validation.promptUndeclaredParameter")
+    ).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+  });
+
   it("keeps the name of an existing agent read-only and says why", async () => {
     const { unmount } = render(<AgentForm agent={agent} onClose={jest.fn()} />);
     const name = await screen.findByRole("textbox", { name: "terms.name" });

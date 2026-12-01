@@ -5,6 +5,8 @@
 import type * as Crd from "@app/api/agentic/contract";
 import {
   MANAGED_LABEL,
+  READY_CONDITION,
+  SKILL_COLLECTION_ENUMERATING_REASON,
   SKILL_COLLECTION_LABEL,
   SKILL_RESOLVABLE_CONDITION,
 } from "@app/api/agentic/contract";
@@ -126,9 +128,9 @@ const presentSourceKind = (spec: Crd.SkillCardSpec) =>
  * `associations` come from `agents` (the reverse of `Agent.spec.skillCards`)
  * and `attachments` (Hub scopes, `hubScopeSkills`); without either they are
  * undefined. A card with no source maps to `inline` with no content.
- * `repoPath` is the `subPath` of a Git or an image card. `operatorManaged` marks the
- * operator's built-in cards, `generatedBy` the cards a collection generates
- * from its image. `loadPolicy` is `spec.type` (`rule` or `skill`;
+ * `repoPath` is the `subPath` of a Git or an image card. `operatorManaged`
+ * marks the operator's built-in cards, `generatedBy` the cards a collection
+ * generates from its image. `loadPolicy` is `spec.type` (`rule` or `skill`;
  * absent is `skill`). `updateTime` is the last spec write
  * (`metadata.managedFields`).
  */
@@ -156,7 +158,8 @@ export const toSkill = (
     associations: toSkillAssociations(id, agents, attachments),
     ...(readiness != null ? { readiness } : {}),
     operatorManaged: isOperatorManaged(card),
-    ...(generatedBy ? { generatedBy } : {}),
+    // An empty label value names no collection.
+    ...(generatedBy != null && generatedBy !== "" ? { generatedBy } : {}),
     createTime: card.metadata.creationTimestamp,
     updateTime: toUpdateTime(card.metadata),
   };
@@ -190,11 +193,10 @@ export const toAgentSkillUse = (
  * source. `repoPath` is the `subPath` of a Git or an image source. On update
  * pass the current `card.spec` as `base`: the Hub replaces the whole spec, so
  * `tags`, `version` and any field this contract does not know yet are kept
- * from it. `loadPolicy` writes
- * `spec.type` only when it differs from the card's current one (absent
- * counts as `skill`), so an unchanged policy keeps an absent `type` absent;
- * a request without it keeps `type`. `name` is `spec.displayName`, so a
- * Skill can be renamed (its resource name cannot).
+ * from it. `loadPolicy` writes `spec.type` only when it differs from the card's
+ * current one (absent counts as `skill`), so an unchanged policy keeps an
+ * absent `type` absent; a request without it keeps `type`. `name` is
+ * `spec.displayName`, so a Skill can be renamed (its resource name cannot).
  * `associations` are not written here: the `agent` scope lives on
  * `Agent.spec.skillCards`, the Hub scopes have no backend yet.
  */
@@ -270,9 +272,27 @@ export const toSkillCollection = (
     skills: members.map((ref) => toEntityRef(ref, skillNames)),
     ...(sourceEntries.length > 0 ? { sourceEntries } : {}),
     ...(spec.image != null ? { image: spec.image } : {}),
-    readiness: toReadiness(collection),
+    ...toCollectionReadiness(collection),
     operatorManaged: isOperatorManaged(collection),
   };
+};
+
+/**
+ * A collection's readiness. Ready False with reason `Enumerating` is the
+ * controller reading the skills of its image, not a fault: it is
+ * `isEnumerating`, not readiness.
+ */
+const toCollectionReadiness = (
+  collection: Crd.SkillCollection
+): Pick<SkillCollection, "readiness" | "isEnumerating"> => {
+  const readiness = toReadiness(collection);
+  const reason = collection.status?.conditions?.find(
+    ({ type }) => type === READY_CONDITION
+  )?.reason;
+  return readiness?.ready === false &&
+    reason === SKILL_COLLECTION_ENUMERATING_REASON
+    ? { readiness: undefined, isEnumerating: true }
+    : { readiness };
 };
 
 /**
@@ -317,8 +337,8 @@ const unusedEntryName = (name: string, taken: Set<string>) => {
  * - Each requested Skill with no entry yet is appended as
  *   `{ name, skillCardRef }`, named after the card (made unique among the
  *   entry names), except `controllerOwned` members (see
- *   `controllerOwnedSkills`), which an `image`/`source` entry already
- *   provides.
+ *   `controllerOwnedSkills`): the controller generates those cards, so they
+ *   are never written as entries.
  *
  * Throws for a collection that enumerates `spec.image`: its members are
  * controller-owned. The CRD requires at least one entry. Without

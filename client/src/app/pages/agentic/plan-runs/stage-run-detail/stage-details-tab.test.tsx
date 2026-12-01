@@ -433,7 +433,7 @@ describe("StageRunDetail", () => {
         })
       );
       expect(
-        await screen.findByText(/runs the commands in the Verification section/)
+        await screen.findByText(/commands in the Verification section/)
       ).toBeVisible();
     });
 

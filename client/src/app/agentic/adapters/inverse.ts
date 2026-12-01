@@ -11,7 +11,8 @@
  * Provider reference) in the spec, `operatorManaged` as the operator's
  * label, `createTime` as `creationTimestamp` and `updateTime` as a
  * `managedFields` entry. A Model's `verificationStatus` and a Skill's and an
- * Agent's `readiness` are their Ready condition.
+ * Agent's `readiness` are their Ready condition, and so is a collection's
+ * `isEnumerating` (reason `Enumerating`).
  */
 import {
   type AgentResource,
@@ -21,6 +22,7 @@ import {
   OPERATOR_DEFAULTS_MANAGER,
   type ObjectMeta,
   READY_CONDITION,
+  SKILL_COLLECTION_ENUMERATING_REASON,
   SKILL_COLLECTION_LABEL,
   type SkillCard,
   type SkillCardSpec,
@@ -237,7 +239,18 @@ export const fromSkillCollection = (
           image: collection.image,
         },
         status: {
-          ...readyStatus(collection.readiness).status,
+          ...(collection.isEnumerating
+            ? {
+                conditions: [
+                  {
+                    type: READY_CONDITION,
+                    status: "False",
+                    reason: SKILL_COLLECTION_ENUMERATING_REASON,
+                    message: `Reading the skills in ${collection.image}`,
+                  },
+                ],
+              }
+            : readyStatus(collection.readiness).status),
           resolvedSkills: collection.skills.map(({ id }) => String(id)),
         },
       }

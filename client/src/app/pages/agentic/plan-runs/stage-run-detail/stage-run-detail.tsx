@@ -217,11 +217,15 @@ const StageRunDetail: React.FC = () => {
     // Another application's request: "Show {application}" selects it.
     showApplication: attention.showRequester,
     // In a run on several applications, a failure reads the shown
-    // application's own reason, never another application's.
-    failureDetails:
-      selection.isSeveral && selection.agentRun?.phase === "Failed"
+    // application's own reason, never another application's: its agent
+    // run's, or its own run's when the agent run is gone.
+    failureDetails: !selection.isSeveral
+      ? undefined
+      : selection.agentRun?.phase === "Failed"
         ? { summary: selection.agentRun.failureReason }
-        : undefined,
+        : selection.agentRun == null && selection.ownPart?.status === "Failed"
+          ? { summary: selection.ownPart.failureReason }
+          : undefined,
   };
   // Transcript, Logs and YAML open with the alert of a stage that waits for
   // this user's decision, in its own section above the view, without "View
