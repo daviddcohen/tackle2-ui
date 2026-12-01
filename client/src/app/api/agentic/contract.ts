@@ -478,9 +478,9 @@ export interface SkillCollection {
     observedGeneration?: number;
     conditions?: Condition[];
     /**
-     * Names of the SkillCards the collection resolves to: the enumerated
-     * cards of an `image` collection and the cards of its `image` and
-     * `source` entries.
+     * Names of the SkillCards the controller generates when it enumerates
+     * `spec.image`. Unset for a `skills` list: its `image` and `source`
+     * entries get no SkillCard.
      */
     resolvedSkills?: string[];
   };

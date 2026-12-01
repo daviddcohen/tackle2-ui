@@ -200,8 +200,10 @@ test.describe("Skill form", () => {
 
     await sourceButton(page, "Git").click();
     await expect(field(dialog(page), "Content")).toHaveCount(0);
-    await expect(field(dialog(page), "Branch")).toHaveValue("main");
-    await expect(field(dialog(page), "Path")).toHaveValue("/");
+    // Empty: the repository's default branch.
+    await expect(field(dialog(page), "Branch")).toHaveValue("");
+    // Empty: the repository root.
+    await expect(field(dialog(page), "Path")).toHaveValue("");
     await expect(create).toBeDisabled();
     await field(dialog(page), "Repository URL").fill(
       "https://github.com/org/skills.git"

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   Agent,
+  AgentSkillUse,
   EntityId,
   Skill,
   SkillAssociation,
@@ -159,21 +160,37 @@ export const useSkillUsageParts = () => {
 };
 
 /**
+ * The Agents that name a skill or collection but that the Agents list leaves
+ * out (created outside the Hub), by name.
+ */
+const unlistedNames = (
+  agentUses: AgentSkillUse[],
+  uses: (agent: AgentSkillUse) => boolean
+): string[] =>
+  agentUses
+    .filter((agent) => !agent.isListed && uses(agent))
+    .map(({ name }) => name)
+    .sort((a, b) => a.localeCompare(b));
+
+/**
  * Why the Skill cannot be deleted yet, or `undefined` when it can. A Skill
  * attached to something or in a skill collection is in use. The Hub does not
  * check references on delete, so this is the only guard. The attachments are
  * the server's `skill.associations`: when they are missing, usage is
  * unknown. `collections` is undefined while the collections query has not
- * succeeded. Either unknown blocks the delete.
+ * succeeded, and `agentUses` (every Agent, those the Agents list leaves out
+ * too) while the unfiltered Agents read has not. Any unknown blocks the
+ * delete.
  */
 export const useSkillDeleteBlockedReason = () => {
   const { t } = useTranslation();
   return (
     skill: Skill,
-    collections: SkillCollection[] | undefined
+    collections: SkillCollection[] | undefined,
+    agentUses: AgentSkillUse[] | undefined
   ): string | undefined => {
     const { associations } = skill;
-    if (associations == null || collections == null) {
+    if (associations == null || collections == null || agentUses == null) {
       return t("agentic.common.usageUnchecked");
     }
     const attachments = attachmentParts(t, associations);
@@ -206,28 +223,108 @@ export const useSkillDeleteBlockedReason = () => {
         count: collectionCount,
       });
     }
-    return undefined;
+    const unlisted = unlistedNames(agentUses, (agent) =>
+      agent.skillIds.includes(skill.id)
+    );
+    return unlisted.length > 0
+      ? t("agentic.skill.deleteBlockedUnlisted", {
+          count: unlisted.length,
+          names: unlisted,
+        })
+      : undefined;
+  };
+};
+
+/**
+ * Why the skill cannot be edited or deleted here, or `undefined`: the
+ * operator reconciles it, or a collection generates it from its image.
+ * `collections` names the generating collection when they are known.
+ */
+export const useSkillReadOnlyReason = () => {
+  const { t } = useTranslation();
+  return (
+    skill: Skill,
+    collections: SkillCollection[] | undefined
+  ): string | undefined => {
+    if (skill.operatorManaged) return t("agentic.common.managedByKonveyor");
+    if (skill.generatedBy == null) return undefined;
+    const collection = collections?.find(({ id }) => id === skill.generatedBy);
+    return t("agentic.skill.generatedBy", {
+      name: collection?.name ?? skill.generatedBy,
+    });
+  };
+};
+
+/**
+ * Why the skill collection cannot be edited here, or `undefined`: the
+ * operator reconciles it, or its skills come from an image.
+ */
+export const useCollectionEditBlockedReason = () => {
+  const { t } = useTranslation();
+  return (collection: SkillCollection): string | undefined => {
+    if (collection.operatorManaged) {
+      return t("agentic.common.managedByKonveyor");
+    }
+    return collection.image != null
+      ? t("agentic.skillCollection.imageEditBlocked", {
+          image: collection.image,
+        })
+      : undefined;
   };
 };
 
 /**
  * Why the skill collection cannot be deleted yet, or `undefined` when it can:
- * agents still use it. The Hub does not check references on delete, so this
- * is the only guard. `agents` is undefined while the agents query has not
- * succeeded.
+ * agents still use it, those the Agents list leaves out too, or use a skill it
+ * generates from its image (deleted with it). The Hub does not check
+ * references on delete, so this is the only guard. `agentUses` is undefined
+ * while the unfiltered Agents read has not succeeded.
  */
 export const useCollectionDeleteBlockedReason = () => {
   const { t } = useTranslation();
   return (
-    collectionId: EntityId,
-    agents: Agent[] | undefined
+    collection: SkillCollection,
+    agentUses: AgentSkillUse[] | undefined
   ): string | undefined => {
-    if (agents == null) {
+    if (agentUses == null) {
       return t("agentic.common.usageUnchecked");
     }
-    const count = getAgentsUsingCollection(collectionId, agents).length;
-    return count > 0
-      ? t("agentic.skillCollection.deleteBlocked", { count })
+    const usesCollection = (agent: AgentSkillUse) =>
+      agent.collectionIds.includes(collection.id);
+    const count = agentUses.filter(
+      (agent) => agent.isListed && usesCollection(agent)
+    ).length;
+    if (count > 0) {
+      return t("agentic.skillCollection.deleteBlocked", { count });
+    }
+    const unlisted = unlistedNames(agentUses, usesCollection);
+    if (unlisted.length > 0) {
+      return t("agentic.skillCollection.deleteBlockedUnlisted", {
+        count: unlisted.length,
+        names: unlisted,
+      });
+    }
+    // An image collection's skills are the cards it generates.
+    const generated = new Set(
+      collection.image != null ? collection.skills.map(({ id }) => id) : []
+    );
+    const usingGenerated = agentUses
+      .filter((agent) => agent.skillIds.some((id) => generated.has(id)))
+      .map(({ name }) => name)
+      .sort((a, b) => a.localeCompare(b));
+    return usingGenerated.length > 0
+      ? t("agentic.skillCollection.deleteBlockedGenerated", {
+          count: usingGenerated.length,
+          names: usingGenerated,
+        })
       : undefined;
   };
 };
+
+/** How many Agents use the collection, those the Agents list leaves out too. */
+export const countAgentsUsingCollection = (
+  collectionId: EntityId,
+  agentUses: AgentSkillUse[]
+): number =>
+  agentUses.filter((agent) => agent.collectionIds.includes(collectionId))
+    .length;

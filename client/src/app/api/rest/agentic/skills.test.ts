@@ -10,6 +10,7 @@ import {
 import { getAgents } from "./agents";
 import {
   createSkill,
+  getAgentSkillUses,
   getSkillById,
   getSkillPlans,
   getSkills,
@@ -79,6 +80,48 @@ describe("Skills on the Hub", () => {
     expect(
       requests.find(({ path }) => path === `${HUB}/agents`)?.query
     ).toEqual("?filter=managed:true");
+  });
+
+  it("reads the skills and collections of every Agent, the unlisted ones too, for delete checks", async () => {
+    // An Agent applied with kubectl (no managed label) uses skills too, and
+    // the Hub deletes a skill or collection it names.
+    const gitopsAgent = {
+      metadata: { name: "gitops-agent" },
+      spec: {
+        image: "agent",
+        skillCards: [{ ref: "plan" }],
+        skillCollections: [{ ref: "java-migration-skills" }],
+      },
+    };
+    const listedAgent = {
+      metadata: {
+        name: "listed-agent",
+        labels: { "konveyor.io/managed": "true" },
+      },
+      spec: { image: "agent", skillCards: [{ ref: "javaee-to-quarkus" }] },
+    };
+    const requests = serveHub({
+      [`GET ${HUB}/agents`]: [gitopsAgent, listedAgent],
+    });
+    expect(await getAgentSkillUses()).toEqual([
+      {
+        id: "gitops-agent",
+        name: "gitops-agent",
+        skillIds: ["plan"],
+        collectionIds: ["java-migration-skills"],
+        isListed: false,
+      },
+      {
+        id: "listed-agent",
+        name: "listed-agent",
+        skillIds: ["javaee-to-quarkus"],
+        collectionIds: [],
+        isListed: true,
+      },
+    ]);
+    expect(
+      requests.find(({ path }) => path === `${HUB}/agents`)?.query
+    ).toEqual("");
   });
 
   it("reads no attachments while Hub-scope skills are off", async () => {

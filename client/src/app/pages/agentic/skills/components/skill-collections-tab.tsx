@@ -37,7 +37,7 @@ import {
 } from "@app/components/TableControls";
 import {
   deleteActionProps,
-  managedActionProps,
+  disabledActionProps,
 } from "@app/components/action-props";
 import { AgenticFetchError } from "@app/components/agentic-fetch-error";
 import { useLocalTableControls } from "@app/hooks/table-controls";
@@ -47,13 +47,17 @@ import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteSkillCollectionMutation,
+  useFetchAgentSkillUses,
   useFetchAgents,
   useFetchSkillCollections,
 } from "@app/queries/agentic";
 import { agenticSkillCollectionsWriteScopes } from "@app/scopes";
 
 import { CountLink } from "../../components/count-link";
-import { useCollectionDeleteBlockedReason } from "../skill-usage";
+import {
+  useCollectionDeleteBlockedReason,
+  useCollectionEditBlockedReason,
+} from "../skill-usage";
 
 import { CollectionAgentsCell } from "./collection-agents-cell";
 import { SkillCollectionModal } from "./skill-collection-form";
@@ -66,6 +70,7 @@ export const SkillCollectionsTab: React.FC = () => {
     agenticSkillCollectionsWriteScopes
   );
   const collectionDeleteBlockedReason = useCollectionDeleteBlockedReason();
+  const collectionEditBlockedReason = useCollectionEditBlockedReason();
 
   const { skillCollections, isFetching, fetchError, refetch } =
     useFetchSkillCollections();
@@ -74,9 +79,11 @@ export const SkillCollectionsTab: React.FC = () => {
     isLoading: isLoadingAgents,
     fetchError: agentsError,
   } = useFetchAgents();
-  // The Agents cell and the delete blocker wait for the agents query.
+  // The Agents cell waits for the agents query.
   const knownAgents =
     isLoadingAgents || agentsError != null ? undefined : agents;
+  // The delete blocker reads every Agent, those the Agents list leaves out too.
+  const { agentSkillUses } = useFetchAgentSkillUses();
 
   const [formModalState, setFormModalState, formKey] = useFormModalState<
     "create" | SkillCollection
@@ -167,11 +174,16 @@ export const SkillCollectionsTab: React.FC = () => {
 
   const skillsCell = (collection: SkillCollection) => {
     const [onlySkill] = collection.skills;
-    if (collection.skills.length === 0) {
+    const entries = collection.sourceEntries ?? [];
+    const count = collection.skills.length + entries.length;
+    if (count === 0) {
       return <EmptyTextMessage message={t("terms.none")} />;
     }
-    // One object in a cell is its name.
-    if (collection.skills.length === 1) {
+    // One object in a cell is its name; an entry with no skill has no page.
+    if (count === 1 && onlySkill == null) {
+      return entries[0].name;
+    }
+    if (count === 1) {
       return (
         <Link
           {...to(
@@ -186,9 +198,7 @@ export const SkillCollectionsTab: React.FC = () => {
     }
     return (
       <CountLink to={to(collectionPath(collection))}>
-        {t("agentic.skillCollection.skillCount", {
-          count: collection.skills.length,
-        })}
+        {t("agentic.skillCollection.skillCount", { count })}
       </CountLink>
     );
   };
@@ -296,8 +306,8 @@ export const SkillCollectionsTab: React.FC = () => {
               <Tbody>
                 {currentPageItems.map((collection, rowIndex) => {
                   const deleteBlockedReason = collectionDeleteBlockedReason(
-                    collection.id,
-                    knownAgents
+                    collection,
+                    agentSkillUses
                   );
                   return (
                     <Tr
@@ -347,9 +357,8 @@ export const SkillCollectionsTab: React.FC = () => {
                                 {
                                   title: t("actions.edit"),
                                   onClick: () => setFormModalState(collection),
-                                  ...managedActionProps(
-                                    collection.operatorManaged,
-                                    managedTooltip,
+                                  ...disabledActionProps(
+                                    collectionEditBlockedReason(collection),
                                     undefined,
                                     `skill-collections-table-row-${collection.id}-edit`
                                   ),

@@ -1,11 +1,13 @@
-import { Agent, Skill, SkillCollection } from "@app/agentic";
+import { AgentSkillUse, Skill, SkillCollection } from "@app/agentic";
 import { withCapabilities } from "@app/test-config/capabilities";
 import { renderHook } from "@app/test-config/test-utils";
 
 import {
   useCollectionDeleteBlockedReason,
+  useCollectionEditBlockedReason,
   useSkillAttachmentParts,
   useSkillDeleteBlockedReason,
+  useSkillReadOnlyReason,
   useSkillUsageParts,
 } from "./skill-usage";
 
@@ -20,18 +22,26 @@ let getSkillDeleteBlockedReason: ReturnType<typeof useSkillDeleteBlockedReason>;
 let getCollectionDeleteBlockedReason: ReturnType<
   typeof useCollectionDeleteBlockedReason
 >;
+let getSkillReadOnlyReason: ReturnType<typeof useSkillReadOnlyReason>;
+let getCollectionEditBlockedReason: ReturnType<
+  typeof useCollectionEditBlockedReason
+>;
 beforeEach(() => {
   const { result } = renderHook(() => ({
     usageParts: useSkillUsageParts(),
     attachmentParts: useSkillAttachmentParts(),
     skillDeleteBlockedReason: useSkillDeleteBlockedReason(),
     collectionDeleteBlockedReason: useCollectionDeleteBlockedReason(),
+    skillReadOnlyReason: useSkillReadOnlyReason(),
+    collectionEditBlockedReason: useCollectionEditBlockedReason(),
   }));
   getSkillUsageParts = result.current.usageParts;
   getSkillAttachmentParts = result.current.attachmentParts;
   getSkillDeleteBlockedReason = result.current.skillDeleteBlockedReason;
   getCollectionDeleteBlockedReason =
     result.current.collectionDeleteBlockedReason;
+  getSkillReadOnlyReason = result.current.skillReadOnlyReason;
+  getCollectionEditBlockedReason = result.current.collectionEditBlockedReason;
 });
 
 const skill = (associations?: number): Skill => ({
@@ -55,12 +65,15 @@ const collection = (id: string, skillIds: string[]): SkillCollection => ({
   skills: skillIds.map((skillId) => ({ id: skillId, name: skillId })),
 });
 
-const agent = (id: string, collectionIds: string[]) =>
-  ({
-    id,
-    name: `Agent ${id}`,
-    skillCollections: collectionIds.map((c) => ({ id: c, name: c })),
-  }) as unknown as Agent;
+/** An Agent's skill use; unlisted (created outside the Hub) by default. */
+const use = (
+  name: string,
+  {
+    skillIds = [],
+    collectionIds = [],
+    isListed = false,
+  }: Partial<AgentSkillUse>
+): AgentSkillUse => ({ id: name, name, skillIds, collectionIds, isListed });
 
 const archetype = {
   scope: "archetype" as const,
@@ -107,14 +120,15 @@ describe("useSkillUsageParts", () => {
 });
 
 describe("useSkillDeleteBlockedReason", () => {
+  const skillReason = (s: Skill, collections: SkillCollection[] | undefined) =>
+    getSkillDeleteBlockedReason(s, collections, []);
+
   it("names what it is attached to and its collections", () => {
-    expect(
-      getSkillDeleteBlockedReason(skill(6), [collection("1", ["7"])])
-    ).toBe(
+    expect(skillReason(skill(6), [collection("1", ["7"])])).toBe(
       "This skill is attached to 6 agents, and is in 1 skill collection. Remove it from them before deleting it."
     );
     expect(
-      getSkillDeleteBlockedReason(
+      skillReason(
         { ...skill(1), associations: [...skill(1).associations!, archetype] },
         []
       )
@@ -124,41 +138,64 @@ describe("useSkillDeleteBlockedReason", () => {
   });
 
   it("names only the count that blocks", () => {
-    expect(getSkillDeleteBlockedReason(skill(1), [])).toBe(
+    expect(skillReason(skill(1), [])).toBe(
       "This skill is attached to 1 agent. Remove it from that agent before deleting it."
     );
-    expect(
-      getSkillDeleteBlockedReason(
-        { ...skill(0), associations: [application] },
-        []
-      )
-    ).toBe(
+    expect(skillReason({ ...skill(0), associations: [application] }, [])).toBe(
       "This skill is attached to 1 application. Remove it from that application before deleting it."
     );
     // Counts things, not types: two agents are "them".
-    expect(getSkillDeleteBlockedReason(skill(2), [])).toBe(
+    expect(skillReason(skill(2), [])).toBe(
       "This skill is attached to 2 agents. Remove it from them before deleting it."
     );
     expect(
-      getSkillDeleteBlockedReason(skill(0), [
-        collection("1", ["7"]),
-        collection("2", ["7"]),
-      ])
+      skillReason(skill(0), [collection("1", ["7"]), collection("2", ["7"])])
     ).toBe(
       "This skill is in 2 skill collections. Remove it from them before deleting it."
     );
   });
 
   it("allows the delete of an unused skill", () => {
-    expect(
-      getSkillDeleteBlockedReason(skill(0), [collection("1", ["8"])])
-    ).toBeUndefined();
+    expect(skillReason(skill(0), [collection("1", ["8"])])).toBeUndefined();
   });
 
   it("blocks while usage is unknown", () => {
     const unchecked = "Usage could not be checked. Try again later.";
-    expect(getSkillDeleteBlockedReason(skill(), [])).toBe(unchecked);
-    expect(getSkillDeleteBlockedReason(skill(0), undefined)).toBe(unchecked);
+    expect(skillReason(skill(), [])).toBe(unchecked);
+    expect(skillReason(skill(0), undefined)).toBe(unchecked);
+    expect(getSkillDeleteBlockedReason(skill(0), [], undefined)).toBe(
+      unchecked
+    );
+  });
+
+  it("names the agents the Agents list leaves out that use the skill", () => {
+    // Created with kubectl or GitOps: no konveyor.io/managed label, so
+    // `skill.associations` (from the Agents list) does not have them.
+    expect(
+      getSkillDeleteBlockedReason(
+        skill(0),
+        [],
+        [
+          use("gitops-agent", { skillIds: ["7"] }),
+          use("listed-agent", { skillIds: ["7"], isListed: true }),
+          use("other-agent", { skillIds: ["8"] }),
+        ]
+      )
+    ).toBe(
+      "Used by gitops-agent, an agent created outside the Hub that the Agents list does not show. Remove the skill from it before deleting it."
+    );
+    expect(
+      getSkillDeleteBlockedReason(
+        skill(0),
+        [],
+        [
+          use("helm-agent", { skillIds: ["7"] }),
+          use("gitops-agent", { skillIds: ["7"] }),
+        ]
+      )
+    ).toBe(
+      "Used by gitops-agent and helm-agent, agents created outside the Hub that the Agents list does not show. Remove the skill from them before deleting it."
+    );
   });
 
   it("counts only the agents without Hub-scope skills", () => {
@@ -170,7 +207,7 @@ describe("useSkillDeleteBlockedReason", () => {
       )
     ).toEqual(["2 agents", "1 collection"]);
     expect(
-      getSkillDeleteBlockedReason(
+      skillReason(
         { ...skill(1), associations: [...skill(1).associations!, archetype] },
         []
       )
@@ -178,31 +215,99 @@ describe("useSkillDeleteBlockedReason", () => {
       "This skill is attached to 1 agent. Remove it from that agent before deleting it."
     );
     expect(
-      getSkillDeleteBlockedReason(
-        { ...skill(0), associations: [application] },
-        []
-      )
+      skillReason({ ...skill(0), associations: [application] }, [])
     ).toBeUndefined();
   });
 });
 
 describe("useCollectionDeleteBlockedReason", () => {
-  it("counts the agents that use the collection", () => {
+  it("counts the listed agents that use the collection", () => {
     expect(
-      getCollectionDeleteBlockedReason("1", [
-        agent("1", ["1"]),
-        agent("2", ["1", "2"]),
-        agent("3", ["2"]),
+      getCollectionDeleteBlockedReason(collection("1", []), [
+        use("a1", { collectionIds: ["1"], isListed: true }),
+        use("a2", { collectionIds: ["1", "2"], isListed: true }),
+        use("a3", { collectionIds: ["2"], isListed: true }),
+        use("gitops-agent", { collectionIds: ["1"] }),
       ])
     ).toBe("Used by 2 agents. Remove it from those agents before deleting it.");
-    expect(getCollectionDeleteBlockedReason("3", [agent("1", ["1"])])).toBe(
-      undefined
+    expect(
+      getCollectionDeleteBlockedReason(collection("3", []), [
+        use("a1", { collectionIds: ["1"], isListed: true }),
+      ])
+    ).toBe(undefined);
+  });
+
+  it("names the agents the Agents list leaves out that use the collection", () => {
+    expect(
+      getCollectionDeleteBlockedReason(collection("1", []), [
+        use("gitops-agent", { collectionIds: ["1"] }),
+        use("a3", { collectionIds: ["2"], isListed: true }),
+      ])
+    ).toBe(
+      "Used by gitops-agent, an agent created outside the Hub that the Agents list does not show. Remove the collection from it before deleting it."
     );
   });
 
   it("blocks while the agents are unknown", () => {
-    expect(getCollectionDeleteBlockedReason("1", undefined)).toBe(
-      "Usage could not be checked. Try again later."
+    expect(
+      getCollectionDeleteBlockedReason(collection("1", []), undefined)
+    ).toBe("Usage could not be checked. Try again later.");
+  });
+
+  it("names the agents that use a skill an image collection generates", () => {
+    const bundle = {
+      ...collection("bundle", ["bundle-plan", "bundle-verify"]),
+      image: "quay.io/konveyor/skills:latest",
+    };
+    expect(
+      getCollectionDeleteBlockedReason(bundle, [
+        use("migrator", { skillIds: ["bundle-plan"], isListed: true }),
+        use("gitops-agent", { skillIds: ["bundle-verify", "other"] }),
+        use("a3", { skillIds: ["other"], isListed: true }),
+      ])
+    ).toBe(
+      "gitops-agent and migrator use skills this collection generates from its image, which are deleted with it. Remove them from those agents before deleting it."
+    );
+    // A list collection does not delete its skills.
+    expect(
+      getCollectionDeleteBlockedReason(collection("list", ["bundle-plan"]), [
+        use("migrator", { skillIds: ["bundle-plan"], isListed: true }),
+      ])
+    ).toBe(undefined);
+  });
+});
+
+describe("read-only skills and collections", () => {
+  it("names the collection that generates a skill, and the operator's skills", () => {
+    const generated: Skill = { ...skill(), generatedBy: "bundle" };
+    expect(
+      getSkillReadOnlyReason(generated, [
+        { ...collection("bundle", []), name: "Konveyor bundle" },
+      ])
+    ).toBe(
+      "Generated from the image of skill collection Konveyor bundle, which overwrites it on every read of the image and deletes it with the collection."
+    );
+    // Before the collections are known, the label's collection name.
+    expect(getSkillReadOnlyReason(generated, undefined)).toMatch(
+      /skill collection bundle,/
+    );
+    expect(
+      getSkillReadOnlyReason({ ...skill(), operatorManaged: true }, [])
+    ).toBe("Managed by Konveyor. Changes are reverted automatically.");
+    expect(getSkillReadOnlyReason(skill(), [])).toBe(undefined);
+  });
+
+  it("blocks Edit of a collection whose skills come from an image", () => {
+    expect(
+      getCollectionEditBlockedReason({
+        ...collection("bundle", []),
+        image: "quay.io/konveyor/skills:latest",
+      })
+    ).toBe(
+      "Its skills come from the image quay.io/konveyor/skills:latest and cannot be changed here."
+    );
+    expect(getCollectionEditBlockedReason(collection("list", []))).toBe(
+      undefined
     );
   });
 });

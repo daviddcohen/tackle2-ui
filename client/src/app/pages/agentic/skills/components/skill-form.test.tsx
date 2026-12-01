@@ -1035,6 +1035,233 @@ describe("SkillForm", () => {
   });
 });
 
+describe("SkillForm Git source", () => {
+  const gitSkill: Skill = {
+    id: "1",
+    name: "Spring Boot to Quarkus migration",
+    description: "Guidance.",
+    sourceType: "git",
+    repoUrl: "https://github.com/org/skills",
+    associations: [
+      { scope: "agent", resource: { id: "2", name: "Code Migrator" } },
+    ],
+  };
+
+  const branchField = () => screen.getByRole("textbox", { name: "Branch" });
+
+  it("leaves Branch empty for the default branch and sends no branch", async () => {
+    recordWrites({ create: createdAs99 });
+    const user = userEvent.setup();
+    const { onClose } = renderForm(null);
+
+    await user.type(
+      screen.getByRole("textbox", { name: /^Name/ }),
+      "Repository skill"
+    );
+    await user.click(screen.getByRole("button", { name: "Git" }));
+    expect(branchField()).toHaveValue("");
+    expect(branchField()).toHaveAccessibleDescription(
+      "A branch, tag or commit. Leave empty to use the repository's default branch."
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: /^Repository URL/ }),
+      "https://github.com/org/skills"
+    );
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.create[0]).toEqual(
+      expect.objectContaining({
+        sourceType: "git",
+        repoUrl: "https://github.com/org/skills",
+      })
+    );
+    expect(writes.create[0]).not.toHaveProperty("repoBranch");
+  });
+
+  it("keeps a stored empty branch empty when only the agents change", async () => {
+    recordWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    const { onClose } = renderForm(gitSkill);
+    expect(branchField()).toHaveValue("");
+
+    await user.click(picker("Agents"));
+    await user.click(
+      within(
+        await screen.findByRole("menuitem", { name: /Test Runner/ })
+      ).getByRole("checkbox")
+    );
+    await user.keyboard("{Escape}");
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.update[0]).toEqual(
+      expect.objectContaining({
+        sourceType: "git",
+        repoUrl: "https://github.com/org/skills",
+      })
+    );
+    expect(writes.update[0]).not.toHaveProperty("repoBranch");
+  });
+
+  it("shows a stored branch as it is and sends it back", async () => {
+    recordWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    const { onClose } = renderForm({ ...gitSkill, repoBranch: "develop" });
+    expect(branchField()).toHaveValue("develop");
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Description" }),
+      " More."
+    );
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.update[0].repoBranch).toBe("develop");
+  });
+
+  it("asks for the directory of the skill, empty for the repository root", async () => {
+    recordWrites({ create: createdAs99 });
+    const user = userEvent.setup();
+    const { onClose } = renderForm(null);
+
+    await user.type(
+      screen.getByRole("textbox", { name: /^Name/ }),
+      "Repository skill"
+    );
+    await user.click(screen.getByRole("button", { name: "Git" }));
+    const path = screen.getByRole("textbox", { name: "Path" });
+    expect(path).toHaveValue("");
+    expect(path).toHaveAccessibleDescription(
+      "The directory that holds the skill's SKILL.md, when it is not the repository root. Required when the repository holds several skills."
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: /^Repository URL/ }),
+      "https://github.com/org/skills"
+    );
+    await user.type(path, "skills/quarkus");
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.create[0].repoPath).toBe("skills/quarkus");
+  });
+
+  it("refuses an ssh URL and says the repository must be public", async () => {
+    const user = userEvent.setup();
+    renderForm(null);
+
+    await user.type(
+      screen.getByRole("textbox", { name: /^Name/ }),
+      "Repository skill"
+    );
+    await user.click(screen.getByRole("button", { name: "Git" }));
+    const url = screen.getByRole("textbox", { name: /^Repository URL/ });
+    expect(url).toHaveAccessibleDescription(
+      "For example, https://github.com/org/repo. The repository must be public: skills are cloned without credentials."
+    );
+    for (const ssh of [
+      "git@github.com:org/skills.git",
+      "ssh://git@github.com/org/skills.git",
+      "git://github.com/org/skills.git",
+    ]) {
+      await user.clear(url);
+      await user.paste(ssh);
+      await waitFor(() =>
+        expect(
+          screen.getByText("Enter the https URL of a public Git repository.")
+        ).toBeInTheDocument()
+      );
+      expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    }
+
+    await user.clear(url);
+    await user.paste("http://git.example.com/org/skills");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Create" })).toBeEnabled()
+    );
+  });
+
+  it("says at once why a stored ssh URL cannot be saved", async () => {
+    renderForm({ ...gitSkill, repoUrl: "git@github.com:org/skills.git" });
+
+    expect(
+      await screen.findByText("Enter the https URL of a public Git repository.")
+    ).toBeInTheDocument();
+  });
+
+  it("sends no branch once the user clears it", async () => {
+    recordWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    const { onClose } = renderForm({ ...gitSkill, repoBranch: "develop" });
+    await waitFor(() => expect(picker("Agents")).toBeEnabled());
+
+    await user.clear(branchField());
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.update[0]).not.toHaveProperty("repoBranch");
+  });
+});
+
+describe("SkillForm OCI source", () => {
+  const imageSkill: Skill = {
+    id: "1",
+    name: "Java EE to Quarkus",
+    description: "Guidance.",
+    sourceType: "oci",
+    imageRef: "quay.io/konveyor/skills:latest",
+    repoPath: "javaee-to-quarkus",
+    associations: [],
+  };
+
+  const pathField = () => screen.getByRole("textbox", { name: "Path" });
+
+  it("asks for the skill's directory in the image and sends it", async () => {
+    recordWrites({ create: createdAs99 });
+    const user = userEvent.setup();
+    const { onClose } = renderForm(null);
+
+    await user.type(
+      screen.getByRole("textbox", { name: /^Name/ }),
+      "Image skill"
+    );
+    await user.click(screen.getByRole("button", { name: "OCI image" }));
+    expect(pathField()).toHaveValue("");
+    expect(pathField()).toHaveAccessibleDescription(
+      "The directory that holds the skill's SKILL.md, when it is not the image root. Required when the image holds several skills."
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: /^Image reference/ }),
+      "quay.io/konveyor/skills:latest"
+    );
+    await user.type(pathField(), "plan");
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.create[0]).toEqual(
+      expect.objectContaining({
+        sourceType: "oci",
+        imageRef: "quay.io/konveyor/skills:latest",
+        repoPath: "plan",
+      })
+    );
+  });
+
+  it("shows a stored directory and sends the one it changed to", async () => {
+    recordWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    const { onClose } = renderForm(imageSkill);
+    expect(pathField()).toHaveValue("javaee-to-quarkus");
+
+    await user.clear(pathField());
+    await user.type(pathField(), "plan");
+    await submit(user);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.update[0].repoPath).toBe("plan");
+  });
+});
+
 describe("SkillForm skill collections", () => {
   // Skill 1 is the only member of collection 1 (locked), one of two members
   // of collection 2, not in 3; collection 4 is operator-managed.
@@ -1165,6 +1392,59 @@ describe("SkillForm skill collections", () => {
 
     await user.click(within(managed).getByText("Managed pack"));
     expect(collectionChips()).not.toHaveTextContent("Managed pack");
+  });
+
+  it("cannot add the skill to a collection whose skills come from an image", async () => {
+    stubAgentic(server, {
+      skillCollections: [
+        ...memberships,
+        {
+          id: "6",
+          name: "Konveyor bundle",
+          description: "",
+          skills: [{ id: "8", name: "bundle-plan" }],
+          image: "quay.io/konveyor/skills:latest",
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderForm(skill);
+    await waitFor(() => expect(collectionsInput()).toBeEnabled());
+
+    await user.click(collectionsInput());
+    const bundle = await collectionOption("Konveyor bundle");
+    expect(checkboxOf(bundle)).toHaveAttribute("aria-disabled", "true");
+    expect(
+      within(bundle).getByText("Its skills come from an image.")
+    ).toBeInTheDocument();
+    await user.click(within(bundle).getByText("Konveyor bundle"));
+    expect(collectionChips()).not.toHaveTextContent("Konveyor bundle");
+  });
+
+  it("lets the skill leave a collection that also names a repository or image", async () => {
+    stubAgentic(server, {
+      skillCollections: [
+        {
+          ...memberships[0],
+          sourceEntries: [
+            {
+              name: "rules",
+              sourceType: "git",
+              location: "https://github.com/org/skills",
+            },
+          ],
+        },
+      ],
+    });
+    renderForm(skill);
+    await waitFor(() => expect(collectionsInput()).toBeEnabled());
+
+    expect(
+      within(collectionChips()!).getByRole("button", {
+        name: "Remove Java modernization foundation",
+      })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/keeps this skill/)).toBeNull();
   });
 
   it("names the locked collections once per reason", async () => {

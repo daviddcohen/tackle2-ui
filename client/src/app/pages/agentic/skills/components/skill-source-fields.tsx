@@ -23,7 +23,8 @@ const SOURCE_TYPE_ID = "skill-source-type";
 
 /**
  * The Source section of the skill form: the source type, then the fields of
- * that type (inline content, a Git repository or an OCI image).
+ * that type (inline content, a Git repository or an OCI image, each of the
+ * last two with the skill's directory in it).
  */
 export const SkillSourceFields: React.FC<{
   control: Control<SkillFormValues>;
@@ -107,6 +108,7 @@ export const SkillSourceFields: React.FC<{
             name="repoBranch"
             label={t("agentic.skill.branch")}
             fieldId="skill-repo-branch"
+            helperText={t("agentic.skill.branchHelp")}
           />
           <HookFormPFTextInput
             control={control}
@@ -119,14 +121,24 @@ export const SkillSourceFields: React.FC<{
       )}
 
       {sourceType === "oci" && (
-        <HookFormPFTextInput
-          control={control}
-          name="imageRef"
-          label={t("agentic.skill.imageReference")}
-          fieldId="skill-image-ref"
-          helperText={t("agentic.skill.imageHelp")}
-          isRequired
-        />
+        <>
+          <HookFormPFTextInput
+            control={control}
+            name="imageRef"
+            label={t("agentic.skill.imageReference")}
+            fieldId="skill-image-ref"
+            helperText={t("agentic.skill.imageHelp")}
+            isRequired
+          />
+          {/* The same value as the Git Path: both are spec.subPath. */}
+          <HookFormPFTextInput
+            control={control}
+            name="repoPath"
+            label={t("agentic.skill.path")}
+            fieldId="skill-image-path"
+            helperText={t("agentic.skill.imagePathHelp")}
+          />
+        </>
       )}
     </FormSection>
   );

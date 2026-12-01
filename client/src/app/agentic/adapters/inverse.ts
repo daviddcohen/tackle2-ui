@@ -21,6 +21,7 @@ import {
   OPERATOR_DEFAULTS_MANAGER,
   type ObjectMeta,
   READY_CONDITION,
+  SKILL_COLLECTION_LABEL,
   type SkillCard,
   type SkillCardSpec,
 } from "@app/api/agentic/contract";
@@ -147,7 +148,12 @@ const readyStatus = (
  */
 export const fromSkill = (skill: Skill): SkillCard => ({
   metadata: {
-    ...toEntityMetadata(skill),
+    ...toEntityMetadata(
+      skill,
+      skill.generatedBy != null
+        ? { [SKILL_COLLECTION_LABEL]: String(skill.generatedBy) }
+        : {}
+    ),
     annotations: undefined,
   },
   spec: {
@@ -215,18 +221,48 @@ export const toSkillRequestOf = ({ spec }: SkillCard): SkillRequest => {
 
 // -------------------------------------------------------- Skill collections
 
-/** SkillCollection -> SkillCollection CRD, one `skillCardRef` per member. */
+/**
+ * SkillCollection -> SkillCollection CRD: one `skillCardRef` entry per
+ * member, then an `image` or `source` entry per source entry. An `image`
+ * collection has no entries: its members are `status.resolvedSkills`.
+ */
 export const fromSkillCollection = (
+  collection: SkillCollection
+): ProposedSkillCollection =>
+  collection.image != null
+    ? {
+        metadata: toEntityMetadata(collection),
+        spec: {
+          description: collection.description || undefined,
+          image: collection.image,
+        },
+        status: {
+          ...readyStatus(collection.readiness).status,
+          resolvedSkills: collection.skills.map(({ id }) => String(id)),
+        },
+      }
+    : fromSkillListCollection(collection);
+
+const fromSkillListCollection = (
   collection: SkillCollection
 ): ProposedSkillCollection => ({
   metadata: toEntityMetadata(collection),
   spec: {
     description: collection.description || undefined,
-    skills: (collection.skills ?? []).map(({ id }) => ({
-      name: String(id),
-      skillCardRef: String(id),
-    })),
+    skills: [
+      ...(collection.skills ?? []).map(({ id }) => ({
+        name: String(id),
+        skillCardRef: String(id),
+      })),
+      ...(collection.sourceEntries ?? []).map(
+        ({ name, sourceType, location }) =>
+          sourceType === "oci"
+            ? { name, image: location }
+            : { name, source: location }
+      ),
+    ],
   },
+  ...readyStatus(collection.readiness),
 });
 
 /** SkillCollection CRD -> the request whose save wrote it. */

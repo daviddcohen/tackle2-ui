@@ -29,6 +29,19 @@ describe("parseSkillName", () => {
     );
     expect(parseSkillName("my-skill.md", "no heading")).toBe("my-skill");
   });
+
+  it("skips the frontmatter, whose comments are not headings", () => {
+    const frontmatter =
+      "---\n# Skill metadata\nname: ejb-to-cdi\ndescription: Replace EJBs.\n---\n";
+    expect(parseSkillName("a.md", `${frontmatter}Intro\n# EJB to CDI\n`)).toBe(
+      "EJB to CDI"
+    );
+    // No heading in the body: the frontmatter name, then the file name.
+    expect(parseSkillName("a.md", `${frontmatter}Body`)).toBe("ejb-to-cdi");
+    expect(
+      parseSkillName("my-skill.md", "---\ndescription: d\n---\nBody")
+    ).toBe("my-skill");
+  });
 });
 
 describe("ImportSkillModal", () => {
@@ -195,6 +208,30 @@ describe("ImportSkillModal", () => {
         // controller would refuse the skill.
         content:
           '---\nname: "brand-new-skill"\ndescription: "Brand new skill"\n---\n\n# Brand new skill\nBody',
+      },
+    ]);
+  });
+
+  it("names the Skill from the file and takes its frontmatter description", async () => {
+    const onClose = jest.fn();
+    render(<ImportSkillModal isOpen onClose={onClose} />);
+    const content =
+      "---\n# Skill metadata\nname: ejb-to-cdi\ndescription: Replace stateless EJBs with CDI beans.\n---\n# EJB to CDI\nBody";
+    const user = await upload("SKILL.md", content);
+    await screen.findByDisplayValue("EJB to CDI");
+    const importButton = screen.getByRole("button", {
+      name: "agentic.skill.importConfirm",
+    });
+    await waitFor(() => expect(importButton).toBeEnabled());
+    await user.click(importButton);
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(created).toEqual([
+      {
+        name: "EJB to CDI",
+        description: "Replace stateless EJBs with CDI beans.",
+        sourceType: "inline",
+        content,
       },
     ]);
   });
