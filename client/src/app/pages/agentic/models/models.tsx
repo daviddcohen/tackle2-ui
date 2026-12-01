@@ -27,7 +27,7 @@ import {
 } from "@patternfly/react-table";
 
 import { AdminPaths, DevPaths } from "@app/Paths";
-import { Agent, ModelProjection } from "@app/agentic";
+import { AgentModelUse, ModelProjection } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
@@ -55,7 +55,7 @@ import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteModelMutation,
-  useFetchAgents,
+  useFetchAgentModelUses,
   useFetchModels,
   useFetchProviders,
 } from "@app/queries/agentic";
@@ -78,12 +78,13 @@ const ModelsPage: React.FC = () => {
     canManageModels && capabilities.modelCredentials && capabilities.providers;
   const hasDefault = capabilities.defaultModel;
   const { models, isFetching, isLoading, fetchError } = useFetchModels();
-  // Usage comes from the agents query: never "Not used" or an enabled Delete before it succeeded.
+  // Usage comes from every Agent's gateways, those the Agents list leaves out
+  // too: never "Not used" or an enabled Delete before it succeeded.
   const {
-    agents,
+    agentModelUses,
     isSuccess: isAgentsLoaded,
     fetchError: agentsError,
-  } = useFetchAgents();
+  } = useFetchAgentModelUses();
   // Every model needs a provider: only a loaded, empty list says so. Without
   // Provider resources there is no providers step to offer.
   const {
@@ -184,8 +185,8 @@ const ModelsPage: React.FC = () => {
   } = tableControls;
 
   const getUsers = (model: ModelProjection) =>
-    agents
-      .filter((agent) => agent.model.id === model.id)
+    agentModelUses
+      .filter((agent) => agent.modelIds.includes(model.id))
       .sort((a, b) => a.name.localeCompare(b.name));
 
   /** Why Set as default is disabled; usage does not matter here. */
@@ -198,7 +199,7 @@ const ModelsPage: React.FC = () => {
   };
 
   /** Why Delete is disabled: the default first, then unknown or actual usage. */
-  const getDeleteBlocker = (model: ModelProjection, users: Agent[]) => {
+  const getDeleteBlocker = (model: ModelProjection, users: AgentModelUse[]) => {
     if (isDefault(model)) return t("agentic.model.deleteDefault");
     if (!isAgentsLoaded) return t("agentic.common.usageUnchecked");
     if (users.length > 0) {
@@ -207,7 +208,10 @@ const ModelsPage: React.FC = () => {
     return undefined;
   };
 
-  const getActions = (model: ModelProjection, users: Agent[]): IAction[] => [
+  const getActions = (
+    model: ModelProjection,
+    users: AgentModelUse[]
+  ): IAction[] => [
     { title: t("actions.edit"), onClick: () => setModalState(model) },
     ...(hasDefault
       ? [
@@ -404,6 +408,9 @@ const ModelsPage: React.FC = () => {
                               status={model.verificationStatus}
                               supportingText={verificationStatusText(model, {
                                 pending: t("agentic.model.pendingEffect"),
+                                notVerified: t(
+                                  "agentic.model.notVerifiedEffect"
+                                ),
                                 unreachable: t(
                                   "agentic.model.unreachableEffect"
                                 ),
@@ -425,17 +432,22 @@ const ModelsPage: React.FC = () => {
                               toggleText={t("agentic.model.usedByAgents", {
                                 count: users.length,
                               })}
-                              renderUser={(agent) => (
-                                <Link
-                                  {...to(
-                                    generatePath(DevPaths.agentDetails, {
-                                      agentId: agent.id,
-                                    })
-                                  )}
-                                >
-                                  {agent.name}
-                                </Link>
-                              )}
+                              renderUser={(agent) =>
+                                // An Agent the Agents list leaves out has no page here.
+                                agent.isListed ? (
+                                  <Link
+                                    {...to(
+                                      generatePath(DevPaths.agentDetails, {
+                                        agentId: agent.id,
+                                      })
+                                    )}
+                                  >
+                                    {agent.name}
+                                  </Link>
+                                ) : (
+                                  agent.name
+                                )
+                              }
                             />
                           </Td>
                           {canManageModels && (

@@ -61,6 +61,32 @@ export const findDuplicateParameterIndex = (
   });
 };
 
+/**
+ * A parameter name the controller accepts (the Agent CRD's pattern). The
+ * prompt names a parameter as `$(agent.<name>)`.
+ */
+export const PARAMETER_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+const AGENT_PARAMETER_REFERENCE = /\$\(agent\.([a-zA-Z_][a-zA-Z0-9_]*)\)/g;
+
+/**
+ * The names `prompt` references as `$(agent.<name>)` that no parameter
+ * declares, each once, in order. The controller fails every run of an Agent
+ * with one ("unresolved parameter references"); names match exactly.
+ * `$(workflow.<name>)` comes from a migration plan, so it is not checked.
+ */
+export const findUndeclaredPromptReferences = (
+  prompt: string,
+  parameterNames: string[]
+): string[] => {
+  const declared = new Set(parameterNames.map((name) => name.trim()));
+  const undeclared = new Set<string>();
+  for (const [, name] of prompt.matchAll(AGENT_PARAMETER_REFERENCE)) {
+    if (!declared.has(name)) undeclared.add(name);
+  }
+  return [...undeclared];
+};
+
 export const toParameterFormValues = (
   parameters: AgentParameter[]
 ): ParameterFormValue[] =>
@@ -79,14 +105,21 @@ export const toAgentParameters = (
     defaultValue: parameter.defaultValue.trim() || undefined,
   }));
 
-/** The rules of the parameter rows: named, unique names, typed defaults. */
+/**
+ * The rules of the parameter rows: named as the controller accepts, unique
+ * names, typed defaults.
+ */
 export const parametersSchema = (t: TFunction) =>
   array()
     .of(
       object({
         name: string()
           .trim()
-          .required(t("agentic.agent.validation.parameterNameRequired")),
+          .required(t("agentic.agent.validation.parameterNameRequired"))
+          .matches(
+            PARAMETER_NAME_PATTERN,
+            t("agentic.agent.validation.parameterNamePattern")
+          ),
         type: mixed<ParameterType>().oneOf(PARAMETER_TYPES).required(),
         description: string().defined(),
         defaultValue: string()

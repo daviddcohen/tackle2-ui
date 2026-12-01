@@ -118,6 +118,11 @@ export const statusPresentation: {
       status: "success",
       icon: CheckCircleIcon,
     },
+    // Usable, but nothing was checked: neutral, like Not evaluated.
+    notVerified: {
+      labelKey: "agentic.verificationStatus.notVerified",
+      icon: MinusCircleIcon,
+    },
     pending: {
       labelKey: "agentic.verificationStatus.pending",
       icon: PendingIcon,

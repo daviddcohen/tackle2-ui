@@ -1,5 +1,6 @@
 import {
   Agent,
+  AgentModelUse,
   AgentRequest,
   EntityId,
   WithId,
@@ -7,11 +8,12 @@ import {
 } from "../../../agentic";
 import {
   AgentNames,
-  DEFAULT_AGENT_IMAGE,
   NameIndex,
   toAgent,
+  toAgentModelUse,
   toAgentSpec,
   toCreateMetadata,
+  toDefaultAgentImage,
   toDisplayName,
   toSkill,
 } from "../../../agentic/adapters";
@@ -21,6 +23,7 @@ import { FieldPaths, hubCall } from "./errors";
 import {
   joinedList,
   readAgents,
+  readAllAgents,
   readGateways,
   readSkillCards,
   readSkillCollections,
@@ -31,7 +34,8 @@ import { proposedFields } from "./proposed-fields";
 // Agents: Agents at `/hub/agentic/agents`, only the Konveyor-managed ones
 // (`?filter=managed:true`). `model` is the first of `spec.gateways`, `skills`
 // `spec.skillCards`. The display name is the create-time annotation; a new
-// Agent runs `DEFAULT_AGENT_IMAGE` (the form has no image field). Proposed:
+// Agent runs the image of the operator's own Agents, else
+// `DEFAULT_AGENT_IMAGE` (the form has no image field). Proposed:
 // `displayName` and `description` (`entityDescriptions`) and
 // `capabilities` (`agentCapabilities`).
 // ---------------------------------------------------------------------------
@@ -73,6 +77,14 @@ const agentNames = async (): Promise<AgentNames> => {
   };
 };
 
+/**
+ * The Models every Agent on the Hub names, managed or not (the list is read
+ * unfiltered): a Model's usage and its Delete check. The Hub deletes a
+ * Gateway an Agent still names, and that Agent then stops being Ready.
+ */
+export const getAgentModelUses = async (): Promise<AgentModelUse[]> =>
+  (await hubCall(readAllAgents)).map(toAgentModelUse);
+
 export const getAgents = async (): Promise<Agent[]> => {
   const [agents, names] = await Promise.all([
     hubCall(readAgents),
@@ -89,17 +101,23 @@ export const getAgentById = async (agentId: EntityId): Promise<Agent> => {
   return toAgent(agent, names);
 };
 
-export const createAgent = async (request: AgentRequest): Promise<Agent> =>
-  toAgent(
+/**
+ * Creates an Agent with the image of the listed operator-managed Agents
+ * (`toDefaultAgentImage`); when the list cannot be read, the default image.
+ */
+export const createAgent = async (request: AgentRequest): Promise<Agent> => {
+  const image = toDefaultAgentImage((await joinedList(readAgents)) ?? []);
+  return toAgent(
     await hubCall(
       () =>
         hub.createAgent(
           toCreateMetadata(request.name),
-          toAgentSpec(request, { image: DEFAULT_AGENT_IMAGE }, proposedFields())
+          toAgentSpec(request, { image }, proposedFields())
         ),
       AGENT_FIELDS
     )
   );
+};
 
 /**
  * Replaces the Agent's spec over its current one (image, git config,

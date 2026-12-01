@@ -32,6 +32,7 @@ import {
   EntityId,
   ModelProjection,
   agentHasNoModel,
+  isUsableModel,
 } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
@@ -117,8 +118,7 @@ export const StagesTable: React.FC<StagesTableProps> = ({
     const model = models?.find((candidate) => candidate.id === agent.model.id);
     const name = model?.name ?? agent.model.name;
     // Same rule as getStagesWithUnverifiedModel: a model the models query does not list is not verified either.
-    const isUnverified =
-      models != null && model?.verificationStatus !== "verified";
+    const isUnverified = models != null && !isUsableModel(model);
     const marker = t("agentic.plan.modelNotVerified", { model: name });
     return (
       <>

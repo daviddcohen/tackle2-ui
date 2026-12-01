@@ -12,6 +12,7 @@ import { WORKFLOW_RUN_LABEL } from "@app/api/agentic/contract";
 import { withStageAgentRuns } from "../observability";
 
 import {
+  DEFAULT_AGENT_IMAGE,
   DISPLAY_NAME_ANNOTATION,
   controllerOwnedSkills,
   isAgentTestRun,
@@ -20,6 +21,7 @@ import {
   toAgentSpec,
   toAgentTestRun,
   toCreateMetadata,
+  toDefaultAgentImage,
   toDisplayName,
   toGatewaySpec,
   toMigrationPlan,
@@ -311,7 +313,11 @@ describe("Gateway -> Model", () => {
     expect(
       toVerificationStatus(withReady("False", "CredentialSecretNotFound"))
     ).toBe("unreachable");
+    // Bedrock and Vertex AI are not probed: usable, but nothing was checked.
     expect(toVerificationStatus(withReady("True", "VerificationSkipped"))).toBe(
+      "notVerified"
+    );
+    expect(toVerificationStatus(withReady("True", "ConnectionVerified"))).toBe(
       "verified"
     );
     expect(
@@ -1225,6 +1231,34 @@ describe("operator-managed objects", () => {
     expect(toMigrationPlan(labelled(workflow)).operatorManaged).toBe(true);
     // konveyor.io/managed=true only says the Hub lists it, not who owns it.
     expect(toAgent(agent).operatorManaged).toBe(false);
+  });
+
+  it("give a new Agent their image, the Java agent's first", () => {
+    const shipped = (image: string, relatedImage?: string) => ({
+      ...agent,
+      metadata: {
+        ...agent.metadata,
+        labels: OPERATOR_LABELS,
+        annotations:
+          relatedImage != null
+            ? { "konveyor.io/related-image": relatedImage }
+            : undefined,
+      },
+      spec: { ...agent.spec, image },
+    });
+    const other = shipped("registry.example/agent-dotnet:v1");
+    const java = shipped(
+      "registry.example/agent-java:v1",
+      "RELATED_IMAGE_AGENT_JAVA"
+    );
+    expect(toDefaultAgentImage([agent, other, java])).toBe(
+      "registry.example/agent-java:v1"
+    );
+    expect(toDefaultAgentImage([agent, other])).toBe(
+      "registry.example/agent-dotnet:v1"
+    );
+    // a user's Agent never sets the image of the next one
+    expect(toDefaultAgentImage([agent])).toBe(DEFAULT_AGENT_IMAGE);
   });
 });
 

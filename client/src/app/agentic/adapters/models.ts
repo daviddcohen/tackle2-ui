@@ -40,13 +40,21 @@ export const DEFAULT_CONTEXT_WINDOW = 200000;
 const VERIFYING_REASON = "Verifying";
 
 /**
+ * Ready=True reason for a provider with no OpenAI-compatible `/v1/models`
+ * to probe (AWS Bedrock, Google Vertex AI): usable, nothing checked.
+ */
+const VERIFICATION_SKIPPED_REASON = "VerificationSkipped";
+
+/**
  * Connection state from the Gateway status:
  * - no Ready condition yet, Ready=False/Verifying, or a Ready condition older
  *   than the current spec (`observedGeneration` < `metadata.generation`,
  *   right after an update): `pending`;
- * - Ready=True: `verified`. This includes reason `VerificationSkipped`
- *   (providers with no probe-able `/v1/models`), where the Gateway is usable
- *   but `connectionVerified` is false; `statusReason` carries the message;
+ * - Ready=True: `verified`, or `notVerified` for reason
+ *   `VerificationSkipped` (providers with no probe-able `/v1/models`), where
+ *   the Gateway is usable but `connectionVerified` is false and the
+ *   controller checked neither the endpoint nor the credential;
+ *   `statusReason` carries its message;
  * - Ready=False for any other reason (`ConnectionFailed`,
  *   `AuthenticationFailed`, `EndpointUnreachable`, credential Secret errors):
  *   `unreachable`.
@@ -65,7 +73,11 @@ export const toVerificationStatus = (resource: {
   ) {
     return "pending";
   }
-  if (ready.status === "True") return "verified";
+  if (ready.status === "True") {
+    return ready.reason === VERIFICATION_SKIPPED_REASON
+      ? "notVerified"
+      : "verified";
+  }
   return ready.reason === VERIFYING_REASON ? "pending" : "unreachable";
 };
 

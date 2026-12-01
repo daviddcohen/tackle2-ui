@@ -36,8 +36,17 @@ export interface IdRef<T extends EntityId | number = EntityId> {
  */
 export type HubRef = Ref;
 
-/** Server-owned connection verification state of a Model or Provider. */
-export type VerificationStatus = "verified" | "unreachable" | "pending";
+/**
+ * Server-owned connection verification state of a Model or Provider.
+ * `notVerified` is usable but unchecked: the controller has nothing to
+ * probe for its provider (`VerificationSkipped`). Agents can use a
+ * `verified` or `notVerified` one (`isUsableModel`).
+ */
+export type VerificationStatus =
+  | "verified"
+  | "notVerified"
+  | "unreachable"
+  | "pending";
 
 /** Request body for a create or update: the user-editable fields only. */
 export type WithId<T> = T & { id: EntityId };
@@ -262,6 +271,20 @@ export interface Agent {
   createTime?: string;
   /** Server-owned. */
   updateTime?: string;
+}
+
+/**
+ * The Models an Agent names: every Gateway in its `spec.gateways`, where
+ * `Agent.model` is only the first. Read from every Agent on the Hub, so a
+ * Model's usage counts Agents the Agents list leaves out too.
+ */
+export interface AgentModelUse extends EntityRef {
+  modelIds: EntityId[];
+  /**
+   * False for an Agent the Agents list leaves out: one created outside the
+   * Hub (kubectl, GitOps), without the `konveyor.io/managed` label.
+   */
+  isListed: boolean;
 }
 
 export interface AgentRequest {
