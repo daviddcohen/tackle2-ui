@@ -8,9 +8,13 @@ import { capabilities } from "@app/agentic/capabilities";
  * run. The list row menu, the plan page Actions menu and the Runs tab empty
  * state show the same text. The first that applies wins: no target profile
  * uses it (it has no applications of its own), no stages, no applications, and
- * applications not reported. A model that is not verified does not block:
- * each application's readiness in the dialog covers it, and the plan's
- * configuration marker still warns. `canEditPlans` adds the edit fix only for
+ * applications not reported. A plan whose runs would fail or wait
+ * (`MigrationPlan.runBlocker`: a stage Agent with no Model, several, or a
+ * required parameter without a default; or the plan not Ready, which is
+ * also how a stage Agent whose Model is not Ready shows) does not turn Run
+ * off here: the dialog opens, holds Run and says why. A Model that is Ready
+ * but not verified (its check skipped) blocks nowhere: runs can use it, and
+ * the plan's Models check still warns. `canEditPlans` adds the edit fix only for
  * a user who can take it. Without `targetProfilePlans` the server reports
  * neither target profiles nor applications, so a plan has no applications of
  * its own to run: after the stages, the reason points to the Application

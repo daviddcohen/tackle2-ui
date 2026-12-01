@@ -13,6 +13,7 @@ import {
   deleteMigrationPlan,
   getMigrationPlanById,
   getMigrationPlans,
+  getPlanAgentUses,
   updateMigrationPlan,
 } from "./plans";
 
@@ -112,6 +113,35 @@ describe("Plans on the Hub", () => {
     expect(
       requests.find(({ path }) => path === `${HUB}/workflows`)?.query
     ).toBe("?filter=managed:true");
+  });
+
+  it("reads the Agents of every workflow, the unlisted ones too, for an Agent's Delete", async () => {
+    // A workflow applied with kubectl has no managed label: the plans list
+    // leaves it out, and the Hub deletes an Agent it still names.
+    const unlisted = {
+      metadata: { name: "kubectl-plan" },
+      spec: {
+        stages: [
+          { name: "assess", agentRef: "analyzer" },
+          { name: "migrate", agentRef: "migration-agent" },
+          { name: "verify", agentRef: "analyzer" },
+        ],
+      },
+    };
+    const requests = serveHub({
+      [`GET ${HUB}/workflows`]: [workflow, unlisted],
+    });
+    expect(await getPlanAgentUses()).toEqual([
+      { id: "to-quarkus", name: "To Quarkus", agentIds: ["migration-agent"] },
+      {
+        id: "kubectl-plan",
+        name: "kubectl-plan",
+        agentIds: ["analyzer", "migration-agent"],
+      },
+    ]);
+    expect(
+      requests.find(({ path }) => path === `${HUB}/workflows`)?.query
+    ).toBe("");
   });
 
   it("names the stage Agent without a Model, with every capability off", async () => {

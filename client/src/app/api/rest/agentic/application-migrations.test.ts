@@ -142,6 +142,117 @@ describe("Application migrations on the Hub", () => {
     });
   });
 
+  it("says why an application's latest run waits to start", async () => {
+    withCapabilities({ applicationMigrations: false });
+    const message = 'AgentWorkflow "to-quarkus" is not Ready';
+    serveHub({
+      ...routes,
+      [`GET ${HUB}/workflowruns`]: [
+        {
+          metadata: {
+            name: "w-1",
+            labels: {
+              "konveyor.io/application": "1",
+              "konveyor.io/planrun": "w",
+            },
+          },
+          spec: { workflowRef: "to-quarkus" },
+          status: {
+            conditions: [
+              {
+                type: "Ready",
+                status: "False",
+                reason: "WorkflowNotReady",
+                message,
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const views = await getApplicationMigrations([1], t);
+    expect(views[1]).toMatchObject({
+      preflight: "blocked",
+      preflightReason: `agentic.execution.preflightReason.inProgressWaiting ${JSON.stringify({ reason: message })}`,
+    });
+  });
+
+  it("blocks an application whose repository is not Git", async () => {
+    withCapabilities({ applicationMigrations: false });
+    serveHub({
+      ...routes,
+      [`GET ${HUB}/workflowruns`]: [],
+      "GET /hub/applications": [
+        {
+          id: 1,
+          name: "Inventory",
+          repository: { kind: "subversion", url: "https://svn/inv" },
+        },
+      ],
+    });
+    const views = await getApplicationMigrations([1], t);
+    expect(views[1]).toMatchObject({
+      preflight: "blocked",
+      preflightReason:
+        "agentic.execution.preflightReason.unsupportedRepository",
+    });
+  });
+
+  it("blocks an application with no source credential, from the Hub's identities", async () => {
+    withCapabilities({ applicationMigrations: false });
+    const applications = [
+      {
+        id: 1,
+        name: "Inventory",
+        repository: { url: "https://git/inv" },
+        identities: [],
+      },
+      {
+        id: 2,
+        name: "Billing",
+        repository: { url: "https://git/billing" },
+        identities: [{ id: 7, name: "billing-git", role: "source" }],
+      },
+    ];
+    const noCredential = {
+      preflight: "blocked",
+      preflightReason: "agentic.execution.preflightReason.noCredential",
+    };
+    const requests = serveHub({
+      ...routes,
+      [`GET ${HUB}/workflowruns`]: [],
+      "GET /hub/applications": applications,
+      "GET /hub/identities": [{ id: 8, name: "unlinked", kind: "source" }],
+    });
+    const views = await getApplicationMigrations([1, 2], t);
+    expect(views[1]).toMatchObject(noCredential);
+    expect(views[2]).toMatchObject({ preflight: "ready" });
+    expect(requests.map(({ path }) => path)).toContain("/hub/identities");
+
+    serveHub({
+      ...routes,
+      [`GET ${HUB}/workflowruns`]: [],
+      "GET /hub/applications": applications,
+      "GET /hub/identities": [
+        { id: 8, name: "org-default", kind: "source", default: true },
+      ],
+    });
+    expect((await getApplicationMigrations([1], t))[1]).toMatchObject({
+      preflight: "ready",
+    });
+
+    // Identities the user cannot read: a missing credential is not known.
+    serveHub({
+      ...routes,
+      [`GET ${HUB}/workflowruns`]: [],
+      "GET /hub/applications": applications,
+      "GET /hub/identities": hubReply(403, { error: "forbidden" }),
+    });
+    expect((await getApplicationMigrations([1], t))[1]).toMatchObject({
+      preflight: "ready",
+    });
+  });
+
   it("composes without the migration paths while target profile plans are off", async () => {
     withCapabilities({
       applicationMigrations: false,
@@ -256,6 +367,63 @@ describe("Application migrations on the Hub", () => {
     const started = serveHub(routesWithoutModel);
     await startApplicationMigrations({ ...one, modelId: "claude" }, t);
     expect(writesOf(started)).toEqual([`POST ${HUB}/workflowruns`]);
+  });
+
+  it("refuses a start before any write when a stage Agent has several Models or a required parameter", async () => {
+    withoutCapabilities();
+    const withAgent = (agent: object) => ({
+      ...routes,
+      [`GET ${HUB}/agents`]: [agent],
+    });
+    const one = {
+      applicationIds: [1],
+      planSelection: "single" as const,
+      planId: "to-quarkus",
+      targetBranch: "konveyor/migration-1",
+    };
+    const severalModels = {
+      metadata: { name: "migrator" },
+      spec: { image: "i", gateways: [{ ref: "claude" }, { ref: "gpt" }] },
+    };
+    let requests = serveHub(withAgent(severalModels));
+    await expect(startApplicationMigrations(one, t)).rejects.toMatchObject({
+      message:
+        'agentic.execution.preflightReason.severalModels {"agent":"migrator","models":"claude, gpt"}',
+      refusal: {
+        kind: "severalModels",
+        planId: "to-quarkus",
+        agent: { id: "migrator", name: "migrator" },
+        models: ["claude", "gpt"],
+      },
+    });
+    expect(writesOf(requests)).toEqual([]);
+    // A Model set on the run is what every stage runs on.
+    requests = serveHub(withAgent(severalModels));
+    await startApplicationMigrations({ ...one, modelId: "claude" }, t);
+    expect(writesOf(requests)).toEqual([`POST ${HUB}/workflowruns`]);
+
+    const requiredParameter = {
+      metadata: { name: "migrator" },
+      spec: {
+        image: "i",
+        gateways: [{ ref: "claude" }],
+        params: [{ name: "target_version", required: true }],
+      },
+    };
+    requests = serveHub(withAgent(requiredParameter));
+    await expect(startApplicationMigrations(one, t)).rejects.toMatchObject({
+      message:
+        'agentic.execution.preflightReason.missingParameter {"agent":"migrator","parameter":"target_version"}',
+      refusal: { kind: "missingParameter", parameter: "target_version" },
+    });
+    expect(writesOf(requests)).toEqual([]);
+    // A value set on the run is what the stage gets.
+    requests = serveHub(withAgent(requiredParameter));
+    await startApplicationMigrations(
+      { ...one, params: { target_version: "3.3" } },
+      t
+    );
+    expect(writesOf(requests)).toEqual([`POST ${HUB}/workflowruns`]);
   });
 
   it("starts the other applications when one is refused, and says which", async () => {

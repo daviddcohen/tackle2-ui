@@ -24,6 +24,9 @@ describe("targetBranchIssue", () => {
     "/feature",
     "feature/",
     "x.lock",
+    "konveyor/spring boot 3",
+    "konveyor//migration",
+    "-feature",
   ])("refuses %s as a Git branch name", (branch) => {
     expect(targetBranchIssue(branch, [])).toEqual({ kind: "branchInvalid" });
   });
@@ -45,6 +48,49 @@ describe("targetBranchIssue", () => {
       kind: "branchMatchesSource",
       applications: ["Ledger"],
     });
+  });
+});
+
+describe("targetBranchIssue: applications on one repository", () => {
+  const app = (name: string, url: string) => ({
+    name,
+    repository: { url, branch: "main" },
+  });
+
+  it("refuses one branch for two applications on the same repository", () => {
+    expect(
+      targetBranchIssue("konveyor/migration-1", [
+        app("Customers", "https://github.com/konveyor/example-applications"),
+        app("Inventory", "https://github.com/konveyor/inventory"),
+        app("Orders", "https://GitHub.com/konveyor/example-applications.git/"),
+      ])
+    ).toEqual({
+      kind: "sharedRepository",
+      applications: ["Customers", "Orders"],
+    });
+  });
+
+  it("lets applications on different repositories share the branch", () => {
+    expect(
+      targetBranchIssue("konveyor/migration-1", [
+        app("Customers", "https://github.com/konveyor/example-applications"),
+        app("Inventory", "https://github.com/konveyor/inventory"),
+        { name: "No repository" },
+        { name: "Empty URL", repository: { url: " " } },
+        { name: "Empty URL too", repository: { url: "" } },
+      ])
+    ).toBeUndefined();
+  });
+
+  it("names both applications", () => {
+    expect(
+      targetBranchMessage(t, {
+        kind: "sharedRepository",
+        applications: ["Customers", "Orders"],
+      })
+    ).toBe(
+      'agentic.execution.targetBranchSharedRepository {"first":"Customers","second":"Orders"}'
+    );
   });
 });
 

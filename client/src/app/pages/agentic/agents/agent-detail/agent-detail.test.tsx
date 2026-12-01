@@ -99,6 +99,26 @@ const renderAt = (id: string, notifications = createMockNotifications()) => {
   return notifications;
 };
 
+/**
+ * Serves a workflow applied with kubectl (no managed label) on the
+ * unfiltered list only, as the Hub does: the plans list leaves it out.
+ */
+const serveUnlistedPlanUsing = (agentId: string) =>
+  server.use(
+    rest.get("/hub/agentic/workflows", (req, res, ctx) =>
+      req.url.searchParams.get("filter") == null
+        ? res(
+            ctx.json([
+              {
+                metadata: { name: "kubectl-plan" },
+                spec: { stages: [{ name: "migrate", agentRef: agentId }] },
+              },
+            ])
+          )
+        : undefined
+    )
+  );
+
 describe("AgentDetail", () => {
   afterEach(() => {
     mockGrantedScopes.all = true;
@@ -150,6 +170,26 @@ describe("AgentDetail", () => {
         screen.getByRole("menuitem", { name: "actions.delete" })
       ).toHaveAttribute("aria-disabled", "true")
     );
+  });
+
+  it("disables Delete while a plan the plans list leaves out uses the Agent", async () => {
+    const user = userEvent.setup();
+    useEndpoints({ detail: agent, plans: [] });
+    serveUnlistedPlanUsing("7");
+    renderAt("7");
+    await screen.findByRole("heading", { name: "Code Migrator" });
+    await user.click(
+      screen.getByRole("button", { name: "agentic.common.actions" })
+    );
+    const del = screen.getByRole("menuitem", { name: "actions.delete" });
+    expect(del).toHaveAttribute("aria-disabled", "true");
+    // In use, not merely unchecked while the plans load.
+    await user.hover(del);
+    expect(
+      await screen.findByText("agentic.agent.deleteInUse", {
+        selector: '[role="tooltip"] *',
+      })
+    ).toBeInTheDocument();
   });
 
   it("surfaces the server's message when a delete is rejected", async () => {

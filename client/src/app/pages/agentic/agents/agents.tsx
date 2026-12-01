@@ -54,6 +54,7 @@ import {
   useFetchAgents,
   useFetchMigrationPlans,
   useFetchModels,
+  useFetchPlanAgentUses,
 } from "@app/queries/agentic";
 import {
   agenticAgentRunsCreateScopes,
@@ -63,7 +64,11 @@ import {
 import { CountLink } from "../components/count-link";
 
 import { useAgentSkillsSummary } from "./agent-skills-summary";
-import { getPlansUsingAgent, useAgentDeleteBlockedReason } from "./agent-usage";
+import {
+  countPlansUsingAgent,
+  getPlansUsingAgent,
+  useAgentDeleteBlockedReason,
+} from "./agent-usage";
 import { AgentFormModal } from "./components/agent-form-modal";
 import { AgentModel } from "./components/agent-model";
 import { AgentTestModal } from "./components/agent-test-modal";
@@ -173,6 +178,9 @@ export const AgentsPage: React.FC = () => {
     isLoading: isLoadingPlans,
     isSuccess: hasPlans,
   } = useFetchMigrationPlans();
+  // Every plan on the Hub, for Delete: the plans list leaves some out.
+  const { planAgentUses, isSuccess: hasPlanAgentUses } =
+    useFetchPlanAgentUses();
   const {
     models,
     isLoading: isLoadingGateways,
@@ -222,8 +230,8 @@ export const AgentsPage: React.FC = () => {
         ...deleteActionProps(
           managedReason ??
             deleteBlockedReason(
-              hasPlans
-                ? getPlansUsingAgent(agent.id, migrationPlans).length
+              hasPlanAgentUses
+                ? countPlansUsingAgent(agent.id, planAgentUses)
                 : undefined
             ),
           `agents-table-row-${agent.id}-delete`

@@ -28,6 +28,7 @@ import type {
 import { hub as hubPath } from "../../rest";
 import * as hub from "../agent-runs";
 import { getApplications } from "../applications";
+import { getIdentities } from "../identities";
 
 import { hubCall, toAgenticError } from "./errors";
 import { joinedList, readAgents, readSkillCards, sharedList } from "./lists";
@@ -47,6 +48,10 @@ export const executionFields = (): ExecutionFields => ({
 
 export const readWorkflows = (): Promise<ProposedWorkflow[]> =>
   sharedList(`${H.workflows}?filter=managed:true`, hub.getWorkflows);
+
+/** Every AgentWorkflow, unfiltered: for the references an Agent's Delete checks. */
+export const readAllWorkflows = (): Promise<ProposedWorkflow[]> =>
+  sharedList(H.workflows, hub.getAllWorkflows);
 
 export const readWorkflowRuns = (): Promise<ProposedWorkflowRun[]> =>
   sharedList(H.workflowRuns, hub.getWorkflowRuns);
@@ -72,6 +77,13 @@ export const readMigrationPaths = () =>
 
 const readApplications = () =>
   sharedList(hubPath`/applications`, getApplications);
+
+/**
+ * Every Hub identity (credential), for the default source credential a run
+ * pushes with. A user without access to credentials cannot read them.
+ */
+export const readIdentities = () =>
+  sharedList(hubPath`/identities`, getIdentities);
 
 /** Hub application names by id; undefined when the list cannot be read. */
 export const applicationNames = async (): Promise<

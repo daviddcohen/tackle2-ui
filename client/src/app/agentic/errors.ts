@@ -1,4 +1,4 @@
-import { EntityId, EntityRef } from "./types";
+import { EntityId, PlanRunBlocker } from "./types";
 
 /**
  * Why an agentic request failed. The REST layer classifies the Hub's answer
@@ -105,12 +105,12 @@ export const assertNotRenamed = (
 /**
  * Why a start of application migrations was refused before any write: an
  * application has no plan to run (`noPlan`) or several and no pick
- * (`needsPick`), or a stage Agent of a plan it runs has no Model and the
- * run sets none (`noModel`).
+ * (`needsPick`), or a stage Agent of a plan it runs would fail its stage
+ * (`noModel`, `severalModels`, `missingParameter`: see `PlanRunBlocker`).
  */
 export type StartRefusal =
   | { kind: "noPlan" | "needsPick"; applicationId: number }
-  | { kind: "noModel"; planId: EntityId; agent: EntityRef };
+  | ({ planId: EntityId } & Exclude<PlanRunBlocker, { kind: "notReady" }>);
 
 /** A start refused before any write; the message is the refusal shown. */
 export class StartRefusedError extends Error {

@@ -19,6 +19,7 @@ import {
   toApplicationMigrations,
   toPlanRunBlocker,
   toPlanRunGroups,
+  toPreflightBlock,
   toRunApplication,
   toWorkflowRunCreate,
 } from "../../../agentic/adapters";
@@ -33,6 +34,7 @@ import {
   createWorkflowRun,
   decideStage,
   executionFields,
+  readIdentities,
   readMigrationPaths,
   readWorkflowRuns,
   readWorkflows,
@@ -66,12 +68,30 @@ const preflightReasons =
       case "notConfigured":
         return t("agentic.execution.preflightReason.notConfigured");
       case "inProgress":
-        return t("agentic.execution.preflightReason.inProgress");
+        return block.waiting != null
+          ? t("agentic.execution.preflightReason.inProgressWaiting", {
+              reason: block.waiting,
+            })
+          : t("agentic.execution.preflightReason.inProgress");
       case "noRepository":
         return t("agentic.execution.preflightReason.noRepository");
+      case "unsupportedRepository":
+        return t("agentic.execution.preflightReason.unsupportedRepository");
+      case "noCredential":
+        return t("agentic.execution.preflightReason.noCredential");
       case "noModel":
         return t("agentic.execution.preflightReason.noModel", {
           agent: block.agent,
+        });
+      case "severalModels":
+        return t("agentic.execution.preflightReason.severalModels", {
+          agent: block.agent,
+          models: block.models.join(", "),
+        });
+      case "missingParameter":
+        return t("agentic.execution.preflightReason.missingParameter", {
+          agent: block.agent,
+          parameter: block.parameter,
         });
       case "notReady":
         return block.message != null
@@ -86,11 +106,12 @@ const composedMigrations = async (
   applicationIds: number[],
   t: Translate
 ): Promise<ApplicationMigrationMap> => {
-  const [runs, migrationPaths, applications, workflows, agents] =
+  const [runs, migrationPaths, applications, identities, workflows, agents] =
     await Promise.all([
       hubCall(readWorkflowRuns),
       capabilities.targetProfilePlans ? hubCall(readMigrationPaths) : undefined,
       applicationsById(),
+      joinedList(readIdentities),
       joinedList(readWorkflows),
       joinedList(readAgents),
     ]);
@@ -99,6 +120,7 @@ const composedMigrations = async (
     runs,
     migrationPaths,
     applications,
+    identities,
     workflows:
       workflows && new Map(workflows.map((w) => [w.metadata.name ?? "", w])),
     agents: agents && new Map(agents.map((a) => [a.metadata.name ?? "", a])),
@@ -168,12 +190,16 @@ const partialStart = async (
 };
 
 /**
- * Refuses a start that sets no Model when a stage Agent of a plan it runs
- * declares none: the run would fail on that stage. Reads the plans and
- * the Agents with every proposed capability off; when either cannot be
- * read nothing is refused here, and the Hub answers the start.
+ * Refuses a start when a stage Agent of a plan it runs would fail its stage
+ * with what the request sets: no Model, or several, and the request sets
+ * none; a required parameter without a default the request does not set
+ * (`toPlanRunBlocker`). A plan that is not Ready is left to the Hub: its
+ * run waits. Reads the plans and the Agents with every proposed capability
+ * off; when either cannot be read nothing is refused here, and the Hub
+ * answers the start.
  */
-const refuseWithoutModel = async (
+const refuseFailingStages = async (
+  request: StartApplicationMigrationsRequest,
   planIds: readonly EntityId[],
   t: Translate
 ) => {
@@ -185,16 +211,20 @@ const refuseWithoutModel = async (
   const agentsByName = new Map(
     agents.map((agent) => [agent.metadata.name ?? "", agent])
   );
+  const inputs = {
+    model: request.modelId != null && request.modelId.trim() !== "",
+    params: request.params,
+  };
   for (const planId of planIds) {
     const workflow = workflows.find(({ metadata }) => metadata.name === planId);
     const blocker =
-      workflow != null ? toPlanRunBlocker(workflow, agentsByName) : undefined;
-    if (blocker?.kind === "noModel") {
+      workflow != null
+        ? toPlanRunBlocker(workflow, agentsByName, inputs)
+        : undefined;
+    if (blocker != null && blocker.kind !== "notReady") {
       throw new StartRefusedError(
-        { kind: "noModel", planId, agent: blocker.agent },
-        t("agentic.execution.preflightReason.noModel", {
-          agent: blocker.agent.name,
-        })
+        { ...blocker, planId },
+        preflightReasons(t)(toPreflightBlock(blocker))
       );
     }
   }
@@ -209,8 +239,8 @@ const refuseWithoutModel = async (
  * the server's first answer. Refused before any
  * write (`StartRefusedError`, its message worded with `t`) when an
  * application has no plan to run or needs a target profile pick
- * (`toPlanRunGroups`), or when the request sets no Model and a stage Agent
- * of a plan has none. Resolves to the plan runs, named as the Hub names
+ * (`toPlanRunGroups`), or when a stage Agent of a plan would fail its
+ * stage with what the request sets (`refuseFailingStages`). Resolves to the plan runs, named as the Hub names
  * them (else by id).
  */
 export const startApplicationMigrations = async (
@@ -223,12 +253,11 @@ export const startApplicationMigrations = async (
     : undefined;
   const resolved = toPlanRunGroups(request, migrationPaths);
   if ("blocked" in resolved) throw await startRefused(resolved.blocked, t);
-  if (request.modelId == null || request.modelId.trim() === "") {
-    await refuseWithoutModel(
-      resolved.groups.map(({ planId }) => planId),
-      t
-    );
-  }
+  await refuseFailingStages(
+    request,
+    resolved.groups.map(({ planId }) => planId),
+    t
+  );
   const planRuns: EntityRef[] = [];
   const created: StartedPlanRun[] = [];
   const notStarted: NotStartedApplication[] = [];
