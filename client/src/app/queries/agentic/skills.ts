@@ -42,7 +42,8 @@ export const useFetchSkills = ({
 
 /**
  * The skills and skill collections every Agent names, including the Agents
- * the Agents list leaves out: the delete checks of skills and collections.
+ * the Agents list leaves out: the delete checks and the edit warnings of
+ * skills and collections.
  * `agentSkillUses` is undefined until read, and while the read fails.
  */
 export const useFetchAgentSkillUses = () => {

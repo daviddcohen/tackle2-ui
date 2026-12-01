@@ -4,6 +4,7 @@ import { rest } from "msw";
 
 import { Agent, Skill, SkillCollection, SkillRequest } from "@app/agentic";
 import { hub } from "@app/api/rest";
+import { HUB_AGENTIC_PATHS } from "@app/api/rest/agentic/paths";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { agenticKeys } from "@app/queries/agentic";
 import {
@@ -197,6 +198,72 @@ describe("SkillModal", () => {
     ).toBeInTheDocument();
     expect(
       within(chipsOf("skill-agents")!).getByText("Code Migrator")
+    ).toBeInTheDocument();
+  });
+
+  it("counts the agents the Agents list leaves out in the edit warning", async () => {
+    // The Hub's whole Agents list, unfiltered: gitops-agent has no managed
+    // label, so the Agents list (and the skill's associations) leave it
+    // out, but the edit reaches it.
+    server.use(
+      rest.get(`*${HUB_AGENTIC_PATHS.agents}`, (req, res, ctx) =>
+        req.url.searchParams.has("filter")
+          ? undefined
+          : res(
+              ctx.json([
+                {
+                  metadata: {
+                    name: "2",
+                    labels: { "konveyor.io/managed": "true" },
+                  },
+                  spec: {
+                    displayName: "Code Migrator",
+                    skillCards: [{ ref: "1" }],
+                  },
+                },
+                {
+                  metadata: { name: "gitops-agent" },
+                  spec: { skillCards: [{ ref: "1" }] },
+                },
+                {
+                  metadata: { name: "other-agent" },
+                  spec: { skillCards: [{ ref: "2" }] },
+                },
+              ])
+            )
+      )
+    );
+    render(<SkillModal isOpen formKey={1} skill={skill} onClose={jest.fn()} />);
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: /This skill is attached to 2 agents and 1 target profile, and is in 1 skill collection\. Changes apply everywhere it is attached\.$/,
+      })
+    ).toBeInTheDocument();
+    // The Agents field keeps to the Agents list.
+    await waitFor(() =>
+      expect(
+        within(chipsOf("skill-agents")!).getByText("Code Migrator")
+      ).toBeInTheDocument()
+    );
+    expect(screen.queryByText("gitops-agent")).not.toBeInTheDocument();
+  });
+
+  it("says usage is unchecked on edit when every agent cannot be read", async () => {
+    server.use(
+      rest.get(`*${HUB_AGENTIC_PATHS.agents}`, (req, res, ctx) =>
+        req.url.searchParams.has("filter")
+          ? undefined
+          : res(ctx.status(403), ctx.json({ error: "Forbidden" }))
+      )
+    );
+    render(<SkillModal isOpen formKey={1} skill={skill} onClose={jest.fn()} />);
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: /Usage could not be checked\. Changes apply everywhere this skill is attached\.$/,
+      })
     ).toBeInTheDocument();
   });
 

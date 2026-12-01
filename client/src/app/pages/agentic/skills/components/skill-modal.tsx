@@ -5,9 +5,13 @@ import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
 import { Skill } from "@app/agentic";
 import { FormModal } from "@app/pages/agentic/components/form-modal";
-import { useFetchSkillCollections } from "@app/queries/agentic";
+import {
+  useFetchAgentSkillUses,
+  useFetchSkillCollections,
+} from "@app/queries/agentic";
 
 import {
+  countAgentsUsingSkill,
   getCollectionsContainingSkill,
   useSkillAttachmentParts,
 } from "../skill-usage";
@@ -25,10 +29,12 @@ export interface SkillModalProps {
 
 /**
  * What an edit changes: everything the skill is attached to and the
- * collections it is in (the delete reason names the same things). Undefined
- * for a skill used nowhere; `isLoading` while the collections load; a
- * usage-unchecked warning when they or the attachments could not be read,
- * so that unknown usage never reads as "not used".
+ * collections it is in. The agents are every Agent that names the skill
+ * (the unfiltered read the delete checks use), those the Agents list leaves
+ * out too. Undefined for a skill used nowhere; `isLoading` while the
+ * collections or the agents load; a usage-unchecked warning when they or
+ * the attachments could not be read, so that unknown usage never reads as
+ * "not used".
  */
 const useEditWarning = (
   skill: Skill
@@ -40,11 +46,21 @@ const useEditWarning = (
     isLoading: isLoadingCollections,
     fetchError: collectionsError,
   } = useFetchSkillCollections();
+  const { agentSkillUses, isLoading: isLoadingAgentUses } =
+    useFetchAgentSkillUses();
+  const isLoading = isLoadingCollections || isLoadingAgentUses;
   const warning = (): string | undefined => {
-    if (skill.associations == null || collectionsError != null) {
+    if (
+      skill.associations == null ||
+      collectionsError != null ||
+      agentSkillUses == null
+    ) {
       return t("agentic.skill.editUsageUnchecked");
     }
-    const attachments = attachmentParts(skill.associations);
+    const attachments = attachmentParts(
+      skill.associations,
+      countAgentsUsingSkill(skill.id, agentSkillUses)
+    );
     const collectionCount = getCollectionsContainingSkill(
       skill,
       skillCollections
@@ -63,13 +79,10 @@ const useEditWarning = (
     }
     return undefined;
   };
-  return {
-    warning: isLoadingCollections ? undefined : warning(),
-    isLoading: isLoadingCollections,
-  };
+  return { warning: isLoading ? undefined : warning(), isLoading };
 };
 
-/** An edit's consequence: a skeleton while the collections load. */
+/** An edit's consequence: a skeleton while its usage loads. */
 const EditNotice: React.FC<{ skill: Skill }> = ({ skill }) => {
   const { t } = useTranslation();
   const { warning: editWarning, isLoading } = useEditWarning(skill);

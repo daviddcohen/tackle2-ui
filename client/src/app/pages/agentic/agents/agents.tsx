@@ -48,6 +48,7 @@ import { useLocalTableControls } from "@app/hooks/table-controls";
 import { LinkTarget, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
+import { NotReadyMarker } from "@app/pages/agentic/components/not-ready-marker";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteAgentMutation,
@@ -432,6 +433,10 @@ export const AgentsPage: React.FC = () => {
                           >
                             {agent.name}
                           </Link>
+                          <NotReadyMarker
+                            title={t("agentic.agent.notReadyTitle")}
+                            readiness={agent.readiness}
+                          />
                         </Td>
                         {hasDescriptions && (
                           <Td

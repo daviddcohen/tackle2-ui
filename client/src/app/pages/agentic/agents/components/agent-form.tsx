@@ -85,8 +85,11 @@ export interface AgentFormValues {
   parameters: ParameterFormValue[];
 }
 
-/** The form fields a failed save can point at; the parameters are rows. */
-type SaveErrorField = Exclude<keyof AgentFormValues, "parameters">;
+/**
+ * The form fields a failed save can point at. The Hub's refusal of a
+ * parameter goes on the Parameters group, not on a row.
+ */
+type SaveErrorField = keyof AgentFormValues;
 
 export interface AgentFormProps {
   agent: Agent | null;
@@ -228,6 +231,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     formState: { isSubmitting, isValidating, isValid, isDirty },
     control,
     getValues,
+    getFieldState,
     setValue,
     setError,
     trigger,
@@ -255,12 +259,21 @@ export const AgentForm: React.FC<AgentFormProps> = ({
   const selectedModel = useWatch({ control, name: "model" });
   // The prompt is checked against the parameter names: check it again when
   // they change (and on open, so a saved prompt's problem shows).
-  const parameterNames = useWatch({ control, name: "parameters" })
+  const parameterRows = useWatch({ control, name: "parameters" });
+  const parameterNames = parameterRows
     .map((parameter) => parameter.name)
     .join("\n");
   React.useEffect(() => {
     if (getValues("prompt").trim() !== "") void trigger("prompt");
   }, [parameterNames, getValues, trigger]);
+  // The Hub's refusal of the parameters holds until they change, as a
+  // refused field's does until it is edited.
+  const parameterValues = JSON.stringify(parameterRows);
+  React.useEffect(() => {
+    if (getFieldState("parameters").error?.type === "server") {
+      void trigger("parameters");
+    }
+  }, [parameterValues, getFieldState, trigger]);
   const selectedGateway = models.find(
     (gateway) => gateway.id === selectedModel
   );
@@ -283,6 +296,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     "skills",
     "skillCollections",
     "prompt",
+    "parameters",
     ...(capabilities.entityDescriptions ? ["description" as const] : []),
     ...(capabilities.agentCapabilities ? ["capabilities" as const] : []),
   ];
