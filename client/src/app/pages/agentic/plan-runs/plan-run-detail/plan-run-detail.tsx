@@ -17,6 +17,7 @@ import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
+import { AgenticFetchAlert } from "@app/components/agentic-fetch-error";
 import {
   EntityDetailLoading,
   EntityDetailUnavailable,
@@ -57,7 +58,8 @@ const PlanRunDetail: React.FC = () => {
 
   const canManageRun = useHasSomeScopes(agenticWorkflowRunsCreateScopes);
 
-  const { planRun, isLoading, fetchError, isNotFound } = useFetchPlanRun(runId);
+  const { planRun, isLoading, fetchError, isNotFound, refetch } =
+    useFetchPlanRun(runId);
   const {
     agentRuns,
     isLoading: isLoadingAgentRuns,
@@ -95,6 +97,8 @@ const PlanRunDetail: React.FC = () => {
         notFoundBody={t("agentic.planRun.notFoundBody")}
         backLabel={t("agentic.planRun.backToPlanRuns")}
         backPath={DevPaths.planRuns}
+        error={fetchError}
+        onRetry={() => void refetch()}
       />
     );
   }
@@ -251,6 +255,15 @@ const PlanRunDetail: React.FC = () => {
       </PageSection>
 
       <RunPageBody>
+        {/* A failed refresh keeps the run read before, under the alert;
+            polling goes on and catches up once the Hub answers. */}
+        {fetchError != null && (
+          <AgenticFetchAlert
+            title={t("agentic.fetchError.staleTitle")}
+            error={fetchError}
+            onRetry={() => void refetch()}
+          />
+        )}
         {attentionStage != null && (
           <StageAttentionAlert
             surface="run"

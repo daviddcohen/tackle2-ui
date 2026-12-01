@@ -4,7 +4,7 @@ import { Button } from "@patternfly/react-core";
 
 import { getMigrationDisplayStatus } from "@app/agentic";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
-import { StateError } from "@app/components/StateError";
+import { AgenticFetchError } from "@app/components/agentic-fetch-error";
 import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import {
   DetailSection,
@@ -41,6 +41,7 @@ export const PlanRunsTab: React.FC<PlanRunsTabProps> = ({
     planRuns: appRuns,
     isLoading,
     fetchError,
+    refetch,
   } = useFetchPlanRuns(undefined, { applicationId });
   const runMigrationPlan = useRunMigrationPlanLauncher({
     applications: [{ id: applicationId, name: applicationName }],
@@ -64,8 +65,12 @@ export const PlanRunsTab: React.FC<PlanRunsTabProps> = ({
     return <AppPlaceholder />;
   }
 
-  if (fetchError != null) {
-    return <StateError />;
+  // Runs read before stay listed through a failed refresh, under the
+  // table's alert.
+  if (fetchError != null && appRuns.length === 0) {
+    return (
+      <AgenticFetchError error={fetchError} onRetry={() => void refetch()} />
+    );
   }
 
   return (
@@ -98,6 +103,8 @@ export const PlanRunsTab: React.FC<PlanRunsTabProps> = ({
           >
             <PlanRunsTable
               runs={appRuns}
+              fetchError={fetchError}
+              onRetry={() => void refetch()}
               linkTo={(pathname, search = "") =>
                 breadcrumbTo(pathname, search, linkCrumbs)
               }

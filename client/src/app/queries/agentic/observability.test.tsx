@@ -597,6 +597,38 @@ describe("polling", () => {
     consoleError.mockRestore();
   });
 
+  it("keeps polling the agent runs through a Hub outage and catches up after it", async () => {
+    // The query logs its failures.
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let hub: "up" | "down" = "up";
+    let phase: StageAgentRun["phase"] = "Running";
+    stubAgentic(server, {
+      // The run's workflow runs come from its agent runs; the Hub's list
+      // of them fails while the Hub is down.
+      planRuns: () => (hub === "down" ? agenticError(502) : []),
+      stageAgentRuns: () => [agentRun(phase)],
+    });
+    const { result } = renderHook(() =>
+      useFetchPlanRunAgentRuns("1", "Running")
+    );
+    await waitFor(() => expect(result.current.agentRuns).toHaveLength(1));
+
+    hub = "down";
+    await advance(7000);
+    await waitFor(() => expect(result.current.fetchError).not.toBeNull());
+    // What was read stays.
+    expect(result.current.agentRuns[0].phase).toBe("Running");
+
+    hub = "up";
+    phase = "Succeeded";
+    await advance(6000);
+    await waitFor(() => expect(result.current.fetchError).toBeNull());
+    expect(result.current.agentRuns[0].phase).toBe("Succeeded");
+    consoleError.mockRestore();
+  });
+
   it("fetches the agent runs once more after the run turns terminal, then stops", async () => {
     let phase: StageAgentRun["phase"] = "Running";
     let requests = 0;

@@ -1,4 +1,5 @@
 import userEvent from "@testing-library/user-event";
+import { AxiosError, AxiosHeaders } from "axios";
 import { MemoryRouter } from "react-router-dom";
 
 import { createLocationProbe } from "@app/test-config/location-probe";
@@ -227,5 +228,47 @@ describe("EntityDetailUnavailable", () => {
     expect(screen.queryByText("Agent not found")).not.toBeInTheDocument();
     // No retry and no way back (parity with the other error states).
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows what the Hub answered, with Try again, for a failed agentic read", async () => {
+    const onRetry = jest.fn();
+    render(
+      <MemoryRouter>
+        <EntityDetailUnavailable
+          {...props}
+          isNotFound={false}
+          error={
+            new AxiosError(
+              "Request failed with status code 500",
+              AxiosError.ERR_BAD_RESPONSE,
+              undefined,
+              undefined,
+              {
+                status: 500,
+                statusText: "",
+                data: { error: "etcdserver: request timed out" },
+                headers: {},
+                config: { headers: new AxiosHeaders() },
+              }
+            )
+          }
+          onRetry={onRetry}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole("link", { name: "Agents" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "agentic.fetchError.title" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("etcdserver: request timed out")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("message.unableToConnect")).toBeNull();
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole("button", { name: "agentic.fetchError.tryAgain" })
+      );
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

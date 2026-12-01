@@ -95,6 +95,12 @@ export const MUTATION_EFFECTS = {
    * the skills of the profiles a plan uses.
    */
   targetProfile: ["plans", "planSkills", "skillPlans", "applicationMigrations"],
+  /**
+   * A Hub application created, edited or deleted: the migration views
+   * compose their preflight from the application (its repository), and plan
+   * runs and agent runs join application names.
+   */
+  application: ["applicationMigrations", "planRuns", "agentRunObservability"],
   runDecision: ["planRuns", "applicationMigrations", "agentRunObservability"],
 } as const satisfies Record<string, readonly AgenticQueryGroup[]>;
 

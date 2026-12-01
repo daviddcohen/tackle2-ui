@@ -459,7 +459,8 @@ export const ApplicationsTable: FC = () => {
   } = tableControls;
   const showMigrationColumn =
     agentic.isEnabled && getColumnVisibility(MIGRATION_COLUMN);
-  // Without the agentic API the Migration column is not offered at all.
+  // Without the agentic API, or for a user who cannot read plan runs, the
+  // Migration column is not offered at all.
   const manageableColumns = (columns: typeof columnState.columns) =>
     agentic.isEnabled
       ? columns

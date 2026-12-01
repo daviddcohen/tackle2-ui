@@ -775,7 +775,10 @@ describe("PlanDetailsPage", () => {
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
     releaseRuns();
     expect(
-      await screen.findByText("message.unableToConnect")
+      await screen.findByText("agentic.fetchError.title")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "agentic.fetchError.tryAgain" })
     ).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(

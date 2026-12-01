@@ -67,7 +67,7 @@ const SkillCollectionDetail: React.FC = () => {
     agenticSkillCollectionsWriteScopes
   );
 
-  const { skillCollection, isLoading, fetchError, isNotFound } =
+  const { skillCollection, isLoading, fetchError, isNotFound, refetch } =
     useFetchSkillCollectionById(collectionId);
   const {
     agents,
@@ -137,6 +137,8 @@ const SkillCollectionDetail: React.FC = () => {
         notFoundBody={t("agentic.skillCollection.notFoundBody")}
         backLabel={t("agentic.skill.backToSkills")}
         backPath={COLLECTIONS_LIST_PATH}
+        error={fetchError}
+        onRetry={() => void refetch()}
       />
     );
   }

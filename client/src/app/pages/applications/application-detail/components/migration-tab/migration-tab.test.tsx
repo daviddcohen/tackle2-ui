@@ -1,5 +1,7 @@
 jest.unmock("react-router-dom");
 
+import userEvent from "@testing-library/user-event";
+import { AxiosError, AxiosHeaders } from "axios";
 import { MemoryRouter } from "react-router-dom";
 
 import {
@@ -26,6 +28,7 @@ const mockState: {
   migration?: ApplicationMigrationView;
   migrationsError?: unknown;
   migrationsLoading?: boolean;
+  migrationsUpdatedAt?: number;
   planRun?: PlanRun;
   runError?: unknown;
   runLoading?: boolean;
@@ -37,7 +40,24 @@ const mockState: {
   canRun: boolean;
   open: jest.Mock;
   decide: jest.Mock;
-} = { canRun: true, open: jest.fn(), decide: jest.fn() };
+  refetch: jest.Mock;
+} = { canRun: true, open: jest.fn(), decide: jest.fn(), refetch: jest.fn() };
+
+/** The API client's error for a Hub answer of `status` with `data`. */
+const hubError = (status: number, data: unknown) =>
+  new AxiosError(
+    `Request failed with status code ${status}`,
+    AxiosError.ERR_BAD_RESPONSE,
+    undefined,
+    undefined,
+    {
+      status,
+      statusText: "",
+      data,
+      headers: {},
+      config: { headers: new AxiosHeaders() },
+    }
+  );
 
 jest.mock("@app/auth", () => ({
   ...jest.requireActual("@app/auth"),
@@ -49,6 +69,8 @@ jest.mock("@app/queries/agentic", () => ({
     migrations: mockState.migration ? { 1: mockState.migration } : {},
     isLoading: mockState.migrationsLoading ?? false,
     fetchError: mockState.migrationsError ?? null,
+    refetch: mockState.refetch,
+    lastUpdatedAt: mockState.migrationsUpdatedAt,
   }),
   useFetchPlanRun: () => ({
     planRun: mockState.planRun,
@@ -213,6 +235,8 @@ describe("MigrationTab", () => {
     mockState.migration = undefined;
     mockState.migrationsError = undefined;
     mockState.migrationsLoading = undefined;
+    mockState.migrationsUpdatedAt = undefined;
+    mockState.refetch = jest.fn();
     mockState.planRun = undefined;
     mockState.runError = undefined;
     mockState.runLoading = undefined;
@@ -373,10 +397,39 @@ describe("MigrationTab", () => {
     expect(screen.queryByText("terms.status")).not.toBeInTheDocument();
   });
 
-  it("shows the error state when the migration cannot be read", () => {
-    mockState.migrationsError = new Error("503");
+  it("shows the Hub's answer and Try again when the migration cannot be read", async () => {
+    mockState.migrationsError = hubError(403, {
+      error: "Required scope not granted: agentic.workflowruns:get",
+    });
     renderTab();
-    expect(screen.getByText("message.unableToConnect")).toBeInTheDocument();
+    expect(screen.getByText("agentic.fetchError.title")).toBeInTheDocument();
+    expect(
+      screen.getByText("Required scope not granted: agentic.workflowruns:get")
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "agentic.fetchError.tryAgain" })
+    );
+    expect(mockState.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the migration it read through a failed refresh, under an alert", async () => {
+    mockState.migration = view({ planRun: runRef, runPhase: "Running" });
+    mockState.migrationsUpdatedAt = Date.now();
+    mockState.migrationsError = hubError(502, "");
+    renderTab();
+    expect(
+      screen.getByRole("heading", { name: /agentic\.fetchError\.staleTitle/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("agentic.fetchError.unreachable")
+    ).toBeInTheDocument();
+    expect(screen.queryByText("message.unableToConnect")).toBeNull();
+    // The facts read before stay.
+    expect(screen.getByText("terms.status")).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "agentic.fetchError.tryAgain" })
+    );
+    expect(mockState.refetch).toHaveBeenCalledTimes(1);
   });
 
   describe("with a run", () => {

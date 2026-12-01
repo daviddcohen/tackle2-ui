@@ -1,5 +1,7 @@
 jest.unmock("react-router-dom");
 
+import userEvent from "@testing-library/user-event";
+import { AxiosError, AxiosHeaders } from "axios";
 import { MemoryRouter } from "react-router-dom";
 
 import {
@@ -20,7 +22,15 @@ import { MIGRATION_COLUMN, useAgenticInventory } from "./use-agentic-inventory";
  * test's subject.
  */
 
-const mockState: { migrations: ApplicationMigrationMap } = { migrations: {} };
+const mockState: {
+  migrations: ApplicationMigrationMap;
+  fetchError?: unknown;
+  refetch: jest.Mock;
+  /** The scopes the user lacks. */
+  deniedScopes: string[];
+  /** The application ids the migrations query was asked for. */
+  requestedIds?: number[];
+} = { migrations: {}, refetch: jest.fn(), deniedScopes: [] };
 
 jest.mock("@app/Constants", () => ({
   ...jest.requireActual("@app/Constants"),
@@ -29,16 +39,21 @@ jest.mock("@app/Constants", () => ({
 
 jest.mock("@app/auth", () => ({
   ...jest.requireActual("@app/auth"),
-  useHasSomeScopes: () => true,
+  useHasSomeScopes: (scopes: string[]) =>
+    scopes.some((scope) => !mockState.deniedScopes.includes(scope)),
 }));
 
 jest.mock("@app/queries/agentic", () => ({
   ...jest.requireActual("@app/queries/agentic"),
-  useFetchApplicationMigrations: () => ({
-    migrations: mockState.migrations,
-    isLoading: false,
-    fetchError: null,
-  }),
+  useFetchApplicationMigrations: (applicationIds: number[]) => {
+    mockState.requestedIds = applicationIds;
+    return {
+      migrations: mockState.migrations,
+      isLoading: false,
+      fetchError: mockState.fetchError ?? null,
+      refetch: mockState.refetch,
+    };
+  },
 }));
 
 jest.mock(
@@ -175,5 +190,85 @@ describe("useAgenticInventory capabilities", () => {
       screen.getByRole("link", { name: "agentic.runStatus.running" })
     ).toHaveAttribute("href", "/applications/1?tab=migration");
     expect(screen.getByText("agentic.execution.planStage")).toBeInTheDocument();
+  });
+});
+
+describe("useAgenticInventory migration status alert", () => {
+  beforeEach(() => {
+    mockState.migrations = {};
+    mockState.refetch = jest.fn();
+  });
+  afterEach(() => {
+    mockState.fetchError = undefined;
+  });
+
+  it("says what the Hub answered and offers Try again when the statuses cannot be read", async () => {
+    mockState.fetchError = new AxiosError(
+      "Request failed with status code 500",
+      AxiosError.ERR_BAD_RESPONSE,
+      undefined,
+      undefined,
+      {
+        status: 500,
+        statusText: "",
+        data: { error: "etcdserver: request timed out" },
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+      }
+    );
+    render(
+      renderInventory().alerts({
+        filterValues: {},
+        setFilterValues: jest.fn(),
+      })
+    );
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: /agentic\.execution\.statusUnavailable/,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("etcdserver: request timed out")
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "agentic.fetchError.tryAgain" })
+    );
+    expect(mockState.refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useAgenticInventory without the plan runs read scope", () => {
+  beforeEach(() => {
+    mockState.migrations = { 1: awaiting };
+    mockState.deniedScopes = ["agentic.workflowruns:get"];
+  });
+  afterEach(() => {
+    mockState.deniedScopes = [];
+    mockState.fetchError = undefined;
+  });
+
+  it("reads no migration status and offers no column, filter, alert or Run migration plan", () => {
+    // What the Hub would answer the request the hook no longer makes.
+    mockState.fetchError = new Error("403");
+    const inventory = renderInventory();
+    expect(mockState.requestedIds).toEqual([]);
+    expect(inventory.isEnabled).toBe(false);
+    expect(inventory.filterCategories).toEqual([]);
+    expect(inventory.toolbarItems(applications)).toEqual([]);
+    expect(
+      inventory.rowActions(applications[0]).afterEdit?.filter(Boolean)
+    ).toEqual([]);
+    const { container } = render(
+      inventory.alerts({ filterValues: {}, setFilterValues: jest.fn() })
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("reads the statuses with the scope", () => {
+    mockState.deniedScopes = [];
+    const inventory = renderInventory();
+    expect(mockState.requestedIds).toEqual([1]);
+    expect(inventory.isEnabled).toBe(true);
   });
 });

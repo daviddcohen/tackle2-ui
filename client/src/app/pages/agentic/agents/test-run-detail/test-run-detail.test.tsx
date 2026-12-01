@@ -284,8 +284,9 @@ describe("TestRunDetail", () => {
     useTestRuns("error");
     renderPage();
     expect(
-      await screen.findByRole("heading", { name: "Unable to connect" })
+      await screen.findByRole("heading", { name: "Unable to load data" })
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
     expect(screen.queryByText("Test run not found")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
   });

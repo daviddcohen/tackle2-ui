@@ -1,3 +1,5 @@
+import userEvent from "@testing-library/user-event";
+import { AxiosError, AxiosHeaders } from "axios";
 import { BrowserRouter, MemoryRouter } from "react-router-dom";
 
 import { PlanRun, StageRun } from "@app/agentic";
@@ -5,6 +7,22 @@ import { FilterType } from "@app/components/FilterToolbar";
 import { render, screen, within } from "@app/test-config/test-utils";
 
 import { PlanRunsTable } from "./plan-runs-table";
+
+/** The API client's error for a Hub answer of `status` with `data`. */
+const hubError = (status: number, data: unknown) =>
+  new AxiosError(
+    `Request failed with status code ${status}`,
+    AxiosError.ERR_BAD_RESPONSE,
+    undefined,
+    undefined,
+    {
+      status,
+      statusText: "",
+      data,
+      headers: {},
+      config: { headers: new AxiosHeaders() },
+    }
+  );
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
@@ -281,12 +299,39 @@ describe("PlanRunsTable on the list (with filters)", () => {
     expect(screen.getByText("No results found")).toBeInTheDocument();
   });
 
-  it("shows a loading row, then the error row", () => {
+  it("shows a loading row, then the error row with the Hub's answer", async () => {
     const { unmount } = renderList({ runs: [], isLoading: true });
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
     unmount();
 
-    renderList({ runs: [], fetchError: new Error("503") });
-    expect(screen.getByText("Unable to connect")).toBeInTheDocument();
+    const onRetry = jest.fn();
+    renderList({
+      runs: [],
+      fetchError: hubError(500, { error: "etcdserver: leader changed" }),
+      onRetry,
+    });
+    expect(screen.getByText("Unable to load data")).toBeInTheDocument();
+    expect(screen.getByText("etcdserver: leader changed")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the runs through a failed refresh, under an alert with Try again", async () => {
+    const onRetry = jest.fn();
+    renderList({
+      fetchError: hubError(503, { error: "The Hub is restarting." }),
+      onRetry,
+    });
+    expect(
+      screen.getByRole("heading", {
+        name: /The information shown could not be refreshed/,
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("The Hub is restarting.")).toBeInTheDocument();
+    // The rows stay; no error row replaces them.
+    expect(screen.getAllByRole("row").length).toBeGreaterThan(1);
+    expect(screen.queryByText("Unable to connect")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
