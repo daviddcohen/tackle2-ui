@@ -201,9 +201,12 @@ export interface EntityDetailActionsProps {
   onDelete?: () => void;
   /** When set (for example in use), Delete stays visible but is aria-disabled with this tooltip. */
   deleteDisabledReason?: string;
+  /** When set, Edit stays visible but is aria-disabled with this tooltip. */
+  editDisabledReason?: string;
   /**
    * Operator-managed entity: Edit and Delete are aria-disabled with this
-   * tooltip (`disabledActionProps`); it wins over `deleteDisabledReason`.
+   * tooltip (`disabledActionProps`); it wins over `deleteDisabledReason` and
+   * `editDisabledReason`.
    */
   managedReason?: string;
 }
@@ -219,6 +222,7 @@ export const EntityDetailActions: React.FC<EntityDetailActionsProps> = ({
   onEdit,
   onDelete,
   deleteDisabledReason,
+  editDisabledReason,
   managedReason,
 }) => {
   const { t } = useTranslation();
@@ -259,7 +263,7 @@ export const EntityDetailActions: React.FC<EntityDetailActionsProps> = ({
           <DropdownItem
             key="edit"
             onClick={onEdit}
-            {...disabledActionProps(managedReason)}
+            {...disabledActionProps(managedReason ?? editDisabledReason)}
           >
             {t("actions.edit")}
           </DropdownItem>

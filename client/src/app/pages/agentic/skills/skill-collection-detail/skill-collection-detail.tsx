@@ -32,9 +32,11 @@ import {
 } from "@app/components/entity-detail/entity-detail";
 import { breadcrumbTo, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
+import { NotReadyAlert } from "@app/pages/agentic/components/not-ready-alert";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteSkillCollectionMutation,
+  useFetchAgentSkillUses,
   useFetchAgents,
   useFetchModels,
   useFetchSkillCollectionById,
@@ -52,6 +54,7 @@ import {
   USED_BY_AGENTS_ID,
   getAgentsUsingCollection,
   useCollectionDeleteBlockedReason,
+  useCollectionEditBlockedReason,
 } from "../skill-usage";
 
 /** The Skill collections tab of the Skills page: the list a collection lives on. */
@@ -63,6 +66,7 @@ const SkillCollectionDetail: React.FC = () => {
   const navigate = useNavigate();
   const { hash } = useLocation();
   const collectionDeleteBlockedReason = useCollectionDeleteBlockedReason();
+  const collectionEditBlockedReason = useCollectionEditBlockedReason();
   const canManageCollections = useHasSomeScopes(
     agenticSkillCollectionsWriteScopes
   );
@@ -93,9 +97,11 @@ const SkillCollectionDetail: React.FC = () => {
     }
   );
 
-  // Agents and the delete blocker wait for the agents query.
+  // The Used by agents section waits for the agents query.
   const knownAgents =
     isLoadingAgents || agentsError != null ? undefined : agents;
+  // The delete blocker reads every Agent, those the Agents list leaves out too.
+  const { agentSkillUses } = useFetchAgentSkillUses();
   const agentsUsingCollection = React.useMemo(
     () =>
       [...getAgentsUsingCollection(collectionId, agents)].sort((a, b) =>
@@ -145,9 +151,13 @@ const SkillCollectionDetail: React.FC = () => {
 
   const childLink = (path: string) => breadcrumbTo(path, "", linkCrumbs);
 
-  const memberCount = skillCollection.skills.length;
-  // Same order as the Skills list (by name).
+  const sourceEntries = skillCollection.sourceEntries ?? [];
+  const memberCount = skillCollection.skills.length + sourceEntries.length;
+  // Same order as the Skills list (by name), then the entries with no skill.
   const sortedMembers = [...skillCollection.skills].sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const sortedEntries = [...sourceEntries].sort((a, b) =>
     a.name.localeCompare(b.name)
   );
   const agentCount = agentsUsingCollection.length;
@@ -183,9 +193,12 @@ const SkillCollectionDetail: React.FC = () => {
                 onEdit={() => setEditModal("edit")}
                 onDelete={() => requestDelete(skillCollection)}
                 managedReason={managedReason}
+                editDisabledReason={collectionEditBlockedReason(
+                  skillCollection
+                )}
                 deleteDisabledReason={collectionDeleteBlockedReason(
-                  skillCollection.id,
-                  knownAgents
+                  skillCollection,
+                  agentSkillUses
                 )}
               />
             )
@@ -195,6 +208,15 @@ const SkillCollectionDetail: React.FC = () => {
 
       <PageSection hasBodyWrapper={false}>
         <DetailSections>
+          {skillCollection.readiness?.ready === false && (
+            <FlexItem>
+              <NotReadyAlert
+                title={t("agentic.skillCollection.notReadyTitle")}
+                body={t("agentic.skillCollection.notReadyBody")}
+                message={skillCollection.readiness.message}
+              />
+            </FlexItem>
+          )}
           <FlexItem>
             <DetailSection
               title={
@@ -203,6 +225,13 @@ const SkillCollectionDetail: React.FC = () => {
                       count: memberCount,
                     })
                   : t("agentic.skillCollection.members")
+              }
+              description={
+                skillCollection.image != null
+                  ? t("agentic.skillCollectionDetail.fromImage", {
+                      image: skillCollection.image,
+                    })
+                  : undefined
               }
             >
               {memberCount === 0 ? (
@@ -274,6 +303,24 @@ const SkillCollectionDetail: React.FC = () => {
                         </Tr>
                       );
                     })}
+                    {sortedEntries.map((entry) => (
+                      // Named by its repository or image: no skill page.
+                      <Tr key={`entry-${entry.name}`}>
+                        <Td dataLabel={t("agentic.entity.skill")}>
+                          {entry.name}
+                        </Td>
+                        <Td
+                          dataLabel={t("terms.description")}
+                          modifier="truncate"
+                          tooltip={entry.location}
+                        >
+                          {entry.location}
+                        </Td>
+                        <Td dataLabel={t("terms.source")} modifier="nowrap">
+                          {t(`agentic.skill.sourceTypes.${entry.sourceType}`)}
+                        </Td>
+                      </Tr>
+                    ))}
                   </Tbody>
                 </Table>
               )}

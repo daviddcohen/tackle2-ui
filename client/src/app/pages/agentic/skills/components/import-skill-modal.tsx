@@ -27,6 +27,8 @@ import { useCreateSkillMutation, useFetchSkills } from "@app/queries/agentic";
 import {
   frontmatterResourceName,
   inlineSkillContentError,
+  parseSkillFrontmatter,
+  skillBody,
 } from "@app/utils/skills";
 import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
 
@@ -43,15 +45,29 @@ interface FormValues {
   content: string;
 }
 
-/** The first markdown heading, else the file name without its extension. */
+/**
+ * The first heading after the frontmatter, else the frontmatter `name`, else
+ * the file name without its extension. A `#` line inside the frontmatter is a
+ * YAML comment, not a heading.
+ */
 export const parseSkillName = (filename: string, content: string): string => {
-  const heading = content
+  const parsed = parseSkillFrontmatter(content);
+  const heading = skillBody(content)
     .split("\n")
     .find((line) => line.trim().startsWith("# "));
   if (heading) {
     return heading.replace(/^\s*#+\s*/, "").trim();
   }
+  if (parsed.ok && parsed.frontmatter.name != null) {
+    return parsed.frontmatter.name;
+  }
   return filename.replace(/\.[^.]+$/, "").trim();
+};
+
+/** The frontmatter `description`, which the skill's Description repeats. */
+const frontmatterDescription = (content: string): string => {
+  const parsed = parseSkillFrontmatter(content);
+  return parsed.ok ? (parsed.frontmatter.description ?? "") : "";
 };
 
 /**
@@ -208,11 +224,12 @@ const ImportSkillModalContent: React.FC<{ onClose: () => void }> = ({
     useCreateSkillMutation(onImportSuccess, onImportError);
 
   const onSubmit = (values: FormValues) => {
+    const content = values.content.trim();
     const payload: SkillRequest = {
       name: values.name.trim(),
-      description: "",
+      description: frontmatterDescription(content),
       sourceType: "inline",
-      content: values.content.trim(),
+      content,
     };
     createSkill(payload);
   };

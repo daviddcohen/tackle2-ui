@@ -39,6 +39,7 @@ import {
 import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
 import {
   useCreateSkillCollectionMutation,
+  useFetchAgentSkillUses,
   useFetchAgents,
   useFetchSkillCollections,
   useFetchSkills,
@@ -48,7 +49,7 @@ import {
 import { agenticAgentsWriteScopes } from "@app/scopes";
 import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
 
-import { getAgentsUsingCollection } from "../skill-usage";
+import { countAgentsUsingCollection } from "../skill-usage";
 
 import {
   MembershipMultiSelect,
@@ -92,15 +93,15 @@ export interface SkillCollectionModalProps {
 }
 
 /**
- * How many agents an edit reaches. Until the agents are known it never looks
- * like "not used": a skeleton while they load, a usage-unchecked warning if
- * they fail. The count is the one the delete reason uses.
+ * How many agents an edit reaches, those the Agents list leaves out too.
+ * Until the agents are known it never looks like "not used": a skeleton while
+ * they load, a usage-unchecked warning if they fail.
  */
 const UsageNotice: React.FC<{ collection: SkillCollection }> = ({
   collection,
 }) => {
   const { t } = useTranslation();
-  const { agents, isLoading, fetchError } = useFetchAgents();
+  const { agentSkillUses, isLoading } = useFetchAgentSkillUses();
   if (isLoading) {
     return (
       <Skeleton
@@ -111,9 +112,9 @@ const UsageNotice: React.FC<{ collection: SkillCollection }> = ({
     );
   }
   const count =
-    fetchError != null
+    agentSkillUses == null
       ? undefined
-      : getAgentsUsingCollection(collection.id, agents).length;
+      : countAgentsUsingCollection(collection.id, agentSkillUses);
   if (count === 0) return null;
   return (
     <Alert
@@ -200,6 +201,9 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
     value: skill.id,
     label: skill.name,
   }));
+  // Entries that name a repository or image are kept on save, and count as
+  // the entry the collection needs.
+  const entryNames = (collection?.sourceEntries ?? []).map(({ name }) => name);
 
   const schema = object({
     // The name cannot change once created, so an edit does not validate it.
@@ -229,7 +233,10 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
       .max(500, t("agentic.skillCollection.validation.descriptionMaximum")),
     skills: array()
       .of(string().required())
-      .min(1, t("agentic.skillCollection.validation.skillsRequired"))
+      .min(
+        entryNames.length > 0 ? 0 : 1,
+        t("agentic.skillCollection.validation.skillsRequired")
+      )
       .defined(),
     agents: array().of(string().required()).defined(),
   });
@@ -452,8 +459,15 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
             name="skills"
             label={t("agentic.skillCollection.members")}
             fieldId="skill-collection-skills"
-            helperText={t("agentic.skillCollection.skillsHelper")}
-            isRequired
+            helperText={
+              entryNames.length > 0
+                ? t("agentic.skillCollection.skillsHelperEntries", {
+                    count: entryNames.length,
+                    names: entryNames,
+                  })
+                : t("agentic.skillCollection.skillsHelper")
+            }
+            isRequired={entryNames.length === 0}
             renderInput={() => (
               <MultiSelect
                 toggleId="skill-collection-skills-select"

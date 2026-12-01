@@ -1,9 +1,11 @@
 import { useIsFetching } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
+import { rest } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { DevPaths } from "@app/Paths";
 import { Agent, ModelProjection, Skill, SkillCollection } from "@app/agentic";
+import { HUB_AGENTIC_PATHS } from "@app/api/rest/agentic/paths";
 import {
   AgenticFixtures,
   agenticError,
@@ -157,6 +159,145 @@ describe("SkillCollectionDetail", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("lists the entries named by a repository or image, with no link", async () => {
+    stubAgentic(server, {
+      skillCollections: [
+        {
+          ...collection,
+          skills: [{ id: "1", name: "EJB to CDI conversion patterns" }],
+          sourceEntries: [
+            {
+              name: "plan",
+              sourceType: "oci",
+              location: "quay.io/konveyor/skills:latest",
+            },
+          ],
+        },
+      ],
+      skills,
+      agents,
+      models,
+    });
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", { name: "Skills (2)" })
+    ).toBeInTheDocument();
+    const [, cardRow, entryRow] = within(
+      screen.getByRole("grid", { name: "Skills" })
+    ).getAllByRole("row");
+    expect(
+      within(cardRow).getByRole("link", {
+        name: "EJB to CDI conversion patterns",
+      })
+    ).toBeInTheDocument();
+    expect(entryRow).toHaveTextContent("plan");
+    expect(within(entryRow).queryByRole("link")).toBeNull();
+    expect(
+      within(entryRow).getByText("quay.io/konveyor/skills:latest")
+    ).toBeInTheDocument();
+    expect(within(entryRow).getByText("OCI image")).toBeInTheDocument();
+  });
+
+  it("says when the Hub reports the collection not ready, with its reason", async () => {
+    stubAgentic(server, {
+      skillCollections: [
+        {
+          ...collection,
+          readiness: {
+            ready: false,
+            message: 'SkillCard "skf-missing" is not Ready',
+          },
+        },
+      ],
+      skills,
+      agents,
+      models,
+    });
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: /This skill collection is not ready/,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Agents that use it cannot run until it is fixed.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('SkillCard "skf-missing" is not Ready')
+    ).toBeInTheDocument();
+  });
+
+  it("has no readiness warning for a ready collection", async () => {
+    stubAgentic(server, {
+      skillCollections: [{ ...collection, readiness: { ready: true } }],
+      skills,
+      agents,
+      models,
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Skills (2)" });
+    expect(screen.queryByText(/is not ready/)).toBeNull();
+  });
+
+  it("says where an image collection's skills come from, and keeps its Edit off", async () => {
+    stubAgentic(server, {
+      skillCollections: [{ ...collection, image: "quay.io/konveyor/skills:1" }],
+      skills: skills.map((skill) => ({ ...skill, generatedBy: "1" })),
+      agents: [],
+      models,
+    });
+    renderPage();
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText(
+        "Generated from the image quay.io/konveyor/skills:1."
+      )
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    const edit = screen.getByRole("menuitem", { name: "Edit" });
+    expect(edit).toHaveAttribute("aria-disabled", "true");
+    await user.hover(edit);
+    expect(
+      await screen.findByText(
+        "Its skills come from the image quay.io/konveyor/skills:1 and cannot be changed here."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("disables Delete while an agent uses a skill the collection generates", async () => {
+    stubAgentic(server, {
+      skillCollections: [{ ...collection, image: "quay.io/konveyor/skills:1" }],
+      skills: skills.map((skill) => ({ ...skill, generatedBy: "1" })),
+      // Uses a generated skill directly, not the collection.
+      agents: [
+        {
+          ...agents[1],
+          skills: [{ id: "2", name: "Spring Boot to Quarkus migration" }],
+        },
+      ],
+      models,
+    });
+    renderPage();
+    const user = userEvent.setup();
+
+    await screen.findByRole("heading", { name: "Skills (2)" });
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    const remove = screen.getByRole("menuitem", { name: "Delete" });
+    await waitFor(() =>
+      expect(remove).toHaveAttribute("aria-disabled", "true")
+    );
+    await user.hover(remove);
+    expect(
+      await screen.findByText(
+        "Unrelated Agent uses skills this collection generates from its image, which are deleted with it. Remove them from that agent before deleting it."
+      )
+    ).toBeInTheDocument();
+  });
+
   it("says None for an agent with no model", async () => {
     useEndpoints({
       agents: [{ ...agents[0], model: { id: "", name: "" } }],
@@ -211,11 +352,51 @@ describe("SkillCollectionDetail", () => {
     await screen.findByRole("heading", { name: "Used by agents (1)" });
     await user.click(screen.getByRole("button", { name: "Actions" }));
     const remove = screen.getByRole("menuitem", { name: "Delete" });
-    expect(remove).toHaveAttribute("aria-disabled", "true");
+    await waitFor(() =>
+      expect(remove).toHaveAttribute("aria-disabled", "true")
+    );
     await user.hover(remove);
     expect(
       await screen.findByText(
         "Used by 1 agent. Remove it from that agent before deleting it."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("disables Delete while an agent the Agents list leaves out uses the collection", async () => {
+    useEndpoints({ agents: [] });
+    // The Hub's whole Agents list, unfiltered: gitops-agent has no managed
+    // label, and the Hub would delete the collection it names.
+    server.use(
+      rest.get(`*${HUB_AGENTIC_PATHS.agents}`, (req, res, ctx) =>
+        req.url.searchParams.has("filter")
+          ? undefined
+          : res(
+              ctx.json([
+                {
+                  metadata: { name: "gitops-agent" },
+                  spec: { image: "agent", skillCollections: [{ ref: "1" }] },
+                },
+              ])
+            )
+      )
+    );
+    renderPage();
+    const user = userEvent.setup();
+
+    // The Agents list does not show it.
+    expect(
+      await screen.findByText("No agent uses this skill collection.")
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    const remove = screen.getByRole("menuitem", { name: "Delete" });
+    await waitFor(() =>
+      expect(remove).toHaveAttribute("aria-disabled", "true")
+    );
+    await user.hover(remove);
+    expect(
+      await screen.findByText(
+        "Used by gitops-agent, an agent created outside the Hub that the Agents list does not show. Remove the collection from it before deleting it."
       )
     ).toBeInTheDocument();
   });

@@ -141,6 +141,32 @@ describe("EntityDetailActions", () => {
     expect(onTest).toHaveBeenCalledTimes(1);
   });
 
+  it("disables Edit alone with its own reason, leaving Delete", async () => {
+    const onEdit = jest.fn();
+    const onDelete = jest.fn();
+    render(
+      <EntityDetailActions
+        onEdit={onEdit}
+        onDelete={onDelete}
+        editDisabledReason="Its skills come from an image."
+      />
+    );
+    const user = await openMenu();
+
+    const editItem = screen.getByRole("menuitem", { name: "actions.edit" });
+    expect(editItem).toHaveAttribute("aria-disabled", "true");
+    await user.click(editItem);
+    expect(onEdit).not.toHaveBeenCalled();
+    await user.hover(editItem);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Its skills come from an image."
+    );
+    const deleteItem = screen.getByRole("menuitem", { name: "actions.delete" });
+    expect(deleteItem).not.toHaveAttribute("aria-disabled", "true");
+    await user.click(deleteItem);
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
   it("disables an item with its reason, keeping it in the menu", async () => {
     const onRun = jest.fn();
     render(

@@ -4,6 +4,7 @@ import { EntityId, Skill } from "@app/agentic";
 import {
   createSkill,
   deleteSkill,
+  getAgentSkillUses,
   getSkillById,
   getSkills,
   updateApplicationSkills,
@@ -36,6 +37,24 @@ export const useFetchSkills = ({
     isSuccess,
     fetchError: error,
     refetch,
+  };
+};
+
+/**
+ * The skills and skill collections every Agent names, including the Agents
+ * the Agents list leaves out: the delete checks of skills and collections.
+ * `agentSkillUses` is undefined until read, and while the read fails.
+ */
+export const useFetchAgentSkillUses = () => {
+  const { data, isInitialLoading, error } = useQuery({
+    queryKey: agenticKeys.list("agents", "skillUses"),
+    queryFn: getAgentSkillUses,
+    retry: agenticRetry,
+  });
+  return {
+    agentSkillUses: error != null ? undefined : data,
+    isLoading: isInitialLoading,
+    fetchError: error,
   };
 };
 

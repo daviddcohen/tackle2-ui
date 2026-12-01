@@ -95,6 +95,10 @@ export interface Skill {
   content?: string;
   repoUrl?: string;
   repoBranch?: string;
+  /**
+   * The directory that holds the skill in its Git repository or OCI image
+   * (`spec.subPath`); absent for the root.
+   */
   repoPath?: string;
   imageRef?: string;
   /** Absent means `skill` (the CRD default). */
@@ -114,6 +118,13 @@ export interface Skill {
    * render it read-only. The mock never sets it.
    */
   operatorManaged?: boolean;
+  /**
+   * Server-owned. The skill collection whose image the controller enumerated
+   * into this card (label `konveyor.io/skillcollection`). Each enumeration
+   * rewrites the card and deleting the collection deletes it, so render it
+   * read-only.
+   */
+  generatedBy?: EntityId;
   /** Server-owned. */
   createTime?: string;
   /** Server-owned. */
@@ -127,6 +138,7 @@ export interface SkillRequest {
   content?: string;
   repoUrl?: string;
   repoBranch?: string;
+  /** The skill's directory in a Git repository or an OCI image. */
   repoPath?: string;
   imageRef?: string;
   /** Absent means `skill` (the CRD default). */
@@ -138,11 +150,44 @@ export interface SkillRequest {
   associations?: SkillAssociationRequest[];
 }
 
+/**
+ * A skill a collection names by its Git repository or OCI image instead of a
+ * skill (an `image` or `source` entry): it has no SkillCard, and the UI shows
+ * it read-only.
+ */
+export interface SkillCollectionSourceEntry {
+  /** The entry's name. */
+  name: string;
+  sourceType: Exclude<SkillSourceType, "inline">;
+  /** The repository URL or image reference. */
+  location: string;
+}
+
 export interface SkillCollection {
   id: EntityId;
   name: string;
   description: string;
+  /** The skills the collection names, and those it enumerates from an image. */
   skills: EntityRef[];
+  /**
+   * Server-owned. The skills the collection names by their repository or
+   * image, with no SkillCard (set with kubectl or GitOps): read-only, kept
+   * on every save.
+   */
+  sourceEntries?: SkillCollectionSourceEntry[];
+  /**
+   * The OCI image the controller enumerates into the collection's skills
+   * (`spec.image`). Its `skills` are then the cards it generates, and its
+   * members cannot be edited here.
+   */
+  image?: string;
+  /**
+   * Server-derived: the collection's Ready condition, with the controller's
+   * message when not ready (a member skill not ready, or an image that could
+   * not be enumerated). Absent until the controller reports it for the
+   * current spec.
+   */
+  readiness?: Readiness;
   /**
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
@@ -156,6 +201,21 @@ export interface SkillCollectionRequest {
   name: string;
   description: string;
   skills: IdRef[];
+}
+
+/**
+ * The skills and skill collections an Agent names. Read from every Agent on
+ * the Hub, so a delete check also counts the Agents the Agents list leaves
+ * out (the Hub does not check references on delete).
+ */
+export interface AgentSkillUse extends EntityRef {
+  skillIds: EntityId[];
+  collectionIds: EntityId[];
+  /**
+   * False for an Agent the Agents list leaves out: one created outside the
+   * Hub (kubectl, GitOps), without the `konveyor.io/managed` label.
+   */
+  isListed: boolean;
 }
 
 // ---------------------------------------------------------------------------

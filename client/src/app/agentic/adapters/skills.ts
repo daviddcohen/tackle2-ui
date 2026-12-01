@@ -3,7 +3,11 @@
  * and Skill collection <-> SkillCollection (`/hub/agentic/skillcollections`).
  */
 import type * as Crd from "@app/api/agentic/contract";
-import { SKILL_RESOLVABLE_CONDITION } from "@app/api/agentic/contract";
+import {
+  MANAGED_LABEL,
+  SKILL_COLLECTION_LABEL,
+  SKILL_RESOLVABLE_CONDITION,
+} from "@app/api/agentic/contract";
 import type {
   ProposedSkillCollection,
   ProposedSkillCollectionSpec,
@@ -12,10 +16,12 @@ import type {
 import { SkillSourceKind, skillSourceKind } from "@app/utils/skills";
 
 import {
+  AgentSkillUse,
   Skill,
   SkillAssociation,
   SkillCollection,
   SkillCollectionRequest,
+  SkillCollectionSourceEntry,
   SkillLoadPolicy,
   SkillRequest,
   SkillSourceType,
@@ -63,7 +69,7 @@ const SOURCE_TYPES = {
 const toLoadPolicy = (type: Crd.SkillCardType | undefined): SkillLoadPolicy =>
   type ?? "skill";
 
-/** `"/"`, `""` and surrounding slashes mean the repository root (no subPath). */
+/** `"/"`, `""` and surrounding slashes mean the root of the repository or image (no subPath). */
 const toSubPath = (path: string | undefined) => {
   const trimmed = path?.trim().replace(/^\/+|\/+$/g, "");
   return trimmed ? trimmed : undefined;
@@ -119,9 +125,10 @@ const presentSourceKind = (spec: Crd.SkillCardSpec) =>
  * SkillCard -> Skill. `name` is `spec.displayName`, else `metadata.name`.
  * `associations` come from `agents` (the reverse of `Agent.spec.skillCards`)
  * and `attachments` (Hub scopes, `hubScopeSkills`); without either they are
- * undefined. A card with no source maps to `inline` with no content. An
- * image card's `subPath` has no domain field. `operatorManaged` marks the
- * operator's built-in cards. `loadPolicy` is `spec.type` (`rule` or `skill`;
+ * undefined. A card with no source maps to `inline` with no content.
+ * `repoPath` is the `subPath` of a Git or an image card. `operatorManaged` marks the
+ * operator's built-in cards, `generatedBy` the cards a collection generates
+ * from its image. `loadPolicy` is `spec.type` (`rule` or `skill`;
  * absent is `skill`). `updateTime` is the last spec write
  * (`metadata.managedFields`).
  */
@@ -134,6 +141,7 @@ export const toSkill = (
   const { spec } = card;
   const kind = skillSourceKind(spec) ?? presentSourceKind(spec);
   const readiness = toSkillReadiness(card, kind);
+  const generatedBy = card.metadata.labels?.[SKILL_COLLECTION_LABEL];
   return {
     id,
     name: spec.displayName || id,
@@ -142,12 +150,13 @@ export const toSkill = (
     content: kind === "inline" ? spec.inline : undefined,
     repoUrl: kind === "source" ? spec.source : undefined,
     repoBranch: kind === "source" ? spec.ref : undefined,
-    repoPath: kind === "source" ? spec.subPath : undefined,
+    repoPath: kind === "source" || kind === "image" ? spec.subPath : undefined,
     imageRef: kind === "image" ? spec.image : undefined,
     loadPolicy: toLoadPolicy(spec.type),
     associations: toSkillAssociations(id, agents, attachments),
     ...(readiness != null ? { readiness } : {}),
     operatorManaged: isOperatorManaged(card),
+    ...(generatedBy ? { generatedBy } : {}),
     createTime: card.metadata.creationTimestamp,
     updateTime: toUpdateTime(card.metadata),
   };
@@ -163,10 +172,25 @@ const NO_SOURCE: Crd.SkillCardSpec = {
 };
 
 /**
+ * The skills and skill collections an Agent names, for the delete checks of
+ * skills and collections and a collection's edit warning.
+ */
+export const toAgentSkillUse = (
+  resource: Crd.AgentResource
+): AgentSkillUse => ({
+  id: toEntityId(resource.metadata),
+  name: toDisplayName(resource.metadata, resource.spec),
+  skillIds: (resource.spec.skillCards ?? []).map(({ ref }) => ref),
+  collectionIds: (resource.spec.skillCollections ?? []).map(({ ref }) => ref),
+  isListed: resource.metadata.labels?.[MANAGED_LABEL] === "true",
+});
+
+/**
  * SkillRequest -> SkillCard spec, spread over `base` and setting exactly one
- * source. On update pass the current `card.spec` as `base`: the Hub replaces
- * the whole spec, so `tags`, `version`, an image card's `subPath` and any
- * field this contract does not know yet are kept from it. `loadPolicy` writes
+ * source. `repoPath` is the `subPath` of a Git or an image source. On update
+ * pass the current `card.spec` as `base`: the Hub replaces the whole spec, so
+ * `tags`, `version` and any field this contract does not know yet are kept
+ * from it. `loadPolicy` writes
  * `spec.type` only when it differs from the card's current one (absent
  * counts as `skill`), so an unchanged policy keeps an absent `type` absent;
  * a request without it keeps `type`. `name` is `spec.displayName`, so a
@@ -201,7 +225,7 @@ export const toSkillCardSpec = (
       return {
         ...common,
         image: request.imageRef,
-        subPath: base.image != null ? base.subPath : undefined,
+        subPath: toSubPath(request.repoPath),
       };
     default:
       return { ...common, inline: request.content ?? "" };
@@ -209,10 +233,12 @@ export const toSkillCardSpec = (
 };
 
 /**
- * SkillCollection -> Skill collection. Members are the `skillCardRef` entries
- * plus `status.resolvedSkills` (the cards the collection owns: enumerated from
- * `spec.image` or created from `image`/`source` entries), without duplicates.
- * `skillNames` resolves display names. `name` is the proposed
+ * SkillCollection -> Skill collection. `skills` are the `skillCardRef`
+ * entries plus `status.resolvedSkills` (the cards the controller generates
+ * when it enumerates `spec.image`), without duplicates; `skillNames` resolves
+ * display names. The `image` and `source` entries have no card: they are
+ * `sourceEntries`. `image` is `spec.image`, whose members the controller
+ * generates. `readiness` is the Ready condition. `name` is the proposed
  * `spec.displayName`, else the display-name annotation, else the resource
  * name; `description` is the proposed `spec.description`, else "".
  */
@@ -227,18 +253,31 @@ export const toSkillCollection = (
   const members = [
     ...new Set([...refs, ...(collection.status?.resolvedSkills ?? [])]),
   ];
+  const sourceEntries = (spec.skills ?? []).flatMap(
+    ({ name, skillCardRef, image, source }): SkillCollectionSourceEntry[] => {
+      if (skillCardRef != null) return [];
+      if (image != null) return [{ name, sourceType: "oci", location: image }];
+      if (source != null) {
+        return [{ name, sourceType: "git", location: source }];
+      }
+      return [];
+    }
+  );
   return {
     id: toEntityId(collection.metadata),
     name: toDisplayName(collection.metadata, spec),
     description: spec.description ?? "",
     skills: members.map((ref) => toEntityRef(ref, skillNames)),
+    ...(sourceEntries.length > 0 ? { sourceEntries } : {}),
+    ...(spec.image != null ? { image: spec.image } : {}),
+    readiness: toReadiness(collection),
     operatorManaged: isOperatorManaged(collection),
   };
 };
 
 /**
  * Members the controller owns: cards in `status.resolvedSkills` that no
- * `skillCardRef` entry names (created from `image`/`source` entries).
+ * `skillCardRef` entry names (those it generates from `spec.image`).
  * `toSkillCollection` lists them, so an edit form sends them back; pass them
  * to `toSkillCollectionSpec` so they are not written as `skillCardRef`
  * duplicates.
@@ -272,8 +311,9 @@ const unusedEntryName = (name: string, taken: Set<string>) => {
  * is on.
  * - Entries of `base` keep their position and every field, including their
  *   `name` (the list-map key, which may differ from the card name): an
- *   `image`/`source` entry (not visible in the domain) is always kept, a
- *   `skillCardRef` entry is kept while the request still lists its card.
+ *   `image`/`source` entry (read-only `sourceEntries` in the domain) is
+ *   always kept, a `skillCardRef` entry is kept while the request still
+ *   lists its card.
  * - Each requested Skill with no entry yet is appended as
  *   `{ name, skillCardRef }`, named after the card (made unique among the
  *   entry names), except `controllerOwned` members (see
