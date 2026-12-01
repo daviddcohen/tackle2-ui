@@ -159,8 +159,9 @@ const handlers: RestHandler[] = [
     proposed: true,
   }),
 
-  // The organization default Gateway (`defaultModel`), a Hub setting: the
-  // Hub seeds its settings, so an unset one reads as an empty name.
+  // The organization default Gateway (`defaultModel`), a Hub setting. The
+  // Hub seeds the key as an empty name, so the GET always answers and the
+  // PUT never meets a missing key.
   rest.get(
     P.defaultGateway,
     worldRead(() => {
@@ -170,15 +171,21 @@ const handlers: RestHandler[] = [
       return model != null && isVisible("models", model.id) ? model.id : "";
     })
   ),
+  // As the Hub's settings PUT, it stores any JSON value and checks nothing.
+  // The mock keeps the default on the Gateway it names, so a value that
+  // names no visible Gateway reads back as none, as it does in the UI.
   rest.put(
     P.defaultGateway,
     hubWrite(async (req) => {
       const name = await readJson(req);
-      if (typeof name !== "string") {
-        throw new MockHttpError(400, "The setting must be a Gateway name.");
+      const named = db.models.some(({ id }) => id === name);
+      if (typeof name === "string" && named && isVisible("models", name)) {
+        catalog.setDefaultModel(name);
+      } else {
+        db.models.forEach((model) => {
+          model.isOrganizationDefault = false;
+        });
       }
-      if (!isVisible("models", name)) throw notFound("gateways", name);
-      catalog.setDefaultModel(name);
       return { status: 204 };
     })
   ),
@@ -300,19 +307,34 @@ const handlers: RestHandler[] = [
     })
   ),
 
-  // A decision on a stage that awaits one (`stageApproval`): every
-  // workflow run of the plan run posts one, and the first decides, so the
-  // same decision again is a 204. Its 409 is the Hub's, kept as is.
+  // A decision on one workflow run's stage that awaits one
+  // (`stageApproval`). The mock keeps one stage state per plan run: a stage
+  // waits on the run's first application only, and the other applications'
+  // workflow runs read it Succeeded and hold in lock-step. So that workflow
+  // run alone takes the decision, which moves the plan run on; on any other
+  // the stage never waited, a 409. The same decision again is a 204. Its
+  // 409 is the Hub's, kept as is.
   rest.post(P.stageDecision, async (req, res, ctx) => {
     try {
       const name = String(req.params.name);
+      const stageId = String(req.params.stage);
       const runId = execution.runIdOfWorkflowRun(name);
       if (runId == null) throw notFound("agentworkflowruns", name);
-      execution.decideStage(
+      const decision = decisionOf(await readJson(req));
+      const run = execution.getPlanRun(runId);
+      const stage = run.stageRuns.find((sr) => sr.stageId === stageId);
+      const deciding = execution.workflowRunNameOf(
         runId,
-        String(req.params.stage),
-        decisionOf(await readJson(req))
+        run.applications[0]?.id,
+        0
       );
+      if (stage != null && name !== deciding) {
+        throw new MockHttpError(
+          409,
+          `Stage "${stage.name}" is not awaiting approval.`
+        );
+      }
+      execution.decideStage(runId, stageId, decision);
       return res(ctx.status(204));
     } catch (error) {
       if (error instanceof MockHttpError && error.status === 409) {

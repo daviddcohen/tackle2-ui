@@ -115,7 +115,10 @@ export interface ProposedAgentResource extends Omit<AgentResource, "spec"> {
  * Gateway spec with the proposed fields: `displayName` and `description`
  * (`entityDescriptions`) and `identity`, the Hub identity the Hub turns into
  * the `credentialRef` Secret (`modelCredentials`). While `providers` is on,
- * `provider` names a `ProviderResource`.
+ * `provider` names a `ProviderResource`, and the backend resolves it to the
+ * runtime provider id from the Provider's `spec.type` before the controller
+ * reads it (`docs/agentic-handoff.md` section 5, Provider types); a
+ * `provider` that names no Provider is a runtime id, as while it is off.
  */
 export type ProposedGatewaySpec = Gateway["spec"] &
   ProposedDescribedSpec & {
@@ -135,7 +138,13 @@ export interface ProposedSkillCollection extends Omit<SkillCollection, "spec"> {
   spec: ProposedSkillCollectionSpec;
 }
 
-/** The provider kinds a `ProviderResource` can be. */
+/**
+ * The provider kinds a `ProviderResource` can be. They are not runtime
+ * provider ids: the backend maps `vertex` to `gcp_vertex_ai` and `other`
+ * (an OpenAI-compatible endpoint) to `openai`; the harness forwards no
+ * key or endpoint for `azure_openai` and no endpoint for `ollama` yet
+ * (`docs/agentic-handoff.md` section 5, Provider types).
+ */
 export type ProviderResourceType =
   | "anthropic"
   | "azure_openai"
@@ -257,10 +266,12 @@ export interface WorkflowRunSessionMessage {
  * - `displayName` (`entityDescriptions`): the workflow stage's, at start.
  * - `startTime`, `completionTime`: the stage AgentRun's, so a list of runs
  *   needs no AgentRun reads. Absent, the times come from the AgentRun.
- * - `awaitingDecision` (`stageApproval`): the stage waits for a decision on
- *   a permission request, parked durably since `since`
- *   (`docs/agentic-handoff.md` section 6A). Read only while `stageApproval`
- *   is on.
+ * - `awaitingDecision` (`stageApproval`): the stage's AgentRun succeeded
+ *   and this workflow run waits since `since` for a decision before the
+ *   next stage starts (a gate after the stage, `docs/agentic-handoff.md`
+ *   section 6A). The stage's `phase` stays Running while it waits; with a
+ *   terminal phase it reads as decided. Read only while `stageApproval` is
+ *   on.
  * - `approvedAt` (`stageApproval`): when the decision approved it.
  * - `commits` (`runResults`): what the stage pushed.
  * - `sessionMessages` (`agentRunTranscript`): the stage's ACP session so
@@ -349,7 +360,11 @@ export interface TargetProfileWorkflowRequest {
   name: string;
 }
 
-/** A decision on a stage that awaits one (`stageApproval`). */
+/**
+ * A decision on one workflow run's stage that waits for one
+ * (`stageApproval`): approve starts the next stage or completes the run,
+ * reject fails the stage and the run.
+ */
 export interface StageDecisionRequest {
   decision: "approve" | "reject";
 }
