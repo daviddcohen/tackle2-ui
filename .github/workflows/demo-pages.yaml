@@ -1,0 +1,143 @@
+# Demo Pages (fork only; upstream has no file with this name).
+#
+# This file lives only on the fork's demo/pages branch, which is the fork's
+# main plus the demo-only commits (the static demo build and this workflow).
+# main holds only what would be proposed upstream and never gets this file.
+# To update the demo, merge main into demo/pages and push demo/pages.
+#
+# Builds the agentic migration UI as a static site on the mock data (MSW,
+# MOCK=stub, no backend, no sign-in) with `npm run build:demo -w client`,
+# served under /<repository name>/, and deploys it to GitHub Pages on every
+# push to demo/pages, or when run by hand on demo/pages. A failed build never
+# reaches the deploy job, so the last good site stays up and the failure
+# shows as a red run. The github-pages environment must allow deployments
+# from the demo/pages branch.
+#
+# The quiet-upstream job keeps the fork quiet: this repository also carries
+# the upstream Konveyor workflows (CI, image builds, nightlies, issue bots),
+# which must not run here. The files stay unedited so syncs from upstream
+# never conflict; instead this job disables every active workflow except this
+# one on each run, which also catches workflows that a later sync adds.
+
+name: Demo Pages
+
+on:
+  push:
+    branches: [demo/pages]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  quiet-upstream:
+    name: Disable upstream workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Disable every active workflow except this one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          # This workflow, by the workflow id of this run and by its path
+          # (owner/repo/.github/workflows/demo-pages.yaml@refs/heads/demo/pages).
+          # Its file is not on the default branch, so the list below may not
+          # name it at all; when it does, either match keeps it.
+          self=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .workflow_id)
+          self_path="${WORKFLOW_REF#"$REPO/"}"
+          self_path="${self_path%%@*}"
+          # Stop before the loop if the self check is broken, or it would
+          # disable this workflow too.
+          if [[ ! "$self" =~ ^[0-9]+$ || "$self_path" != .github/workflows/* ]]; then
+            echo "::error::Cannot tell this workflow: id '$self', path '$self_path'"
+            exit 1
+          fi
+          echo "This workflow: $self_path ($self)"
+          # Fetch first: a failing gh api then fails the job (set -e), where
+          # process substitution would hide it behind an empty list.
+          list=$(gh api --paginate "repos/$REPO/actions/workflows" \
+            --jq '.workflows[] | [.id, .state, .path, .name] | @tsv')
+          disabled=0
+          failed=0
+          while IFS=$'\t' read -r id state path name; do
+            [[ -z "$id" ]] && continue
+            if [[ "$id" == "$self" || "$path" == "$self_path" ]]; then
+              echo "Keep:     $path ($state)"
+            elif [[ "$path" == dynamic/* ]]; then
+              # GitHub-managed (Pages, Dependabot), not files in the repository.
+              echo "Skip:     $path ($state)"
+            elif [[ "$state" == "active" ]]; then
+              if gh workflow disable "$id" --repo "$REPO"; then
+                echo "Disabled: $path ($name)"
+                disabled=$((disabled + 1))
+              else
+                echo "::error::Could not disable $path ($name)"
+                failed=$((failed + 1))
+              fi
+            else
+              echo "Already:  $path ($state)"
+            fi
+          done <<< "$list"
+          echo "Disabled $disabled workflow(s)."
+          if ((failed > 0)); then
+            echo "::error::$failed workflow(s) could not be disabled"
+            exit 1
+          fi
+
+  build:
+    name: Build static demo
+    if: github.ref == 'refs/heads/demo/pages'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+
+      # Like upstream CI: no install scripts (skips the Cypress binary download
+      # and husky), then build the common workspace (the root postinstall).
+      - name: Install
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm run postinstall
+
+      - name: Build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+        run: npm run build:demo -w client
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: client/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.ref == 'refs/heads/demo/pages'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
