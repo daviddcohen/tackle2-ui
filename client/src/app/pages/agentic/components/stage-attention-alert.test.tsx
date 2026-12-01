@@ -137,6 +137,16 @@ describe("getStageAttention", () => {
       key: "agentic.stageAttention.didNotRunRunFailed",
     });
   });
+
+  it("says a stage whose agent run waits is starting, not that it waits for the run", () => {
+    const starting = planRun("Running", [
+      { ...stage(1, "Prepare proposal", "Pending"), starting: true },
+    ]);
+    expect(getStageAttention(starting, starting.stageRuns[0])).toEqual({
+      kind: "pending",
+      key: "agentic.stageAttention.starting",
+    });
+  });
 });
 
 describe("StageAttentionAlert, approval", () => {
@@ -340,7 +350,7 @@ describe("StageAttentionAlert, approval", () => {
     });
     expect(
       screen.getByText(
-        "Prepare proposal Agent finished Prepare proposal. Approving starts Migrate for all 3 applications in Run #1: Java EE to Quarkus."
+        "Prepare proposal Agent finished Prepare proposal in Run #1: Java EE to Quarkus. Approving starts Migrate for this application."
       )
     ).toBeInTheDocument();
     expect(
@@ -361,7 +371,7 @@ describe("StageAttentionAlert, approval", () => {
 
     expect(
       screen.getByText(
-        "Prepare proposal Agent finished Prepare proposal. Approving starts Migrate for all 3 applications in Run #1: Java EE to Quarkus."
+        "Prepare proposal Agent finished Prepare proposal in Run #1: Java EE to Quarkus. Approving starts Migrate for this application."
       )
     ).toBeInTheDocument();
     // One action row: Approve, Reject, Review stage.
@@ -376,7 +386,7 @@ describe("StageAttentionAlert, approval", () => {
       within(dialog).getByRole("heading", { name: /Reject and fail the run\?/ })
     ).toBeInTheDocument();
     expect(dialog).toHaveTextContent(
-      "Prepare proposal is marked failed and the run stops. This decision applies to all 3 applications in Run #1: Java EE to Quarkus. This action cannot be undone."
+      "Prepare proposal is marked failed and the run stops for this application. This decision applies only to this application in Run #1: Java EE to Quarkus. This action cannot be undone."
     );
     await user.click(within(dialog).getByRole("button", { name: "Reject" }));
     expect(onReject).toHaveBeenCalledWith(
@@ -584,6 +594,34 @@ describe("StageAttentionAlert, failure", () => {
     expect(screen.queryAllByRole("button")).toHaveLength(0);
     expect(
       screen.getByRole("link", { name: "Review stage" })
+    ).toBeInTheDocument();
+  });
+
+  it("gives the run's own reason when no stage does, without the repository advice", () => {
+    renderAlert({
+      surface: "run",
+      planRun: {
+        ...planRun("Failed", [stage(1, "Migrate", "Failed")]),
+        failureReason: 'AgentWorkflow "java-ee-to-quarkus" not found',
+      },
+      reviewStageTo,
+    });
+
+    expect(
+      Array.from(alertBox().querySelectorAll("p")).map((p) => p.textContent)
+    ).toEqual(['AgentWorkflow "java-ee-to-quarkus" not found']);
+  });
+
+  it("keeps a stage's own reason over the run's", () => {
+    renderAlert({
+      surface: "run",
+      planRun: { ...failed, failureReason: "AgentRun deleted" },
+      reviewStageTo,
+    });
+
+    expect(screen.queryByText("AgentRun deleted")).toBeNull();
+    expect(
+      screen.getByText("Error: Unable to resolve dependency tree.")
     ).toBeInTheDocument();
   });
 

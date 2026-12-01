@@ -28,7 +28,11 @@ import type {
 } from "@app/api/agentic/proposed";
 
 import type { StageAgentRun } from "../observability";
-import { waitingReason } from "../run-outcome";
+import {
+  heldReason,
+  waitingReason,
+  workflowRunFailureReason,
+} from "../run-outcome";
 import {
   ApplicationMigrationCommit,
   EntityId,
@@ -38,6 +42,7 @@ import {
   PlanRunTargetProfile,
   RunStatus,
   SkillsByStage,
+  StageApplicationStatus,
   StageRun,
   StartApplicationMigrationsRequest,
 } from "../types";
@@ -96,9 +101,9 @@ export const aggregateStatus = (statuses: readonly RunStatus[]): RunStatus => {
 };
 
 /**
- * One application's status for a stage: `AwaitingApproval` while the stage
- * reports a parked decision (`awaitingDecision`, read only while
- * `stageApproval` is on), else the controller phase.
+ * One application's status for a stage: `AwaitingApproval` while its
+ * workflow run's stage awaits a decision (the proposed `awaitingDecision`,
+ * read only while `stageApproval` is on), else the controller phase.
  */
 const stageStatusOf = (
   stage: ProposedWorkflowRunStageStatus,
@@ -193,14 +198,15 @@ const toCommits = (
  * A batch stage (`BatchStage`) -> Stage run. Its status aggregates the
  * applications that ran it or still can: a part not started in a workflow
  * run that has ended never runs, so it does not keep the stage Running
- * (Pending only when no application ran it). `runsEnded` is per workflow
- * run of the batch, in batch order.
+ * (Pending only when no application ran it), and a part a run ended in
+ * (its plan deleted mid-stage) ends with the run. `runStatuses` is per
+ * workflow run of the batch, in batch order.
  */
 const toStageRun = (
   stage: BatchStage,
   index: number,
   applications: (HubRef | undefined)[],
-  runsEnded: readonly boolean[],
+  runStatuses: readonly RunStatus[],
   {
     agentNames,
     stageApproval = false,
@@ -208,9 +214,13 @@ const toStageRun = (
 ): StageRun => {
   const { snapshot, parts } = stage;
   const name = snapshot.displayName?.trim() || stage.name;
-  const statuses = parts.map((part) =>
-    part != null ? stageStatusOf(part, stageApproval) : "Pending"
-  );
+  const runsEnded = runStatuses.map(isTerminalPhase);
+  const statuses = parts.map((part, at): RunStatus => {
+    const own = part != null ? stageStatusOf(part, stageApproval) : "Pending";
+    return runsEnded[at] && own !== "Pending" && !isTerminalPhase(own)
+      ? runStatuses[at]
+      : own;
+  });
   const live = statuses.filter(
     (status, at) => status !== "Pending" || !runsEnded[at]
   );
@@ -231,6 +241,30 @@ const toStageRun = (
       : undefined;
   const approvedAt = parts.find((part) => part?.approvedAt != null)?.approvedAt;
   const commits = toCommits(stage, name, applications);
+  // The controller sets a part Pending with its AgentRun's name once it has
+  // created the AgentRun, which then waits for its sandbox or its Agent.
+  const starting =
+    status === "Pending" &&
+    parts.some(
+      (part, at) =>
+        part?.agentRunName != null &&
+        statuses[at] === "Pending" &&
+        !runsEnded[at]
+    );
+  // Each application's own part, once per application (its first run).
+  const applicationStatuses = applications.flatMap(
+    (application, at): StageApplicationStatus[] =>
+      application != null &&
+      applications.findIndex((other) => other?.id === application.id) === at
+        ? [
+            {
+              applicationId: application.id,
+              status: statuses[at],
+              runEnded: runsEnded[at],
+            },
+          ]
+        : []
+  );
   return {
     stageId: stage.name,
     name,
@@ -244,6 +278,8 @@ const toStageRun = (
     ...(approvedAt != null ? { approvedAt } : {}),
     ...(awaitingSince != null ? { awaitingSince } : {}),
     ...(commits != null ? { commits } : {}),
+    ...(applicationStatuses.length > 0 ? { applicationStatuses } : {}),
+    ...(starting ? { starting } : {}),
   };
 };
 
@@ -372,10 +408,22 @@ export const toPlanRun = (
   const completedAt = isTerminalPhase(status)
     ? latest(batch.map((run) => run.status?.completionTime))
     : undefined;
+  const firstOf = (
+    reasonOf: (run: ProposedWorkflowRun) => string | undefined
+  ) => batch.map(reasonOf).find((reason) => reason != null);
   const waiting =
     status === "Pending"
-      ? batch.map((run) => waitingReason(run.status)).find((r) => r != null)
+      ? firstOf((run) => waitingReason(run.status))
       : undefined;
+  const held = isTerminalPhase(status)
+    ? undefined
+    : firstOf((run) => heldReason(run.status));
+  const failure =
+    status === "Failed"
+      ? firstOf((run) => workflowRunFailureReason(run.status))
+      : undefined;
+  const notStarted =
+    !isTerminalPhase(status) && batch.every((run) => !run.status?.startTime);
   return {
     id,
     name:
@@ -393,14 +441,11 @@ export const toPlanRun = (
       ) ?? "",
     ...(completedAt != null ? { completedAt } : {}),
     ...(waiting != null ? { waitingReason: waiting } : {}),
+    ...(held != null ? { heldReason: held } : {}),
+    ...(failure != null ? { failureReason: failure } : {}),
+    ...(notStarted ? { notStarted } : {}),
     stageRuns: batchStages(batch, workflows).map((stage, index) =>
-      toStageRun(
-        stage,
-        index,
-        runApplications,
-        runStatuses.map(isTerminalPhase),
-        context
-      )
+      toStageRun(stage, index, runApplications, runStatuses, context)
     ),
     ...(skills != null ? { skills } : {}),
     ...(excludedSkills != null ? { excludedSkills } : {}),
@@ -417,10 +462,30 @@ export interface StageAgentRunsContext {
 }
 
 /**
+ * One application's agent run phase for a stage: the stage status, which
+ * mirrors the AgentRun and adds `AwaitingApproval`, except when the stage
+ * is still Pending or Running while its AgentRun has ended. The
+ * controller stops copying the AgentRun's phase while the run is held
+ * (its plan is not Ready) and leaves the stage as it was when the plan is
+ * deleted: the AgentRun's own end is then what happened.
+ */
+const agentRunPhaseOf = (
+  stageStatus: RunStatus,
+  agentRun: Crd.AgentRun
+): RunStatus => {
+  const own = agentRun.status?.phase;
+  return (stageStatus === "Pending" || stageStatus === "Running") &&
+    isTerminalPhase(own)
+    ? (own as RunStatus)
+    : stageStatus;
+};
+
+/**
  * The stage agent runs of a batch: per stage in order, per application in
  * batch order, one for each stage status that names an AgentRun found in
  * `agentRuns`. Each takes the application's status for the stage (with
- * `AwaitingApproval`) and its session messages (`sessionMessages`).
+ * `AwaitingApproval`; `agentRunPhaseOf`) and its session messages
+ * (`sessionMessages`).
  */
 export const toStageAgentRuns = (
   batch: readonly ProposedWorkflowRun[],
@@ -446,7 +511,7 @@ export const toStageAgentRuns = (
           applicationNames,
           runId,
           stageId: stage.name,
-          phase: stageStatusOf(part, stageApproval),
+          phase: agentRunPhaseOf(stageStatusOf(part, stageApproval), agentRun),
           ...(gateway != null ? { gateway } : {}),
           ...(part.sessionMessages != null
             ? { liveMessages: part.sessionMessages }

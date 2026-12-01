@@ -244,20 +244,42 @@ test.describe("Stage page of a run on several applications", () => {
     await expect(ejb).toContainText("This application");
   });
 
-  test("opens on the application of the Migration tab link, not the default", async ({
+  test("opens on the application of the Migration tab link", async ({
     page,
   }) => {
+    // Each application has its own workflow run: Customer Management's
+    // failure is not Claims Processing's, whose tab offers no link to it.
     await gotoWorld(page, "/applications/3", {
       scenario: "failed",
       stage: 1,
       params: { tab: "migration" },
     });
-    // The failed run's alert leads to the stage, on this application.
-    await main(page).getByRole("link", { name: "Review stage" }).click();
-    await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/1(\?|$)/);
-    await expect(applicationToggle(page, CLAIMS)).toBeVisible();
-    expect(searchParam(page, "application")).toBe("3");
-    await expect(statusLine(page)).toContainText("Succeeded");
+    await expect(
+      page.getByRole("tab", { name: "Migration", selected: true })
+    ).toBeVisible();
+    await expect(
+      main(page).getByRole("link", { name: "View plan run" })
+    ).toBeVisible();
+    await expect(
+      main(page).getByRole("link", { name: "Review stage" })
+    ).toHaveCount(0);
+
+    // The failed application's alert leads to the stage, on that application.
+    await gotoWorld(page, "/applications/1", {
+      scenario: "failed",
+      stage: 1,
+      params: { tab: "migration" },
+    });
+    const review = main(page).getByRole("link", { name: "Review stage" });
+    await expect(review).toHaveAttribute(
+      "href",
+      /\/plan-runs\/1\/stages\/1\?application=1$/
+    );
+    await review.click();
+    await expect(page).toHaveURL(/\/plan-runs\/1\/stages\/1\?/);
+    await expect(applicationToggle(page, CUSTOMER)).toBeVisible();
+    expect(searchParam(page, "application")).toBe("1");
+    await expect(statusLine(page)).toContainText("Failed");
   });
 
   test("lists each application's own commits", async ({ page }) => {

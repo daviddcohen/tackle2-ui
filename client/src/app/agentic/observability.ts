@@ -20,13 +20,17 @@
  */
 import { isTerminalRunPhase } from "./projection";
 import {
+  AgentRunVerification,
   AgentTestRun,
   ApplicationMigrationStageExecution,
+  ApplicationMigrationView,
   EntityId,
   HubRef,
   PlanRun,
   RunStatus,
+  StageApplicationStatus,
   StageMessage,
+  StageRun,
 } from "./types";
 
 /**
@@ -127,6 +131,13 @@ export interface StageAgentRun {
   liveMessages?: StageMessage[];
   /** Why it failed (`runFailureReason`); only for a failed agent run. */
   failureReason?: string;
+  /**
+   * Why it has not started (`waitingReason`), such as its sandbox pod not
+   * running yet; only while it is Pending.
+   */
+  waitingReason?: string;
+  /** The verdict on the tree it pushed (`runVerification`); absent until the run ends. */
+  verification?: AgentRunVerification;
 }
 
 /**
@@ -174,10 +185,43 @@ const latest = (times: (string | undefined)[]) =>
     .pop();
 
 /**
+ * True for an application's part of a stage that runs or can still run: a
+ * Pending part of a workflow run that has ended never runs.
+ */
+const isRunningPart = (part: StageApplicationStatus) =>
+  part.status !== "Pending" || !part.runEnded;
+
+/**
+ * How many applications run a stage, or can still run it: the run's
+ * applications (`applicationCount`) less those whose own run ended before
+ * the stage. All of them when the stage does not tell its applications
+ * apart.
+ */
+export const stageApplicationCount = (
+  stage: Pick<StageRun, "applicationStatuses">,
+  applicationCount: number
+): number =>
+  stage.applicationStatuses?.filter(isRunningPart).length ?? applicationCount;
+
+/**
+ * One application's part of a stage (`StageRun.applicationStatuses`), if
+ * the stage tells its applications apart.
+ */
+export const stageApplicationStatusOf = (
+  stage: Pick<StageRun, "applicationStatuses">,
+  applicationId: number | undefined
+): StageApplicationStatus | undefined =>
+  applicationId != null
+    ? stage.applicationStatuses?.find(
+        (part) => part.applicationId === applicationId
+      )
+    : undefined;
+
+/**
  * A plan run with what its stage agent runs tell and its workflow runs do
  * not: each stage's times (the earliest start; the latest end once the
- * stage ended and every application's agent run ended) and a failed
- * stage's reason (its first failed agent run's).
+ * stage ended and the agent run of every application that ran it ended)
+ * and a failed stage's reason (its first failed agent run's).
  * What the plan run has is kept. The agent runs are read apart from the
  * plan run, so the run shows while they load and when they cannot be read.
  */
@@ -193,13 +237,15 @@ export const withStageAgentRuns = (
           const runs = stageAgentRunsOf(agentRuns, stage.stageId);
           const startedAt =
             stage.startedAt ?? earliest(runs.map((run) => run.startedAt));
-          // The latest end only once every application's agent run is read
-          // and has ended: one left out (the Hub no longer has it) or
-          // without an end would make it early.
+          // The latest end only once the agent run of every application
+          // that ran the stage is read and has ended: one left out (the Hub
+          // no longer has it) or without an end would make it early. An
+          // application whose run ended before the stage has none.
           const completedAt =
             stage.completedAt ??
             (isTerminalRunPhase(stage.status) &&
-            runs.length >= planRun.applications.length &&
+            runs.length >=
+              stageApplicationCount(stage, planRun.applications.length) &&
             runs.every((run) => run.completedAt != null)
               ? latest(runs.map((run) => run.completedAt))
               : undefined);
@@ -216,6 +262,42 @@ export const withStageAgentRuns = (
           };
         }),
       };
+
+/**
+ * A plan run as one of its applications lives it, for that application's
+ * Migration tab: the application's own run status (`runPhase`) and its
+ * part of each stage (`StageRun.applicationStatuses`), with no stage's
+ * output (the first failed application's reason), and the reasons of the
+ * application's own run. Each application has its own workflow run: one
+ * that failed ends only its own run, and a stage decision posted from the
+ * tab moves only that run.
+ */
+export const planRunForApplication = (
+  planRun: PlanRun,
+  applicationId: number,
+  own: Pick<
+    ApplicationMigrationView,
+    "runPhase" | "waitingReason" | "heldReason" | "failureReason"
+  >
+): PlanRun => {
+  const {
+    waitingReason: _waiting,
+    heldReason: _held,
+    failureReason: _failure,
+    ...shared
+  } = planRun;
+  return {
+    ...shared,
+    status: own.runPhase ?? planRun.status,
+    ...(own.waitingReason != null ? { waitingReason: own.waitingReason } : {}),
+    ...(own.heldReason != null ? { heldReason: own.heldReason } : {}),
+    ...(own.failureReason != null ? { failureReason: own.failureReason } : {}),
+    stageRuns: planRun.stageRuns.map(({ output: _output, ...stage }) => {
+      const part = stageApplicationStatusOf(stage, applicationId);
+      return part != null ? { ...stage, status: part.status } : stage;
+    }),
+  };
+};
 
 /**
  * One application's stages of its latest plan run (its migration view)

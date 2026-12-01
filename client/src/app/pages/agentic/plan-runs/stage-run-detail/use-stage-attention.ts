@@ -44,7 +44,9 @@ export type StageAlertMode = "decision" | "pointer" | "plain";
  * A live permission request of one of the stage's agent runs
  * (`permissionRequest`) is an approval of that agent run's application,
  * whichever application the page shows: the decision alert shows, and
- * names that application in a run on several.
+ * names that application in a run on several. A failed shown agent run is
+ * that application's failure while others still work on the stage: the
+ * decision alert shows, and names the application in a run on several.
  */
 export const useStageAttention = ({
   planRun,
@@ -65,8 +67,15 @@ export const useStageAttention = ({
   permissionRequest?: StagePermissionRequest;
 }) => {
   const toggleRef = React.useRef<HTMLButtonElement>(null);
-  const { isSeveral, agentRuns, isLoading, isUnavailable, selectedId, select } =
-    selection;
+  const {
+    isSeveral,
+    agentRuns,
+    agentRun,
+    isLoading,
+    isUnavailable,
+    selectedId,
+    select,
+  } = selection;
   const attentionApplications =
     isSeveral && planRun != null
       ? stageAttentionApplications(
@@ -82,8 +91,19 @@ export const useStageAttention = ({
     permissionRequest != null && stageRun != null
       ? { kind: "approval", stageRun }
       : undefined;
+  // The stage's status is the aggregate, which reads Running while another
+  // application still works on the stage: an application whose own agent
+  // run failed reads its own failure.
+  const ownFailure: StageAttention | undefined =
+    isSeveral &&
+    stageRun != null &&
+    stageRun.status !== "Failed" &&
+    agentRun?.phase === "Failed"
+      ? { kind: "failed", stageRun }
+      : undefined;
+  const ownAttention = liveApproval ?? ownFailure;
   const attention =
-    liveApproval ??
+    ownAttention ??
     (planRun != null && stageRun != null
       ? getStageAttention(planRun, stageRun, {
           stageApproval: capabilities.stageApproval,
@@ -92,7 +112,7 @@ export const useStageAttention = ({
   const alertMode: StageAlertMode | undefined =
     attention == null
       ? undefined
-      : liveApproval != null || attention.kind === "pending" || !isSeveral
+      : ownAttention != null || attention.kind === "pending" || !isSeveral
         ? "decision"
         : isLoading
           ? undefined
@@ -110,9 +130,11 @@ export const useStageAttention = ({
     attentionName:
       liveApproval != null
         ? permissionRequest?.applicationName
-        : attentionApplications.length === 1
-          ? attentionApplications[0].name
-          : undefined,
+        : ownFailure != null
+          ? planRun?.applications.find(({ id }) => id === selectedId)?.name
+          : attentionApplications.length === 1
+            ? attentionApplications[0].name
+            : undefined,
     /**
      * Transcript, Logs and YAML open with the alert of a stage that waits
      * for this user's decision (Approve, or Run migration plan after a

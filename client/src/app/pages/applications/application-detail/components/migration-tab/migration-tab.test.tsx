@@ -985,6 +985,117 @@ describe("MigrationTab", () => {
       expect(stages[2]).not.toHaveTextContent("The agent hit its turn limit.");
     });
 
+    it("shows no other application's failure while this application's run goes on", () => {
+      mockState.migration = view({
+        planRun: runRef,
+        runPhase: "Running",
+        stages: [
+          { stageName: "Prepare proposal", phase: "Succeeded" },
+          { stageName: "Migrate", phase: "Running" },
+        ],
+      });
+      // Policy Administration failed Prepare proposal; this application
+      // goes on to Migrate.
+      mockState.planRun = run("Running", [
+        {
+          ...stageRun(1, "Prepare proposal", "Failed"),
+          output: "Policy Administration did not build.",
+          applicationStatuses: [
+            { applicationId: 1, status: "Succeeded", runEnded: false },
+            { applicationId: 2, status: "Failed", runEnded: true },
+          ],
+        },
+        {
+          ...stageRun(2, "Migrate", "Running"),
+          applicationStatuses: [
+            { applicationId: 1, status: "Running", runEnded: false },
+            { applicationId: 2, status: "Pending", runEnded: true },
+          ],
+        },
+      ]);
+      renderTab();
+      expect(
+        screen.queryByText(
+          /agentic\.stageAttention\.(failedTitle|runFailedTitle)/
+        )
+      ).toBeNull();
+      expect(
+        screen.queryByText("Policy Administration did not build.")
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: "agentic.stageAttention.runMigrationPlan",
+        })
+      ).toBeNull();
+    });
+
+    it("says why this application's run failed when no stage does, with no repository advice", () => {
+      mockState.migration = view({
+        planRun: runRef,
+        runPhase: "Failed",
+        failureReason: 'AgentWorkflow "java-ee-to-quarkus" not found',
+        stages: [
+          { stageName: "Prepare proposal", phase: "Failed" },
+          { stageName: "Migrate", phase: "Pending" },
+        ],
+      });
+      mockState.planRun = run("Failed", [
+        {
+          ...stageRun(1, "Prepare proposal", "Failed"),
+          output: "Policy Administration did not build.",
+        },
+        stageRun(2, "Migrate", "Pending"),
+      ]);
+      renderTab();
+      expect(
+        screen.getByText('AgentWorkflow "java-ee-to-quarkus" not found')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Policy Administration did not build.")
+      ).toBeNull();
+      expect(
+        screen.queryByText("agentic.stageAttention.failedNextStep")
+      ).toBeNull();
+    });
+
+    it.each([
+      [
+        { runPhase: "Pending", waitingReason: "Plan not Ready" },
+        "waitingToStartReason",
+      ],
+      [{ runPhase: "Running", heldReason: "Plan not Ready" }, "heldReason"],
+    ] as const)(
+      "says in its Status why the run waits to start or is held: %j",
+      (overrides, key) => {
+        mockState.migration = view({ planRun: runRef, ...overrides });
+        mockState.planRun = run(overrides.runPhase, [
+          stageRun(1, "Prepare proposal", "Pending"),
+        ]);
+        renderTab();
+        expect(fact("terms.status")).toHaveTextContent(`agentic.common.${key}`);
+      }
+    );
+
+    it("words a decision for this application, which moves only its own run", () => {
+      mockState.migration = view({
+        planRun: runRef,
+        runPhase: "Running",
+        intervention: "actionRequired",
+        stages: [
+          { stageName: "Prepare proposal", phase: "AwaitingApproval" },
+          { stageName: "Migrate", phase: "Pending" },
+        ],
+      });
+      mockState.planRun = awaiting();
+      renderTab();
+      expect(
+        screen.getByText("agentic.stageAttention.decisionBodyApplication")
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("agentic.stageAttention.decisionBody")
+      ).toBeNull();
+    });
+
     it("sends the user to the run when it cannot be read and needs action", () => {
       mockState.migration = view({
         planRun: runRef,

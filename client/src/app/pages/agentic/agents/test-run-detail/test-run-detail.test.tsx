@@ -178,6 +178,36 @@ describe("TestRunDetail", () => {
     expect(screen.queryByText("Target branch")).toBeNull();
   });
 
+  it("shows the verdict on the tree it pushed, and none before the run ends", async () => {
+    useTestRuns([
+      testRun({
+        verification: {
+          result: "passed",
+          commit: "4f2a9c1e7b3d5a6f8e9d0c1b2a3f4e5d6c7b8a9f",
+        },
+      }),
+      testRun({ id: "9004", name: "Test run #4", phase: "Running" }),
+    ]);
+    const { unmount } = renderPage();
+    await screen.findByRole("heading", { level: 1, name: "Test run #3" });
+    const term = screen
+      .getAllByRole("term")
+      .find((candidate) => candidate.textContent?.trim() === "Verification");
+    expect(term?.nextElementSibling).toHaveTextContent(
+      "PassedOn commit 4f2a9c1e7b3d"
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "More information about verification",
+      })
+    ).toBeInTheDocument();
+    unmount();
+
+    renderPage("9004");
+    await screen.findByRole("heading", { level: 1, name: "Test run #4" });
+    expect(screen.queryByText("Verification")).toBeNull();
+  });
+
   it("says None for a test run that added no skills", async () => {
     useTestRuns([testRun({ addedSkills: undefined })]);
     renderPage();

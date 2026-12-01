@@ -6,7 +6,11 @@
  */
 import axios, { isAxiosError } from "axios";
 
-import { type StageAgentRun, withStageAgentRuns } from "@app/agentic";
+import {
+  type PlanRun,
+  type StageAgentRun,
+  withStageAgentRuns,
+} from "@app/agentic";
 import type * as Crd from "@app/api/agentic/contract";
 import type {
   ProposedAgentRun,
@@ -87,6 +91,19 @@ const comparable = ({
     : agentRun;
 };
 
+/**
+ * A plan run read back without each application's part of its stages
+ * (`StageRun.applicationStatuses`): the Hub's workflow runs give them, and
+ * the mock's model keeps one stage state per plan run, from which it writes
+ * each application's part (`applicationStageOf`).
+ */
+const withoutParts = (run: PlanRun): PlanRun => ({
+  ...run,
+  stageRuns: run.stageRuns.map(
+    ({ applicationStatuses: _parts, ...stageRun }) => stageRun
+  ),
+});
+
 describe.each(WORLDS)("round trip in %s (stage %i)", (scenario, stage) => {
   beforeEach(() => setMockWorld({ scenario, stage }));
 
@@ -96,9 +113,11 @@ describe.each(WORLDS)("round trip in %s (stage %i)", (scenario, stage) => {
       // A failed stage's output is its AgentRun's, read apart and merged
       // in (useFetchPlanRun).
       expect(
-        withStageAgentRuns(
-          await getPlanRunById(run.id),
-          await getPlanRunAgentRuns(run.id)
+        withoutParts(
+          withStageAgentRuns(
+            await getPlanRunById(run.id),
+            await getPlanRunAgentRuns(run.id)
+          )
         )
       ).toEqual(execution.getPlanRun(run.id));
     }
@@ -108,7 +127,9 @@ describe.each(WORLDS)("round trip in %s (stage %i)", (scenario, stage) => {
         ...run,
         stageRuns: run.stageRuns.map(({ output: _output, ...stage }) => stage),
       }));
-    expect(withoutOutput(await getPlanRuns())).toEqual(withoutOutput(runs));
+    expect(withoutOutput((await getPlanRuns()).map(withoutParts))).toEqual(
+      withoutOutput(runs)
+    );
   });
 
   it("reads every stage agent run back as observability.ts serves it", async () => {
@@ -149,13 +170,25 @@ describe.each(WORLDS)("round trip in %s (stage %i)", (scenario, stage) => {
 
 describe("agent test runs as AgentRuns", () => {
   it("reads every test run back as the catalog holds it", async () => {
+    // A run with a pod is read from its AgentRun, created before its
+    // sandbox started: its creation time and, once it ended, the verdict on
+    // what it pushed are the resource's alone.
+    const read = async (agentId?: string) =>
+      (await getAgentTestRuns(agentId)).map(
+        ({ createdAt, verification: _verdict, ...run }) => {
+          if (createdAt != null && run.startedAt != null) {
+            expect(Date.parse(createdAt)).toBeLessThan(
+              Date.parse(run.startedAt)
+            );
+          }
+          return run;
+        }
+      );
     const all = catalog.listAgentTestRuns();
     expect(all.length).toBeGreaterThan(0);
-    expect(await getAgentTestRuns()).toEqual(all);
+    expect(await read()).toEqual(all);
     for (const agentId of new Set(all.map((run) => run.agent.id))) {
-      expect(await getAgentTestRuns(agentId)).toEqual(
-        catalog.listAgentTestRuns(agentId)
-      );
+      expect(await read(agentId)).toEqual(catalog.listAgentTestRuns(agentId));
     }
   });
 
@@ -346,7 +379,7 @@ describe("Hub semantics of the execution routes", () => {
     expect(execution.listPlanRuns()).toHaveLength(before + 1);
 
     // Read back through the REST client as execution.ts has it.
-    expect(await getPlanRunById("batch-1")).toEqual(run);
+    expect(withoutParts(await getPlanRunById("batch-1"))).toEqual(run);
 
     // One workflow run of an application per plan run; no PUT.
     expect(await statusOf(post(2))).toBe(500);

@@ -16,6 +16,7 @@ import {
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import {
+  AgentRunVerificationResult,
   ApplicationMigrationDisplayStatus,
   ApplicationPreflightStatus,
   ConfigurationCheck,
@@ -73,6 +74,7 @@ export const statusPresentation: {
   run: Record<RunStatusValue, StatusPresentation>;
   migration: Record<ApplicationMigrationDisplayStatus, StatusPresentation>;
   verification: Record<VerificationStatus, StatusPresentation>;
+  runVerification: Record<AgentRunVerificationResult, StatusPresentation>;
   configuration: Record<
     ConfigurationCheckStatus | ConfigurationAggregate,
     StatusPresentation
@@ -131,6 +133,38 @@ export const statusPresentation: {
       labelKey: "agentic.verificationStatus.unreachable",
       status: "danger",
       icon: ExclamationCircleIcon,
+    },
+  },
+  // The verdict on the tree an agent run pushed. Only a measured pass reads
+  // green; a check that did not pass or finish asks for attention, and the
+  // rest claim nothing.
+  runVerification: {
+    passed: {
+      labelKey: "agentic.runVerification.passed",
+      status: "success",
+      icon: CheckCircleIcon,
+    },
+    failed: {
+      labelKey: "agentic.runVerification.failed",
+      status: "warning",
+      icon: ExclamationTriangleIcon,
+    },
+    incomplete: {
+      labelKey: "agentic.runVerification.incomplete",
+      status: "warning",
+      icon: ExclamationTriangleIcon,
+    },
+    notRun: {
+      labelKey: "agentic.runVerification.notRun",
+      icon: MinusCircleIcon,
+    },
+    notReported: {
+      labelKey: "agentic.runVerification.notReported",
+      icon: UnknownIcon,
+    },
+    unknown: {
+      labelKey: "agentic.runVerification.unknown",
+      icon: UnknownIcon,
     },
   },
   // Configuration checks, one check and the aggregate.
@@ -288,6 +322,17 @@ export const VerificationStatusText: React.FC<
   <PresentedStatus
     presentation={statusPresentation.verification[status]}
     value={status}
+    {...props}
+  />
+);
+
+/** The verdict on the tree an agent run pushed; its reason goes in `supportingText`. */
+export const RunVerificationStatus: React.FC<
+  AgenticStatusProps & { result: AgentRunVerificationResult }
+> = ({ result, ...props }) => (
+  <PresentedStatus
+    presentation={statusPresentation.runVerification[result]}
+    value={result}
     {...props}
   />
 );

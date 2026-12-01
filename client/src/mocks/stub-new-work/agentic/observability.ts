@@ -34,7 +34,9 @@
  * part of its transcript; an approve mode stage is not recorded, so the UI
  * shows the session messages its workflow run reports instead
  * (`crd/execution-codec.ts`). A stage's output is its AgentRun's
- * `terminationData.stopReason`.
+ * `terminationData.stopReason`. An AgentRun that ended carries the
+ * controller's `Verified` verdict (`verificationOf`): passed for a run that
+ * succeeded, not run for one that failed.
  *
  * Growth over time: while a stage is Running, only the part of the script up
  * to the time since the stage became live (`execution.getStageLiveSince`,
@@ -96,6 +98,8 @@ import {
   APPLICATION_LABEL,
   MANAGED_BY_LABEL,
   RUN_ENV,
+  VERIFICATION_REASONS,
+  VERIFIED_CONDITION,
 } from "@app/api/agentic/contract";
 import type { ProposedAgentRun, RunUsage } from "@app/api/agentic/proposed";
 
@@ -1471,6 +1475,71 @@ const condition = (
   observedGeneration: 1,
 });
 
+/** Where the controller's `Verified` message says the evidence is. */
+const EVIDENCE_POINTER =
+  "status.terminationData.verification.commands records each command and its exit code";
+
+/**
+ * The verdict the controller sets on an AgentRun once its agent container
+ * exited (`Verified`), and the harness's record it reads. The harness runs
+ * the plan's build and test again only after a turn that claims success:
+ * a run that succeeded passed them on the commit it pushed, and one that
+ * failed measured nothing.
+ */
+const verificationOf = (
+  ctx: StageContext,
+  at: string
+): { condition: Crd.Condition; record: Crd.HarnessVerification } => {
+  if (ctx.phase === "Succeeded") {
+    const commit = [0, 1, 2, 3, 4]
+      .map((part) =>
+        hash(`${ctx.name}:commit:${part}`).toString(16).padStart(8, "0")
+      )
+      .join("");
+    return {
+      condition: condition(
+        VERIFIED_CONDITION,
+        "True",
+        VERIFICATION_REASONS.passed,
+        `Every verification command in the run's plan ran and exited 0 on commit ${commit.slice(0, 12)}. ${EVIDENCE_POINTER}`,
+        at
+      ),
+      record: {
+        status: "passed",
+        commit,
+        commands: [
+          {
+            label: "Build",
+            command: "mvn -q -DskipTests package",
+            status: "passed",
+            exitCode: 0,
+            seconds: 41,
+          },
+          {
+            label: "Test",
+            command: "mvn -q verify",
+            status: "passed",
+            exitCode: 0,
+            seconds: 96,
+          },
+        ],
+      },
+    };
+  }
+  const reason =
+    "stage outcome failed, the harness verifies a turn that claims success";
+  return {
+    condition: condition(
+      VERIFIED_CONDITION,
+      "False",
+      VERIFICATION_REASONS.notRun,
+      `No verification command ran, so the pushed tree is unverified: ${reason}. ${EVIDENCE_POINTER}`,
+      at
+    ),
+    record: { status: "notRun", reason },
+  };
+};
+
 /**
  * The proposed typed `status.usage` (`konveyor/agentic-controller` PR 282):
  * the usage folded from what the
@@ -1562,6 +1631,9 @@ const agentRunResource = (
             startTime
           );
   const completionTime = ctx.terminal ? ctx.completedAt : undefined;
+  const verified = ctx.terminal
+    ? verificationOf(ctx, ctx.completedAt ?? startTime)
+    : undefined;
   return {
     apiVersion: "konveyor.io/v1alpha1",
     kind: "AgentRun",
@@ -1617,7 +1689,11 @@ const agentRunResource = (
           }
         : {}),
       secretKeyRef: { name: `${ctx.name}-acp` },
-      conditions: [succeeded, acpReady],
+      conditions: [
+        succeeded,
+        acpReady,
+        ...(verified != null ? [verified.condition] : []),
+      ],
       usage: typedUsage(ctx, folded),
       ...(ctx.terminal
         ? {
@@ -1639,6 +1715,7 @@ const agentRunResource = (
                   : {}),
                 contextSize: gateway.contextWindow,
               },
+              ...(verified != null ? { verification: verified.record } : {}),
             },
           }
         : {}),

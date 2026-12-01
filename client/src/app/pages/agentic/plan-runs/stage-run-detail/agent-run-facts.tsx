@@ -8,6 +8,7 @@ import { RunStatus, StageAgentRun } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 
 import { ContextUsageValue } from "../../components/agent-run/context-usage";
+import { runVerificationFact } from "../../components/agent-run/run-verification-fact";
 import {
   formatCost,
   formatTokenCounts,
@@ -29,11 +30,12 @@ export interface AgentRunFactsProps {
 }
 
 /**
- * The agent run facts of a started stage: Model, Pod,
- * Turns, Compactions, Tokens and Cost, then the context window alone in its
- * row with the same help as the plan run's Stages table. A value the run
- * does not report says so, never 0 or a dash; a running stage that has not
- * reported any usage yet says "Not reported yet".
+ * The agent run facts of a started stage: once the agent run ended, the
+ * verdict on the tree it pushed; then Model, Pod, Turns, Compactions,
+ * Tokens and Cost, and last the context window with the same help as the
+ * plan run's Stages table. A value the run does not report says so, never
+ * 0 or a dash; a running stage that has not reported any usage yet says
+ * "Not reported yet".
  */
 export const AgentRunFacts: React.FC<AgentRunFactsProps> = ({
   agentRun,
@@ -43,8 +45,9 @@ export const AgentRunFacts: React.FC<AgentRunFactsProps> = ({
 }) => {
   const { t } = useTranslation();
   const usage = agentRun?.usage;
-  // A running stage whose agent run is not listed yet is waiting too.
-  const isWaiting = hasNoUsageYet(phase, usage);
+  // A running stage whose agent run is not listed yet is waiting too, and
+  // so is an agent run that is starting.
+  const isWaiting = phase === "Pending" || hasNoUsageYet(phase, usage);
   const value = (
     shown: React.ReactNode | undefined,
     isUsageReading = false
@@ -72,6 +75,9 @@ export const AgentRunFacts: React.FC<AgentRunFactsProps> = ({
     );
   };
   const facts: DetailFactsProps["facts"] = [
+    ...(agentRun?.verification != null
+      ? [runVerificationFact(t, agentRun.verification)]
+      : []),
     [
       t("agentic.stageRun.modelId"),
       value(

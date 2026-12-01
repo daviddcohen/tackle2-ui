@@ -42,6 +42,10 @@ export const getStageAttention = (
     case "Failed":
       return { kind: "failed", stageRun };
     case "Pending": {
+      // Its agent run exists and waits for its sandbox or its Agent.
+      if (stageRun.starting) {
+        return { kind: "pending", key: "agentic.stageAttention.starting" };
+      }
       if (planRun.status === "Failed") {
         const failed = ordered.find((s) => s.status === "Failed");
         return failed

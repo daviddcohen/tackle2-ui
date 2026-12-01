@@ -4,8 +4,11 @@ import {
   PlanRun,
   RunStatus,
   StageAgentRun,
+  StageApplicationStatus,
   StageRun,
+  isTerminalRunPhase,
   stageAgentRunFor,
+  stageApplicationStatusOf,
   stageRunDurationSeconds,
 } from "@app/agentic";
 import { useFetchStageAgentRuns } from "@app/queries/agentic";
@@ -14,11 +17,20 @@ import { useSelectedApplication } from "../components/use-selected-application";
 
 const NO_APPLICATIONS: HubRef[] = [];
 
+/** An application's status for the stage, as the page reads it. */
+export interface ApplicationStageStatus {
+  status: RunStatus;
+  /** Its own run has ended: a Pending status reads "Not run". */
+  runEnded: boolean;
+}
+
 /**
  * The stage's agent runs and the one the page shows. A run on one
  * application takes the stage's agent run even when it names no
  * application; a run on several shows the selected application's, never
- * another application's.
+ * another application's. An application without an agent run for the
+ * stage reads its own part of it (`StageRun.applicationStatuses`): one
+ * whose run ended before the stage never runs it.
  */
 export const useStageAgentRun = ({
   runId,
@@ -47,17 +59,36 @@ export const useStageAgentRun = ({
   const agentRun = isSeveral
     ? stageAgentRunFor(agentRuns, selectedId)
     : (stageAgentRunFor(agentRuns, selectedId) ?? agentRuns[0]);
-  // Each application's agent run status for the Select's options. A pending
-  // stage has no agent runs: every application is pending.
-  const applicationStatuses = new Map<number, RunStatus>(
-    stageRun?.status === "Pending"
-      ? applications.map((application) => [application.id, "Pending"])
-      : agentRuns.flatMap((candidate) =>
-          candidate.application != null
-            ? [[candidate.application.id, candidate.phase]]
-            : []
-        )
+  const runEnded = planRun != null && isTerminalRunPhase(planRun.status);
+  // Each application's status for the Select's options: its agent run's,
+  // else its own part of the stage. Without parts, a pending stage has no
+  // agent runs: every application is pending.
+  const statusOf = (
+    applicationId: number
+  ): ApplicationStageStatus | undefined => {
+    const part =
+      stageRun != null
+        ? stageApplicationStatusOf(stageRun, applicationId)
+        : undefined;
+    const phase = stageAgentRunFor(agentRuns, applicationId)?.phase;
+    if (phase != null) {
+      return { status: phase, runEnded: part?.runEnded ?? runEnded };
+    }
+    if (part != null) return partStatus(part);
+    return stageRun?.status === "Pending"
+      ? { status: "Pending", runEnded }
+      : undefined;
+  };
+  const applicationStatuses = new Map(
+    applications.flatMap((application) => {
+      const status = statusOf(application.id);
+      return status != null ? [[application.id, status] as const] : [];
+    })
   );
+  const own =
+    stageRun != null && isSeveral
+      ? stageApplicationStatusOf(stageRun, selectedId)
+      : undefined;
   return {
     agentRuns,
     isLoading,
@@ -71,13 +102,28 @@ export const useStageAgentRun = ({
     applicationStatuses,
     agentRun,
     /**
+     * The selected application's own part of the stage, in a run on
+     * several applications that tells them apart.
+     */
+    ownPart: own,
+    /**
      * What the agent run views read: the shown agent run's own phase, which
      * in a run on several applications can differ from the stage's (the
-     * worst one).
+     * worst one), else the selected application's own part.
      */
-    phase: agentRun?.phase ?? stageRun?.status ?? "Pending",
+    phase: agentRun?.phase ?? own?.status ?? stageRun?.status ?? "Pending",
+    /**
+     * The selected application's run (in a run on one application, the
+     * run) has ended: a Pending stage reads "Not run".
+     */
+    runEnded: own?.runEnded ?? runEnded,
   };
 };
+
+const partStatus = (part: StageApplicationStatus): ApplicationStageStatus => ({
+  status: part.status,
+  runEnded: part.runEnded,
+});
 
 export type StageAgentRunSelection = ReturnType<typeof useStageAgentRun>;
 
@@ -91,29 +137,34 @@ export interface ShownRun {
 /**
  * In a run on several applications the status line and Duration are the
  * selected application's agent run (`agentRun`), whose time stops when the
- * stage began to wait; until it is known, and in a run on one application,
- * the stage's.
+ * stage began to wait. Without one, its own part of the stage (`ownPart`),
+ * with no start: it has not started. Until either is known, and in a run
+ * on one application, the stage's.
  */
 export const shownRunOf = (
   stageRun: StageRun,
-  agentRun?: StageAgentRun
-): ShownRun =>
-  agentRun != null
-    ? {
+  agentRun?: StageAgentRun,
+  ownPart?: StageApplicationStatus
+): ShownRun => {
+  if (agentRun != null) {
+    return {
+      status: agentRun.phase,
+      startedAt: agentRun.startedAt,
+      durationSeconds: stageRunDurationSeconds({
         status: agentRun.phase,
         startedAt: agentRun.startedAt,
-        durationSeconds: stageRunDurationSeconds({
-          status: agentRun.phase,
-          startedAt: agentRun.startedAt,
-          completedAt: agentRun.completedAt,
-          awaitingSince:
-            agentRun.phase === "AwaitingApproval"
-              ? stageRun.awaitingSince
-              : undefined,
-        }),
-      }
-    : {
-        status: stageRun.status,
-        startedAt: stageRun.startedAt,
-        durationSeconds: stageRunDurationSeconds(stageRun),
-      };
+        completedAt: agentRun.completedAt,
+        awaitingSince:
+          agentRun.phase === "AwaitingApproval"
+            ? stageRun.awaitingSince
+            : undefined,
+      }),
+    };
+  }
+  if (ownPart != null) return { status: ownPart.status };
+  return {
+    status: stageRun.status,
+    startedAt: stageRun.startedAt,
+    durationSeconds: stageRunDurationSeconds(stageRun),
+  };
+};

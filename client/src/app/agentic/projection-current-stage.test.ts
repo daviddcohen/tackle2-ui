@@ -67,6 +67,18 @@ describe("getCurrentStage", () => {
     ).toMatchObject({ stageRun: { name: "Migrate" }, position: 2, total: 3 });
   });
 
+  it("names the stage that is starting, its agent run waiting", () => {
+    expect(
+      getCurrentStage(
+        run("Running", [
+          stage(1, "Prepare proposal", "Succeeded"),
+          { ...stage(2, "Migrate", "Pending"), starting: true },
+          stage(3, "Validate", "Pending"),
+        ])
+      )
+    ).toMatchObject({ stageRun: { name: "Migrate" }, position: 2, total: 3 });
+  });
+
   it("has no current stage before or after the run", () => {
     expect(
       getCurrentStage(run("Pending", [stage(1, "Migrate", "Pending")]))
