@@ -8,6 +8,8 @@
     "clean": "rimraf ./dist ./coverage",
     "prebuild": "npm run clean && npm run tsc -- --noEmit",
     "build": "NODE_ENV=production rspack build --config ./config/rspack.prod.mts",
+    "prebuild:demo": "npm run prebuild",
+    "build:demo": "NODE_ENV=development rspack build --config ./config/rspack.demo.mts",
     "build:dev": "NODE_ENV=development rspack build --config ./config/rspack.dev.mts",
     "start:dev": "NODE_ENV=development rspack dev --config ./config/rspack.dev.mts",
     "test": "NODE_ENV=test TZ=UTC jest --rootDir=. --config=./config/jest.config.ts",
