@@ -128,6 +128,68 @@ describe("getPlanConfigurationChecks", () => {
   });
 });
 
+describe("getPlanConfigurationChecks: a stage agent that fails every run", () => {
+  const agentRef = { id: "migrator", name: "Migrator" };
+
+  it("is an issue, after the agent models, for several models", () => {
+    const checks = getPlanConfigurationChecks(
+      {
+        ...plan,
+        runBlocker: {
+          kind: "severalModels",
+          agent: agentRef,
+          models: ["claude", "gpt"],
+        },
+      },
+      [agent],
+      [model]
+    );
+    expect(checks.map((check) => check.id)).toEqual([
+      "stages",
+      "agentModels",
+      "stageAgentRuns",
+      "models",
+    ]);
+    expect(checks.find((check) => check.id === "stageAgentRuns")).toEqual({
+      id: "stageAgentRuns",
+      labelKey: "agentic.plan.configurationCheck.stageAgentRuns.label",
+      status: "issue",
+      detailKey: "agentic.plan.configurationCheck.stageAgentRuns.severalModels",
+      detailValues: { agent: "Migrator", models: "claude, gpt" },
+    });
+  });
+
+  it("is an issue for a required parameter without a default", () => {
+    const checks = getPlanConfigurationChecks(
+      {
+        ...plan,
+        runBlocker: {
+          kind: "missingParameter",
+          agent: agentRef,
+          parameter: "target_version",
+        },
+      },
+      [agent],
+      [model]
+    );
+    expect(checks.find((check) => check.id === "stageAgentRuns")).toMatchObject(
+      {
+        status: "issue",
+        detailValues: { agent: "Migrator", parameter: "target_version" },
+      }
+    );
+  });
+
+  it("is not listed otherwise: the agent models check covers no model", () => {
+    const checks = getPlanConfigurationChecks(
+      { ...plan, runBlocker: { kind: "noModel", agent: agentRef } },
+      [agent],
+      [model]
+    );
+    expect(checks.map((check) => check.id)).not.toContain("stageAgentRuns");
+  });
+});
+
 describe("getPlanConfigurationChecks: the plan's Ready condition", () => {
   it("is an issue when the Hub reports the plan not ready, last", () => {
     const checks = getPlanConfigurationChecks(

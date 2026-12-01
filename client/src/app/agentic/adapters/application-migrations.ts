@@ -15,13 +15,19 @@ import type {
   ProposedWorkflowRun,
 } from "@app/api/agentic/proposed";
 
-import { RunnableApplication, applicationRunBlocker } from "../run-eligibility";
+import {
+  CredentialIdentity,
+  RunnableApplication,
+  applicationRunBlocker,
+} from "../run-eligibility";
+import { waitingReason } from "../run-outcome";
 import {
   ApplicationMigrationMap,
   ApplicationMigrationPath,
   ApplicationMigrationStageExecution,
   ApplicationMigrationView,
   ApplicationPreflightStatus,
+  PlanRunBlocker,
   RunStatus,
 } from "../types";
 
@@ -37,10 +43,24 @@ import { toPlanRunBlocker } from "./plans";
 /** Why the client preflight blocks an application. */
 export type PreflightBlock =
   | { kind: "notConfigured" }
-  | { kind: "inProgress" }
+  | {
+      kind: "inProgress";
+      /** Why the run has not started (`waitingReason`), when it waits. */
+      waiting?: string;
+    }
   | { kind: "noRepository" }
+  | { kind: "unsupportedRepository" }
+  | { kind: "noCredential" }
   | { kind: "noModel"; agent: string }
+  | { kind: "severalModels"; agent: string; models: string[] }
+  | { kind: "missingParameter"; agent: string; parameter: string }
   | { kind: "notReady"; message?: string };
+
+/** A plan run blocker as a preflight block: the stage Agent by its name. */
+export const toPreflightBlock = (blocker: PlanRunBlocker): PreflightBlock =>
+  blocker.kind === "notReady"
+    ? blocker
+    : { ...blocker, agent: blocker.agent.name };
 
 /** The words for a block: the REST layer passes translated ones. */
 export type PreflightReasons = (block: PreflightBlock) => string;
@@ -51,8 +71,17 @@ export interface MigrationComposition {
   runs: readonly ProposedWorkflowRun[];
   /** The Hub's migration paths, only while `targetProfilePlans` is on. */
   migrationPaths?: readonly MigrationPathResource[];
-  /** Hub applications by id, for the repository check; absent: not checked. */
+  /**
+   * Hub applications by id, for the repository and credential checks;
+   * absent: not checked.
+   */
   applications?: ReadonlyMap<number, RunnableApplication>;
+  /**
+   * Every Hub identity, for the default source credential; absent when
+   * they cannot be read: then only a credential linked to the application
+   * counts, and none is not reported.
+   */
+  identities?: readonly CredentialIdentity[];
   /** Workflows by name, for plan names and the stage Model check. */
   workflows?: ReadonlyMap<string, ProposedWorkflow>;
   /** Agents by name, for the stage Model check; absent: not checked. */
@@ -128,6 +157,7 @@ const composeOne = (
     runs,
     migrationPaths,
     applications,
+    identities,
     workflows,
     agents,
     stageApproval = false,
@@ -155,12 +185,21 @@ const composeOne = (
       return reasons({ kind: "notConfigured" });
     }
     if (current != null && !isTerminalPhase(current.status)) {
-      return reasons({ kind: "inProgress" });
+      // A run that waits (its plan not Ready) keeps the application until
+      // it starts by itself once the plan is fixed: say so, with why.
+      const waiting = waitingReason(latest?.status);
+      return reasons(
+        waiting != null
+          ? { kind: "inProgress", waiting }
+          : { kind: "inProgress" }
+      );
     }
     const application = applications?.get(applicationId);
-    if (application != null && applicationRunBlocker(application) != null) {
-      return reasons({ kind: "noRepository" });
-    }
+    const applicationBlocker =
+      application != null
+        ? applicationRunBlocker(application, identities)
+        : undefined;
+    if (applicationBlocker != null) return reasons(applicationBlocker);
     const workflow =
       defaultPath?.workflow != null
         ? workflows?.get(defaultPath.workflow)
@@ -169,10 +208,7 @@ const composeOne = (
       workflow != null
         ? toPlanRunBlocker(workflow, agents ?? new Map())
         : undefined;
-    if (blocker?.kind === "noModel") {
-      return reasons({ kind: "noModel", agent: blocker.agent.name });
-    }
-    return blocker != null ? reasons(blocker) : undefined;
+    return blocker != null ? reasons(toPreflightBlock(blocker)) : undefined;
   })();
   const preflight: ApplicationPreflightStatus =
     block != null ? "blocked" : "ready";
@@ -237,8 +273,9 @@ const composeOne = (
  * configured when one of its paths has a plan, or always while the paths
  * are not read. It always carries a preflight: blocked with a reason when
  * the application has no plan (only known while the paths are read), its
- * latest run has not ended, it has no repository, or a stage Agent of its
- * default plan has no Model; ready otherwise.
+ * latest run has not ended, it has no repository or one that is not Git,
+ * it has no source credential, or its default plan cannot run (a stage
+ * Agent without a Model, a plan not Ready); ready otherwise.
  */
 export const toApplicationMigrations = (
   composition: MigrationComposition

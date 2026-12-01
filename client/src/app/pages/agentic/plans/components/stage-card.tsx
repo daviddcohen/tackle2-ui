@@ -105,6 +105,9 @@ export const StageCard: React.FC<StageCardProps> = ({
   };
   const idPrefix = `stage-${formKey}`;
   const stage = useWatch({ control, name: `stages.${index}` });
+  // A saved stage's name is its key in the plan: without display names the
+  // Hub cannot rename it (a changed name would be dropped on save).
+  const isNameLocked = !capabilities.entityDescriptions && stage.id != null;
   const number = index + 1;
 
   const selectedAgent = agents?.find((agent) => agent.id === stage.agentId);
@@ -280,6 +283,10 @@ export const StageCard: React.FC<StageCardProps> = ({
               label={t("agentic.plan.stageName")}
               fieldId={`${idPrefix}-name`}
               isRequired
+              isDisabled={isNameLocked}
+              helperText={
+                isNameLocked ? t("agentic.common.nameReadOnly") : undefined
+              }
             />
             <HookFormPFGroupController
               control={control}
@@ -363,8 +370,9 @@ export const StageCard: React.FC<StageCardProps> = ({
                 <Checkbox
                   id={`${idPrefix}-approval`}
                   // Without durable approvals the ask lives in the stage's
-                  // live session, before each action, and one no one answers
-                  // in time is denied.
+                  // live session, before each action: with nobody attached
+                  // the harness denies it at once, and one no one answers in
+                  // time is denied.
                   label={
                     capabilities.stageApproval
                       ? t("agentic.plan.requireApproval")

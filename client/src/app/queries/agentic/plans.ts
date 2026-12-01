@@ -8,6 +8,7 @@ import {
   deleteMigrationPlan,
   getMigrationPlanById,
   getMigrationPlans,
+  getPlanAgentUses,
   updateMigrationPlan,
 } from "@app/api/rest/agentic";
 
@@ -43,6 +44,23 @@ export const useFetchMigrationPlans = ({
     isSuccess,
     fetchError: error,
     refetch,
+  };
+};
+
+/**
+ * The Agents every plan names, including the plans the plans list leaves
+ * out: an Agent's Delete check.
+ */
+export const useFetchPlanAgentUses = () => {
+  const { data, isSuccess, error } = useQuery({
+    queryKey: agenticKeys.list("plans", "agentUses"),
+    queryFn: getPlanAgentUses,
+    retry: agenticRetry,
+  });
+  return {
+    planAgentUses: data || [],
+    isSuccess,
+    fetchError: error,
   };
 };
 

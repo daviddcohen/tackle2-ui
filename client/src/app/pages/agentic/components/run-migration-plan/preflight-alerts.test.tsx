@@ -1,6 +1,6 @@
 import { render, screen } from "@app/test-config/test-utils";
 
-import { PlanBlockersAlert } from "./preflight-alerts";
+import { PlanBlockersAlert, planRunBlockerReason } from "./preflight-alerts";
 
 describe("PlanBlockersAlert", () => {
   it("names each plan that cannot run and why, under a level 2 heading", () => {
@@ -27,6 +27,36 @@ describe("PlanBlockersAlert", () => {
     // One sentence per plan.
     expect(screen.getAllByText("agentic.execution.planBlocked")).toHaveLength(
       2
+    );
+  });
+});
+
+describe("planRunBlockerReason", () => {
+  const t = ((key: string, values?: object) =>
+    `${key} ${JSON.stringify(values ?? {})}`) as unknown as Parameters<
+    typeof planRunBlockerReason
+  >[1];
+  const agent = { id: "9", name: "Migrator" };
+
+  it("names the agent and its models when it has several", () => {
+    expect(
+      planRunBlockerReason(
+        { kind: "severalModels", agent, models: ["claude", "gpt"] },
+        t
+      )
+    ).toBe(
+      'agentic.execution.preflightReason.severalModels {"agent":"Migrator","models":"claude, gpt"}'
+    );
+  });
+
+  it("names the agent and the required parameter", () => {
+    expect(
+      planRunBlockerReason(
+        { kind: "missingParameter", agent, parameter: "target_version" },
+        t
+      )
+    ).toBe(
+      'agentic.execution.preflightReason.missingParameter {"agent":"Migrator","parameter":"target_version"}'
     );
   });
 });

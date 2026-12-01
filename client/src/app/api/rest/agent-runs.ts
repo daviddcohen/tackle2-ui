@@ -287,6 +287,14 @@ export const getWorkflows = (): Promise<AgentWorkflow[]> =>
     .get<AgentWorkflow[]>(WORKFLOWS, { params: MANAGED_ONLY })
     .then(({ data }) => data);
 
+/**
+ * Every AgentWorkflow, managed or not: for reference checks, since the Hub
+ * does not check references on delete and a workflow applied with kubectl
+ * or GitOps names Agents too.
+ */
+export const getAllWorkflows = (): Promise<AgentWorkflow[]> =>
+  axios.get<AgentWorkflow[]>(WORKFLOWS).then(({ data }) => data);
+
 export const getWorkflow = (name: string): Promise<AgentWorkflow> =>
   axios
     .get<AgentWorkflow>(`${WORKFLOWS}/${encodeURIComponent(name)}`)

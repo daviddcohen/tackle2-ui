@@ -1,4 +1,5 @@
 import userEvent from "@testing-library/user-event";
+import { rest } from "msw";
 import { MemoryRouter } from "react-router-dom";
 
 import { Agent, MigrationPlan, ModelProjection } from "@app/agentic";
@@ -90,6 +91,26 @@ const useEndpoints = ({
   list?: Agent[];
   plans: AgenticFixtures["plans"];
 }) => stubAgentic(server, { agents: list, models, plans });
+
+/**
+ * Serves a workflow applied with kubectl (no managed label) on the
+ * unfiltered list only, as the Hub does: the plans list leaves it out.
+ */
+const serveUnlistedPlanUsing = (agentId: string) =>
+  server.use(
+    rest.get("/hub/agentic/workflows", (req, res, ctx) =>
+      req.url.searchParams.get("filter") == null
+        ? res(
+            ctx.json([
+              {
+                metadata: { name: "kubectl-plan" },
+                spec: { stages: [{ name: "migrate", agentRef: agentId }] },
+              },
+            ])
+          )
+        : undefined
+    )
+  );
 
 const renderPage = () =>
   render(
@@ -381,6 +402,26 @@ describe("AgentsPage", () => {
       expect(
         screen.getByRole("menuitem", { name: "Delete" })
       ).not.toHaveAttribute("aria-disabled", "true");
+    });
+
+    it("blocks Delete while a plan the plans list leaves out uses the agent", async () => {
+      useEndpoints({ plans: [] });
+      serveUnlistedPlanUsing("2");
+      renderPage();
+      // The listed plans do not use it: its usage reads None.
+      await within(await waitFor(() => row("Test Runner"))).findByText("None");
+      await openMenu("Test Runner");
+      await waitFor(() =>
+        expect(
+          screen.getByRole("menuitem", { name: "Delete" })
+        ).toHaveAccessibleDescription(
+          "Used by 1 migration plan. Remove it from its stages before deleting it."
+        )
+      );
+      expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute(
+        "aria-disabled",
+        "true"
+      );
     });
 
     it("confirms a delete by naming the agent and the consequence", async () => {

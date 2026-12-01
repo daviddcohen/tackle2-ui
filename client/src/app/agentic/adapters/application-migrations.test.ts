@@ -12,12 +12,22 @@ import {
   toApplicationMigrations,
 } from "./index";
 
-const reasons: MigrationComposition["reasons"] = (block) =>
-  block.kind === "noModel"
-    ? `noModel:${block.agent}`
-    : block.kind === "notReady"
-      ? `notReady:${block.message}`
-      : block.kind;
+const reasons: MigrationComposition["reasons"] = (block) => {
+  switch (block.kind) {
+    case "noModel":
+      return `noModel:${block.agent}`;
+    case "severalModels":
+      return `severalModels:${block.agent}:${block.models.join(",")}`;
+    case "missingParameter":
+      return `missingParameter:${block.agent}:${block.parameter}`;
+    case "notReady":
+      return `notReady:${block.message}`;
+    case "inProgress":
+      return block.waiting != null ? `waiting:${block.waiting}` : block.kind;
+    default:
+      return block.kind;
+  }
+};
 
 const workflow: ProposedWorkflow = {
   metadata: {
@@ -168,6 +178,28 @@ describe("composed application migrations", () => {
       "noRepository",
     ],
     [
+      "a Subversion repository",
+      composition({
+        applications: new Map([
+          [
+            1,
+            {
+              name: "Inventory",
+              repository: { kind: "subversion", url: "https://svn/inv" },
+            },
+          ],
+        ]),
+      }),
+      "unsupportedRepository",
+    ],
+    [
+      "no source credential",
+      composition({
+        identities: [{ kind: "source", default: false }],
+      }),
+      "noCredential",
+    ],
+    [
       "a stage agent without a model",
       composition({
         agents: new Map([
@@ -176,6 +208,36 @@ describe("composed application migrations", () => {
         ]),
       }),
       "noModel:migrator",
+    ],
+    [
+      "a stage agent with several models",
+      composition({
+        agents: new Map([
+          ["analyzer", agent("analyzer", ["claude", "gpt"])],
+          ["migrator", agent("migrator", ["claude"])],
+        ]),
+      }),
+      "severalModels:analyzer:claude,gpt",
+    ],
+    [
+      "a stage agent with a required parameter and no default",
+      composition({
+        agents: new Map([
+          ["analyzer", agent("analyzer", ["claude"])],
+          [
+            "migrator",
+            {
+              ...agent("migrator", ["claude"]),
+              spec: {
+                image: "agent:latest",
+                gateways: [{ ref: "claude" }],
+                params: [{ name: "target_version", required: true }],
+              },
+            },
+          ],
+        ]),
+      }),
+      "missingParameter:migrator:target_version",
     ],
     [
       "a plan the Hub reports not ready",
@@ -205,6 +267,63 @@ describe("composed application migrations", () => {
     expect(toApplicationMigrations(input)[1]).toMatchObject({
       preflight: "blocked",
       preflightReason: reason,
+    });
+  });
+
+  it("finds the source credential the way the harness does", () => {
+    const views = toApplicationMigrations(
+      composition({
+        applications: new Map([
+          [
+            1,
+            {
+              name: "Inventory",
+              repository: { url: "https://git/inventory" },
+              identities: [{ role: "source" }],
+            },
+          ],
+          [2, { name: "Billing", repository: { url: "https://git/billing" } }],
+        ]),
+        identities: [],
+      })
+    );
+    expect(views[1]).toMatchObject({ preflight: "ready" });
+    expect(views[2]).toMatchObject({
+      preflight: "blocked",
+      preflightReason: "noCredential",
+    });
+    // A default source credential serves every application.
+    expect(
+      toApplicationMigrations(
+        composition({ identities: [{ kind: "source", default: true }] })
+      )[2]
+    ).toMatchObject({ preflight: "ready" });
+  });
+
+  it("says why the latest run waits, when it has not started", () => {
+    const message = 'AgentWorkflow "to-quarkus" is not Ready';
+    const waiting: ProposedWorkflowRun = {
+      metadata: {
+        name: "w-1",
+        labels: { "konveyor.io/application": "1", [PLAN_RUN_LABEL]: "w" },
+      },
+      spec: { workflowRef: "to-quarkus" },
+      status: {
+        conditions: [
+          {
+            type: "Ready",
+            status: "False",
+            reason: "WorkflowNotReady",
+            message,
+          },
+        ],
+      },
+    };
+    expect(
+      toApplicationMigrations(composition({ runs: [waiting] }))[1]
+    ).toMatchObject({
+      preflight: "blocked",
+      preflightReason: `waiting:${message}`,
     });
   });
 

@@ -665,6 +665,50 @@ describe("PlanWizard", () => {
     ).toBeInTheDocument();
   });
 
+  it("locks a saved stage's name without display names, not a new stage's", async () => {
+    withCapabilities({ entityDescriptions: false });
+    const user = userEvent.setup();
+    render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
+    await user.click(
+      screen.getByRole("button", { name: "agentic.plan.stages" })
+    );
+    const [toggle] = await screen.findAllByRole("button", {
+      name: "agentic.plan.stageDetails",
+      expanded: false,
+    });
+    await user.click(toggle);
+    const [saved] = await screen.findAllByRole("textbox", {
+      name: /agentic\.plan\.stageName/,
+    });
+    expect(saved).toBeDisabled();
+    expect(screen.getByText("agentic.common.nameReadOnly")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /agentic\.plan\.addStage/ })
+    );
+    const names = await screen.findAllByRole("textbox", {
+      name: /agentic\.plan\.stageName/,
+    });
+    expect(names.at(-1)).toBeEnabled();
+  });
+
+  it("keeps a saved stage's name editable with display names", async () => {
+    const user = userEvent.setup();
+    render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);
+    await user.click(
+      screen.getByRole("button", { name: "agentic.plan.stages" })
+    );
+    const [toggle] = await screen.findAllByRole("button", {
+      name: "agentic.plan.stageDetails",
+      expanded: false,
+    });
+    await user.click(toggle);
+    const [saved] = await screen.findAllByRole("textbox", {
+      name: /agentic\.plan\.stageName/,
+    });
+    expect(saved).toBeEnabled();
+  });
+
   it("says the run pauses after a stage that requires approval", async () => {
     const user = userEvent.setup();
     render(<PlanWizard isOpen plan={plan} onClose={jest.fn()} />);

@@ -602,17 +602,36 @@ export function defaultTargetBranch(): string {
   return `${TARGET_BRANCH_PREFIX}${Math.floor(Date.now() / 1000)}`;
 }
 
+/** An ASCII control character, a space, or a character a refname refuses. */
+const isForbiddenInRefname = (character: string) => {
+  const code = character.charCodeAt(0);
+  return code <= 0x20 || code === 0x7f || "~^:?*[\\".includes(character);
+};
+
+/**
+ * Why `branch` (surrounding spaces aside, as the run dialog sends it) is not
+ * a branch name the harness can check out. The harness creates
+ * `refs/heads/<branch>` with go-git, which refuses: control characters,
+ * space and any of `~ ^ : ? * [ \`; `..` and `@{`; an empty part (a leading,
+ * trailing or doubled `/`); a part that starts with `.`, ends with `.lock`
+ * or is a lone `@`; a trailing `.`; and a leading `-`.
+ */
 export function invalidTargetBranchReason(branch: string): string | undefined {
-  if (!branch.trim()) return "Target branch is required";
-  if (branch.includes("..")) return 'Branch name cannot contain ".."';
-  if (branch.includes("~") || branch.includes("^") || branch.includes(":"))
-    return "Branch name cannot contain ~, ^, or :";
-  if (
-    branch.startsWith("/") ||
-    branch.endsWith("/") ||
-    branch.endsWith(".lock")
-  )
-    return "Invalid branch name";
+  const name = branch.trim();
+  if (!name) return "Target branch is required";
+  if ([...name].some(isForbiddenInRefname))
+    return "Branch name cannot contain spaces, control characters or any of ~ ^ : ? * [ \\";
+  if (name.includes("..")) return 'Branch name cannot contain ".."';
+  if (name.includes("@{")) return 'Branch name cannot contain "@{"';
+  if (name.startsWith("-")) return 'Branch name cannot start with "-"';
+  if (name.endsWith(".")) return 'Branch name cannot end with "."';
+  const parts = name.split("/");
+  if (parts.some((part) => part === ""))
+    return 'Branch name cannot start or end with "/", or contain "//"';
+  if (parts.some((part) => part.startsWith(".") || part.endsWith(".lock")))
+    return 'No part of a branch name can start with "." or end with ".lock"';
+  if (parts.some((part) => part === "@"))
+    return 'No part of a branch name can be "@"';
   return undefined;
 }
 
