@@ -51,7 +51,13 @@ export const resetSharedLists = () => inFlight.clear();
 export const readAgents = () =>
   sharedList(`${H.agents}?filter=managed:true`, hub.getAgents);
 
-/** Every Agent, unfiltered: for the references Model usage checks. */
+/**
+ * Every Agent, unfiltered, for the checks that must count the Agents the
+ * Agents list leaves out (applied with kubectl or GitOps): a Model's usage,
+ * Delete check and edit warning (`getAgentModelUses`), and the delete
+ * checks and edit warnings of skills and skill collections
+ * (`getAgentSkillUses`).
+ */
 export const readAllAgents = () => sharedList(H.agents, hub.getAllAgents);
 
 export const readSkillCards = () => sharedList(H.skills, hub.getSkillCards);

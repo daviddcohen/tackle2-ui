@@ -172,8 +172,8 @@ const NO_SOURCE: Crd.SkillCardSpec = {
 };
 
 /**
- * The skills and skill collections an Agent names, for the delete checks of
- * skills and collections and a collection's edit warning.
+ * The skills and skill collections an Agent names, for the delete checks
+ * and the edit warnings of skills and collections.
  */
 export const toAgentSkillUse = (
   resource: Crd.AgentResource

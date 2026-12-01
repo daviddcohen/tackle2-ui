@@ -95,9 +95,9 @@ export const getSkillById = async (skillId: EntityId) => {
 
 /**
  * The skills and skill collections every Agent on the Hub names, managed or
- * not (the list is read unfiltered): the delete checks of skills and
- * collections. The Hub deletes a SkillCard or SkillCollection an Agent still
- * names, and that Agent then stops being Ready.
+ * not (the list is read unfiltered): the delete checks and the edit warnings
+ * of skills and collections. The Hub deletes a SkillCard or SkillCollection
+ * an Agent still names, and that Agent then stops being Ready.
  */
 export const getAgentSkillUses = async (): Promise<AgentSkillUse[]> =>
   (await hubCall(readAllAgents)).map(toAgentSkillUse);

@@ -114,21 +114,28 @@ const servedUsageScopeKeys = () => {
 
 const attachmentParts = (
   t: TFunction,
-  associations: SkillAssociation[]
+  associations: SkillAssociation[],
+  agentCount?: number
 ): string[] =>
   servedUsageScopeKeys().flatMap(([scope, key]) => {
-    const count = associations.filter((a) => a.scope === scope).length;
+    const count =
+      scope === "agent" && agentCount != null
+        ? agentCount
+        : associations.filter((a) => a.scope === scope).length;
     return count > 0 ? [t(`agentic.skill.usageSummary.${key}`, { count })] : [];
   });
 
 /**
  * What a skill is attached to, one count per type, zero types left out:
  * ["2 agents", "1 archetype"]. Collections are not attachments. Only the
- * scopes this Hub serves count.
+ * scopes this Hub serves count. `agentCount`, when given, is the agents'
+ * count in place of the `agent` associations, which come from the Agents
+ * list and so leave out the Agents it does not show.
  */
 export const useSkillAttachmentParts = () => {
   const { t } = useTranslation();
-  return (associations: SkillAssociation[]) => attachmentParts(t, associations);
+  return (associations: SkillAssociation[], agentCount?: number) =>
+    attachmentParts(t, associations, agentCount);
 };
 
 /**
@@ -320,6 +327,13 @@ export const useCollectionDeleteBlockedReason = () => {
       : undefined;
   };
 };
+
+/** How many Agents name the skill, those the Agents list leaves out too. */
+export const countAgentsUsingSkill = (
+  skillId: EntityId,
+  agentUses: AgentSkillUse[]
+): number =>
+  agentUses.filter((agent) => agent.skillIds.includes(skillId)).length;
 
 /** How many Agents use the collection, those the Agents list leaves out too. */
 export const countAgentsUsingCollection = (

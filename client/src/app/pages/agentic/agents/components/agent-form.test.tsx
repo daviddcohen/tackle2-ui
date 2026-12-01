@@ -3,6 +3,7 @@ import { TFunction } from "i18next";
 import { MemoryRouter } from "react-router-dom";
 
 import { Agent, ModelProjection, Skill, SkillCollection } from "@app/agentic";
+import { NotificationsContext } from "@app/components/NotificationsContext";
 import {
   agenticError,
   defaultReply,
@@ -11,7 +12,13 @@ import {
   stubAgenticError,
 } from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
-import { render, screen, waitFor, within } from "@app/test-config/test-utils";
+import {
+  createMockNotifications,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import { AgentForm } from "./agent-form";
@@ -356,6 +363,95 @@ describe("AgentForm", () => {
     await user.type(name, "Taken agent");
     expect(await screen.findByText(taken)).toBeInTheDocument();
     expect(createButton()).toBeDisabled();
+  });
+
+  it("shows the Hub's refusal of the parameters on the Parameters group, open", async () => {
+    const user = userEvent.setup();
+    const writes = recordAgenticWrites(server, "agents", {
+      update: agenticError(
+        500,
+        'agents.agentic.konveyor.io "migration-agent" is invalid: spec.params: Too many: 2: must have at most 1 items'
+      ),
+    });
+    const notifications = createMockNotifications();
+    const onClose = jest.fn();
+    render(
+      <NotificationsContext.Provider value={notifications}>
+        <AgentForm
+          agent={{
+            ...agent,
+            parameters: [
+              { name: "target", type: "string", description: "" },
+              { name: "source", type: "string", description: "" },
+            ],
+          }}
+          onClose={onClose}
+        />
+      </NotificationsContext.Provider>
+    );
+    await screen.findByLabelText("agentic.agent.skillsSelect");
+    // Closed before the save: the refusal opens it.
+    const toggle = screen.getByRole("button", {
+      name: /agentic\.agent\.parameters/,
+    });
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.type(
+      screen.getByRole("textbox", { name: "agentic.agent.capabilities" }),
+      "Java"
+    );
+    await user.tab();
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    await user.click(saveButton());
+    await waitFor(() => expect(writes.update).toHaveLength(1));
+
+    const refusal = "must have at most 1 items";
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(notifications.pushNotification).not.toHaveBeenCalled();
+
+    // Changing the parameters clears it, as editing a refused field does.
+    await user.click(
+      screen.getAllByRole("button", {
+        name: "agentic.agent.removeParameter",
+      })[1]
+    );
+    await waitFor(() => expect(screen.queryByText(refusal)).toBeNull());
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+  });
+
+  it("clears the Hub's refusal of the parameters when a row is edited", async () => {
+    const user = userEvent.setup();
+    recordAgenticWrites(server, "agents", {
+      update: agenticError(
+        500,
+        'agents.agentic.konveyor.io "migration-agent" is invalid: spec.params[0].name: Invalid value: "target": spec.params[0].name in body is reserved'
+      ),
+    });
+    render(
+      <AgentForm
+        agent={{
+          ...agent,
+          parameters: [{ name: "target", type: "string", description: "" }],
+        }}
+        onClose={jest.fn()}
+      />
+    );
+    await screen.findByLabelText("agentic.agent.skillsSelect");
+    await user.type(
+      screen.getByRole("textbox", { name: "agentic.agent.capabilities" }),
+      "Java"
+    );
+    await user.tab();
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    await user.click(saveButton());
+
+    const refusal = "spec.params[0].name in body is reserved";
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
+    await user.type(parameterName(0), "_version");
+    await waitFor(() => expect(screen.queryByText(refusal)).toBeNull());
+    await waitFor(() => expect(saveButton()).toBeEnabled());
   });
 
   it("saves an agent whose name the create rules would refuse", async () => {

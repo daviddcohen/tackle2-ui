@@ -1,16 +1,19 @@
 import * as React from "react";
 import { TFunction } from "i18next";
-import { Control, useFieldArray } from "react-hook-form";
+import { Control, useFieldArray, useFormState } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { array, mixed, object, string } from "yup";
 import {
   Button,
   ButtonVariant,
   FormFieldGroupHeader,
+  FormHelperText,
   FormSelect,
   FormSelectOption,
   Grid,
   GridItem,
+  HelperText,
+  HelperTextItem,
 } from "@patternfly/react-core";
 import { MinusCircleIcon } from "@patternfly/react-icons";
 
@@ -155,7 +158,11 @@ export interface AgentParametersFieldProps {
   isInitiallyExpanded: boolean;
 }
 
-/** The agent form's Parameters group: one row per parameter. */
+/**
+ * The agent form's Parameters group: one row per parameter. A save the Hub
+ * refused for the parameters shows its explanation at the top of the group,
+ * and opens it.
+ */
 export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
   control,
   isInitiallyExpanded,
@@ -166,6 +173,14 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
     name: "parameters",
   });
   const [isExpanded, setIsExpanded] = React.useState(isInitiallyExpanded);
+  const { errors } = useFormState({ control, name: "parameters" });
+  const saveError =
+    errors.parameters?.type === "server"
+      ? errors.parameters.message
+      : undefined;
+  React.useEffect(() => {
+    if (saveError != null) setIsExpanded(true);
+  }, [saveError]);
 
   return (
     <ControlledFormFieldGroupExpandable
@@ -199,6 +214,13 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
         />
       }
     >
+      {saveError != null && (
+        <FormHelperText>
+          <HelperText isLiveRegion>
+            <HelperTextItem variant="error">{saveError}</HelperTextItem>
+          </HelperText>
+        </FormHelperText>
+      )}
       {fields.map((field, index) => (
         <Grid hasGutter key={field.id}>
           <GridItem span={3}>

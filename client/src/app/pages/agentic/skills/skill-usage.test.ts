@@ -3,6 +3,7 @@ import { withCapabilities } from "@app/test-config/capabilities";
 import { renderHook } from "@app/test-config/test-utils";
 
 import {
+  countAgentsUsingSkill,
   useCollectionDeleteBlockedReason,
   useCollectionEditBlockedReason,
   useSkillAttachmentParts,
@@ -116,6 +117,23 @@ describe("useSkillUsageParts", () => {
     expect(
       getSkillAttachmentParts([archetype, ...skill(1).associations!])
     ).toEqual(["1 agent", "1 archetype"]);
+  });
+
+  it("counts the agents given in place of the agent attachments", () => {
+    // Every Agent that names the skill, those the Agents list leaves out too.
+    const agentCount = countAgentsUsingSkill("7", [
+      use("listed-agent", { skillIds: ["7"], isListed: true }),
+      use("gitops-agent", { skillIds: ["7"] }),
+      use("other-agent", { skillIds: ["8"] }),
+    ]);
+    expect(agentCount).toBe(2);
+    expect(
+      getSkillAttachmentParts(
+        [archetype, ...skill(1).associations!],
+        agentCount
+      )
+    ).toEqual(["2 agents", "1 archetype"]);
+    expect(getSkillAttachmentParts([archetype], 0)).toEqual(["1 archetype"]);
   });
 });
 
