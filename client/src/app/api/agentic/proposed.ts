@@ -117,8 +117,8 @@ export interface ProposedAgentResource extends Omit<AgentResource, "spec"> {
  * the `credentialRef` Secret (`modelCredentials`). While `providers` is on,
  * `provider` names a `ProviderResource`, and the backend resolves it to the
  * runtime provider id from the Provider's `spec.type` before the controller
- * reads it (`docs/agentic-handoff.md` section 5, Provider types); a
- * `provider` that names no Provider is a runtime id, as while it is off.
+ * reads it (see `ProviderResourceType`); a `provider` that names no
+ * Provider is a runtime id, as while it is off.
  */
 export type ProposedGatewaySpec = Gateway["spec"] &
   ProposedDescribedSpec & {
@@ -140,10 +140,12 @@ export interface ProposedSkillCollection extends Omit<SkillCollection, "spec"> {
 
 /**
  * The provider kinds a `ProviderResource` can be. They are not runtime
- * provider ids: the backend maps `vertex` to `gcp_vertex_ai` and `other`
- * (an OpenAI-compatible endpoint) to `openai`; the harness forwards no
- * key or endpoint for `azure_openai` and no endpoint for `ollama` yet
- * (`docs/agentic-handoff.md` section 5, Provider types).
+ * provider ids: the backend would map `anthropic` and `openai` to
+ * themselves, `vertex` to `gcp_vertex_ai` and `other` (an OpenAI-compatible
+ * endpoint) to `openai`. `azure_openai` and `ollama` have no working id yet:
+ * the harness forwards no key or endpoint for `azure_openai` and no endpoint
+ * for `ollama` (controller `harness/internal/goose/lifecycle.go`
+ * `providerEnv`).
  */
 export type ProviderResourceType =
   | "anthropic"
@@ -268,10 +270,9 @@ export interface WorkflowRunSessionMessage {
  *   needs no AgentRun reads. Absent, the times come from the AgentRun.
  * - `awaitingDecision` (`stageApproval`): the stage's AgentRun succeeded
  *   and this workflow run waits since `since` for a decision before the
- *   next stage starts (a gate after the stage, `docs/agentic-handoff.md`
- *   section 6A). The stage's `phase` stays Running while it waits; with a
- *   terminal phase it reads as decided. Read only while `stageApproval` is
- *   on.
+ *   next stage starts (a gate after the stage). The stage's `phase` stays
+ *   Running while it waits; with a terminal phase it reads as decided.
+ *   Read only while `stageApproval` is on.
  * - `approvedAt` (`stageApproval`): when the decision approved it.
  * - `commits` (`runResults`): what the stage pushed.
  * - `sessionMessages` (`agentRunTranscript`): the stage's ACP session so

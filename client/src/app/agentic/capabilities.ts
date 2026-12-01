@@ -77,7 +77,7 @@ export interface ProposedCapabilities {
    * and the Gateway verification Job checks only reachability. With this
    * on, the UI writes the Provider's name to `GatewaySpec.provider`, which
    * the backend must resolve to the runtime id from the Provider's type
-   * (`docs/agentic-handoff.md` section 5, Provider types).
+   * (`ProviderResourceType` in `@app/api/agentic/proposed`).
    */
   providers: boolean;
 
@@ -187,10 +187,9 @@ export interface ProposedCapabilities {
    * permission request in the live session (`liveApprovals`); a request
    * nobody answers is denied, not left waiting.
    *
-   * Waits on: a gate after the stage in the AgentWorkflowRun controller
-   * (`docs/agentic-handoff.md` section 6A). A stage with
-   * `execution.mode: approve` runs its actions without asking; once its
-   * AgentRun succeeds the workflow run waits (proposed
+   * Waits on: a gate after the stage in the AgentWorkflowRun controller.
+   * A stage with `execution.mode: approve` runs its actions without asking;
+   * once its AgentRun succeeds the workflow run waits (proposed
    * `status.stages[].awaitingDecision`) until a decision on that workflow
    * run (route `stageDecision`) starts the next stage or fails the run.
    * Today `approve` makes the harness ask before each action instead, and

@@ -1,7 +1,9 @@
 /**
  * Navigation context journeys: trails survive reload, Back/Forward, tab and
- * table state changes, reloads into another mock world, viewport sizes and new
- * tabs. See docs/navigation-context-handoff.md.
+ * table state changes, reloads into another mock world and viewport sizes, and
+ * what a new tab shows. A trail is history state that in-app navigation sets
+ * (`client/src/app/hooks/useBreadcrumbs.ts`), so a pasted URL or a new tab
+ * shows the page's default trail.
  */
 import type { Page } from "@playwright/test";
 

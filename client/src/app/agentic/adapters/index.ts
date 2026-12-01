@@ -7,7 +7,8 @@
  *
  * The inverse mappers (`inverse.ts`, `execution-inverse.ts`) serve the
  * development mock and the test stubs and are imported from their files.
- * docs/agentic-handoff.md has the field mapping tables.
+ * Each entity's file opens with what it maps (for example `models.ts`:
+ * Model <-> Gateway).
  */
 export * from "./agent-runs";
 export * from "./agents";
