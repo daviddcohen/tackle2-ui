@@ -32,8 +32,8 @@ export interface AgentModelProps {
 
 /**
  * An agent's model: the name, the provider as subtle text, and a warning
- * marker with the reason when the model is not verified, because agents
- * cannot use it then. Plain text: models have no detail page.
+ * marker with the reason when agents cannot use the model (pending or
+ * unreachable). Plain text: models have no detail page.
  */
 export const AgentModel: React.FC<AgentModelProps> = ({
   model,

@@ -230,6 +230,35 @@ describe("SkillCollectionDetail", () => {
     ).toBeInTheDocument();
   });
 
+  it("says the skills of its image are being read, not that it is broken", async () => {
+    stubAgentic(server, {
+      skillCollections: [
+        {
+          ...collection,
+          image: "quay.io/konveyor/skills:1",
+          isEnumerating: true,
+        },
+      ],
+      skills: skills.map((skill) => ({ ...skill, generatedBy: "1" })),
+      agents,
+      models,
+    });
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", {
+        level: 2,
+        name: /Reading the skills in this image/,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Its skills show here once they are read. Agents that use it wait until then."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/is not ready/)).toBeNull();
+  });
+
   it("has no readiness warning for a ready collection", async () => {
     stubAgentic(server, {
       skillCollections: [{ ...collection, readiness: { ready: true } }],

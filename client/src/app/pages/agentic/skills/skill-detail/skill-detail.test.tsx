@@ -517,7 +517,7 @@ describe("SkillDetail, Details tab", () => {
     await user.hover(edit);
     expect(
       await screen.findByText(
-        "Generated from the image of skill collection Konveyor bundle, which overwrites it on every read of the image and deletes it with the collection."
+        "Generated from the image of skill collection Konveyor bundle. Each read of the image overwrites it, and deleting the collection deletes it."
       )
     ).toBeInTheDocument();
   });

@@ -532,26 +532,45 @@ describe("MigrationTab", () => {
       ).toHaveAttribute("href", "/plan-runs/1/stages/s1?application=1");
     });
 
+    // The decision moves only this application's own run: in a run on
+    // several, the toast names the application.
     it.each([
       [
         "approve",
+        "several",
+        "agentic.stageAttention.approve",
+        "agentic.planRun.stageApprovedForApplication",
+      ],
+      [
+        "reject",
+        "several",
+        "agentic.stageAttention.reject",
+        "agentic.execution.stageRejectedForApplication",
+      ],
+      [
+        "approve",
+        "one",
         "agentic.stageAttention.approve",
         "agentic.planRun.stageApproved",
       ],
       [
         "reject",
+        "one",
         "agentic.stageAttention.reject",
         "agentic.execution.runRejected",
       ],
     ])(
-      "confirms, then says what the %s decided",
-      async (decision, button, toast) => {
+      "confirms, then says what the %s decided in a run on %s",
+      async (decision, applications, button, toast) => {
         mockState.migration = view({
           planRun: runRef,
           runPhase: "Running",
           intervention: "actionRequired",
         });
-        mockState.planRun = awaiting();
+        mockState.planRun =
+          applications === "one"
+            ? { ...awaiting(), applications: [awaiting().applications[0]] }
+            : awaiting();
         const notifications = createMockNotifications();
         renderTab(application(), notifications);
         screen.getByRole("button", { name: button }).click();
@@ -993,7 +1012,7 @@ describe("MigrationTab", () => {
       ],
       ["without a reason", {}, "agentic.stageRun.agentStarting"],
     ] as const)(
-      "says the stage this application's run is starting is starting, %s",
+      "marks the stage this application's run is starting as starting, %s",
       (_, own, key) => {
         // The view names the starting stage as current, like the inventory.
         mockState.migration = view({
@@ -1034,7 +1053,7 @@ describe("MigrationTab", () => {
         ).getAllByRole("row");
         expect(rows[2]).toHaveTextContent(key);
         expect(rows[2]).toHaveTextContent("agentic.runStatus.pending");
-        // A stage the run has not reached reads as before.
+        // A stage the run has not reached does not read as starting.
         expect(rows[3]).not.toHaveTextContent("agentic.stageRun.agentStarting");
         expect(rows[1]).not.toHaveTextContent("agentic.stageRun.agentStarting");
       }

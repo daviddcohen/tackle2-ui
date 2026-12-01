@@ -43,14 +43,19 @@ import {
 } from "@app/queries/agentic";
 import { agenticSkillCollectionsWriteScopes } from "@app/scopes";
 import {
+  SKILL_DESCRIPTION_MAX_LENGTH,
   frontmatterResourceName,
   inlineSkillContentError,
+  lacksFrontmatter,
+  ownedFrontmatterBody,
 } from "@app/utils/skills";
 import {
   duplicateNameCheck,
   getAxiosErrorMessage,
   isValidGitUrl,
 } from "@app/utils/utils";
+
+import { NotReadyAlert } from "../../components/not-ready-alert";
 
 import {
   MembershipMultiSelect,
@@ -88,6 +93,29 @@ const LOAD_POLICIES: SkillLoadPolicy[] = ["skill", "rule"];
  */
 const isPublicGitUrl = (url: string) =>
   /^https?:\/\//i.test(url) && isValidGitUrl(url);
+
+/**
+ * Inline content writes the Description as its SKILL.md frontmatter
+ * description, whose limit the controller counts in characters.
+ */
+const isDescriptionTooLong = (description: string) =>
+  Array.from(description.trim()).length > SKILL_DESCRIPTION_MAX_LENGTH;
+
+/**
+ * The content the form edits. A frontmatter block that only repeats the
+ * skill's name and description, as the save writes it, is left out: the
+ * save writes it again from the fields, so a changed Description reaches the
+ * description agents read.
+ */
+const editableContent = (skill: Skill | null): string => {
+  if (skill?.content == null) return "";
+  return (
+    ownedFrontmatterBody(skill.content, {
+      name: toResourceName(skill.id),
+      description: skill.description.trim() || skill.name,
+    }) ?? skill.content
+  );
+};
 
 /** The pickers of what the skill is attached to, one per scope. */
 export type SkillAttachmentField =
@@ -198,7 +226,13 @@ export const SkillForm: React.FC<SkillFormProps> = ({
       ),
     description: string()
       .trim()
-      .max(500, t("agentic.skill.validation.descriptionMaximum")),
+      .test(
+        "description-length",
+        t("agentic.skill.validation.descriptionMaximum", {
+          max: SKILL_DESCRIPTION_MAX_LENGTH,
+        }),
+        (value = "") => !isDescriptionTooLong(value)
+      ),
     loadPolicy: mixed<SkillLoadPolicy>().oneOf(LOAD_POLICIES).required(),
     sourceType: mixed<SkillSourceType>()
       .oneOf(["inline", "git", "oci"])
@@ -267,7 +301,7 @@ export const SkillForm: React.FC<SkillFormProps> = ({
       description: skill?.description ?? "",
       loadPolicy: skill?.loadPolicy ?? "skill",
       sourceType: skill?.sourceType ?? "inline",
-      content: skill?.content ?? "",
+      content: editableContent(skill),
       repoUrl: skill?.repoUrl ?? "",
       // As stored: an empty branch clones the repository's default branch.
       repoBranch: skill?.repoBranch ?? "",
@@ -364,6 +398,18 @@ export const SkillForm: React.FC<SkillFormProps> = ({
     }
   }, [storedRepoUrl, setValue]);
 
+  // So does a stored description over the limit (one applied outside the
+  // Hub).
+  const storedDescription = skill?.description;
+  React.useEffect(() => {
+    if (storedDescription != null && isDescriptionTooLong(storedDescription)) {
+      setValue("description", storedDescription, {
+        shouldTouch: true,
+        shouldValidate: true,
+      });
+    }
+  }, [storedDescription, setValue]);
+
   const selectedLoadPolicy = useWatch({ control, name: "loadPolicy" });
   const selectedCollections = useWatch({ control, name: "skillCollections" });
   // Save turns on for what the submit writes: a picker that is back to its
@@ -371,6 +417,14 @@ export const SkillForm: React.FC<SkillFormProps> = ({
   const hasChanges =
     Object.keys(dirtyFields).some((name) => name !== "skillCollections") ||
     collections.isChanged(selectedCollections);
+  // Not Ready because its stored inline content has no frontmatter (the
+  // controller refuses it): a save adds the block from the fields, so Save
+  // fixes the skill as it is, without an edit.
+  const needsFrontmatter =
+    skill?.readiness?.ready === false &&
+    skill.sourceType === "inline" &&
+    skill.content != null &&
+    lacksFrontmatter(skill.content);
 
   const fieldErrorOf = (error: unknown) =>
     saveFieldError(error, SERVER_CHECKED_FIELDS, {
@@ -462,11 +516,11 @@ export const SkillForm: React.FC<SkillFormProps> = ({
     // then the memberships if they changed.
     // When only the memberships changed, the skill is not rewritten: its
     // update time stays and its associations are not written again.
-    const isSkillChanged = (
-      Object.keys(values) as (keyof SkillFormValues)[]
-    ).some(
-      (name) => name !== "skillCollections" && getFieldState(name).isDirty
-    );
+    const isSkillChanged =
+      needsFrontmatter ||
+      (Object.keys(values) as (keyof SkillFormValues)[]).some(
+        (name) => name !== "skillCollections" && getFieldState(name).isDirty
+      );
     let skillId: string;
     try {
       if (skill) {
@@ -532,6 +586,17 @@ export const SkillForm: React.FC<SkillFormProps> = ({
     <>
       <ModalBody>
         {notice}
+        {skill?.readiness?.ready === false && (
+          <NotReadyAlert
+            title={t("agentic.skill.notReadyTitle")}
+            body={
+              needsFrontmatter
+                ? t("agentic.skill.notReadySaveAddsFrontmatter")
+                : t("agentic.skill.notReadyBody")
+            }
+            message={skill.readiness.message}
+          />
+        )}
         <Form id={FORM_ID} onSubmit={handleSubmit(onSubmit)}>
           <FormSection title={t("terms.general")}>
             <HookFormPFTextInput
@@ -639,7 +704,7 @@ export const SkillForm: React.FC<SkillFormProps> = ({
           type="submit"
           form={FORM_ID}
           variant={ButtonVariant.primary}
-          isDisabled={!isValid || !hasChanges}
+          isDisabled={!isValid || (!hasChanges && !needsFrontmatter)}
           // Still focusable while saving, so focus stays in the dialog.
           isAriaDisabled={isSubmitting || isValidating || isSaving}
           isLoading={isSaving || undefined}

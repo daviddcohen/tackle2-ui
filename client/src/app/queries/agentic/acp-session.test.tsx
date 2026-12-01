@@ -718,6 +718,34 @@ describe("useAcpSessions, several agent runs", () => {
     );
   });
 
+  it("forgets the reconnect of an agent run that leaves, so it comes back without one", async () => {
+    mintNonces();
+    const { result, rerender } = renderSessions([APP_1, APP_2]);
+    await socketOf(APP_1);
+    const second = await socketOf(APP_2);
+    await receive(second, permissionRequest("kperm-1"));
+    await receive(second, resolution("kperm-1", cancelled));
+
+    // The reconnect is still dialing when the agent run leaves the list
+    // (it stopped listening for a moment), then comes back.
+    FakeWebSocket.onDial = () => undefined;
+    act(() => result.current.reconnect(APP_2));
+    expect(result.current.states[1]).toMatchObject({
+      problem: "denying",
+      isReconnecting: true,
+    });
+    rerender({ names: [APP_1] });
+    rerender({ names: [APP_1, APP_2] });
+    await settle();
+    expect(result.current.states[1]).toEqual({
+      agentRun: APP_2,
+      problem: undefined,
+      isReconnecting: false,
+      hasRequest: false,
+      hasQuestion: false,
+    });
+  });
+
   it("says which session holds a question, until it closes", async () => {
     mintNonces();
     const { result } = renderSessions([APP_1, APP_2]);

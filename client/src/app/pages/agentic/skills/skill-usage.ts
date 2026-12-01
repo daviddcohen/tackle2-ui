@@ -180,6 +180,48 @@ const unlistedNames = (
     .sort((a, b) => a.localeCompare(b));
 
 /**
+ * What blocks the Skill's delete among the things its page lists: its
+ * attachments (`associations`, the listed Agents only) and its collections.
+ */
+const listedSkillDeleteReason = (
+  t: TFunction,
+  skill: Skill,
+  associations: NonNullable<Skill["associations"]>,
+  collections: SkillCollection[]
+): string | undefined => {
+  const attachments = attachmentParts(t, associations);
+  const collectionCount = getCollectionsContainingSkill(
+    skill,
+    collections
+  ).length;
+  if (attachments.length > 0 && collectionCount > 0) {
+    return t("agentic.skill.deleteBlockedBoth", {
+      attachments,
+      collections: t("agentic.skill.collectionCount", {
+        count: collectionCount,
+      }),
+    });
+  }
+  if (attachments.length > 0) {
+    // One attachment names the thing to remove it from; several are "them".
+    const served = servedAssociationScopes();
+    const attached = associations.filter((association) =>
+      served.includes(association.scope)
+    );
+    return attached.length === 1
+      ? t(`agentic.skill.deleteBlockedAttachedOne.${attached[0].scope}`, {
+          attachments,
+        })
+      : t("agentic.skill.deleteBlockedAttached", { attachments });
+  }
+  return collectionCount > 0
+    ? t("agentic.skill.deleteBlockedCollections", {
+        count: collectionCount,
+      })
+    : undefined;
+};
+
+/**
  * Why the Skill cannot be deleted yet, or `undefined` when it can. A Skill
  * attached to something or in a skill collection is in use. The Hub does not
  * check references on delete, so this is the only guard. The attachments are
@@ -200,45 +242,26 @@ export const useSkillDeleteBlockedReason = () => {
     if (associations == null || collections == null || agentUses == null) {
       return t("agentic.common.usageUnchecked");
     }
-    const attachments = attachmentParts(t, associations);
-    const collectionCount = getCollectionsContainingSkill(
-      skill,
-      collections
-    ).length;
-    if (attachments.length > 0 && collectionCount > 0) {
-      return t("agentic.skill.deleteBlockedBoth", {
-        attachments,
-        collections: t("agentic.skill.collectionCount", {
-          count: collectionCount,
-        }),
-      });
-    }
-    if (attachments.length > 0) {
-      // One attachment names the thing to remove it from; several are "them".
-      const served = servedAssociationScopes();
-      const attached = associations.filter((association) =>
-        served.includes(association.scope)
-      );
-      return attached.length === 1
-        ? t(`agentic.skill.deleteBlockedAttachedOne.${attached[0].scope}`, {
-            attachments,
-          })
-        : t("agentic.skill.deleteBlockedAttached", { attachments });
-    }
-    if (collectionCount > 0) {
-      return t("agentic.skill.deleteBlockedCollections", {
-        count: collectionCount,
-      });
-    }
     const unlisted = unlistedNames(agentUses, (agent) =>
       agent.skillIds.includes(skill.id)
     );
+    const reason = listedSkillDeleteReason(t, skill, associations, collections);
+    if (reason == null) {
+      return unlisted.length > 0
+        ? t("agentic.skill.deleteBlockedUnlisted", {
+            count: unlisted.length,
+            names: unlisted,
+          })
+        : undefined;
+    }
+    // `associations` hold the listed Agents only: name the others too.
     return unlisted.length > 0
-      ? t("agentic.skill.deleteBlockedUnlisted", {
+      ? t("agentic.skill.deleteBlockedAlsoUnlisted", {
+          reason,
           count: unlisted.length,
           names: unlisted,
         })
-      : undefined;
+      : reason;
   };
 };
 
@@ -301,10 +324,15 @@ export const useCollectionDeleteBlockedReason = () => {
     const count = agentUses.filter(
       (agent) => agent.isListed && usesCollection(agent)
     ).length;
-    if (count > 0) {
-      return t("agentic.skillCollection.deleteBlocked", { count });
-    }
     const unlisted = unlistedNames(agentUses, usesCollection);
+    if (count > 0) {
+      return unlisted.length > 0
+        ? t("agentic.skillCollection.deleteBlockedAlsoUnlisted", {
+            count,
+            names: unlisted,
+          })
+        : t("agentic.skillCollection.deleteBlocked", { count });
+    }
     if (unlisted.length > 0) {
       return t("agentic.skillCollection.deleteBlockedUnlisted", {
         count: unlisted.length,

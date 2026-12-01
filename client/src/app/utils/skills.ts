@@ -424,6 +424,15 @@ export function buildSkillMarkdown(input: {
 // --------------------------------------------------------- inline content
 
 /**
+ * Whether inline content starts with no frontmatter block. The controller
+ * refuses such content (the skill is not Ready), and a save adds the block
+ * (`withSkillFrontmatter`).
+ */
+export function lacksFrontmatter(md: string): boolean {
+  return splitFrontmatter(md).kind === "noFrontmatter";
+}
+
+/**
  * Why inline content would not be a valid SKILL.md: its first error, or
  * undefined when it is valid or starts with no frontmatter block at all
  * (the save adds one, `withSkillFrontmatter`).
@@ -434,6 +443,37 @@ export function inlineSkillContentError(
   const content = md.trim();
   if (splitFrontmatter(content).kind === "noFrontmatter") return undefined;
   return validateSkillMarkdown(content).errors[0];
+}
+
+/**
+ * The body of inline content whose frontmatter block only repeats the
+ * skill's own fields: a `name` and a `description` equal to `expected`, with
+ * no other key and no comment, as `withSkillFrontmatter` writes it. The skill
+ * form edits that body, and the save writes the block again from the current
+ * fields, so the description agents read follows the skill's Description.
+ * Undefined for any other content, which is edited as it is.
+ */
+export function ownedFrontmatterBody(
+  md: string,
+  expected: { name: string; description: string }
+): string | undefined {
+  const split = splitFrontmatter(md);
+  if (split.kind !== "ok") return undefined;
+  const { values, invalid } = parseYamlMapping(split.yaml);
+  const hasComment = split.yaml
+    .split("\n")
+    .some((line) => line.trim().startsWith("#"));
+  const body = split.body.trim();
+  const isOwned =
+    !hasComment &&
+    invalid.length === 0 &&
+    values.size === 2 &&
+    values.get("name")?.trim() === expected.name.trim() &&
+    values.get("description")?.trim() === expected.description.trim() &&
+    // The save adds the block only to content that starts without one.
+    body !== "" &&
+    splitFrontmatter(body).kind === "noFrontmatter";
+  return isOwned ? body : undefined;
 }
 
 /**

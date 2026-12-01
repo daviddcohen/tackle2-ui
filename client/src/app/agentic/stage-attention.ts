@@ -15,13 +15,20 @@ export type StageAttention =
  * own page, where a stage that has not run also says why.
  * Only the run's own stage snapshot is read. `stageApproval` says whether
  * an approval holds the next stage back (durable stage approvals); without
- * it a stage starts when the previous one finishes.
+ * it a stage starts when the previous one finishes. A caller that names a
+ * stage must say which (`capabilities.stageApproval`).
  */
-export const getStageAttention = (
+export function getStageAttention(planRun: PlanRun): StageAttention | undefined;
+export function getStageAttention(
+  planRun: PlanRun,
+  stageRun: StageRun | undefined,
+  options: { stageApproval: boolean }
+): StageAttention | undefined;
+export function getStageAttention(
   planRun: PlanRun,
   stageRun?: StageRun,
-  { stageApproval = false }: { stageApproval?: boolean } = {}
-): StageAttention | undefined => {
+  { stageApproval }: { stageApproval: boolean } = { stageApproval: false }
+): StageAttention | undefined {
   const ordered = getOrderedStageRuns(planRun);
   const nextOf = (stage: StageRun) =>
     ordered[ordered.findIndex((s) => s.stageId === stage.stageId) + 1];
@@ -76,4 +83,4 @@ export const getStageAttention = (
     default:
       return undefined;
   }
-};
+}

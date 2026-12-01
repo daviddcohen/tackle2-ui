@@ -930,6 +930,132 @@ describe("SkillForm", () => {
     );
   });
 
+  it("writes a changed description into the frontmatter it wrote, and edits only the body", async () => {
+    recordWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(
+      <SkillForm
+        skill={{
+          ...skill,
+          content:
+            '---\nname: "1"\ndescription: "Guidance."\n---\n\n# Spring Boot to Quarkus',
+        }}
+        onClose={onClose}
+      />
+    );
+    expect(screen.getByRole("textbox", { name: /^Content/ })).toHaveValue(
+      "# Spring Boot to Quarkus"
+    );
+    const description = screen.getByRole("textbox", { name: /^Description/ });
+    await user.clear(description);
+    await user.type(description, "Upgrades Spring Boot 2 to 3.");
+    await submit(user);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    // Agents read the frontmatter description to decide when to load it.
+    expect(writes.update[0].content).toBe(
+      '---\nname: "1"\ndescription: "Upgrades Spring Boot 2 to 3."\n---\n\n# Spring Boot to Quarkus'
+    );
+  });
+
+  it("lets Save fix a skill that is not Ready for want of frontmatter, without an edit", async () => {
+    recordWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    const reason =
+      "inline content is not a valid skill: no YAML frontmatter: file does not start with ---";
+    render(
+      <SkillForm
+        skill={{ ...skill, readiness: { ready: false, message: reason } }}
+        onClose={onClose}
+      />
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: /This skill is not ready/ })
+    ).toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Its content has no SKILL.md frontmatter, which the Hub requires. Save adds it from the name and description."
+      )
+    ).toBeInTheDocument();
+
+    await submit(user);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.update[0].content).toBe(
+      '---\nname: "1"\ndescription: "Guidance."\n---\n\n# Spring Boot to Quarkus'
+    );
+  });
+
+  it("says why a skill is not Ready, and keeps Save for a change when a save would not fix it", async () => {
+    const reason = 'git source: repository "https://example.com/x" not found';
+    render(
+      <SkillForm
+        skill={{
+          ...skill,
+          content:
+            '---\nname: "1"\ndescription: "Guidance."\n---\n\n# Spring Boot to Quarkus',
+          readiness: { ready: false, message: reason },
+        }}
+        onClose={jest.fn()}
+      />
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: /This skill is not ready/ })
+    ).toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(
+      screen.getByText("Agents that use it cannot run until it is fixed.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("keeps frontmatter the user wrote in the content, as it is", async () => {
+    recordWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    const content =
+      '---\nname: "1"\ndescription: "Guidance."\nlicense: Apache-2.0\n---\n\n# Spring Boot to Quarkus';
+    render(<SkillForm skill={{ ...skill, content }} onClose={onClose} />);
+    expect(screen.getByRole("textbox", { name: /^Content/ })).toHaveValue(
+      content
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: /^Description/ }),
+      " More."
+    );
+    await submit(user);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.update[0].content).toBe(content);
+  });
+
+  it("takes a description up to the SKILL.md limit, and shows why a longer stored one holds Save", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <SkillForm
+        skill={{ ...skill, description: "d".repeat(1000) }}
+        onClose={jest.fn()}
+      />
+    );
+    await user.type(screen.getByRole("textbox", { name: /^Content/ }), "!");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
+    );
+    unmount();
+
+    render(
+      <SkillForm
+        skill={{ ...skill, description: "d".repeat(1025) }}
+        onClose={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByText("Description must be at most 1024 characters.")
+    ).toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: /^Content/ }), "!");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
   it("refuses frontmatter the Hub would refuse, with the first reason on the content", async () => {
     const user = userEvent.setup();
     renderForm(null);

@@ -6,7 +6,9 @@ import {
   PlanRun,
   StageAttention,
   StageRun,
+  getOrderedStageRuns,
   getStageAttention,
+  stageApplicationStatusOf,
   stageAttentionApplications,
 } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
@@ -33,6 +35,24 @@ const NO_APPLICATIONS: HubRef[] = [];
  */
 export type StageAlertMode = "decision" | "pointer" | "plain";
 
+/** Why a stage did not run for an application whose own run ended. */
+const notRunAttention = (
+  planRun: PlanRun,
+  applicationId: number | undefined
+): StageAttention => {
+  const failed = getOrderedStageRuns(planRun).find(
+    (stage) =>
+      stageApplicationStatusOf(stage, applicationId)?.status === "Failed"
+  );
+  return failed != null
+    ? {
+        kind: "pending",
+        key: "agentic.stageAttention.didNotRunStageFailed",
+        values: { stage: failed.name },
+      }
+    : { kind: "pending", key: "agentic.stageAttention.didNotRunRunFailed" };
+};
+
 /**
  * What the stage needs from a person and where the stage page says so. In
  * a run on several applications the decision alert shows on the pages of
@@ -48,9 +68,12 @@ export type StageAlertMode = "decision" | "pointer" | "plain";
  * application's than the shown one, "Show {application}" in the alert
  * (`showRequester`) selects it, as the pointer does; the selection never
  * moves by itself, and the confirm still answers only the request it was
- * opened for. A failed shown agent run is
- * that application's failure while others still work on the stage: the
- * decision alert shows, and names the application in a run on several.
+ * opened for. A failed shown agent run is that application's failure while
+ * others still work on the stage: the decision alert shows, and names the
+ * application in a run on several. An application whose own run ended before
+ * the stage reads why it did not run, not when the stage starts for the others;
+ * one whose run is held at the stage reads no pending alert (its status line
+ * says On hold).
  */
 export const useStageAttention = ({
   planRun,
@@ -88,9 +111,15 @@ export const useStageAttention = ({
           planRun.applications
         )
       : NO_APPLICATIONS;
-  const isAttentionHere = attentionApplications.some(
-    (application) => application.id === selectedId
-  );
+  // The shown application's own part needs the person too when its agent
+  // run is gone (deleted, which failed its run).
+  const ownPartFailed =
+    isSeveral && agentRun == null && selection.ownPart?.status === "Failed";
+  const isAttentionHere =
+    attentionApplications.some(
+      (application) => application.id === selectedId
+    ) ||
+    (ownPartFailed && stageRun?.status === "Failed");
   const liveApproval: StageAttention | undefined =
     permissionRequest != null && stageRun != null
       ? { kind: "approval", stageRun }
@@ -102,17 +131,33 @@ export const useStageAttention = ({
     isSeveral &&
     stageRun != null &&
     stageRun.status !== "Failed" &&
-    agentRun?.phase === "Failed"
+    (agentRun?.phase === "Failed" || ownPartFailed)
       ? { kind: "failed", stageRun }
       : undefined;
-  const ownAttention = liveApproval ?? ownFailure;
-  const attention =
-    ownAttention ??
-    (planRun != null && stageRun != null
+  // An application whose own run ended before the stage never runs it
+  // ("Not run"), whatever the other applications do: say why, naming the
+  // stage it failed.
+  const ownNotRun: StageAttention | undefined =
+    isSeveral &&
+    planRun != null &&
+    selection.ownPart?.status === "Pending" &&
+    selection.ownPart.runEnded
+      ? notRunAttention(planRun, selectedId)
+      : undefined;
+  const ownAttention = liveApproval ?? ownFailure ?? ownNotRun;
+  const stageAttention =
+    planRun != null && stageRun != null
       ? getStageAttention(planRun, stageRun, {
           stageApproval: capabilities.stageApproval,
         })
-      : undefined);
+      : undefined;
+  // While the shown application's run is held at the stage, the status line
+  // says why: the stage does not start when the previous one finishes.
+  const attention =
+    ownAttention ??
+    (selection.heldReason != null && stageAttention?.kind === "pending"
+      ? undefined
+      : stageAttention);
   const alertMode: StageAlertMode | undefined =
     attention == null
       ? undefined
@@ -159,11 +204,15 @@ export const useStageAttention = ({
       alertMode === "decision" &&
       ((attention?.kind === "approval" && canApprove) ||
         (attention?.kind === "failed" && canRunMigrationPlan)),
-    /** "Show {application}" in the pointer: the application and the action. */
+    /**
+     * "Show {application}" in the pointer: the application, the action, and
+     * every application that needs a person.
+     */
     pointer:
       pointerApplication != null
         ? {
             application: pointerApplication,
+            applications: attentionApplications,
             onShow: show(pointerApplication),
           }
         : undefined,

@@ -235,11 +235,15 @@ const applicationRunStatus = (run: PlanRun, application: HubRef): RunStatus => {
 };
 
 /**
- * The Ready condition of one application's run that is held by its plan, or
- * that failed with no stage's reason (its plan deleted).
+ * The Ready condition of one application's run that is held, or that failed
+ * with no stage's reason (its plan deleted). A run whose stages carry an
+ * application's own hold or failure (`StageApplicationStatus.heldReason`,
+ * `failureReason`) holds or fails that way only the applications with
+ * one; else the run's hold or failure reason is every run's.
  */
 const runConditions = (
   run: PlanRun,
+  application: HubRef,
   status: RunStatus
 ): { conditions?: Crd.Condition[] } => {
   const ready = (reason: string, message: string) => ({
@@ -247,8 +251,25 @@ const runConditions = (
       { type: READY_CONDITION, status: "False" as const, reason, message },
     ],
   });
-  if (run.heldReason != null && status !== "Succeeded" && status !== "Failed") {
-    return ready("WorkflowNotReady", run.heldReason);
+  const holdsOwn = run.stageRuns.some((stage) =>
+    stage.applicationStatuses?.some((part) => part.heldReason != null)
+  );
+  const held = holdsOwn
+    ? run.stageRuns
+        .map((stage) => partOf(stage, application)?.heldReason)
+        .find((reason) => reason != null)
+    : run.heldReason;
+  if (held != null && status !== "Succeeded" && status !== "Failed") {
+    return ready("WorkflowNotReady", held);
+  }
+  const failsOwn = run.stageRuns.some((stage) =>
+    stage.applicationStatuses?.some((part) => part.failureReason != null)
+  );
+  if (failsOwn && status === "Failed") {
+    const failure = run.stageRuns
+      .map((stage) => partOf(stage, application)?.failureReason)
+      .find((reason) => reason != null);
+    return failure != null ? ready("AgentRunDeleted", failure) : {};
   }
   if (run.failureReason != null && status === "Failed") {
     return ready("WorkflowNotFound", run.failureReason);
@@ -261,10 +282,10 @@ const runConditions = (
  * labelled with the batch and its application. The first carries the
  * session messages; each its own commits (unattributed ones on the first)
  * and its application's `everyStage` skills (the first also those for no
- * application). The waiting reason is the Ready condition of runs with no
- * phase; the held and failure reasons that of the runs they apply to. A
- * stage that tells its applications apart (`applicationStatuses`) gives
- * each its own part and run end.
+ * application). The waiting reason is the Ready condition of runs that are
+ * Pending with no start time; the held and failure reasons that of the runs
+ * they apply to. A stage that tells its applications apart
+ * (`applicationStatuses`) gives each its own part and run end.
  */
 export const fromPlanRun = (
   run: PlanRun,
@@ -335,7 +356,11 @@ export const fromPlanRun = (
           : run.startedAt && !run.notStarted
             ? { startTime: run.startedAt }
             : {}),
-        ...runConditions(run, applicationRunStatus(run, application)),
+        ...runConditions(
+          run,
+          application,
+          applicationRunStatus(run, application)
+        ),
         ...(run.completedAt != null ? { completionTime: run.completedAt } : {}),
         stages: run.stageRuns.map((stage): ProposedWorkflowRunStageStatus => {
           const part = stageOf(stage, index);

@@ -246,6 +246,22 @@ describe("SkillsPage", () => {
     ).toBeNull();
   });
 
+  it("does not mark an image collection whose skills are still being read", async () => {
+    useEndpoints({
+      collectionList: [
+        {
+          ...collections[0],
+          image: "quay.io/konveyor/skills:1",
+          isEnumerating: true,
+        },
+      ],
+    });
+    renderAt("?tab=collections");
+
+    const foundation = await rowOf("Java modernization foundation");
+    expect(within(foundation).queryByRole("img")).toBeNull();
+  });
+
   it("says Unavailable for the usage the server leaves out", async () => {
     // On the Hub associations are unknown for every skill at once (the
     // attachments could not be read), not for one of a list.
@@ -384,7 +400,7 @@ describe("SkillsPage", () => {
       within(generated).getByRole("button", { name: "Kebab toggle" })
     );
     const reason =
-      "Generated from the image of skill collection Konveyor bundle, which overwrites it on every read of the image and deletes it with the collection.";
+      "Generated from the image of skill collection Konveyor bundle. Each read of the image overwrites it, and deleting the collection deletes it.";
     await waitFor(() =>
       expect(
         screen.getByRole("menuitem", { name: "Edit" })

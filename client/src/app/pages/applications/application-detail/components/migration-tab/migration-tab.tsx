@@ -137,18 +137,30 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
         variant: "danger",
       })
   );
-  // Approve: "{stage} approved". Reject fails the whole run: "{run} rejected".
-  // A failure is reported by the mutation.
+  // The decision moves only this application's own run. In a run on several
+  // the toast names the application: "{stage} approved for {application}",
+  // "{stage} rejected for {application}". In a run on one it is the whole
+  // run: "{stage} approved", "{run} rejected". A failure is reported by the
+  // mutation.
   const decide =
     (decision: "approve" | "reject") => async (stageRun: StageRun) => {
       await resolveRequest.mutateAsync({ applicationId, decision });
+      const values = { stage: stageRun.name, application: application.name };
+      const oneOfSeveral = (planRun?.applications.length ?? 0) > 1;
       pushNotification({
         title:
           decision === "approve"
-            ? t("agentic.planRun.stageApproved", { stage: stageRun.name })
-            : t("agentic.execution.runRejected", {
-                run: planRun?.name ?? migration.planRun?.name,
-              }),
+            ? t(
+                oneOfSeveral
+                  ? "agentic.planRun.stageApprovedForApplication"
+                  : "agentic.planRun.stageApproved",
+                values
+              )
+            : oneOfSeveral
+              ? t("agentic.execution.stageRejectedForApplication", values)
+              : t("agentic.execution.runRejected", {
+                  run: planRun?.name ?? migration.planRun?.name,
+                }),
         variant: "success",
       });
     };

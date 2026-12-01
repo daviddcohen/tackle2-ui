@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+
 import { PlanRun, StageAgentRun, StageRun } from "@app/agentic";
 import {
   agenticError,
@@ -486,17 +488,24 @@ describe("useApproveStage", () => {
       );
       expect(
         result.current.liveSessions.map(
-          ({ problem, applicationName, isReconnecting }) => ({
+          ({ problem, applicationName, applicationCount, isReconnecting }) => ({
             problem,
             applicationName,
+            applicationCount,
             isReconnecting,
           })
         )
       ).toEqual([
-        { problem: "lost", applicationName: undefined, isReconnecting: false },
+        {
+          problem: "lost",
+          applicationName: undefined,
+          applicationCount: 2,
+          isReconnecting: false,
+        },
         {
           problem: "denying",
           applicationName: "Customer Management",
+          applicationCount: 1,
           isReconnecting: false,
         },
       ]);
@@ -540,6 +549,10 @@ describe("useApproveStage", () => {
         );
         act(() => jest.advanceTimersByTime(2_000));
         expect(refetchAgentRuns).toHaveBeenCalledTimes(2);
+        // A read still under way is kept, not replaced by the next one.
+        expect(refetchAgentRuns).toHaveBeenLastCalledWith({
+          cancelRefetch: false,
+        });
 
         rerender({ agentRuns: [{ ...agentRun, acpReady: false }] });
         act(() => jest.advanceTimersByTime(1_000));
@@ -549,6 +562,83 @@ describe("useApproveStage", () => {
         rerender({ agentRuns: [agentRun] });
         act(() => jest.advanceTimersByTime(5_000));
         expect(refetchAgentRuns).toHaveBeenCalledTimes(3);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("reads that often for a minute per step of the start, then at the usual pace", () => {
+      jest.useFakeTimers();
+      try {
+        const refetchAgentRuns = jest.fn();
+        const { rerender } = renderHook(
+          ({ agentRuns }: { agentRuns: StageAgentRun[] }) =>
+            useApproveStage("2", {
+              stageRun: runningStage,
+              agentRuns,
+              refetchAgentRuns,
+            }),
+          {
+            notifications: createMockNotifications(),
+            initialProps: {
+              agentRuns: [{ ...agentRun, phase: "Pending", acpReady: false }],
+            },
+          }
+        );
+        // A pod that is never scheduled: a minute, then nothing more.
+        act(() => jest.advanceTimersByTime(60_000));
+        expect(refetchAgentRuns).toHaveBeenCalledTimes(59);
+        act(() => jest.advanceTimersByTime(10_000));
+        expect(refetchAgentRuns).toHaveBeenCalledTimes(59);
+
+        // Its next step gets a minute of its own.
+        rerender({ agentRuns: [{ ...agentRun, acpReady: false }] });
+        act(() => jest.advanceTimersByTime(3_000));
+        expect(refetchAgentRuns).toHaveBeenCalledTimes(62);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("reads on through a read slower than a second, and attaches once the agent listens", async () => {
+      jest.useFakeTimers();
+      try {
+        // A Hub that takes 1.5 s per read: the first says the agent run
+        // does not listen yet, every later one that it listens.
+        let reads = 0;
+        const readAgentRuns = () =>
+          new Promise<StageAgentRun[]>((resolve) => {
+            reads += 1;
+            const listens = reads > 1;
+            setTimeout(
+              () =>
+                resolve([
+                  listens ? agentRun : { ...agentRun, acpReady: false },
+                ]),
+              1_500
+            );
+          });
+        renderHook(
+          () => {
+            const { data, refetch } = useQuery({
+              queryKey: ["slow agent runs"],
+              queryFn: readAgentRuns,
+            });
+            return useApproveStage("2", {
+              stageRun: runningStage,
+              agentRuns: data ?? [],
+              refetchAgentRuns: refetch,
+            });
+          },
+          { notifications: createMockNotifications() }
+        );
+        await act(() => jest.advanceTimersByTimeAsync(1_600));
+        expect(reads).toBe(1);
+        expect(lastCall()).toEqual([]);
+
+        // The next read starts a second later and is never cancelled.
+        await act(() => jest.advanceTimersByTimeAsync(4_000));
+        expect(lastCall()).toEqual([agentRun.name]);
       } finally {
         jest.useRealTimers();
       }

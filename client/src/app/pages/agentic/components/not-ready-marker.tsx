@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useTranslation } from "react-i18next";
 import { Icon, Stack, StackItem, Tooltip } from "@patternfly/react-core";
 import { ExclamationTriangleIcon } from "@patternfly/react-icons";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
@@ -18,6 +19,7 @@ export const NotReadyMarker: React.FC<{
   title: string;
   readiness?: Readiness;
 }> = ({ title, readiness }) => {
+  const { t } = useTranslation();
   if (readiness?.ready !== false) return null;
   const message = readiness.message;
   return (
@@ -40,7 +42,11 @@ export const NotReadyMarker: React.FC<{
           status="warning"
           isInline
           role="img"
-          aria-label={message == null ? title : `${title}. ${message}`}
+          aria-label={
+            message == null
+              ? title
+              : t("agentic.common.notReadyLabel", { title, message })
+          }
           tabIndex={0}
         >
           <ExclamationTriangleIcon />

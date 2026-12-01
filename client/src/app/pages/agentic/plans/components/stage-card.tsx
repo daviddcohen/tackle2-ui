@@ -180,7 +180,7 @@ export const StageCard: React.FC<StageCardProps> = ({
     </>
   ) : models != null && !isUsableModel(selectedModel) ? (
     <>
-      {/* A model the models query does not list is not verified either (getStagesWithUnverifiedModel). */}
+      {/* A model the models query does not list cannot be used either (getStagesWithUnverifiedModel). */}
       <HelperTextItem variant="warning">
         {t("agentic.plan.agentModelNotVerified", {
           agent: selectedAgent.name,

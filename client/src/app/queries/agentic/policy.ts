@@ -5,6 +5,7 @@ import {
   ApplicationMigrationView,
   EntityId,
   PlanRun,
+  Readiness,
   isActivePlanRun,
   isAwaitingDecision,
   isTerminalRunPhase,
@@ -38,6 +39,24 @@ export const planRunsPollInterval = (runs: PlanRun[]): number | false => {
 export const hasPendingVerification = (
   items: { verificationStatus: string }[] | undefined
 ) => (items ?? []).some((item) => item.verificationStatus === "pending");
+
+type ReadinessHolder = { readiness?: Readiness; isEnumerating?: boolean };
+
+/**
+ * Poll interval for objects that carry the Hub's Ready condition: fast while
+ * one shown reads not Ready, or is still being read (an image collection),
+ * because the controller turns it Ready by itself once what it waits on is
+ * (a Model verified, a referenced object created), and a Start or Run that
+ * it holds should then release without a reload.
+ */
+export const readinessPollInterval = (
+  items: readonly (ReadinessHolder | undefined)[] | undefined
+): number | false =>
+  (items ?? []).some(
+    (item) => item?.readiness?.ready === false || item?.isEnumerating === true
+  )
+    ? POLL_FAST_MS
+    : false;
 
 /** Poll interval for migration views: fast while a run progresses on its own. */
 export const migrationsPollInterval = (

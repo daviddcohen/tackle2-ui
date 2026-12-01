@@ -128,6 +128,8 @@ const serve = ({
   models = [organizationDefault],
   applications = "served",
   sourceBranch,
+  repository = true,
+  credentials = "linked",
 }: {
   skillsResolver?: AgenticFixtures["skills"] | typeof pending;
   collectionsResolver?: AgenticFixtures["skillCollections"];
@@ -136,8 +138,28 @@ const serve = ({
   applications?: "served" | "failing" | typeof pending;
   /** The application's source branch, when its repository names one. */
   sourceBranch?: string;
+  /** Whether the application has a source repository. */
+  repository?: boolean;
+  /**
+   * The source credential a run pushes with: linked to the application,
+   * none on the Hub, a Hub default, or none linked and the Hub's
+   * credentials not readable.
+   */
+  credentials?: "linked" | "none" | "default" | "unreadable";
 } = {}) => {
   server.use(
+    rest.get(hub`/identities`, (_req, res, ctx) =>
+      credentials === "unreadable"
+        ? res(ctx.status(403))
+        : res(
+            ctx.json([
+              { id: 7, name: "Read only", kind: "source", default: false },
+              ...(credentials === "default"
+                ? [{ id: 8, name: "Pusher", kind: "source", default: true }]
+                : []),
+            ])
+          )
+    ),
     rest.get(hub`/applications`, async (_req, res, ctx) => {
       if (applications === "failing") return res(ctx.status(500));
       if (applications === pending) {
@@ -149,13 +171,17 @@ const serve = ({
           {
             id: 1,
             name: "Customer Management",
-            ...(sourceBranch != null && {
+            ...(repository && {
               repository: {
                 kind: "git",
                 url: "https://git.example.com/customers.git",
-                branch: sourceBranch,
+                ...(sourceBranch != null && { branch: sourceBranch }),
               },
             }),
+            identities:
+              credentials === "linked"
+                ? [{ id: 9, name: "Customers push", role: "source" }]
+                : [],
           },
         ])
       );
@@ -875,6 +901,55 @@ describe("AgentTestModal", () => {
         targetBranch: freshBranch,
       });
       expect(noModelAlert()).toBeNull();
+    });
+  });
+
+  describe("an application a run cannot use", () => {
+    const blockReason = () =>
+      screen.queryByText(
+        /has no source credential to push with|has no source repository/
+      );
+
+    it.each([
+      [
+        "no source credential",
+        { credentials: "none" as const },
+        "The application has no source credential to push with. Attach a Source Control credential that can push to its repository, or set one as the default.",
+      ],
+      [
+        "no repository",
+        { repository: false },
+        "The application has no source repository.",
+      ],
+    ])(
+      "holds Start with the Run migration plan dialog's reason: %s",
+      async (_name, options, reason) => {
+        const requests = serve(options);
+        renderModal({ agent: testRunner });
+        await fillRequired();
+        expect(await screen.findByText(reason)).toBeInTheDocument();
+        expect(applicationInput()).toHaveAccessibleDescription(
+          expect.stringContaining(reason)
+        );
+        expect(startButton()).toBeDisabled();
+        expect(requests).toHaveLength(0);
+      }
+    );
+
+    it("starts with a default source credential on the Hub", async () => {
+      serve({ credentials: "default" });
+      renderModal({ agent: testRunner });
+      await fillRequired();
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      expect(blockReason()).toBeNull();
+    });
+
+    it("starts when the Hub's credentials cannot be read, as the run dialog does", async () => {
+      serve({ credentials: "unreadable" });
+      renderModal({ agent: testRunner });
+      await fillRequired();
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      expect(blockReason()).toBeNull();
     });
   });
 

@@ -90,9 +90,10 @@ export interface ProposedCapabilities {
    *
    * Waits on: a stored default (the Hub setting
    * `/settings/agentic.gateway.default`, seeded as `""` by a Hub migration
-   * because the UI only PUTs it) and a consumer that applies it to runs. Today a run without `spec.gateway`
-   * gets only the Agent's single declared gateway (controller
-   * `internal/controller/agentrun_controller.go` `validateGateway`).
+   * because the UI only PUTs it) and a consumer that applies it to runs. Today
+   * a run without `spec.gateway` gets only the Agent's single declared gateway
+   * (controller `internal/controller/agentrun_controller.go`
+   * `validateGateway`).
    */
   defaultModel: boolean;
 

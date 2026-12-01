@@ -8,6 +8,7 @@ import {
   useParams,
 } from "react-router-dom";
 import {
+  Alert,
   Content,
   Flex,
   FlexItem,
@@ -208,6 +209,18 @@ const SkillCollectionDetail: React.FC = () => {
 
       <PageSection hasBodyWrapper={false}>
         <DetailSections>
+          {skillCollection.isEnumerating && (
+            <FlexItem>
+              <Alert
+                isInline
+                variant="info"
+                component="h2"
+                title={t("agentic.skillCollection.enumeratingTitle")}
+              >
+                {t("agentic.skillCollection.enumeratingBody")}
+              </Alert>
+            </FlexItem>
+          )}
           {skillCollection.readiness?.ready === false && (
             <FlexItem>
               <NotReadyAlert

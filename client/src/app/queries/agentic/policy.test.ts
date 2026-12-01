@@ -12,6 +12,7 @@ import {
   isUsableId,
   migrationsPollInterval,
   planRunsPollInterval,
+  readinessPollInterval,
 } from ".";
 
 describe("agentic query policy", () => {
@@ -123,5 +124,28 @@ describe("migrationsPollInterval", () => {
     ],
   ])("polls %s at %p", (_case, migrations, expected) => {
     expect(migrationsPollInterval(migrations)).toBe(expected);
+  });
+});
+
+describe("readinessPollInterval", () => {
+  it.each<
+    [string, Parameters<typeof readinessPollInterval>[0], number | false]
+  >([
+    ["nothing read yet", undefined, false],
+    ["no objects", [], false],
+    ["objects not reported yet", [{}, undefined], false],
+    ["only Ready objects", [{ readiness: { ready: true } }], false],
+    [
+      "a not Ready object among Ready ones",
+      [{ readiness: { ready: true } }, { readiness: { ready: false } }],
+      POLL_FAST_MS,
+    ],
+    [
+      "a collection whose image is being read",
+      [{ isEnumerating: true }],
+      POLL_FAST_MS,
+    ],
+  ])("%s", (_name, items, expected) => {
+    expect(readinessPollInterval(items)).toBe(expected);
   });
 });

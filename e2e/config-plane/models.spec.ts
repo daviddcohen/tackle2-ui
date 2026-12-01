@@ -323,7 +323,7 @@ test.describe("Model form", () => {
     await expect(
       page.getByRole("dialog", { name: "Create model" })
     ).toHaveAccessibleDescription(
-      "Agents can use a model once it is verified. Verification runs after you save."
+      "Verification runs after you save. Agents cannot use the model while it is pending or unreachable."
     );
     await expect(dialog(page)).toContainText(
       "The model provider that hosts this model."

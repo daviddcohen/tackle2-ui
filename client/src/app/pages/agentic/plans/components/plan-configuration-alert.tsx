@@ -39,13 +39,12 @@ interface Issue {
 }
 
 /**
- * The plan's one configuration alert: shown only when
- * a check is an issue. The title names the problem; for agents with no
- * model and for unverified models the body lists each affected stage with
- * its agent (and model), for a stage agent that fails every run (several
- * models, a required parameter) it names the agent and why, and for a plan
- * the Hub reports not Ready it gives the controller's reason. Several issues
- * share one alert.
+ * The plan's one configuration alert: shown only when a check is an issue. The
+ * title names the problem; for agents with no model and for models agents
+ * cannot use the body lists each affected stage with its agent (and model), for
+ * a stage agent that fails every run (several models, a required parameter) it
+ * names the agent and why, and for a plan the Hub reports not Ready it gives
+ * the controller's reason. Several issues share one alert.
  */
 export const PlanConfigurationAlert: React.FC<PlanConfigurationAlertProps> = ({
   plan,

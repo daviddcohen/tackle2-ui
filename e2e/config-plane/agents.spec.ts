@@ -255,7 +255,7 @@ test.describe("Agent form", () => {
   });
 });
 
-test("with no verified model, Model is disabled and points to the models", async ({
+test("with no model agents can use, Model is disabled and points to the models", async ({
   page,
 }) => {
   await gotoWorld(page, "/agents", {
@@ -265,7 +265,7 @@ test("with no verified model, Model is disabled and points to the models", async
   await openCreate(page);
   await expect(page.locator("#gateway-select-toggle-input")).toBeDisabled();
   await expect(dialog(page)).toContainText(
-    "No verified models yet. Agents can use a model once it is verified."
+    "No models agents can use yet. Agents cannot use a model while it is pending or unreachable."
   );
   await dialog(page).getByRole("link", { name: "Go to models" }).click();
   await expect(page).toHaveURL(/\/models/);
