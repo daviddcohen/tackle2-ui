@@ -321,9 +321,9 @@ const withOwnRun = (
   own: ApplicationMigrationView
 ): ApplicationMigrationView => {
   const { currentStage: _stage, action, result, ...rest } = view;
-  // The aggregate reads a run that waits for a decision as Running.
-  const runPhase =
-    own.runPhase === "AwaitingApproval" ? "Running" : own.runPhase;
+  // A run that waits for a decision reads AwaitingApproval, as the
+  // composed view does.
+  const { runPhase } = own;
   return {
     ...rest,
     ...(runPhase != null ? { runPhase } : {}),

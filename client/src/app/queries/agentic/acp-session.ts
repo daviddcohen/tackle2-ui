@@ -456,19 +456,22 @@ export const useAcpSessions = (
     }));
   };
 
-  const oldest = requests.find(({ run }) => names.includes(run));
+  const approvable = requests
+    .filter(({ run }) => names.includes(run))
+    .map(
+      ({ run, id, title }): LiveSessionRequest => ({
+        agentRun: run,
+        key: liveRequestKey(run, id),
+        id,
+        title,
+      })
+    );
 
   return {
     /** The oldest request the page can approve, across the sessions. */
-    pending:
-      oldest != null
-        ? ({
-            agentRun: oldest.run,
-            key: liveRequestKey(oldest.run, oldest.id),
-            id: oldest.id,
-            title: oldest.title,
-          } satisfies LiveSessionRequest)
-        : undefined,
+    pending: approvable[0],
+    /** Every request the page can approve, across the sessions, oldest first. */
+    requests: approvable,
     approve,
     /** Each session's state, in the order of `agentRunNames`. */
     states,

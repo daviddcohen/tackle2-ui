@@ -513,6 +513,59 @@ describe("StageRunDetail, live approvals", () => {
       expect(customerSocket.answers).toHaveLength(1);
     });
 
+    it("says how many requests wait and whose, and approves the one moved to in its own session", async () => {
+      const user = userEvent.setup();
+      mintNonces();
+      useRun(onSeveral);
+      useAgentRuns([customerRun, inventoryRun]);
+      renderStageWithToasts("?application=2");
+      const customerSocket = await socketOf("run-1-stage-1");
+      const inventorySocket = await socketOf("run-1-stage-1-app-2");
+
+      act(() => {
+        customerSocket.receive(
+          permissionRequest("kperm-1", "shell · mvn verify")
+        );
+        inventorySocket.receive(permissionRequest("kperm-1", "shell · ls"));
+      });
+      expect(
+        await screen.findByText(/continue with: shell · mvn verify\./)
+      ).toBeVisible();
+      expect(
+        screen.getByText(
+          "1 more request waits for approval, from Inventory Service."
+        )
+      ).toBeVisible();
+
+      // The waiting request, before it can time out unseen.
+      await user.click(
+        screen.getByRole("button", { name: "Show next request" })
+      );
+      expect(
+        await screen.findByRole("heading", {
+          name: "Warning alert: Prepare proposal needs approval for Inventory Service",
+        })
+      ).toBeVisible();
+      expect(screen.getByText(/continue with: shell · ls\./)).toBeVisible();
+      expect(
+        screen.getByText(
+          "1 more request waits for approval, from Customer Management."
+        )
+      ).toBeVisible();
+      await approveInDialog(user);
+      expect(inventorySocket.answers).toHaveLength(1);
+      expect(customerSocket.answers).toEqual([]);
+
+      // The one left shows, with nothing behind it.
+      expect(
+        await screen.findByText(/continue with: shell · mvn verify\./)
+      ).toBeVisible();
+      expect(screen.queryByText(/wait(s)? for approval/)).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Show next request" })
+      ).toBeNull();
+    });
+
     it("selects the requesting application in one step, and never by itself", async () => {
       const user = userEvent.setup();
       mintNonces();
@@ -713,6 +766,8 @@ describe("StageRunDetail, live approvals", () => {
       "Before each action, while the stage runs"
     );
     const pointer = alert.closest(".pf-v6-c-alert") as HTMLElement;
+    // It comes and goes as the stages run: announced, as the other notices are.
+    expect(pointer).toHaveAttribute("aria-live", "polite");
     await user.click(within(pointer).getByRole("link", { name: "View stage" }));
     expect(probe.location?.pathname).toBe("/plan-runs/1/stages/2");
   });

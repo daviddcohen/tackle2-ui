@@ -35,6 +35,7 @@ import {
   toReadiness,
   toResourceName,
   toUpdateTime,
+  withReadinessPending,
 } from "./common";
 import { toPlanRunId } from "./plan-runs";
 
@@ -268,6 +269,7 @@ export const toMigrationPlan = (
       migrationPaths != null ? toApplicationImpact(paths) : undefined,
     runCount: runs != null ? toRunCount(id, runs) : undefined,
     ...(readiness != null ? { readiness } : {}),
+    ...withReadinessPending(workflow),
     ...(runBlocker != null ? { runBlocker } : {}),
     operatorManaged: isOperatorManaged(workflow),
     createTime: workflow.metadata.creationTimestamp,

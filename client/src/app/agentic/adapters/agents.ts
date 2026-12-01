@@ -25,6 +25,7 @@ import {
   toEntityRef,
   toReadiness,
   toUpdateTime,
+  withReadinessPending,
 } from "./common";
 
 /**
@@ -105,6 +106,7 @@ export const toAgent = (
     capabilities: spec.capabilities ?? [],
     parameters: (spec.params ?? []).map(toParameter),
     ...(readiness != null ? { readiness } : {}),
+    ...withReadinessPending(resource),
     operatorManaged: isOperatorManaged(resource),
     createTime: resource.metadata.creationTimestamp,
     updateTime: toUpdateTime(resource.metadata),

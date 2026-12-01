@@ -304,17 +304,20 @@ export const useCollectionEditBlockedReason = () => {
 };
 
 /**
- * Why the skill collection cannot be deleted yet, or `undefined` when it can:
- * agents still use it, those the Agents list leaves out too, or use a skill it
- * generates from its image (deleted with it). The Hub does not check
- * references on delete, so this is the only guard. `agentUses` is undefined
- * while the unfiltered Agents read has not succeeded.
+ * Why a collection cannot be deleted, or undefined when nothing stops it:
+ * agents still use it, those the Agents list leaves out too, or an image
+ * collection's skills (the cards it generates, deleted with it) are used by
+ * an Agent or named by another collection, which the controller then reads
+ * not Ready. The Hub does not check references on delete, so this is the
+ * only guard. `agentUses` is undefined while the unfiltered Agents read has
+ * not succeeded, and `collections` while the collections read has not.
  */
 export const useCollectionDeleteBlockedReason = () => {
   const { t } = useTranslation();
   return (
     collection: SkillCollection,
-    agentUses: AgentSkillUse[] | undefined
+    agentUses: AgentSkillUse[] | undefined,
+    collections: readonly SkillCollection[] | undefined
   ): string | undefined => {
     if (agentUses == null) {
       return t("agentic.common.usageUnchecked");
@@ -340,19 +343,49 @@ export const useCollectionDeleteBlockedReason = () => {
       });
     }
     // An image collection's skills are the cards it generates.
-    const generated = new Set(
-      collection.image != null ? collection.skills.map(({ id }) => id) : []
-    );
-    const usingGenerated = agentUses
-      .filter((agent) => agent.skillIds.some((id) => generated.has(id)))
+    if (collection.image == null) return undefined;
+    if (collections == null) {
+      return t("agentic.common.usageUnchecked");
+    }
+    const generated = new Set(collection.skills.map(({ id }) => id));
+    const usesGenerated = (skills: readonly EntityId[]) =>
+      skills.some((id) => generated.has(id));
+    const byName = (a: string, b: string) => a.localeCompare(b);
+    const agentNames = agentUses
+      .filter((agent) => usesGenerated(agent.skillIds))
       .map(({ name }) => name)
-      .sort((a, b) => a.localeCompare(b));
-    return usingGenerated.length > 0
-      ? t("agentic.skillCollection.deleteBlockedGenerated", {
-          count: usingGenerated.length,
-          names: usingGenerated,
-        })
-      : undefined;
+      .sort(byName);
+    const collectionNames = collections
+      .filter(
+        (other) =>
+          other.id !== collection.id &&
+          usesGenerated(other.skills.map(({ id }) => id))
+      )
+      .map(({ name }) => name)
+      .sort(byName);
+    if (agentNames.length > 0 && collectionNames.length > 0) {
+      return t(
+        "agentic.skillCollection.deleteBlockedGeneratedAlsoCollections",
+        {
+          count: collectionNames.length,
+          agents: agentNames,
+          collections: collectionNames,
+        }
+      );
+    }
+    if (agentNames.length > 0) {
+      return t("agentic.skillCollection.deleteBlockedGenerated", {
+        count: agentNames.length,
+        names: agentNames,
+      });
+    }
+    if (collectionNames.length > 0) {
+      return t("agentic.skillCollection.deleteBlockedGeneratedCollections", {
+        count: collectionNames.length,
+        names: collectionNames,
+      });
+    }
+    return undefined;
   };
 };
 

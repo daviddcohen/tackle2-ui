@@ -256,25 +256,35 @@ describe("useSkillDeleteBlockedReason", () => {
 describe("useCollectionDeleteBlockedReason", () => {
   it("counts the listed agents that use the collection", () => {
     expect(
-      getCollectionDeleteBlockedReason(collection("1", []), [
-        use("a1", { collectionIds: ["1"], isListed: true }),
-        use("a2", { collectionIds: ["1", "2"], isListed: true }),
-        use("a3", { collectionIds: ["2"], isListed: true }),
-      ])
+      getCollectionDeleteBlockedReason(
+        collection("1", []),
+        [
+          use("a1", { collectionIds: ["1"], isListed: true }),
+          use("a2", { collectionIds: ["1", "2"], isListed: true }),
+          use("a3", { collectionIds: ["2"], isListed: true }),
+        ],
+        []
+      )
     ).toBe("Used by 2 agents. Remove it from those agents before deleting it.");
     expect(
-      getCollectionDeleteBlockedReason(collection("3", []), [
-        use("a1", { collectionIds: ["1"], isListed: true }),
-      ])
+      getCollectionDeleteBlockedReason(
+        collection("3", []),
+        [use("a1", { collectionIds: ["1"], isListed: true })],
+        []
+      )
     ).toBe(undefined);
   });
 
   it("names the agents the Agents list leaves out that use the collection", () => {
     expect(
-      getCollectionDeleteBlockedReason(collection("1", []), [
-        use("gitops-agent", { collectionIds: ["1"] }),
-        use("a3", { collectionIds: ["2"], isListed: true }),
-      ])
+      getCollectionDeleteBlockedReason(
+        collection("1", []),
+        [
+          use("gitops-agent", { collectionIds: ["1"] }),
+          use("a3", { collectionIds: ["2"], isListed: true }),
+        ],
+        []
+      )
     ).toBe(
       "Used by gitops-agent, an agent created outside the Hub that the Agents list does not show. Remove the collection from it before deleting it."
     );
@@ -284,10 +294,14 @@ describe("useCollectionDeleteBlockedReason", () => {
     // The Usage column counts the listed agent only: the reason names the
     // other, so the two do not disagree without a word.
     expect(
-      getCollectionDeleteBlockedReason(collection("1", []), [
-        use("a1", { collectionIds: ["1"], isListed: true }),
-        use("gitops-agent", { collectionIds: ["1"] }),
-      ])
+      getCollectionDeleteBlockedReason(
+        collection("1", []),
+        [
+          use("a1", { collectionIds: ["1"], isListed: true }),
+          use("gitops-agent", { collectionIds: ["1"] }),
+        ],
+        []
+      )
     ).toBe(
       "Used by 1 agent and by gitops-agent, created outside the Hub, which the Agents list does not show. Remove the collection from them before deleting it."
     );
@@ -295,7 +309,7 @@ describe("useCollectionDeleteBlockedReason", () => {
 
   it("blocks while the agents are unknown", () => {
     expect(
-      getCollectionDeleteBlockedReason(collection("1", []), undefined)
+      getCollectionDeleteBlockedReason(collection("1", []), undefined, [])
     ).toBe("Usage could not be checked. Try again later.");
   });
 
@@ -305,20 +319,67 @@ describe("useCollectionDeleteBlockedReason", () => {
       image: "quay.io/konveyor/skills:latest",
     };
     expect(
-      getCollectionDeleteBlockedReason(bundle, [
-        use("migrator", { skillIds: ["bundle-plan"], isListed: true }),
-        use("gitops-agent", { skillIds: ["bundle-verify", "other"] }),
-        use("a3", { skillIds: ["other"], isListed: true }),
-      ])
+      getCollectionDeleteBlockedReason(
+        bundle,
+        [
+          use("migrator", { skillIds: ["bundle-plan"], isListed: true }),
+          use("gitops-agent", { skillIds: ["bundle-verify", "other"] }),
+          use("a3", { skillIds: ["other"], isListed: true }),
+        ],
+        [bundle]
+      )
     ).toBe(
-      "gitops-agent and migrator use skills this collection generates from its image, which are deleted with it. Remove them from those agents before deleting it."
+      "gitops-agent and migrator use skills this collection generates from its image, which are deleted with the collection. Remove those skills from those agents before deleting the collection."
     );
     // A list collection does not delete its skills.
     expect(
-      getCollectionDeleteBlockedReason(collection("list", ["bundle-plan"]), [
-        use("migrator", { skillIds: ["bundle-plan"], isListed: true }),
-      ])
+      getCollectionDeleteBlockedReason(
+        collection("list", ["bundle-plan"]),
+        [use("migrator", { skillIds: ["bundle-plan"], isListed: true })],
+        undefined
+      )
     ).toBe(undefined);
+  });
+
+  it("names the other collections that name a skill an image collection generates", () => {
+    // Deleting the image collection deletes its cards: a collection that
+    // names one turns not Ready, and so do the Agents that use it.
+    const bundle = {
+      ...collection("bundle", ["bundle-plan", "bundle-verify"]),
+      image: "quay.io/konveyor/skills:latest",
+    };
+    const team = {
+      ...collection("team", ["bundle-plan", "house-rules"]),
+      name: "Team skills",
+    };
+    const other = { ...collection("other", ["house-rules"]), name: "Other" };
+    expect(
+      getCollectionDeleteBlockedReason(bundle, [], [bundle, team, other])
+    ).toBe(
+      "The collection Team skills names skills this collection generates from its image, which are deleted with this collection. Remove those skills from that collection before deleting this one."
+    );
+    expect(
+      getCollectionDeleteBlockedReason(
+        bundle,
+        [use("migrator", { skillIds: ["bundle-verify"], isListed: true })],
+        [bundle, team, other]
+      )
+    ).toBe(
+      "migrator and the collection Team skills use skills this collection generates from its image, which are deleted with this collection. Remove those skills from them before deleting this one."
+    );
+    expect(getCollectionDeleteBlockedReason(bundle, [], [bundle, other])).toBe(
+      undefined
+    );
+  });
+
+  it("blocks an image collection's delete while the collections are unknown", () => {
+    const bundle = {
+      ...collection("bundle", ["bundle-plan"]),
+      image: "quay.io/konveyor/skills:latest",
+    };
+    expect(getCollectionDeleteBlockedReason(bundle, [], undefined)).toBe(
+      "Usage could not be checked. Try again later."
+    );
   });
 });
 

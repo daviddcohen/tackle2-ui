@@ -1,4 +1,7 @@
+import { rest } from "msw";
+
 import { Agent, MigrationPlan, Skill, SkillCollection } from "@app/agentic";
+import type { AgentResource } from "@app/api/agentic/contract";
 import { AgenticFixtures, stubAgentic } from "@app/test-config/agentic-stubs";
 import { act, renderHook, waitFor } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
@@ -183,4 +186,52 @@ describe("readiness polling", () => {
       expect(hub.reads).toBe(readsWhenReady);
     }
   );
+
+  it("reads an agent again after an edit until the controller reports on it", async () => {
+    // The read after the save beats the controller: its Ready condition
+    // still describes generation 1, so it says nothing yet. The controller
+    // then finds the new Model missing.
+    let reads = 0;
+    const edited = (observed: boolean): AgentResource => ({
+      metadata: { name: "agent", uid: "a1", generation: 2 },
+      spec: { image: "quay.io/konveyor/agent-java:latest", gateways: [] },
+      status: {
+        conditions: [
+          observed
+            ? {
+                type: "Ready",
+                status: "False",
+                reason: "DependenciesNotReady",
+                message: 'Gateway "missing" not found',
+                observedGeneration: 2,
+              }
+            : {
+                type: "Ready",
+                status: "True",
+                reason: "Ready",
+                message: "",
+                observedGeneration: 1,
+              },
+        ],
+      },
+    });
+    stubAgentic(server, { agents: [], skills: [], skillCollections: [] });
+    server.use(
+      rest.get("*/hub/agentic/agents/agent", (_req, res, ctx) => {
+        reads += 1;
+        return res(ctx.json(edited(reads > 1)));
+      })
+    );
+    const { result } = renderHook(() => useFetchAgentById("agent").agent);
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(result.current?.readiness).toBeUndefined();
+
+    await advance(POLL_FAST_MS + 1000);
+    await waitFor(() =>
+      expect(result.current?.readiness).toEqual({
+        ready: false,
+        message: 'Gateway "missing" not found',
+      })
+    );
+  });
 });

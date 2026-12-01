@@ -1,3 +1,4 @@
+import { englishT } from "@app/test-config/english-i18n";
 import { render, screen } from "@app/test-config/test-utils";
 
 import { PlanBlockersAlert, planRunBlockerReason } from "./preflight-alerts";
@@ -46,6 +47,18 @@ describe("planRunBlockerReason", () => {
       )
     ).toBe(
       'agentic.execution.preflightReason.severalModels {"agent":"Migrator","models":"claude, gpt"}'
+    );
+  });
+
+  it("says removing the other models is an edit outside the Hub", () => {
+    // The agent form edits only the first model and keeps the others.
+    expect(
+      planRunBlockerReason(
+        { kind: "severalModels", agent, models: ["claude", "gpt"] },
+        englishT as unknown as Parameters<typeof planRunBlockerReason>[1]
+      )
+    ).toBe(
+      "Agent Migrator has several models (claude, gpt), and the run does not pick one. The agent form changes only the first model, so removing the others needs an edit of the Agent resource outside the Hub."
     );
   });
 

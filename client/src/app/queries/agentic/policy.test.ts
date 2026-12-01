@@ -9,6 +9,7 @@ import {
   POLL_AWAITING_DECISION_MS,
   POLL_FAST_MS,
   POLL_RUN_MS,
+  READINESS_PENDING_MS,
   isUsableId,
   migrationsPollInterval,
   planRunsPollInterval,
@@ -147,5 +148,34 @@ describe("readinessPollInterval", () => {
     ],
   ])("%s", (_name, items, expected) => {
     expect(readinessPollInterval(items)).toBe(expected);
+  });
+
+  describe("a spec the controller has not reported on yet", () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("is read again until the controller reports, for a bounded time", () => {
+      // Read just after an edit: the Ready condition is for generation 1.
+      const edited = [
+        { readiness: { ready: true } },
+        { readinessPending: "uid-1@2" },
+      ];
+      expect(readinessPollInterval(edited)).toBe(POLL_FAST_MS);
+      jest.advanceTimersByTime(READINESS_PENDING_MS - 1000);
+      expect(readinessPollInterval(edited)).toBe(POLL_FAST_MS);
+
+      // A controller that never reports does not keep it read forever.
+      jest.advanceTimersByTime(1000);
+      expect(readinessPollInterval(edited)).toBe(false);
+
+      // The next edit is waited for again.
+      expect(readinessPollInterval([{ readinessPending: "uid-1@3" }])).toBe(
+        POLL_FAST_MS
+      );
+    });
   });
 });

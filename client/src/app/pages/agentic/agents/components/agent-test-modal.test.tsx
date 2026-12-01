@@ -17,6 +17,7 @@ import {
 } from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
 import {
+  act,
   createMockNotifications,
   render,
   screen,
@@ -120,6 +121,9 @@ const pending = "pending";
 /** Answers the held applications read once the test is over. */
 let releaseApplications: () => void = () => undefined;
 afterEach(() => releaseApplications());
+/** Answers the held credentials read. */
+let releaseIdentities: () => void = () => undefined;
+afterEach(() => releaseIdentities());
 
 const serve = ({
   skillsResolver = skills,
@@ -130,6 +134,7 @@ const serve = ({
   sourceBranch,
   repository = true,
   credentials = "linked",
+  identitiesHeld = false,
 }: {
   skillsResolver?: AgenticFixtures["skills"] | typeof pending;
   collectionsResolver?: AgenticFixtures["skillCollections"];
@@ -146,10 +151,15 @@ const serve = ({
    * credentials not readable.
    */
   credentials?: "linked" | "none" | "default" | "unreadable";
+  /** Whether the Hub's credentials are read only once the test releases them. */
+  identitiesHeld?: boolean;
 } = {}) => {
   server.use(
-    rest.get(hub`/identities`, (_req, res, ctx) =>
-      credentials === "unreadable"
+    rest.get(hub`/identities`, async (_req, res, ctx) => {
+      if (identitiesHeld) {
+        await new Promise<void>((resolve) => (releaseIdentities = resolve));
+      }
+      return credentials === "unreadable"
         ? res(ctx.status(403))
         : res(
             ctx.json([
@@ -158,8 +168,8 @@ const serve = ({
                 ? [{ id: 8, name: "Pusher", kind: "source", default: true }]
                 : []),
             ])
-          )
-    ),
+          );
+    }),
     rest.get(hub`/applications`, async (_req, res, ctx) => {
       if (applications === "failing") return res(ctx.status(500));
       if (applications === pending) {
@@ -392,6 +402,14 @@ describe("AgentTestModal", () => {
       await userEvent.type(branchField(), "release..1");
       expect(branchField()).toHaveAccessibleDescription(
         /^Enter a valid Git branch name\./
+      );
+      expect(startButton()).toBeDisabled();
+
+      // A rule the message names: no part can be a lone "@".
+      await userEvent.clear(branchField());
+      await userEvent.type(branchField(), "release/@");
+      expect(branchField()).toHaveAccessibleDescription(
+        /No part between slashes can be "@"/
       );
       expect(startButton()).toBeDisabled();
     });
@@ -935,6 +953,24 @@ describe("AgentTestModal", () => {
         expect(requests).toHaveLength(0);
       }
     );
+
+    it("holds Start until the Hub's credentials are read", async () => {
+      // Started before then, a run of an application with no credential
+      // would fail at the harness's clone or write check.
+      serve({ credentials: "none", identitiesHeld: true });
+      renderModal({ agent: testRunner });
+      await fillRequired();
+      // Long enough for the form's own checks to settle.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+      expect(startButton()).toBeDisabled();
+      expect(blockReason()).toBeNull();
+
+      releaseIdentities();
+      expect(
+        await screen.findByText(/has no source credential to push with/)
+      ).toBeInTheDocument();
+      expect(startButton()).toBeDisabled();
+    });
 
     it("starts with a default source credential on the Hub", async () => {
       serve({ credentials: "default" });

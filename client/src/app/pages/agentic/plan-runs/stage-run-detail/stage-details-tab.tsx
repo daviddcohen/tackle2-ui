@@ -41,7 +41,10 @@ export interface StageDetailsTabProps {
   /** The status and duration the page shows for the selected application. */
   shown: ShownRun;
   attention: ReturnType<typeof useStageAttention>;
-  /** The live session's notice, while the page cannot approve the agent's requests. */
+  /**
+   * The live notices: a session the page cannot approve through, an agent's
+   * question it cannot answer, and another stage that asks for approval.
+   */
   liveNotice?: React.ReactNode;
   /** The decision alert's actions and its way into the Logs tab. */
   decision: Pick<
