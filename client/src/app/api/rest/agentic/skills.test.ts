@@ -152,6 +152,40 @@ describe("Skills on the Hub", () => {
     });
   });
 
+  it("adds SKILL.md frontmatter to inline content without one, named after the card", async () => {
+    const requests = serveHub(routes);
+    await createSkill({
+      name: "Spring Boot 3",
+      description: "",
+      sourceType: "inline",
+      content: "# Steps",
+    });
+    await updateSkill({
+      id: "plan",
+      name: "Plan",
+      description: "Plans the migration.",
+      sourceType: "inline",
+      content: "# Plan",
+    });
+    const [post, put] = requests.filter(({ method }) => method !== "GET");
+    // The controller refuses inline content without it: the card would
+    // never be Ready. Without a description, the name describes it.
+    expect(post.body).toMatchObject({
+      metadata: { name: "spring-boot-3" },
+      spec: {
+        inline:
+          '---\nname: "spring-boot-3"\ndescription: "Spring Boot 3"\n---\n\n# Steps',
+      },
+    });
+    expect(put.body).toMatchObject({
+      metadata: { name: "plan" },
+      spec: {
+        inline:
+          '---\nname: "plan"\ndescription: "Plans the migration."\n---\n\n# Plan',
+      },
+    });
+  });
+
   it("refuses Hub-scope associations the Hub cannot store, before any write", async () => {
     withCapabilities({ hubScopeSkills: false });
     const requests = serveHub(routes);

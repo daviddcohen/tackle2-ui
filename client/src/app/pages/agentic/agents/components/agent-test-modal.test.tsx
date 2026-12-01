@@ -303,10 +303,12 @@ describe("AgentTestModal", () => {
     await waitFor(() =>
       expect(notifications.pushNotification).toHaveBeenCalled()
     );
-    // No added skills: the field is left out of the request.
+    // No added skills: the field is left out of the request. The model is
+    // the agent's own: an agent with several runs only on the one named.
     expect(requests).toEqual([
       {
         agentId: "2",
+        modelId: "1",
         applicationId: 1,
         task: "Run the unit tests",
         targetBranch: freshBranch,
@@ -459,6 +461,7 @@ describe("AgentTestModal", () => {
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0]).toEqual({
       agentId: "2",
+      modelId: "1",
       applicationId: 1,
       task: "Run the unit tests",
       targetBranch: freshBranch,
@@ -546,6 +549,7 @@ describe("AgentTestModal", () => {
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests[0]).toEqual({
       agentId: "4",
+      modelId: "1",
       applicationId: 1,
       task: "Run the unit tests",
       targetBranch: freshBranch,
@@ -608,6 +612,7 @@ describe("AgentTestModal", () => {
       expect(requests).toEqual([
         {
           agentId: "4",
+          modelId: "1",
           applicationId: 1,
           task: "Run the unit tests",
           targetBranch: freshBranch,
@@ -675,6 +680,7 @@ describe("AgentTestModal", () => {
       await waitFor(() => expect(requests).toHaveLength(1));
       expect(requests[0]).toMatchObject({
         agentId: "4",
+        modelId: "1",
         addedSkills: [{ id: "4" }],
       });
     });
@@ -703,6 +709,7 @@ describe("AgentTestModal", () => {
       await waitFor(() => expect(requests).toHaveLength(1));
       expect(requests[0]).toMatchObject({
         agentId: "4",
+        modelId: "1",
         addedSkills: [{ id: "1" }],
       });
     });
@@ -737,6 +744,7 @@ describe("AgentTestModal", () => {
       await waitFor(() => expect(requests).toHaveLength(1));
       expect(requests[0]).toEqual({
         agentId: "4",
+        modelId: "1",
         applicationId: 1,
         task: "Run the unit tests",
         targetBranch: freshBranch,
@@ -867,6 +875,40 @@ describe("AgentTestModal", () => {
         targetBranch: freshBranch,
       });
       expect(noModelAlert()).toBeNull();
+    });
+  });
+
+  describe("an agent that is not ready", () => {
+    const reason = 'Gateway "aws-bedrock" is not Ready';
+    const notReady = makeAgent("4", "Test Runner", {
+      readiness: { ready: false, message: reason },
+    });
+
+    it("cannot start, and says why with the controller's reason", async () => {
+      const requests = serve();
+      renderModal({ agent: notReady });
+      expect(
+        screen.getByRole("heading", { name: /Test Runner is not ready/ })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "A test run would wait without starting until the agent is ready."
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByText(reason)).toBeInTheDocument();
+      await fillRequired();
+      expect(startButton()).toBeDisabled();
+      expect(requests).toHaveLength(0);
+    });
+
+    it("starts once the agent is ready", async () => {
+      serve();
+      renderModal({ agent: { ...notReady, readiness: { ready: true } } });
+      await fillRequired();
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      expect(
+        screen.queryByRole("heading", { name: /Test Runner is not ready/ })
+      ).toBeNull();
     });
   });
 });

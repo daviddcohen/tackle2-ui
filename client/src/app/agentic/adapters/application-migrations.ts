@@ -39,7 +39,8 @@ export type PreflightBlock =
   | { kind: "notConfigured" }
   | { kind: "inProgress" }
   | { kind: "noRepository" }
-  | { kind: "noModel"; agent: string };
+  | { kind: "noModel"; agent: string }
+  | { kind: "notReady"; message?: string };
 
 /** The words for a block: the REST layer passes translated ones. */
 export type PreflightReasons = (block: PreflightBlock) => string;
@@ -164,14 +165,14 @@ const composeOne = (
       defaultPath?.workflow != null
         ? workflows?.get(defaultPath.workflow)
         : undefined;
-    const noModel =
-      agents != null && workflow != null
-        ? toPlanRunBlocker(workflow, agents)
+    const blocker =
+      workflow != null
+        ? toPlanRunBlocker(workflow, agents ?? new Map())
         : undefined;
-    if (noModel != null) {
-      return reasons({ kind: "noModel", agent: noModel.agent.name });
+    if (blocker?.kind === "noModel") {
+      return reasons({ kind: "noModel", agent: blocker.agent.name });
     }
-    return undefined;
+    return blocker != null ? reasons(blocker) : undefined;
   })();
   const preflight: ApplicationPreflightStatus =
     block != null ? "blocked" : "ready";

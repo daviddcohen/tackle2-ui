@@ -86,3 +86,25 @@ describe("AgentDetailsTab persona prompt", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("AgentDetailsTab readiness", () => {
+  it("says the agent is not ready, with the controller's reason", () => {
+    const reason = 'SkillCard "custom-skill" is not Ready';
+    renderTab({
+      ...agentWithPrompt(1),
+      readiness: { ready: false, message: reason },
+    });
+    expect(
+      screen.getByRole("heading", { name: /This agent is not ready/ })
+    ).toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
+  });
+
+  it("has no readiness alert for a ready agent, or before the Hub reports it", () => {
+    renderTab({ ...agentWithPrompt(1), readiness: { ready: true } });
+    renderTab(agentWithPrompt(1));
+    expect(
+      screen.queryByRole("heading", { name: /This agent is not ready/ })
+    ).toBeNull();
+  });
+});

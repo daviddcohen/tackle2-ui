@@ -3,7 +3,6 @@
  * `/hub/agentic/workflows`).
  */
 import type * as Crd from "@app/api/agentic/contract";
-import { READY_CONDITION } from "@app/api/agentic/contract";
 import type {
   MigrationPathResource,
   ProposedWorkflow,
@@ -31,6 +30,7 @@ import {
   toDisplayName,
   toEntityId,
   toEntityRef,
+  toReadiness,
   toResourceName,
   toUpdateTime,
 } from "./common";
@@ -101,19 +101,10 @@ const toExcludedSkills = (
     : undefined;
 };
 
-/** The workflow's Ready condition; undefined until the controller set it. */
+/** The workflow's Ready condition (`toReadiness`). */
 export const toPlanReadiness = (
-  workflow: Pick<Crd.AgentWorkflow, "status">
-): PlanReadiness | undefined => {
-  const ready = workflow.status?.conditions?.find(
-    ({ type }) => type === READY_CONDITION
-  );
-  if (ready == null) return undefined;
-  const message = ready.message?.trim();
-  return ready.status === "True"
-    ? { ready: true }
-    : { ready: false, ...(message ? { message } : {}) };
-};
+  workflow: Pick<Crd.AgentWorkflow, "metadata" | "status">
+): PlanReadiness | undefined => toReadiness(workflow);
 
 /** The migration paths whose target profile uses the workflow `id`. */
 const pathsOf = (
@@ -153,7 +144,8 @@ const toRunCount = (id: string, runs: readonly ProposedWorkflowRun[]) =>
 /**
  * The first stage Agent of `workflow` that declares no Gateway: a run that
  * sets no Model of its own fails on that stage. A stage whose Agent is
- * not in `agents` (by name) is not checked.
+ * not in `agents` (by name) is not checked. Else the workflow when the Hub
+ * reports it not Ready: a run of it waits and never starts.
  */
 export const toPlanRunBlocker = (
   workflow: Crd.AgentWorkflow | ProposedWorkflow,
@@ -171,7 +163,13 @@ export const toPlanRunBlocker = (
       };
     }
   }
-  return undefined;
+  const readiness = toPlanReadiness(workflow);
+  return readiness?.ready === false
+    ? {
+        kind: "notReady",
+        ...(readiness.message != null ? { message: readiness.message } : {}),
+      }
+    : undefined;
 };
 
 /**
@@ -185,7 +183,8 @@ export const toPlanRunBlocker = (
  * (the migration paths), `runCount` (the runs) and the display names of
  * stage agents and excluded skills. `excludedSkills` is the union of the
  * stages' proposed `skills.exclude`; `readiness` the Ready condition;
- * `runBlocker` the first stage Agent without a Model (from the Agents).
+ * `runBlocker` the first stage Agent without a Model (from the Agents),
+ * else a workflow that is not Ready.
  */
 export const toMigrationPlan = (
   workflow: Crd.AgentWorkflow | ProposedWorkflow,
@@ -197,8 +196,7 @@ export const toMigrationPlan = (
   const paths = migrationPaths != null ? pathsOf(id, migrationPaths) : [];
   const excludedSkills = toExcludedSkills(stages, skillNames);
   const readiness = toPlanReadiness(workflow);
-  const runBlocker =
-    agents != null ? toPlanRunBlocker(workflow, agents) : undefined;
+  const runBlocker = toPlanRunBlocker(workflow, agents ?? new Map());
   return {
     id,
     name: toDisplayName(workflow.metadata, spec),

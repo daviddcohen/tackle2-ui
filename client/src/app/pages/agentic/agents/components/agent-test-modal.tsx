@@ -8,6 +8,7 @@ import { array, object, string } from "yup";
 import {
   Alert,
   Button,
+  Content,
   Form,
   FormHelperText,
   HelperText,
@@ -206,6 +207,8 @@ const AgentTestModalContent: React.FC<{
     (!hasModels || models.some((model) => model.isOrganizationDefault));
   const hasNoModel =
     agent != null && agentHasNoModel(agent) && !mayUseDefaultModel;
+  // A run of an Agent the Hub reports not Ready waits without starting.
+  const isNotReady = agent?.readiness?.ready === false;
   // The fix the no-model alert offers: Edit only where the Agents list and
   // the agent page offer it (the agents write scope, and not an Agent the
   // operator manages); otherwise who can give the test run a model.
@@ -301,12 +304,22 @@ const AgentTestModalContent: React.FC<{
   );
 
   const submit = (values: FormValues) => {
-    if (agent == null || hasNoModel || branchCheck.error != null) return;
+    if (
+      agent == null ||
+      hasNoModel ||
+      isNotReady ||
+      branchCheck.error != null
+    ) {
+      return;
+    }
     const added = hasAddedSkills
       ? values.addedSkillIds.filter(isSelectable)
       : [];
     startRun.mutate({
       agentId: agent.id,
+      // The model the dialog runs on: an Agent with several Models runs
+      // only on the one named. Without one the default applies.
+      ...(!agentHasNoModel(agent) && { modelId: agent.model.id }),
       applicationId: Number(values.applicationId),
       task: values.task.trim(),
       targetBranch: values.targetBranch.trim(),
@@ -415,6 +428,23 @@ const AgentTestModalContent: React.FC<{
               title={t("agentic.agent.testNoModel", { agent: agent.name })}
             >
               {noModelHelp}
+            </Alert>
+          )}
+          {!hasNoModel && isNotReady && (
+            <Alert
+              isInline
+              variant="warning"
+              component="h2"
+              title={t("agentic.agent.testNotReady", { agent: agent.name })}
+            >
+              <Content>
+                <Content component="p">
+                  {t("agentic.agent.testNotReadyHelp")}
+                </Content>
+                {agent.readiness?.message != null && (
+                  <Content component="p">{agent.readiness.message}</Content>
+                )}
+              </Content>
             </Alert>
           )}
           <HookFormPFGroupController
@@ -546,6 +576,7 @@ const AgentTestModalContent: React.FC<{
           isDisabled={
             agent == null ||
             hasNoModel ||
+            isNotReady ||
             !isValid ||
             branchCheck.error != null ||
             branchCheck.isPending ||

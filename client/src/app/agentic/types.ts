@@ -92,6 +92,13 @@ export interface Skill {
   loadPolicy?: SkillLoadPolicy;
   associations?: SkillAssociation[];
   /**
+   * Server-derived: the card's Ready condition, with the controller's
+   * message when not ready ("inline content is not a valid skill: ..."); an
+   * image skill whose image cannot be found (Resolvable False) reads not
+   * ready too. Absent until the controller reports it for the current spec.
+   */
+  readiness?: Readiness;
+  /**
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
    * agentic-controller-defaults`): it reverts edits and recreates deletes, so
@@ -238,6 +245,13 @@ export interface Agent {
   capabilities: string[];
   parameters: AgentParameter[];
   /**
+   * Server-derived: the Agent's Ready condition (its Model, skills and
+   * skill collections are Ready), with the controller's message when not
+   * ("SkillCard \"x\" is not Ready"). Absent until the controller reports
+   * it for the current spec.
+   */
+  readiness?: Readiness;
+  /**
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
    * agentic-controller-defaults`): it reverts edits and recreates deletes, so
@@ -268,8 +282,8 @@ export interface AgentTestRunRequest {
   /**
    * The Model (controller Gateway) to run on: AgentRun `spec.gateway`. The
    * controller defaults it only when the Agent declares exactly one Gateway;
-   * otherwise a run without it fails validation. Not collected by the UI yet
-   * (the mock ignores it).
+   * otherwise a run without it fails validation. The Test agent dialog sends
+   * the Agent's own Model, when it has one (the mock ignores it).
    */
   modelId?: EntityId;
   /**
@@ -318,6 +332,11 @@ export interface AgentTestRun {
   targetBranch?: string;
   /** Why the run failed (`runFailureReason`); only for a failed run that says. */
   failureReason?: string;
+  /**
+   * Why the run has not started (`waitingReason`), such as its Agent not
+   * being Ready; only while it is Pending and has no Sandbox yet.
+   */
+  waitingReason?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -519,8 +538,10 @@ export interface MigrationPlan {
   readiness?: PlanReadiness;
   /**
    * A stage Agent that declares no Model (controller Gateway): a run of the
-   * plan that sets no Model of its own fails on that stage. Absent when
-   * every stage Agent has one, or when the Agents cannot be read.
+   * plan that sets no Model of its own fails on that stage. Else the plan
+   * not Ready (`readiness`): a run waits without starting. Absent when
+   * neither holds, or when the Agents cannot be read and the plan's Ready
+   * condition is not reported.
    */
   runBlocker?: PlanRunBlocker;
   /**
@@ -536,13 +557,22 @@ export interface MigrationPlan {
   updateTime?: string;
 }
 
-export interface PlanReadiness {
+/** A Hub object's Ready condition: not ready with the controller's message. */
+export interface Readiness {
   ready: boolean;
   message?: string;
 }
 
-/** What stops a run of a plan that sets no Model (`MigrationPlan.runBlocker`). */
-export type PlanRunBlocker = { kind: "noModel"; agent: EntityRef };
+export type PlanReadiness = Readiness;
+
+/**
+ * What stops a run of a plan (`MigrationPlan.runBlocker`): a stage Agent
+ * without a Model when the run sets none, or the plan not Ready (a run
+ * would wait without starting), with the controller's message.
+ */
+export type PlanRunBlocker =
+  | { kind: "noModel"; agent: EntityRef }
+  | { kind: "notReady"; message?: string };
 
 export interface MigrationPlanRequest {
   name: string;
@@ -768,6 +798,12 @@ export interface PlanRun {
   targetBranch: string;
   startedAt: string;
   completedAt?: string;
+  /**
+   * Why the run has not started (`waitingReason` of its first application
+   * run that gives one), such as its migration plan not being Ready; only
+   * while it is Pending.
+   */
+  waitingReason?: string;
   stageRuns: StageRun[];
   /**
    * Snapshot at start, computed by the server's skill resolver: what each

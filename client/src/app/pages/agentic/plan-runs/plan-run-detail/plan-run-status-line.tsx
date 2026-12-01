@@ -8,7 +8,8 @@ import { RunStatusLine } from "../components/run-page-layout";
 
 /**
  * Where the run is: a pending run waits for its
- * first stage, a succeeded one says when it started and completed, any
+ * first stage (or says why it has not started, such as its plan not being
+ * Ready), a succeeded one says when it started and completed, any
  * other names its current stage and its start. A pending run's `startedAt`
  * is not a start (`docs/agentic-handoff.md` section 8), so it is not shown.
  */
@@ -23,9 +24,13 @@ export const PlanRunStatusLine: React.FC<{
     const first = getOrderedStageRuns(planRun)[0];
     return (
       <RunStatusLine status={planRun.status} focusRef={focusRef}>
-        {first != null
-          ? t("agentic.planRun.waitingToStart", { stage: first.name })
-          : undefined}
+        {planRun.waitingReason != null
+          ? t("agentic.common.waitingToStartReason", {
+              reason: planRun.waitingReason,
+            })
+          : first != null
+            ? t("agentic.planRun.waitingToStart", { stage: first.name })
+            : undefined}
       </RunStatusLine>
     );
   }

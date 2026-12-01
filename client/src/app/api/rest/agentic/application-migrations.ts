@@ -73,6 +73,12 @@ const preflightReasons =
         return t("agentic.execution.preflightReason.noModel", {
           agent: block.agent,
         });
+      case "notReady":
+        return block.message != null
+          ? t("agentic.execution.preflightReason.notReady", {
+              reason: block.message,
+            })
+          : t("agentic.execution.preflightReason.notReadyNoReason");
     }
   };
 
@@ -183,7 +189,7 @@ const refuseWithoutModel = async (
     const workflow = workflows.find(({ metadata }) => metadata.name === planId);
     const blocker =
       workflow != null ? toPlanRunBlocker(workflow, agentsByName) : undefined;
-    if (blocker != null) {
+    if (blocker?.kind === "noModel") {
       throw new StartRefusedError(
         { kind: "noModel", planId, agent: blocker.agent },
         t("agentic.execution.preflightReason.noModel", {

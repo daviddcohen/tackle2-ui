@@ -42,7 +42,8 @@ interface Issue {
  * The plan's one configuration alert: shown only when
  * a check is an issue. The title names the problem; for agents with no
  * model and for unverified models the body lists each affected stage with
- * its agent (and model). Several issues share one alert.
+ * its agent (and model), and for a plan the Hub reports not Ready it gives
+ * the controller's reason. Several issues share one alert.
  */
 export const PlanConfigurationAlert: React.FC<PlanConfigurationAlertProps> = ({
   plan,
@@ -129,6 +130,22 @@ export const PlanConfigurationAlert: React.FC<PlanConfigurationAlertProps> = ({
               </Content>
             ))}
           </Content>
+        </Content>
+      ),
+    });
+  }
+
+  if (issueIds.includes("ready")) {
+    // The controller's reason names the stage and the Agent that is not Ready.
+    issues.push({
+      id: "ready",
+      title: t("agentic.plan.notReadyTitle"),
+      body: (
+        <Content>
+          <Content component="p">{t("agentic.plan.notReadyBody")}</Content>
+          {plan.readiness?.message != null && (
+            <Content component="p">{plan.readiness.message}</Content>
+          )}
         </Content>
       ),
     });

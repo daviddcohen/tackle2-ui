@@ -28,6 +28,7 @@ import type {
 } from "@app/api/agentic/proposed";
 
 import type { StageAgentRun } from "../observability";
+import { waitingReason } from "../run-outcome";
 import {
   ApplicationMigrationCommit,
   EntityId,
@@ -371,6 +372,10 @@ export const toPlanRun = (
   const completedAt = isTerminalPhase(status)
     ? latest(batch.map((run) => run.status?.completionTime))
     : undefined;
+  const waiting =
+    status === "Pending"
+      ? batch.map((run) => waitingReason(run.status)).find((r) => r != null)
+      : undefined;
   return {
     id,
     name:
@@ -387,6 +392,7 @@ export const toPlanRun = (
         )
       ) ?? "",
     ...(completedAt != null ? { completedAt } : {}),
+    ...(waiting != null ? { waitingReason: waiting } : {}),
     stageRuns: batchStages(batch, workflows).map((stage, index) =>
       toStageRun(
         stage,

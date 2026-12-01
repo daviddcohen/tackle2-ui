@@ -504,10 +504,14 @@ const TestRunsSection: React.FC<{
                         </Td>
                       )}
                       <Td
-                        modifier="nowrap"
+                        modifier={run.waitingReason == null ? "nowrap" : "wrap"}
                         {...getTdProps({ columnKey: "status" })}
                       >
-                        <RunStatus status={run.phase} />
+                        {/* A run that has not started says why it waits. */}
+                        <RunStatus
+                          status={run.phase}
+                          supportingText={run.waitingReason}
+                        />
                       </Td>
                       <Td
                         modifier="nowrap"

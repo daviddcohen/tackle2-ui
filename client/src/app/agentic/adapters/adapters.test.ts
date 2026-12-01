@@ -379,6 +379,7 @@ describe("Agent", () => {
           defaultValue: undefined,
         },
       ],
+      readiness: { ready: true },
       operatorManaged: false,
       createTime: created,
       updateTime: undefined,

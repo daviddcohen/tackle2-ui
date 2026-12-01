@@ -10,8 +10,8 @@
  * (`description`, `capabilities`, the credential as `identity`, the
  * Provider reference) in the spec, `operatorManaged` as the operator's
  * label, `createTime` as `creationTimestamp` and `updateTime` as a
- * `managedFields` entry. A Model's `verificationStatus` is its Ready
- * condition.
+ * `managedFields` entry. A Model's `verificationStatus` and a Skill's and an
+ * Agent's `readiness` are their Ready condition.
  */
 import {
   type AgentResource,
@@ -20,6 +20,7 @@ import {
   MANAGED_LABEL,
   OPERATOR_DEFAULTS_MANAGER,
   type ObjectMeta,
+  READY_CONDITION,
   type SkillCard,
   type SkillCardSpec,
 } from "@app/api/agentic/contract";
@@ -40,6 +41,7 @@ import {
   ModelRequest,
   Provider,
   ProviderRequest,
+  Readiness,
   Skill,
   SkillCollection,
   SkillCollectionRequest,
@@ -118,6 +120,25 @@ const sourceSpec = (skill: SkillRequest): SkillCardSpec => {
   }
 };
 
+/** `readiness` as a status with the Ready condition; nothing when absent. */
+const readyStatus = (
+  readiness: Readiness | undefined
+): { status?: { conditions: Condition[] } } =>
+  readiness != null
+    ? {
+        status: {
+          conditions: [
+            {
+              type: READY_CONDITION,
+              status: readiness.ready ? "True" : "False",
+              reason: readiness.ready ? "Ready" : "NotReady",
+              ...(readiness.message ? { message: readiness.message } : {}),
+            },
+          ],
+        },
+      }
+    : {};
+
 /**
  * Skill -> SkillCard. Associations are not on the card: the `agent` scope is
  * Agents' `spec.skillCards` and the Hub scopes are `fromSkillAttachments`.
@@ -136,6 +157,7 @@ export const fromSkill = (skill: Skill): SkillCard => ({
         : undefined,
     ...sourceSpec(skill),
   },
+  ...readyStatus(skill.readiness),
 });
 
 /** The Hub-scope associations of Skills, as the attachments list holds them. */
@@ -342,6 +364,7 @@ export const fromAgent = (
             : undefined,
       })),
     },
+    ...readyStatus(agent.readiness),
   };
 };
 

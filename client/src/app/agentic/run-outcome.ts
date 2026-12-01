@@ -137,3 +137,28 @@ export function runFailureReason(
   const text = reason?.trim();
   return text ? text : undefined;
 }
+
+/**
+ * Why a run the controller has not started waits: its explanatory
+ * condition's message while the run is Pending (the CRDs default the phase
+ * to Pending) and has neither a start time nor a Sandbox. An AgentRun whose
+ * Agent is not Ready waits with Succeeded=Unknown (AgentNotReady;
+ * GatewayNotFound and SandboxCreationFailed likewise), an AgentWorkflowRun
+ * whose AgentWorkflow is not Ready with Ready=False (WorkflowNotReady);
+ * either starts by itself once the cause is fixed. Undefined once the run
+ * has started (a created Sandbox waiting for its pod is a normal start), and
+ * when nothing explains the wait.
+ */
+export function waitingReason(status?: {
+  phase?: string;
+  startTime?: string;
+  sandboxName?: string;
+  conditions?: Condition[];
+}): string | undefined {
+  if (status?.phase && status.phase !== "Pending") return undefined;
+  if (status?.startTime || status?.sandboxName) return undefined;
+  const text = explanatoryMessage(
+    explanatoryCondition(status?.conditions)
+  )?.trim();
+  return text ? text : undefined;
+}

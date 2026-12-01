@@ -34,7 +34,7 @@ import {
   AgentRunUsage,
   StageAgentRun,
 } from "../observability";
-import { runFailureReason } from "../run-outcome";
+import { runFailureReason, waitingReason } from "../run-outcome";
 import {
   AgentTestRun,
   AgentTestRunRequest,
@@ -240,6 +240,7 @@ export const toAgentTestRun = (
   );
   const { targetBranch } = runHubCoordinates(run.spec.env);
   const failureReason = runFailureReason(run);
+  const waiting = waitingReason(run.status);
   return {
     id,
     name: run.status?.displayName?.trim() || id,
@@ -251,6 +252,7 @@ export const toAgentTestRun = (
     ...(addedSkills != null && addedSkills.length > 0 ? { addedSkills } : {}),
     ...(targetBranch ? { targetBranch } : {}),
     ...(failureReason != null ? { failureReason } : {}),
+    ...(waiting != null ? { waitingReason: waiting } : {}),
   };
 };
 
