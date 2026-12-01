@@ -641,6 +641,33 @@ describe("useAcpSessions, several agent runs", () => {
     });
   });
 
+  it("lists every request the page can approve across the sessions, oldest first", async () => {
+    mintNonces();
+    const { result } = renderSessions([APP_1, APP_2]);
+    const first = await socketOf(APP_1);
+    const second = await socketOf(APP_2);
+
+    await receive(second, permissionRequest("kperm-1", "shell · mvn verify"));
+    await receive(first, permissionRequest("kperm-1", "shell · rm -rf"));
+    await receive(second, permissionRequest("kperm-2", "shell · git push"));
+    expect(
+      result.current.requests.map(({ agentRun, id }) => [agentRun, id])
+    ).toEqual([
+      [APP_2, "kperm-1"],
+      [APP_1, "kperm-1"],
+      [APP_2, "kperm-2"],
+    ]);
+
+    // A request the page answers leaves the list; the others keep their order.
+    await act(async () => {
+      result.current.approve(liveRequestKey(APP_1, "kperm-1"));
+    });
+    expect(result.current.requests.map(({ key }) => key)).toEqual([
+      liveRequestKey(APP_2, "kperm-1"),
+      liveRequestKey(APP_2, "kperm-2"),
+    ]);
+  });
+
   it("closes a request in its own session only when another session's has the same id", async () => {
     mintNonces();
     const { result, closures } = renderSessions([APP_1, APP_2]);

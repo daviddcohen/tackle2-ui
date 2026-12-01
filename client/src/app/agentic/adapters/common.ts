@@ -96,13 +96,14 @@ export const toUpdateTime = (metadata: ObjectMeta): string | undefined =>
 /**
  * A resource's Ready condition (or the condition `type`). Undefined until
  * the controller set it, while it is Unknown, and while it was set for an
- * older spec (`observedGeneration` below `metadata.generation`, right after
- * an edit): it says nothing about the current one yet.
+ * older spec (its `observedGeneration`, or the status's when it has none,
+ * below `metadata.generation`, right after an edit): it says nothing about
+ * the current one yet. `toReadinessPending` reads the same generations.
  */
 export const toReadiness = (
   resource: {
     metadata?: ObjectMeta;
-    status?: { conditions?: Condition[] };
+    status?: { conditions?: Condition[]; observedGeneration?: number };
   },
   type = READY_CONDITION
 ): Readiness | undefined => {
@@ -111,17 +112,50 @@ export const toReadiness = (
   );
   if (ready == null || ready.status === "Unknown") return undefined;
   const generation = resource.metadata?.generation;
-  if (
-    generation != null &&
-    ready.observedGeneration != null &&
-    ready.observedGeneration < generation
-  ) {
+  const observed =
+    ready.observedGeneration ?? resource.status?.observedGeneration;
+  if (generation != null && observed != null && observed < generation) {
     return undefined;
   }
   const message = ready.message?.trim();
   return ready.status === "True"
     ? { ready: true }
     : { ready: false, ...(message ? { message } : {}) };
+};
+
+/**
+ * A key for the spec whose Ready condition (or `type`) the controller has
+ * not reported yet: its uid (or name) and `metadata.generation`, set while
+ * the condition is missing or was set for an older generation, as right
+ * after a create or an edit. Undefined once it reports, and for a resource
+ * with no generation.
+ */
+export const toReadinessPending = (
+  resource: {
+    metadata?: ObjectMeta;
+    status?: { conditions?: Condition[]; observedGeneration?: number };
+  },
+  type = READY_CONDITION
+): string | undefined => {
+  const generation = resource.metadata?.generation;
+  if (generation == null) return undefined;
+  const ready = resource.status?.conditions?.find(
+    (condition) => condition.type === type
+  );
+  const observed =
+    ready?.observedGeneration ?? resource.status?.observedGeneration;
+  if (ready != null && (observed == null || observed >= generation)) {
+    return undefined;
+  }
+  return `${resource.metadata?.uid ?? resource.metadata?.name ?? ""}@${generation}`;
+};
+
+/** `readinessPending` for a domain object, when `toReadinessPending` sets it. */
+export const withReadinessPending = (
+  resource: Parameters<typeof toReadinessPending>[0]
+): { readinessPending?: string } => {
+  const readinessPending = toReadinessPending(resource);
+  return readinessPending != null ? { readinessPending } : {};
 };
 
 /**

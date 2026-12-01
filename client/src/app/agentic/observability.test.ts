@@ -159,9 +159,9 @@ describe("stageAttentionApplications", () => {
       agentRun("2", claims, "AwaitingApproval"),
       agentRun("2", inventory, "Succeeded"),
     ];
-    expect(stageAttentionApplications(list, "AwaitingApproval", order)).toEqual(
-      [claims, billing]
-    );
+    expect(
+      stageAttentionApplications(list, { status: "AwaitingApproval" }, order)
+    ).toEqual([claims, billing]);
   });
 
   it("lists the failed ones in a failed stage, and none otherwise", () => {
@@ -170,11 +170,48 @@ describe("stageAttentionApplications", () => {
       agentRun("2", inventory, "Failed"),
       agentRun("2", undefined, "Failed"),
     ];
-    expect(stageAttentionApplications(list, "Failed", order)).toEqual([
+    expect(
+      stageAttentionApplications(list, { status: "Failed" }, order)
+    ).toEqual([inventory]);
+    expect(
+      stageAttentionApplications(list, { status: "Running" }, order)
+    ).toEqual([]);
+    expect(stageAttentionApplications(list, undefined, order)).toEqual([]);
+  });
+
+  it("counts an application whose agent run is gone by its own part of the stage", () => {
+    // Claims failed, Inventory's AgentRun was deleted (its run failed the
+    // stage with AgentRunDeleted), Billing passed.
+    const list = [
+      agentRun("2", claims, "Failed"),
+      agentRun("2", billing, "Succeeded"),
+    ];
+    const stage = {
+      status: "Failed" as const,
+      applicationStatuses: [
+        { applicationId: claims.id, status: "Failed" as const, runEnded: true },
+        {
+          applicationId: inventory.id,
+          status: "Failed" as const,
+          runEnded: true,
+        },
+        {
+          applicationId: billing.id,
+          status: "Succeeded" as const,
+          runEnded: true,
+        },
+      ],
+    };
+    expect(stageAttentionApplications(list, stage, order)).toEqual([
+      claims,
       inventory,
     ]);
-    expect(stageAttentionApplications(list, "Running", order)).toEqual([]);
-    expect(stageAttentionApplications(list, undefined, order)).toEqual([]);
+    // With only the deleted one failed, it is still named.
+    expect(
+      stageAttentionApplications([agentRun("2", claims, "Succeeded")], stage, [
+        inventory,
+      ])
+    ).toEqual([inventory]);
   });
 });
 

@@ -148,9 +148,10 @@ const PlanRunDetail: React.FC = () => {
         applicationId: String(applicationId),
       })
     );
-  // In a run on several applications, the applications whose agent run
-  // waits or failed at the stage that needs attention: the alert names the
-  // one and "Review stage" opens its agent run.
+  // In a run on several applications, the applications whose part of the
+  // stage that needs attention waits or failed, an application whose agent
+  // run is gone included: the alert names them and "Review stage" opens the
+  // first one's.
   const attentionStage = getStageAttention(planRun);
   const attentionApplications =
     planRun.applications.length > 1 &&
@@ -159,7 +160,7 @@ const PlanRunDetail: React.FC = () => {
     attentionStage.stageRun != null
       ? stageAttentionApplications(
           stageAgentRunsOf(agentRuns, attentionStage.stageRun.stageId),
-          attentionStage.stageRun.status,
+          attentionStage.stageRun,
           planRun.applications
         )
       : [];

@@ -112,6 +112,12 @@ export interface Skill {
    */
   readiness?: Readiness;
   /**
+   * Server-derived: a key for the spec whose readiness the controller has
+   * not reported yet (after a create or an edit), so the UI reads it again
+   * until it does (`toReadinessPending`).
+   */
+  readinessPending?: string;
+  /**
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
    * agentic-controller-defaults`): it reverts edits and recreates deletes, so
@@ -188,6 +194,12 @@ export interface SkillCollection {
    * current spec, and while it reads the skills of `image`.
    */
   readiness?: Readiness;
+  /**
+   * Server-derived: a key for the spec whose readiness the controller has
+   * not reported yet (after a create or an edit), so the UI reads it again
+   * until it does (`toReadinessPending`).
+   */
+  readinessPending?: string;
   /**
    * Server-derived: true while the controller reads the skills of `image`
    * (Ready False, reason `Enumerating`), after a create or a spec change.
@@ -326,6 +338,12 @@ export interface Agent {
    * it for the current spec.
    */
   readiness?: Readiness;
+  /**
+   * Server-derived: a key for the spec whose readiness the controller has
+   * not reported yet (after a create or an edit), so the UI reads it again
+   * until it does (`toReadinessPending`).
+   */
+  readinessPending?: string;
   /**
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
@@ -673,6 +691,12 @@ export interface MigrationPlan {
    * backend has not reported it.
    */
   readiness?: PlanReadiness;
+  /**
+   * Server-derived: a key for the spec whose readiness the controller has
+   * not reported yet (after a create or an edit), so the UI reads it again
+   * until it does (`toReadinessPending`).
+   */
+  readinessPending?: string;
   /**
    * A stage Agent that declares no Model (controller Gateway) or several, or
    * has a required parameter without a default: a run of the plan that sets

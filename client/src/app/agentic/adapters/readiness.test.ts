@@ -102,6 +102,55 @@ describe("Ready conditions", () => {
         )
       ).readiness
     ).toEqual({ ready: false, message: invalidContent });
+    // A condition without its own generation is read at the status's.
+    const card = inlineCard(
+      [ready("False", "InvalidSkillContent", invalidContent)],
+      2
+    );
+    const stale = {
+      ...card,
+      status: { ...card.status, observedGeneration: 1 },
+    };
+    expect(toSkill(stale).readiness).toBeUndefined();
+    expect(toSkill(stale).readinessPending).toBe("custom-skill@2");
+    const current = {
+      ...card,
+      status: { ...card.status, observedGeneration: 2 },
+    };
+    expect(toSkill(current).readiness).toEqual({
+      ready: false,
+      message: invalidContent,
+    });
+    expect(toSkill(current).readinessPending).toBeUndefined();
+  });
+
+  it("marks a spec the controller has not reported on yet, so it is read again", () => {
+    // Just created: no condition yet.
+    expect(toSkill(inlineCard([], 1)).readinessPending).toBe("custom-skill@1");
+    // Just edited: the condition still describes generation 1.
+    expect(
+      toSkill(inlineCard([ready("True", "InlineContentReady", "", 1)], 2))
+        .readinessPending
+    ).toBe("custom-skill@2");
+    expect(
+      toAgent({
+        ...agent([ready("True", "Ready", "", 3)]),
+        metadata: { name: "migrator", uid: "a1b2", generation: 4 },
+      }).readinessPending
+    ).toBe("a1b2@4");
+    expect(
+      toMigrationPlan({
+        ...workflow([]),
+        metadata: { name: "to-quarkus", generation: 1 },
+      }).readinessPending
+    ).toBe("to-quarkus@1");
+    // Reported for the current spec, or no generation to compare (the
+    // development mock serves none).
+    expect(
+      toSkill(inlineCard([ready("True", "InlineContentReady", "", 2)], 2))
+        .readinessPending
+    ).toBeUndefined();
+    expect(toSkill(inlineCard([])).readinessPending).toBeUndefined();
   });
 
   it("reads an image skill whose image cannot be found as not ready", () => {

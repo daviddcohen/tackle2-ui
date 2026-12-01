@@ -860,6 +860,63 @@ describe("StageAttentionAlert, live permission request", () => {
     );
   });
 
+  it("counts the requests that wait, and moves to the next on request", async () => {
+    const user = userEvent.setup();
+    const onShowNext = jest.fn();
+    const { rerender } = renderAlert({
+      surface: "stage",
+      planRun: runningOne,
+      stageRun: runningOne.stageRuns[0],
+      permissionRequest: {
+        id: "kperm-1",
+        title: "shell · mvn verify",
+        waiting: { count: 2, onShowNext },
+      },
+      onApprove: jest.fn(),
+    });
+    expect(alertBox()).toHaveTextContent("2 more requests wait for approval.");
+    await user.click(screen.getByRole("button", { name: "Show next request" }));
+    expect(onShowNext).toHaveBeenCalledTimes(1);
+
+    // In a run on several applications, whose they are.
+    rerender(
+      <MemoryRouter>
+        <StageAttentionAlert
+          surface="stage"
+          planRun={running}
+          stageRun={running.stageRuns[0]}
+          applicationName="App 1"
+          permissionRequest={{
+            id: "kperm-1",
+            waiting: {
+              count: 1,
+              applicationNames: ["App 2"],
+              onShowNext,
+            },
+          }}
+          onApprove={jest.fn()}
+        />
+      </MemoryRouter>
+    );
+    expect(alertBox()).toHaveTextContent(
+      "1 more request waits for approval, from App 2."
+    );
+  });
+
+  it("offers no next request when none waits", () => {
+    renderAlert({
+      surface: "stage",
+      planRun: runningOne,
+      stageRun: runningOne.stageRuns[0],
+      permissionRequest: { id: "kperm-1", title: "shell · mvn verify" },
+      onApprove: jest.fn(),
+    });
+    expect(alertBox()).not.toHaveTextContent(/wait(s)? for approval/);
+    expect(
+      screen.queryByRole("button", { name: "Show next request" })
+    ).not.toBeInTheDocument();
+  });
+
   describe("while its confirm is open", () => {
     const props = (
       permissionRequest?: StageAttentionAlertProps["permissionRequest"]

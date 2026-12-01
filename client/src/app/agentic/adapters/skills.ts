@@ -39,6 +39,7 @@ import {
   toEntityRef,
   toReadiness,
   toUpdateTime,
+  withReadinessPending,
 } from "./common";
 
 /**
@@ -157,6 +158,7 @@ export const toSkill = (
     loadPolicy: toLoadPolicy(spec.type),
     associations: toSkillAssociations(id, agents, attachments),
     ...(readiness != null ? { readiness } : {}),
+    ...withReadinessPending(card),
     operatorManaged: isOperatorManaged(card),
     // An empty label value names no collection.
     ...(generatedBy != null && generatedBy !== "" ? { generatedBy } : {}),
@@ -273,6 +275,7 @@ export const toSkillCollection = (
     ...(sourceEntries.length > 0 ? { sourceEntries } : {}),
     ...(spec.image != null ? { image: spec.image } : {}),
     ...toCollectionReadiness(collection),
+    ...withReadinessPending(collection),
     operatorManaged: isOperatorManaged(collection),
   };
 };

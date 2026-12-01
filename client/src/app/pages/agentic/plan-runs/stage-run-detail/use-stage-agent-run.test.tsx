@@ -674,6 +674,42 @@ describe("StageRunDetail", () => {
       expect(searchParam("application")).toBe("1");
     });
 
+    it("counts an application whose agent run is gone among the others that failed", async () => {
+      // Claims Processing's stage AgentRun was deleted, which failed its
+      // run at the stage; Customer Management failed on its own.
+      const claims = { id: 3, name: "Claims Processing" };
+      useRun({
+        ...severalRun("Failed", {
+          stageRuns: [
+            stage(1, "Prepare proposal", "Failed", {
+              requiresApproval: true,
+              startedAt: "2026-11-10T10:06:00Z",
+              applicationStatuses: [
+                { applicationId: 1, status: "Failed", runEnded: true },
+                { applicationId: 2, status: "Succeeded", runEnded: false },
+                { applicationId: 3, status: "Failed", runEnded: true },
+              ],
+            }),
+            stage(2, "Migrate", "Pending"),
+          ],
+        }),
+        applications: [customer, inventory, claims],
+      });
+      useAgentRuns(severalAgentRuns("Failed", "Succeeded"));
+      useNamedViews();
+      renderStage("1", "?application=2");
+      expect(
+        await screen.findByRole("heading", {
+          name: "Danger alert: Prepare proposal failed for 2 other applications",
+        })
+      ).toBeVisible();
+      expect(
+        screen.getByText(
+          "It failed for Customer Management and Claims Processing."
+        )
+      ).toBeVisible();
+    });
+
     it("shows an application's own run's failure when its agent run is gone", async () => {
       // Customer Management's stage AgentRun was deleted, which failed its
       // run; Inventory Service failed on its own.
