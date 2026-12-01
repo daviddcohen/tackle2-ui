@@ -1,10 +1,19 @@
 import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 
+import {
+  VERIFICATION_REASONS,
+  WORKFLOW_RUN_REASONS,
+} from "@app/api/agentic/contract";
 import * as rest from "@app/api/rest/agentic";
 import * as executionCommon from "@app/api/rest/agentic/execution-common";
 import { PROPOSED_AGENTIC_PATHS } from "@app/api/rest/agentic/paths";
 import { PROVIDER_CATALOG } from "@app/pages/agentic/models/components/provider-catalog";
+import {
+  SKILL_DESCRIPTION_MAX_LENGTH,
+  SKILL_FRONTMATTER_ALLOWED_FIELDS,
+  SKILL_NAME_MAX_LENGTH,
+} from "@app/utils/skills";
 
 import { capabilities } from "./capabilities";
 import { AGENT_RUN_CONTAINERS, RECORDING_SKIP_REASONS } from "./observability";
@@ -125,6 +134,43 @@ describe("docs/agentic-handoff.md", () => {
     }
     for (const reason of Object.values(RECORDING_SKIP_REASONS)) {
       expect(rows.get("agentRunTranscript")).toContain(`\`${reason}\``);
+    }
+  });
+
+  it("names the controller's run reasons and SKILL.md rules", () => {
+    const text = sectionText("### Controller behaviour behind runs").replace(
+      /\s+/g,
+      " "
+    );
+    for (const name of [
+      ...Object.values(WORKFLOW_RUN_REASONS),
+      ...Object.values(VERIFICATION_REASONS),
+      ...SKILL_FRONTMATTER_ALLOWED_FIELDS,
+    ]) {
+      expect(text).toContain(`\`${name}\``);
+    }
+    expect(text).toContain(`at most ${SKILL_NAME_MAX_LENGTH} characters`);
+    expect(text).toContain(
+      `at most ${SKILL_DESCRIPTION_MAX_LENGTH} characters`
+    );
+  });
+
+  it("says where each backend ask goes", () => {
+    const rows = sectionText("## 13. ")
+      .split("\n")
+      .filter((line) => /^\| (?!Ask |-)/.test(line))
+      .map((line) =>
+        line
+          .slice(2, -2)
+          .split(" | ")
+          .map((cell) => cell.trim())
+      );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const [ask, why, where] of rows) {
+      expect(ask).not.toBe("");
+      expect(why).not.toBe("");
+      // A file or function of the Hub, the controller or the harness.
+      expect(where).toMatch(/`[^`]+`/);
     }
   });
 
