@@ -26,6 +26,7 @@ import {
 import {
   agentRunOf,
   fact,
+  probe,
   renderStage,
   resetTranscript,
   restoreScrollIntoView,
@@ -378,48 +379,267 @@ describe("StageRunDetail, live approvals", () => {
     );
   });
 
-  it("approves the request of the shown application of several", async () => {
-    const user = userEvent.setup();
+  describe("a run on several applications", () => {
     const customer = { id: 1, name: "Customer Management" };
     const inventory = { id: 2, name: "Inventory Service" };
-    const nonces = mintNonces();
-    useRun({ ...inApproveMode, applications: [customer, inventory] });
-    useAgentRuns([
-      agentRunOf("1", { application: customer, acpReady: true }),
-      agentRunOf("1", {
-        name: "run-1-stage-1-app-2",
-        application: inventory,
-        podName: "pod-inventory",
-        acpReady: true,
-      }),
-    ]);
-    renderStageWithToasts("?application=2");
-    const socket = await attached();
-    expect(nonces).toEqual(["run-1-stage-1-app-2"]);
+    const onSeveral = { ...inApproveMode, applications: [customer, inventory] };
+    const customerRun = agentRunOf("1", {
+      application: customer,
+      acpReady: true,
+    });
+    const inventoryRun = agentRunOf("1", {
+      name: "run-1-stage-1-app-2",
+      application: inventory,
+      podName: "pod-inventory",
+      acpReady: true,
+    });
+    /** The socket of agent run `name`, once it is attached. */
+    const socketOf = async (name: string) => {
+      await waitFor(() =>
+        expect(
+          FakeWebSocket.sockets.find(
+            (socket) =>
+              socket.url.includes(`/agentruns/${name}/acp`) &&
+              socket.sent[0]?.method === "initialize"
+          )
+        ).toBeDefined()
+      );
+      return FakeWebSocket.sockets.find((socket) =>
+        socket.url.includes(`/agentruns/${name}/acp`)
+      ) as FakeWebSocket;
+    };
+    const approveInDialog = async (
+      user: ReturnType<typeof userEvent.setup>
+    ) => {
+      await user.click(
+        screen.getByRole("button", { name: "Approve and continue" })
+      );
+      const dialog = screen.getByRole("dialog");
+      await user.click(
+        within(dialog).getByRole("button", { name: "Approve and continue" })
+      );
+    };
 
-    act(() => socket.receive(permissionRequest("kperm-1")));
+    it("approves the request of the shown application", async () => {
+      const user = userEvent.setup();
+      mintNonces();
+      useRun(onSeveral);
+      useAgentRuns([customerRun, inventoryRun]);
+      renderStageWithToasts("?application=2");
+      const socket = await socketOf("run-1-stage-1-app-2");
+
+      act(() => socket.receive(permissionRequest("kperm-1")));
+      expect(
+        await screen.findByRole("heading", {
+          name: "Warning alert: Prepare proposal needs approval for Inventory Service",
+        })
+      ).toBeVisible();
+      await user.click(
+        screen.getByRole("button", { name: "Approve and continue" })
+      );
+      const dialog = screen.getByRole("dialog");
+      expect(dialog).toHaveTextContent(
+        "This answers the request for Inventory Service only."
+      );
+      await user.click(
+        within(dialog).getByRole("button", { name: "Approve and continue" })
+      );
+      expect(socket.answers).toEqual([
+        {
+          jsonrpc: "2.0",
+          id: "kperm-1",
+          result: { outcome: { outcome: "selected", optionId: "allow_once" } },
+        },
+      ]);
+    });
+
+    it("attaches to every application's agent run and approves another application's request in its own session", async () => {
+      const user = userEvent.setup();
+      const nonces = mintNonces();
+      useRun(onSeveral);
+      useAgentRuns([customerRun, inventoryRun]);
+      renderStageWithToasts("?application=2");
+      const customerSocket = await socketOf("run-1-stage-1");
+      const inventorySocket = await socketOf("run-1-stage-1-app-2");
+      expect([...nonces].sort()).toEqual([
+        "run-1-stage-1",
+        "run-1-stage-1-app-2",
+      ]);
+
+      // The page shows Inventory Service; Customer Management's agent asks.
+      act(() =>
+        customerSocket.receive(
+          permissionRequest("kperm-1", "shell · mvn verify")
+        )
+      );
+      expect(
+        await screen.findByRole("heading", {
+          name: "Warning alert: Prepare proposal needs approval for Customer Management",
+        })
+      ).toBeVisible();
+      await user.click(
+        screen.getByRole("button", { name: "Approve and continue" })
+      );
+      expect(screen.getByRole("dialog")).toHaveTextContent(
+        "This answers the request for Customer Management only."
+      );
+      await user.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Approve and continue",
+        })
+      );
+      expect(customerSocket.answers).toEqual([
+        {
+          jsonrpc: "2.0",
+          id: "kperm-1",
+          result: { outcome: { outcome: "selected", optionId: "allow_once" } },
+        },
+      ]);
+      expect(inventorySocket.answers).toEqual([]);
+      // The selection stays where the user put it.
+      expect(
+        screen.getByRole("heading", { level: 1 }).closest("section")
+      ).toHaveTextContent("Inventory Service");
+
+      // Then the other application's request, with the same id.
+      act(() => inventorySocket.receive(permissionRequest("kperm-1")));
+      expect(
+        await screen.findByRole("heading", {
+          name: "Warning alert: Prepare proposal needs approval for Inventory Service",
+        })
+      ).toBeVisible();
+      await approveInDialog(user);
+      expect(inventorySocket.answers).toHaveLength(1);
+      expect(customerSocket.answers).toHaveLength(1);
+    });
+
+    it("closes the confirm when its request closes and another application's request with the same id shows, sending nothing", async () => {
+      const user = userEvent.setup();
+      mintNonces();
+      useRun(onSeveral);
+      useAgentRuns([customerRun, inventoryRun]);
+      renderStageWithToasts("?application=1");
+      const customerSocket = await socketOf("run-1-stage-1");
+      const inventorySocket = await socketOf("run-1-stage-1-app-2");
+      act(() => {
+        customerSocket.receive(
+          permissionRequest("kperm-1", "shell · mvn verify")
+        );
+        inventorySocket.receive(permissionRequest("kperm-1", "shell · rm -rf"));
+      });
+      expect(
+        await screen.findByText(/continue with: shell · mvn verify\./)
+      ).toBeVisible();
+      await user.click(
+        screen.getByRole("button", { name: "Approve and continue" })
+      );
+      expect(screen.getByRole("dialog")).toBeVisible();
+
+      // Answered elsewhere: Inventory Service's kperm-1 shows, the confirm goes.
+      act(() => customerSocket.receive(resolution("kperm-1", approved)));
+      expect(
+        await screen.findByText(/continue with: shell · rm -rf\./)
+      ).toBeVisible();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(customerSocket.answers).toEqual([]);
+      expect(inventorySocket.answers).toEqual([]);
+    });
+
+    it("names the application whose session has a problem", async () => {
+      mintNonces();
+      useRun(onSeveral);
+      useAgentRuns([customerRun, inventoryRun]);
+      renderStageWithToasts("?application=1");
+      await socketOf("run-1-stage-1");
+      const inventorySocket = await socketOf("run-1-stage-1-app-2");
+      act(() => inventorySocket.receive(permissionRequest("kperm-1")));
+      act(() => inventorySocket.receive(resolution("kperm-1", cancelled)));
+      expect(
+        await screen.findByRole("heading", {
+          name: "Warning alert: Agent requests denied for Inventory Service",
+        })
+      ).toBeVisible();
+    });
+  });
+
+  it("says when the agent asked a question the page cannot answer", async () => {
+    mintNonces();
+    useRun(inApproveMode);
+    useAgentRuns([agentRunOf("1", { acpReady: true })]);
+    renderStageWithToasts();
+    const socket = await attached();
+    act(() =>
+      socket.receive({
+        jsonrpc: "2.0",
+        id: "kask-1",
+        method: "elicitation/create",
+        params: {
+          sessionId: "20261130_1",
+          message: "Which branch?",
+          requestedSchema: { type: "object", properties: {} },
+        },
+      })
+    );
     expect(
       await screen.findByRole("heading", {
-        name: "Warning alert: Prepare proposal needs approval for Inventory Service",
+        name: "Warning alert: The agent asked a question",
       })
     ).toBeVisible();
-    await user.click(
-      screen.getByRole("button", { name: "Approve and continue" })
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent(
-      "This answers the request for Inventory Service only."
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Approve and continue" })
-    );
-    expect(socket.answers).toEqual([
-      {
+    expect(
+      screen.getByText(
+        "This page cannot answer questions. If nobody answers it in time, the run fails."
+      )
+    ).toBeVisible();
+
+    act(() =>
+      socket.receive({
         jsonrpc: "2.0",
-        id: "kperm-1",
-        result: { outcome: { outcome: "selected", optionId: "allow_once" } },
-      },
-    ]);
+        id: "kask-1",
+        result: { action: "cancel" },
+      })
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: /asked a question/ })
+      ).toBeNull()
+    );
+    expect(socket.answers).toEqual([]);
+  });
+
+  it("points to another stage that asks for approval now", async () => {
+    const user = userEvent.setup();
+    useRun(
+      run(
+        [
+          stage(1, "Prepare proposal", "Succeeded", {
+            requiresApproval: true,
+            startedAt: "2026-11-10T10:06:00Z",
+          }),
+          stage(2, "Migrate", "Running", {
+            requiresApproval: true,
+            startedAt: "2026-11-10T10:16:00Z",
+          }),
+        ],
+        "Running"
+      )
+    );
+    useAgentRuns([agentRunOf("1", { phase: "Succeeded" })]);
+    renderStage("1");
+    const alert = await screen.findByRole("heading", {
+      name: "Info alert: Migrate asks for approval before each action",
+    });
+    expect(
+      screen.getByText(
+        "Its requests show on its stage page. While nobody has that page open, they are denied."
+      )
+    ).toBeVisible();
+    // The approval fact reads the mode: nothing records live answers.
+    expect(fact("Approval")).toHaveTextContent(
+      "Before each action, while the stage runs"
+    );
+    const pointer = alert.closest(".pf-v6-c-alert") as HTMLElement;
+    await user.click(within(pointer).getByRole("link", { name: "View stage" }));
+    expect(probe.location?.pathname).toBe("/plan-runs/1/stages/2");
   });
 
   it("does not attach before the agent run listens", async () => {

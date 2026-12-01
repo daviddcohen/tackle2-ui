@@ -9,7 +9,9 @@ import {
   getStageAttention,
   stageAttentionApplications,
 } from "@app/agentic";
-import { LivePermissionRequest } from "@app/queries/agentic";
+import { capabilities } from "@app/agentic/capabilities";
+
+import { StagePermissionRequest } from "../components/use-approve-stage";
 
 import { StageAgentRunSelection } from "./use-stage-agent-run";
 
@@ -39,9 +41,10 @@ export type StageAlertMode = "decision" | "pointer" | "plain";
  * and "Show {application}" selects the first one and moves focus to the
  * application toggle (`toggleRef`), which then names it.
  *
- * A live permission request of the shown agent run (`permissionRequest`)
- * is an approval of the shown application: the decision alert shows, and
- * names the application in a run on several.
+ * A live permission request of one of the stage's agent runs
+ * (`permissionRequest`) is an approval of that agent run's application,
+ * whichever application the page shows: the decision alert shows, and
+ * names that application in a run on several.
  */
 export const useStageAttention = ({
   planRun,
@@ -58,8 +61,8 @@ export const useStageAttention = ({
   canApprove: boolean;
   /** "Run migration plan" is offered after a failure. */
   canRunMigrationPlan: boolean;
-  /** The shown agent run's live permission request, while one is pending. */
-  permissionRequest?: LivePermissionRequest;
+  /** The oldest live permission request of the stage's agent runs, while one is pending. */
+  permissionRequest?: StagePermissionRequest;
 }) => {
   const toggleRef = React.useRef<HTMLButtonElement>(null);
   const { isSeveral, agentRuns, isLoading, isUnavailable, selectedId, select } =
@@ -82,7 +85,9 @@ export const useStageAttention = ({
   const attention =
     liveApproval ??
     (planRun != null && stageRun != null
-      ? getStageAttention(planRun, stageRun)
+      ? getStageAttention(planRun, stageRun, {
+          stageApproval: capabilities.stageApproval,
+        })
       : undefined);
   const alertMode: StageAlertMode | undefined =
     attention == null
@@ -104,9 +109,7 @@ export const useStageAttention = ({
     /** Named only when one application needs the person. */
     attentionName:
       liveApproval != null
-        ? isSeveral
-          ? planRun?.applications.find(({ id }) => id === selectedId)?.name
-          : undefined
+        ? permissionRequest?.applicationName
         : attentionApplications.length === 1
           ? attentionApplications[0].name
           : undefined,

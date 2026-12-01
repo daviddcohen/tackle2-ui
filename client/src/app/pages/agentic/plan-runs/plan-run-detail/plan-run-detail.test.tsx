@@ -849,6 +849,79 @@ describe("PlanRunDetail", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(statusLine).toHaveFocus();
   });
+
+  describe("live approvals", () => {
+    beforeEach(() => withCapabilities({ stageApproval: false }));
+
+    const gated = run({
+      stageRuns: [
+        stage(1, "Prepare proposal", "Running", {
+          startedAt: "2026-11-10T10:06:00Z",
+          requiresApproval: true,
+        }),
+        stage(2, "Migrate", "Pending"),
+      ],
+    });
+
+    it("points to the stage page, where the requests of a running gated stage show", async () => {
+      useRun(gated);
+      renderPage();
+      const title = await screen.findByRole("heading", {
+        name: "Info alert: Prepare proposal asks for approval before each action",
+      });
+      const alert = title.closest(".pf-v6-c-alert") as HTMLElement;
+      expect(alert).toHaveTextContent(
+        "Its requests show on its stage page. While nobody has that page open, they are denied."
+      );
+      expect(
+        within(alert).getByRole("link", { name: "View stage" })
+      ).toHaveAttribute("href", "/plan-runs/1/stages/1");
+    });
+
+    it.each<[string, PlanRun, boolean?]>([
+      [
+        "a stage that does not require approval",
+        run({
+          stageRuns: [
+            stage(1, "Prepare proposal", "Running", {
+              startedAt: "2026-11-10T10:06:00Z",
+            }),
+          ],
+        }),
+      ],
+      [
+        "a gated stage that finished",
+        run({
+          status: "Succeeded",
+          stageRuns: [
+            stage(1, "Prepare proposal", "Succeeded", {
+              startedAt: "2026-11-10T10:06:00Z",
+              requiresApproval: true,
+            }),
+          ],
+        }),
+      ],
+      ["a user without the live session scope", gated, false],
+    ])("points nowhere for %s", async (_, planRun, granted = true) => {
+      mockGrantedScopes.all = granted;
+      useRun(planRun);
+      renderPage();
+      await screen.findByRole("heading", { level: 1 });
+      expect(
+        screen.queryByText(/asks for approval before each action/)
+      ).toBeNull();
+    });
+
+    it("points nowhere where approvals are recorded", async () => {
+      withCapabilities({ stageApproval: true });
+      useRun(gated);
+      renderPage();
+      await screen.findByRole("heading", { level: 1 });
+      expect(
+        screen.queryByText(/asks for approval before each action/)
+      ).toBeNull();
+    });
+  });
 });
 
 describe("PlanRunDetail through a Hub outage", () => {

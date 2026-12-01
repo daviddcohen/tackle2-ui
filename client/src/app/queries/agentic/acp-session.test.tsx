@@ -18,7 +18,8 @@ import {
   LivePermissionClosure,
   LivePermissionRequest,
   LiveSessionProblem,
-  useAcpSession,
+  liveRequestKey,
+  useAcpSessions,
 } from "./acp-session";
 
 const RUN = "run-abc-act";
@@ -26,7 +27,10 @@ const RUN = "run-abc-act";
 installFakeWebSocket();
 afterEach(() => jest.useRealTimers());
 
-/** The session of `run`, what it reports, and what each render showed. */
+/**
+ * The session of `run` (the hook with that one agent run, or none while it
+ * is not enabled), what it reports, and what each render showed.
+ */
 const renderSession = (enabled = true) => {
   const closures: LivePermissionClosure[] = [];
   const outcomes: LiveApprovalOutcome[] = [];
@@ -39,11 +43,21 @@ const renderSession = (enabled = true) => {
   const queryClient = new QueryClient();
   const view = renderHook(
     ({ isEnabled, run }: { isEnabled: boolean; run: string }) => {
-      const session = useAcpSession(run, {
-        enabled: isEnabled,
+      const live = useAcpSessions(isEnabled ? [run] : [], {
         onClosedElsewhere: (closure) => closures.push(closure),
         onApproved: (outcome) => outcomes.push(outcome),
       });
+      const state = live.states.find(({ agentRun }) => agentRun === run);
+      const session = {
+        pending:
+          live.pending != null
+            ? { id: live.pending.id, title: live.pending.title }
+            : undefined,
+        approve: (id: string) => live.approve(liveRequestKey(run, id)),
+        problem: state?.problem,
+        isReconnecting: state?.isReconnecting ?? false,
+        reconnect: () => live.reconnect(run),
+      };
       renders.push({
         run,
         pending: session.pending,
@@ -88,7 +102,7 @@ const receive = (socket: FakeWebSocket, frame: Frame) =>
 /** Lets requests and frames that are on their way land. */
 const settle = () => act(() => new Promise((r) => setTimeout(r, 50)));
 
-describe("useAcpSession", () => {
+describe("useAcpSessions, one agent run", () => {
   it("does not attach while it is not enabled", async () => {
     const nonces = mintNonces();
     const { result } = renderSession(false);
@@ -543,5 +557,212 @@ describe("useAcpSession", () => {
     expect(result.current.pending).toBeUndefined();
     await settle();
     expect(socket.answers).toEqual([]);
+  });
+});
+
+describe("useAcpSessions, several agent runs", () => {
+  const APP_1 = "run-abc-act-app-1";
+  const APP_2 = "run-abc-act-app-2";
+  const APP_3 = "run-abc-act-app-3";
+
+  /** The sessions of `runs`, and what they report. */
+  const renderSessions = (runs: string[]) => {
+    const closures: LivePermissionClosure[] = [];
+    const view = renderHook(
+      ({ names }: { names: string[] }) =>
+        useAcpSessions(names, {
+          onClosedElsewhere: (closure) => closures.push(closure),
+        }),
+      { initialProps: { names: runs }, queryClient: new QueryClient() }
+    );
+    return { ...view, closures };
+  };
+
+  /** The socket dialed for `run`, once it is attached. */
+  const socketOf = async (run: string) => {
+    await waitFor(() =>
+      expect(
+        FakeWebSocket.sockets.find(
+          (socket) =>
+            socket.url.includes(`/agentruns/${run}/acp`) &&
+            socket.sent[0]?.method === "initialize"
+        )
+      ).toBeDefined()
+    );
+    await act(() => Promise.resolve());
+    return FakeWebSocket.sockets.filter((socket) =>
+      socket.url.includes(`/agentruns/${run}/acp`)
+    )[0];
+  };
+
+  it("attaches to each agent run with its own nonce", async () => {
+    const nonces = mintNonces();
+    renderSessions([APP_1, APP_2]);
+    await socketOf(APP_1);
+    await socketOf(APP_2);
+    expect([...nonces].sort()).toEqual([APP_1, APP_2]);
+    expect(FakeWebSocket.sockets).toHaveLength(2);
+  });
+
+  it("shows the oldest request across the sessions and answers it in its own session only", async () => {
+    mintNonces();
+    const { result } = renderSessions([APP_1, APP_2]);
+    const first = await socketOf(APP_1);
+    const second = await socketOf(APP_2);
+
+    // Each harness counts from kperm-1: the ids are the same.
+    await receive(second, permissionRequest("kperm-1", "shell · mvn verify"));
+    await receive(first, permissionRequest("kperm-1", "shell · rm -rf"));
+    expect(result.current.pending).toEqual({
+      agentRun: APP_2,
+      key: liveRequestKey(APP_2, "kperm-1"),
+      id: "kperm-1",
+      title: "shell · mvn verify",
+    });
+
+    await act(async () => {
+      expect(result.current.approve(liveRequestKey(APP_2, "kperm-1"))).toBe(
+        true
+      );
+    });
+    expect(second.answers).toEqual([
+      {
+        jsonrpc: "2.0",
+        id: "kperm-1",
+        result: { outcome: { outcome: "selected", optionId: "allow_once" } },
+      },
+    ]);
+    expect(first.answers).toEqual([]);
+    // The other agent run's request shows next.
+    expect(result.current.pending).toMatchObject({
+      agentRun: APP_1,
+      id: "kperm-1",
+      title: "shell · rm -rf",
+    });
+  });
+
+  it("closes a request in its own session only when another session's has the same id", async () => {
+    mintNonces();
+    const { result, closures } = renderSessions([APP_1, APP_2]);
+    const first = await socketOf(APP_1);
+    const second = await socketOf(APP_2);
+    await receive(first, permissionRequest("kperm-1"));
+    await receive(second, permissionRequest("kperm-1"));
+
+    await receive(first, resolution("kperm-1", approved));
+    expect(closures).toEqual(["answered"]);
+    expect(result.current.pending?.agentRun).toBe(APP_2);
+    // Nothing is left to approve in the first session.
+    await act(async () => {
+      expect(result.current.approve(liveRequestKey(APP_1, "kperm-1"))).toBe(
+        false
+      );
+    });
+    expect(first.answers).toEqual([]);
+    expect(second.answers).toEqual([]);
+  });
+
+  it("leaves the other sessions as they are when an agent run joins or leaves", async () => {
+    const nonces = mintNonces();
+    const { result, rerender } = renderSessions([APP_1]);
+    const first = await socketOf(APP_1);
+    await receive(first, permissionRequest("kperm-1"));
+
+    rerender({ names: [APP_1, APP_2] });
+    const second = await socketOf(APP_2);
+    expect(first.closedWith).toBeUndefined();
+    expect(result.current.pending?.agentRun).toBe(APP_1);
+
+    rerender({ names: [APP_2, APP_3] });
+    await socketOf(APP_3);
+    expect(first.closedWith).toBe(1000);
+    expect(second.closedWith).toBeUndefined();
+    expect(result.current.pending).toBeUndefined();
+    expect(nonces).toEqual([APP_1, APP_2, APP_3]);
+    expect(first.answers).toEqual([]);
+  });
+
+  it("keeps each session's problem and reconnect to itself", async () => {
+    mintNonces();
+    const { result } = renderSessions([APP_1, APP_2]);
+    const first = await socketOf(APP_1);
+    const second = await socketOf(APP_2);
+    await receive(second, permissionRequest("kperm-1"));
+    await receive(second, resolution("kperm-1", cancelled));
+    expect(result.current.states).toEqual([
+      {
+        agentRun: APP_1,
+        problem: undefined,
+        isReconnecting: false,
+        hasRequest: false,
+        hasQuestion: false,
+      },
+      {
+        agentRun: APP_2,
+        problem: "denying",
+        isReconnecting: false,
+        hasRequest: false,
+        hasQuestion: false,
+      },
+    ]);
+
+    act(() => result.current.reconnect(APP_2));
+    expect(second.closedWith).toBe(1000);
+    expect(first.closedWith).toBeUndefined();
+    await waitFor(() => expect(FakeWebSocket.sockets).toHaveLength(3));
+    await waitFor(() =>
+      expect(result.current.states.map(({ problem }) => problem)).toEqual([
+        undefined,
+        undefined,
+      ])
+    );
+  });
+
+  it("says which session holds a question, until it closes", async () => {
+    mintNonces();
+    const { result } = renderSessions([APP_1, APP_2]);
+    await socketOf(APP_1);
+    const second = await socketOf(APP_2);
+    await receive(second, {
+      jsonrpc: "2.0",
+      id: "kask-1",
+      method: "elicitation/create",
+      params: {
+        sessionId: "20261130_1",
+        message: "Which branch?",
+        requestedSchema: { type: "object", properties: {} },
+      },
+    });
+    expect(
+      result.current.states.map(({ agentRun, hasQuestion }) => [
+        agentRun,
+        hasQuestion,
+      ])
+    ).toEqual([
+      [APP_1, false],
+      [APP_2, true],
+    ]);
+    expect(result.current.pending).toBeUndefined();
+
+    await receive(second, {
+      jsonrpc: "2.0",
+      id: "kask-1",
+      result: { action: "cancel" },
+    });
+    expect(result.current.states[1]).toMatchObject({
+      hasQuestion: false,
+      problem: "denying",
+    });
+    expect(second.answers).toEqual([]);
+  });
+
+  it("closes every connection when the page leaves", async () => {
+    mintNonces();
+    const { unmount } = renderSessions([APP_1, APP_2]);
+    const first = await socketOf(APP_1);
+    const second = await socketOf(APP_2);
+    unmount();
+    expect(first.closedWith).toBe(1000);
+    expect(second.closedWith).toBe(1000);
   });
 });
