@@ -410,6 +410,13 @@ export type SkillDeliveryMode = "image" | "inline" | "source";
 export const SKILL_RESOLVABLE_CONDITION = "Resolvable";
 
 /**
+ * Reason of the SkillCollection `Ready` condition (False) while the Job that
+ * reads the skills in `spec.image` runs: progress, not a fault
+ * (`skillcollection_enumerate.go`).
+ */
+export const SKILL_COLLECTION_ENUMERATING_REASON = "Enumerating";
+
+/**
  * One skill (an AgentSkills.io directory). Exactly one of `image`, `source`,
  * `inline` is set; every field is optional here so pre-#157 objects still
  * parse. Use `skillSourceKind()` from `@app/utils/skills` to pick the source.

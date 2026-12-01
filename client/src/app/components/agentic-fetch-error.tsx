@@ -50,8 +50,6 @@ export interface FetchFailure {
   status?: number;
   /** What the server said, or the error's own message; none for no answer. */
   message?: string;
-  /** Whether `message` came from a server answer. */
-  isServerResponse: boolean;
 }
 
 export const describeFetchFailure = (error: unknown): FetchFailure => {
@@ -60,7 +58,6 @@ export const describeFetchFailure = (error: unknown): FetchFailure => {
       isUnreachable: false,
       isRbac: false,
       message: error instanceof Error ? error.message : String(error),
-      isServerResponse: false,
     };
   }
   const status = error.response?.status;
@@ -73,7 +70,6 @@ export const describeFetchFailure = (error: unknown): FetchFailure => {
     // Without a message of its own, an unreachable Hub is said in words; any
     // other answer keeps at least its status ("... status code 500").
     message: serverMessage ?? (isUnreachable ? undefined : error.message),
-    isServerResponse: status != null,
   };
 };
 
@@ -85,18 +81,16 @@ export const FetchFailureDetail: React.FC<{ failure: FetchFailure }> = ({
   failure,
 }) => {
   const { t } = useTranslation();
-  const { isRbac, status, message, isServerResponse } = failure;
+  const { isRbac, status, message } = failure;
   return (
     <>
       {isRbac && <p>{t("agentic.fetchError.rbacHint")}</p>}
       {message == null ? (
         <p>{t("agentic.fetchError.unreachable")}</p>
-      ) : isServerResponse ? (
+      ) : status != null ? (
         <p>
           <strong>
-            {status != null
-              ? t("agentic.fetchError.serverResponseStatus", { status })
-              : t("agentic.fetchError.serverResponse")}
+            {t("agentic.fetchError.serverResponseStatus", { status })}
           </strong>{" "}
           <code>{message}</code>
         </p>

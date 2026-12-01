@@ -236,12 +236,11 @@ const refuseFailingStages = async (
  * server refuses does not stop the others: when some started, the start
  * rejects with a `PartialStartError` naming the plan runs created and the
  * applications not started with the server's reasons; when none did, with
- * the server's first answer. Refused before any
- * write (`StartRefusedError`, its message worded with `t`) when an
- * application has no plan to run or needs a target profile pick
- * (`toPlanRunGroups`), or when a stage Agent of a plan would fail its
- * stage with what the request sets (`refuseFailingStages`). Resolves to the plan runs, named as the Hub names
- * them (else by id).
+ * the server's first answer. Refused before any write (`StartRefusedError`, its
+ * message worded with `t`) when an application has no plan to run or needs a
+ * target profile pick (`toPlanRunGroups`), or when a stage Agent of a plan
+ * would fail its stage with what the request sets (`refuseFailingStages`).
+ * Resolves to the plan runs, named as the Hub names them (else by id).
  */
 export const startApplicationMigrations = async (
   request: StartApplicationMigrationsRequest,

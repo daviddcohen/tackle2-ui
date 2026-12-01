@@ -18,6 +18,18 @@ import { LiveSessionNotice } from "../../components/stage-attention-alert";
 
 /** How often the page reads the agent runs while one starts, so it attaches soon after the agent listens. */
 const STARTING_POLL_MS = 1_000;
+/**
+ * How long the page reads that often for each step of an agent run's start
+ * (Pending, then Running before the agent listens), from when it first saw
+ * that step; then the usual pace. A pod that cannot be scheduled keeps an
+ * agent run Pending for as long as nothing changes.
+ */
+const STARTING_POLL_WINDOW_MS = 60_000;
+
+/** The agent run is starting: its pod, then its ACP endpoint. */
+const isStartingRun = (agentRun: StageAgentRun) =>
+  agentRun.phase === "Pending" ||
+  (agentRun.phase === "Running" && agentRun.acpReady === false);
 
 /** The notices' order: a refusal first, then a lost session, then denied requests. */
 const PROBLEM_ORDER: readonly LiveSessionProblem[] = [
@@ -71,9 +83,9 @@ export interface LiveQuestionNotice {
  * run's requests (the session lost, or requests denied after one went
  * unanswered), one per problem, and `liveQuestion` says when an agent asked
  * a question the page cannot answer. While an agent run of the stage
- * starts, the agent runs are read every second, so the page attaches soon
- * after the agent listens. Without a request `approve` is undefined, as on
- * a page that passes no `live`.
+ * starts, the agent runs are read every second (for up to a minute per
+ * step of its start), so the page attaches soon after the agent listens.
+ * Without a request `approve` is undefined, as on a page that passes no `live`.
  */
 export const useApproveStage = (
   runId: EntityId,
@@ -83,8 +95,11 @@ export const useApproveStage = (
     agentRuns?: readonly StageAgentRun[];
     /** The run is on several applications: notices name the application. */
     isSeveral?: boolean;
-    /** Reads the agent runs again. */
-    refetchAgentRuns?: () => unknown;
+    /**
+     * Reads the agent runs again (a query's `refetch`). Called with
+     * `cancelRefetch: false`: a read still under way is kept, not replaced.
+     */
+    refetchAgentRuns?: (options?: { cancelRefetch?: boolean }) => unknown;
   }
 ) => {
   const { t } = useTranslation();
@@ -161,24 +176,45 @@ export const useApproveStage = (
 
   // The harness denies the agent's asks until a page attaches: while an
   // agent run starts (its pod, then its ACP endpoint), read the agent runs
-  // every second rather than at the usual pace.
-  const isStarting = agentRuns.some(
-    (agentRun) =>
-      agentRun.phase === "Pending" ||
-      (agentRun.phase === "Running" && agentRun.acpReady === false)
-  );
+  // every second rather than at the usual pace, for up to a minute per
+  // step. A read slower than that is never cancelled by the next one (the
+  // query's `refetch` would by default), so each read arrives.
+  // Each step as "{phase} {agent run}", one per line (names have neither).
+  const startingSteps = agentRuns
+    .filter(isStartingRun)
+    .map((agentRun) => `${agentRun.phase} ${agentRun.name}`)
+    .join("\n");
   const refetchAgentRuns = React.useRef(live?.refetchAgentRuns);
   React.useEffect(() => {
     refetchAgentRuns.current = live?.refetchAgentRuns;
   });
+  // When the page first saw each step.
+  const stepsSeen = React.useRef(new Map<string, number>());
   React.useEffect(() => {
-    if (!isStarting) return;
-    const timer = setInterval(
-      () => void refetchAgentRuns.current?.(),
-      STARTING_POLL_MS
-    );
+    const steps = startingSteps === "" ? [] : startingSteps.split("\n");
+    const seen = stepsSeen.current;
+    const now = Date.now();
+    [...seen.keys()]
+      .filter((step) => !steps.includes(step))
+      .forEach((step) => seen.delete(step));
+    steps.forEach((step) => {
+      if (!seen.has(step)) seen.set(step, now);
+    });
+    if (steps.length === 0) return;
+    const timer = setInterval(() => {
+      const at = Date.now();
+      if (
+        steps.every(
+          (step) => at - (seen.get(step) ?? at) >= STARTING_POLL_WINDOW_MS
+        )
+      ) {
+        clearInterval(timer);
+        return;
+      }
+      void refetchAgentRuns.current?.({ cancelRefetch: false });
+    }, STARTING_POLL_MS);
     return () => clearInterval(timer);
-  }, [isStarting]);
+  }, [startingSteps]);
 
   const applicationOf = (agentRunName: string) =>
     live?.isSeveral
@@ -226,6 +262,7 @@ export const useApproveStage = (
           group.length === 1 && problem !== "refused"
             ? applicationNameOf(group[0].agentRun)
             : undefined,
+        ...(live?.isSeveral ? { applicationCount: group.length } : {}),
         isReconnecting: group.every((state) => state.isReconnecting),
         onReconnect: () =>
           group

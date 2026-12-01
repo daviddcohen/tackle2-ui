@@ -239,12 +239,11 @@ const stageAgentRunChecks = (plan: MigrationPlan): ConfigurationCheck[] => {
  * a model (one, with every required parameter defaulted, when that fails a
  * run), and their models are verified; then, once the Hub reports it, the
  * plan is Ready (every stage Agent exists and is Ready: a run of a plan
- * that is not waits without starting). A plan no target profile uses is not a configuration
- * problem (it runs when someone picks it), so there is no target profile
- * check.
- * Pass `undefined` for `agents` or `models`
- * while they are loading or failed to load: the checks that read them are
- * then not evaluated rather than reported as an issue.
+ * that is not waits without starting). A plan no target profile uses is not a
+ * configuration problem (it runs when someone picks it), so there is no target
+ * profile check. Pass `undefined` for `agents` or `models` while they are
+ * loading or failed to load: the checks that read them are then not evaluated
+ * rather than reported as an issue.
  */
 export const getPlanConfigurationChecks = (
   plan: MigrationPlan,

@@ -128,15 +128,28 @@ describe("Plans on the Hub", () => {
         ],
       },
     };
+    const listed = {
+      ...workflow,
+      metadata: {
+        ...workflow.metadata,
+        labels: { "konveyor.io/managed": "true" },
+      },
+    };
     const requests = serveHub({
-      [`GET ${HUB}/workflows`]: [workflow, unlisted],
+      [`GET ${HUB}/workflows`]: [listed, unlisted],
     });
     expect(await getPlanAgentUses()).toEqual([
-      { id: "to-quarkus", name: "To Quarkus", agentIds: ["migration-agent"] },
+      {
+        id: "to-quarkus",
+        name: "To Quarkus",
+        agentIds: ["migration-agent"],
+        isListed: true,
+      },
       {
         id: "kubectl-plan",
         name: "kubectl-plan",
         agentIds: ["analyzer", "migration-agent"],
+        isListed: false,
       },
     ]);
     expect(

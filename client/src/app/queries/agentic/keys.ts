@@ -98,9 +98,14 @@ export const MUTATION_EFFECTS = {
   /**
    * A Hub application created, edited or deleted: the migration views
    * compose their preflight from the application (its repository), and plan
-   * runs and agent runs join application names.
+   * runs, agent runs and test runs join application names.
    */
-  application: ["applicationMigrations", "planRuns", "agentRunObservability"],
+  application: [
+    "applicationMigrations",
+    "planRuns",
+    "agentRunObservability",
+    "agentTestRuns",
+  ],
   runDecision: ["planRuns", "applicationMigrations", "agentRunObservability"],
   // A deleted run frees its applications and its plan's Delete.
   planRunDelete: ["planRuns", "applicationMigrations", "plans"],

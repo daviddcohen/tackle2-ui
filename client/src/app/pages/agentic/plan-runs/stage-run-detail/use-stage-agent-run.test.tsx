@@ -439,6 +439,53 @@ describe("StageRunDetail", () => {
       }
     );
 
+    it("says why the stage did not run for an application whose run ended before it, while another has yet to start it", async () => {
+      useRun({
+        ...endedEarly("Running"),
+        stageRuns: endedEarly("Running").stageRuns.map((stageRun) =>
+          stageRun.stageId === "2"
+            ? {
+                ...stageRun,
+                status: "Pending",
+                startedAt: undefined,
+                applicationStatuses: [
+                  { applicationId: 1, status: "Pending", runEnded: true },
+                  { applicationId: 2, status: "Pending", runEnded: false },
+                ],
+              }
+            : stageRun
+        ),
+      });
+      useAgentRuns(endedEarlyAgentRuns("Running").slice(0, 2));
+      useNamedViews();
+      renderStage("2", "?application=1");
+      const head = await header();
+      await waitFor(() =>
+        expect(within(head).getByText("Not run")).toBeVisible()
+      );
+      expect(
+        await screen.findByText(
+          "This stage did not run because Prepare proposal failed."
+        )
+      ).toBeVisible();
+      expect(
+        screen.queryByText("This stage starts after Prepare proposal finishes.")
+      ).toBeNull();
+
+      // Inventory Service still gets to it.
+      await pickApplication("Inventory Service");
+      expect(
+        await screen.findByText(
+          "This stage starts after Prepare proposal finishes."
+        )
+      ).toBeVisible();
+      expect(
+        screen.queryByText(
+          "This stage did not run because Prepare proposal failed."
+        )
+      ).toBeNull();
+    });
+
     it("says On hold only for an application whose run is held at the stage", async () => {
       const reason = 'AgentWorkflow "java-ee-to-quarkus" is not Ready';
       useRun({ ...endedEarly("Running"), heldReason: reason });
@@ -464,6 +511,83 @@ describe("StageRunDetail", () => {
         expect(within(head).getByText("Not run")).toBeVisible()
       );
       expect(within(head).queryByText(/On hold/)).toBeNull();
+    });
+
+    it("says On hold only for the application whose own run is held, on the stage it is held at", async () => {
+      // Customer Management's stage 2 AgentRun could not be created, while
+      // Inventory Service runs stage 2.
+      const reason =
+        'Failed to create AgentRun for stage "2": admission webhook denied the request';
+      useRun({
+        ...run(
+          [
+            stage(1, "Prepare proposal", "Succeeded", {
+              startedAt: "2026-11-10T10:06:00Z",
+              applicationStatuses: [
+                { applicationId: 1, status: "Succeeded", runEnded: false },
+                { applicationId: 2, status: "Succeeded", runEnded: false },
+              ],
+            }),
+            stage(2, "Migrate", "Running", {
+              startedAt: "2026-11-11T13:00:00Z",
+              applicationStatuses: [
+                {
+                  applicationId: 1,
+                  status: "Pending",
+                  runEnded: false,
+                  heldReason: reason,
+                },
+                { applicationId: 2, status: "Running", runEnded: false },
+              ],
+            }),
+          ],
+          "Running"
+        ),
+        applications: [customer, inventory],
+        heldReason: reason,
+      });
+      useAgentRuns([
+        agentRunOf("1", {
+          application: customer,
+          phase: "Succeeded",
+          startedAt: "2026-11-10T10:06:00Z",
+        }),
+        agentRunOf("1", {
+          name: "run-1-stage-1-app-2",
+          application: inventory,
+          phase: "Succeeded",
+          startedAt: "2026-11-11T12:00:00Z",
+        }),
+        agentRunOf("2", {
+          name: "run-1-stage-2-app-2",
+          application: inventory,
+          phase: "Running",
+          startedAt: "2026-11-11T13:00:00Z",
+        }),
+      ]);
+      useNamedViews();
+      renderStage("2", "?application=1");
+      const head = await header();
+      await within(head).findByRole("button", {
+        name: "Application: Customer Management",
+      });
+      await waitFor(() =>
+        expect(within(head).getByText(/^Stage 2 of 2 in/)).toHaveTextContent(
+          `· On hold: ${reason}`
+        )
+      );
+      expect(within(head).getByText("Pending")).toBeVisible();
+
+      // Inventory Service runs the stage: no hold, its own start.
+      await pickApplication("Inventory Service");
+      await waitFor(() =>
+        expect(within(head).getByText(/^Stage 2 of 2 in/)).toHaveTextContent(
+          /Started/
+        )
+      );
+      expect(within(head).queryByText(/On hold/)).toBeNull();
+      expect(screen.queryByText(`On hold: ${reason}`)).toBeNull();
+      expect(screen.getByText(/Refreshes while the agent runs/)).toBeVisible();
     });
 
     it("shows the selected application's own failure reason, never another's", async () => {
@@ -499,6 +623,97 @@ describe("StageRunDetail", () => {
       ).toBeVisible();
       expect(
         screen.queryByText("no write access to inventory-service")
+      ).toBeNull();
+    });
+
+    it("says which other applications failed on the page of one whose stage succeeded", async () => {
+      const claims = { id: 3, name: "Claims Processing" };
+      useRun({
+        ...severalRun("Failed"),
+        applications: [customer, inventory, claims],
+      });
+      useAgentRuns([
+        ...severalAgentRuns("Failed", "Succeeded"),
+        agentRunOf("1", {
+          name: "run-1-stage-1-app-3",
+          application: claims,
+          phase: "Failed",
+          startedAt: "2026-11-11T12:00:00Z",
+          podName: "pod-claims",
+        }),
+      ]);
+      useNamedViews();
+      renderStage("1", "?application=2");
+      const head = await header();
+      await within(head).findByRole("button", {
+        name: "Application: Inventory Service",
+      });
+      expect(
+        await screen.findByRole("heading", {
+          name: "Danger alert: Prepare proposal failed for 2 other applications",
+        })
+      ).toBeVisible();
+      expect(
+        screen.getByText(
+          "It failed for Customer Management and Claims Processing."
+        )
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("heading", {
+          name: "Danger alert: Prepare proposal failed",
+        })
+      ).toBeNull();
+
+      // "Show" still selects the first of them.
+      await userEvent.click(
+        screen.getByRole("button", { name: "Show Customer Management" })
+      );
+      await screen.findByRole("button", {
+        name: "Application: Customer Management",
+      });
+      expect(searchParam("application")).toBe("1");
+    });
+
+    it("shows an application's own run's failure when its agent run is gone", async () => {
+      // Customer Management's stage AgentRun was deleted, which failed its
+      // run; Inventory Service failed on its own.
+      const deleted = 'Stage "1": AgentRun "run-1-stage-1" was deleted';
+      useRun(
+        severalRun("Failed", {
+          stageRuns: [
+            stage(1, "Prepare proposal", "Failed", {
+              startedAt: "2026-11-10T10:06:00Z",
+              applicationStatuses: [
+                {
+                  applicationId: 1,
+                  status: "Failed",
+                  runEnded: true,
+                  failureReason: deleted,
+                },
+                { applicationId: 2, status: "Failed", runEnded: true },
+              ],
+            }),
+            stage(2, "Migrate", "Pending"),
+          ],
+        })
+      );
+      useAgentRuns([
+        agentRunOf("1", {
+          name: "run-1-stage-1-app-2",
+          application: inventory,
+          phase: "Failed",
+          startedAt: "2026-11-11T12:00:00Z",
+          failureReason: "no write access to inventory-service",
+        }),
+      ]);
+      useNamedViews();
+      renderStage("1", "?application=1");
+      expect(await screen.findByText(deleted)).toBeVisible();
+      expect(
+        screen.queryByText(/no write access to inventory-service/)
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Show Inventory Service" })
       ).toBeNull();
     });
 

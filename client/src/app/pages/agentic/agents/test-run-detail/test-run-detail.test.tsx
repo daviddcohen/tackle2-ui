@@ -351,3 +351,67 @@ describe("TestRunDetail", () => {
     ).toBeNull();
   });
 });
+
+describe("TestRunDetail through a Hub outage", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const advance = async (ms: number) => {
+    for (let elapsed = 0; elapsed < ms; elapsed += 1000) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1000);
+      });
+    }
+  };
+
+  it("keeps the run it read, says it could not be refreshed, and catches up once the Hub answers", async () => {
+    withCapabilities({ agentRunTranscript: false });
+    // The query logs its failures.
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let hub: "running" | "down" | "finished" = "running";
+    stubAgentic(server, {
+      agentTestRuns: () =>
+        hub === "down"
+          ? agenticError(503, "The Hub is restarting.")
+          : [testRun({ phase: hub === "running" ? "Running" : "Succeeded" })],
+    });
+    renderPage();
+    const header = (
+      await screen.findByRole("heading", { level: 1, name: "Test run #3" })
+    ).closest(".pf-v6-c-page__main-section") as HTMLElement;
+    expect(within(header).getByText("Running")).toBeInTheDocument();
+
+    hub = "down";
+    await advance(7000);
+    expect(
+      await screen.findByRole("heading", {
+        name: /The information shown could not be refreshed/,
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("The Hub is restarting.")).toBeInTheDocument();
+    // What was read stays.
+    expect(within(header).getByText("Running")).toBeInTheDocument();
+    expect(
+      screen.getByText("Apply the conversion patterns to the service layer.")
+    ).toBeInTheDocument();
+
+    // No focus, reload or click: the next poll reads the run again.
+    hub = "finished";
+    await advance(6000);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", {
+          name: /The information shown could not be refreshed/,
+        })
+      ).toBeNull()
+    );
+    expect(within(header).getByText("Succeeded")).toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+});

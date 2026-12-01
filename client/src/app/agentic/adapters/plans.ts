@@ -3,6 +3,7 @@
  * `/hub/agentic/workflows`).
  */
 import type * as Crd from "@app/api/agentic/contract";
+import { MANAGED_LABEL } from "@app/api/agentic/contract";
 import type {
   MigrationPathResource,
   ProposedWorkflow,
@@ -57,7 +58,10 @@ export interface PlanContext {
   migrationPaths?: readonly MigrationPathResource[];
   /** Agent display names, for the stage agents. */
   agentNames?: NameIndex;
-  /** The Agents by name, for the stage Agent without a Model (`runBlocker`). */
+  /**
+   * The Agents by name, for the stage Agent a run fails on (`runBlocker`):
+   * no Model, several, or a required parameter without a default.
+   */
   agents?: ReadonlyMap<string, Crd.AgentResource>;
   /** SkillCard display names, for `excludedSkills`. */
   skillNames?: NameIndex;
@@ -159,6 +163,18 @@ const toStageAgentBlocker = (
     id: toEntityId(agent.metadata),
     name: toDisplayName(agent.metadata, agent.spec),
   };
+  // In the controller's order: the parameters, then the Gateway.
+  const missing = (agent.spec.params ?? []).find(
+    ({ name, required, default: value }) =>
+      required === true && (value ?? "") === "" && params[name] == null
+  );
+  if (missing != null) {
+    return {
+      kind: "missingParameter",
+      agent: stageAgent,
+      parameter: missing.name,
+    };
+  }
   const gateways = agent.spec.gateways ?? [];
   if (!model && gateways.length === 0) {
     return { kind: "noModel", agent: stageAgent };
@@ -170,13 +186,7 @@ const toStageAgentBlocker = (
       models: gateways.map(({ ref }) => ref),
     };
   }
-  const missing = (agent.spec.params ?? []).find(
-    ({ name, required, default: value }) =>
-      required === true && (value ?? "") === "" && params[name] == null
-  );
-  return missing != null
-    ? { kind: "missingParameter", agent: stageAgent, parameter: missing.name }
-    : undefined;
+  return undefined;
 };
 
 /**
@@ -217,6 +227,7 @@ export const toPlanAgentUse = (
   agentIds: [
     ...new Set((workflow.spec.stages ?? []).map(({ agentRef }) => agentRef)),
   ],
+  isListed: workflow.metadata.labels?.[MANAGED_LABEL] === "true",
 });
 
 /**

@@ -7,11 +7,10 @@ import { formatDate } from "@app/utils/utils";
 import { RunStatusLine } from "../components/run-page-layout";
 
 /**
- * Where the run is: a pending run waits for its
- * first stage (or says why it has not started, such as its plan not being
- * Ready), a held one says why it does not move, a succeeded one says when
- * it started and completed, any other names its current stage and its
- * start. A pending run's `startedAt` is not a start
+ * Where the run is: a pending run waits for its first stage (or says why it has
+ * not started, such as its plan not being Ready), a held one says why it does
+ * not move, a succeeded one says when it started and completed, any other names
+ * its current stage and its start. A pending run's `startedAt` is not a start
  * (`docs/agentic-handoff.md` section 8), so it is not shown.
  */
 export const PlanRunStatusLine: React.FC<{

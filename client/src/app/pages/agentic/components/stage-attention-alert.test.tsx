@@ -6,6 +6,7 @@ import { withCapabilities } from "@app/test-config/capabilities";
 import { render, screen, waitFor, within } from "@app/test-config/test-utils";
 
 import {
+  LiveSessionAlert,
   StageAttentionAlert,
   StageAttentionAlertProps,
 } from "./stage-attention-alert";
@@ -78,6 +79,9 @@ const alertBox = () =>
   screen.getAllByRole("heading")[0].closest(".pf-v6-c-alert") as HTMLElement;
 
 describe("getStageAttention", () => {
+  /** A real Hub: approvals are live, and nothing holds the next stage back. */
+  const live = { stageApproval: false };
+
   it("finds the decision, then a failure, on the whole run", () => {
     expect(getStageAttention(awaiting)).toMatchObject({
       kind: "approval",
@@ -109,12 +113,12 @@ describe("getStageAttention", () => {
     );
     // Without durable approvals nothing holds the next stage back: it
     // starts when the previous one finishes.
-    expect(getStageAttention(awaiting, first)).toEqual({
+    expect(getStageAttention(awaiting, first, live)).toEqual({
       kind: "pending",
       key: "agentic.stageAttention.startsAfterStage",
       values: { stage: "Prepare proposal" },
     });
-    expect(getStageAttention(awaiting, last)).toEqual({
+    expect(getStageAttention(awaiting, last, live)).toEqual({
       kind: "pending",
       key: "agentic.stageAttention.startsAfterStage",
       values: { stage: "Migrate" },
@@ -122,17 +126,17 @@ describe("getStageAttention", () => {
     const queued = planRun("Pending", [
       stage(1, "Prepare proposal", "Pending"),
     ]);
-    expect(getStageAttention(queued, queued.stageRuns[0])).toEqual({
+    expect(getStageAttention(queued, queued.stageRuns[0], live)).toEqual({
       kind: "pending",
       key: "agentic.stageAttention.startsWithRun",
     });
-    expect(getStageAttention(failed, failed.stageRuns[1])).toEqual({
+    expect(getStageAttention(failed, failed.stageRuns[1], live)).toEqual({
       kind: "pending",
       key: "agentic.stageAttention.didNotRunStageFailed",
       values: { stage: "Prepare proposal" },
     });
     const stopped = planRun("Failed", [stage(1, "Migrate", "Pending")]);
-    expect(getStageAttention(stopped, stopped.stageRuns[0])).toEqual({
+    expect(getStageAttention(stopped, stopped.stageRuns[0], live)).toEqual({
       kind: "pending",
       key: "agentic.stageAttention.didNotRunRunFailed",
     });
@@ -142,7 +146,7 @@ describe("getStageAttention", () => {
     const starting = planRun("Running", [
       { ...stage(1, "Prepare proposal", "Pending"), starting: true },
     ]);
-    expect(getStageAttention(starting, starting.stageRuns[0])).toEqual({
+    expect(getStageAttention(starting, starting.stageRuns[0], live)).toEqual({
       kind: "pending",
       key: "agentic.stageAttention.starting",
     });
@@ -1015,5 +1019,61 @@ describe("StageAttentionAlert, pending stage", () => {
     expect(container.querySelector("#attention .pf-v6-c-alert")).toHaveClass(
       "pf-m-danger"
     );
+  });
+});
+
+describe("LiveSessionAlert", () => {
+  const notice = (
+    problem: "lost" | "denying",
+    overrides: { applicationName?: string; applicationCount?: number } = {}
+  ) => ({
+    problem,
+    isReconnecting: false,
+    onReconnect: jest.fn(),
+    ...overrides,
+  });
+
+  it("names the one application whose session has the problem", () => {
+    render(
+      <LiveSessionAlert
+        notice={notice("lost", {
+          applicationName: "App 2",
+          applicationCount: 1,
+        })}
+      />
+    );
+    expect(
+      screen.getByRole("heading", {
+        name: "Warning alert: Live session lost for App 2",
+      })
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        "This page lost the agent's live session. The agent's requests are denied until this page reconnects."
+      )
+    ).toBeVisible();
+  });
+
+  it("speaks of every application whose session has the problem", () => {
+    const { rerender } = render(
+      <LiveSessionAlert notice={notice("lost", { applicationCount: 2 })} />
+    );
+    expect(
+      screen.getByRole("heading", { name: "Warning alert: Live session lost" })
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        "This page lost the live sessions of the agents of 2 applications. Their requests are denied until this page reconnects."
+      )
+    ).toBeVisible();
+
+    rerender(
+      <LiveSessionAlert notice={notice("denying", { applicationCount: 3 })} />
+    );
+    expect(
+      screen.getByText(
+        "Requests of the agents of 3 applications closed without an answer. Their requests are denied until this page reconnects."
+      )
+    ).toBeVisible();
   });
 });

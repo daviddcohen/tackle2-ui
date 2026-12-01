@@ -341,6 +341,53 @@ describe("AgentWorkflowRun batch -> Plan run", () => {
     ]);
   });
 
+  it("gives each application's part the hold of its own run, on the stage it is held at", () => {
+    // Application 1's stage 2 AgentRun could not be created; application 2
+    // runs stage 2.
+    const notCreated: Condition = {
+      type: "Ready",
+      status: "False",
+      reason: "AgentRunCreationFailed",
+      message:
+        'Failed to create AgentRun for stage "migrate": admission webhook denied the request',
+    };
+    const run = toPlanRun([
+      workflowRun("r-1", 1, {
+        batch: "r",
+        phase: "Running",
+        startTime: "2026-11-02T09:10:00Z",
+        stages: [
+          stage("prepare", "Succeeded", { agentRunName: "r-1-prepare" }),
+          stage("migrate", "Pending"),
+        ],
+        conditions: [notCreated],
+      }),
+      workflowRun("r-2", 2, {
+        batch: "r",
+        phase: "Running",
+        startTime: "2026-11-02T09:10:00Z",
+        stages: [
+          stage("prepare", "Succeeded", { agentRunName: "r-2-prepare" }),
+          stage("migrate", "Running", { agentRunName: "r-2-migrate" }),
+        ],
+      }),
+    ]);
+    expect(run.heldReason).toBe(notCreated.message);
+    expect(run.stageRuns[0].applicationStatuses).toEqual([
+      { applicationId: 1, status: "Succeeded", runEnded: false },
+      { applicationId: 2, status: "Succeeded", runEnded: false },
+    ]);
+    expect(run.stageRuns[1].applicationStatuses).toEqual([
+      {
+        applicationId: 1,
+        status: "Pending",
+        runEnded: false,
+        heldReason: notCreated.message,
+      },
+      { applicationId: 2, status: "Running", runEnded: false },
+    ]);
+  });
+
   it("says a run none of whose workflow runs started has not started, until it ends", () => {
     const waiting = (startTime?: string) =>
       toPlanRun([

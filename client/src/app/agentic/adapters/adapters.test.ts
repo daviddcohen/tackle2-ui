@@ -868,6 +868,39 @@ describe("SkillCollection", () => {
     });
   });
 
+  it("reads a collection whose image is still being read as enumerating, not as not ready", () => {
+    const readyWith = (reason: string, message: string) =>
+      toSkillCollection({
+        metadata: { name: "bundle", generation: 1 },
+        spec: { image: "quay.io/konveyor/skills:latest" },
+        status: {
+          conditions: [
+            {
+              type: "Ready",
+              status: "False",
+              reason,
+              message,
+              observedGeneration: 1,
+              lastTransitionTime: created,
+            },
+          ],
+        },
+      });
+    const enumerating = readyWith(
+      "Enumerating",
+      "Reading the skills in quay.io/konveyor/skills:latest"
+    );
+    expect(enumerating.isEnumerating).toBe(true);
+    expect(enumerating.readiness).toBeUndefined();
+
+    const failed = readyWith("EnumerationFailed", "image not found");
+    expect(failed).not.toHaveProperty("isEnumerating");
+    expect(failed.readiness).toEqual({
+      ready: false,
+      message: "image not found",
+    });
+  });
+
   it("reads the image a collection enumerates", () => {
     const bundle = toSkillCollection({
       metadata: { name: "bundle" },
@@ -990,7 +1023,7 @@ describe("AgentWorkflow -> Migration Plan", () => {
     const withoutModel = (name: string): AgentResource => ({
       ...agent,
       metadata: { name },
-      spec: { ...agent.spec, gateways: [] },
+      spec: { ...agent.spec, gateways: [], params: [] },
     });
     // "analyzer" (stage 1) is not known: only Agents read are checked.
     const agents = new Map([
@@ -1016,16 +1049,39 @@ describe("AgentWorkflow -> Migration Plan", () => {
     // The fixture Agent declares two gateways: the controller fails the
     // stage (InvalidGateway) unless the run sets spec.gateway.
     const agents = new Map([["migrate", agent]]);
-    expect(toMigrationPlan(workflow, { agents }).runBlocker).toEqual({
+    const params = { attempts: "3" };
+    expect(toPlanRunBlocker(workflow, agents, { params })).toEqual({
       kind: "severalModels",
       agent: { id: "migrate", name: "migrate" },
       models: ["claude-sonnet", "gpt-4o"],
     });
-    expect(toPlanRunBlocker(workflow, agents, { model: true })).toEqual({
+    expect(
+      toPlanRunBlocker(workflow, agents, { model: true, params })
+    ).toBeUndefined();
+  });
+
+  it("names a missing parameter before the Model, as the controller checks them", () => {
+    // The controller validates the parameters (InvalidParams) before the
+    // Gateway (InvalidGateway), so a run fails on the parameter first.
+    // The fixture Agent has several Models and a required `attempts`.
+    const missingAttempts = {
       kind: "missingParameter",
       agent: { id: "migrate", name: "migrate" },
       parameter: "attempts",
-    });
+    };
+    expect(
+      toMigrationPlan(workflow, { agents: new Map([["migrate", agent]]) })
+        .runBlocker
+    ).toEqual(missingAttempts);
+    const withoutModel: AgentResource = {
+      ...agent,
+      spec: { ...agent.spec, gateways: [] },
+    };
+    expect(
+      toMigrationPlan(workflow, {
+        agents: new Map([["migrate", withoutModel]]),
+      }).runBlocker
+    ).toEqual(missingAttempts);
   });
 
   it("names a required stage Agent parameter without a default, until the run sets it", () => {

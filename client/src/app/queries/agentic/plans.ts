@@ -12,12 +12,18 @@ import {
   updateMigrationPlan,
 } from "@app/api/rest/agentic";
 
+import { pollThroughTransientErrors } from "../agentic-polling";
 import { agenticRetry, isNotFoundError } from "../retry";
 
 import { agenticKeys } from "./keys";
 import { useAgenticMutation } from "./mutation";
 import { useFetchPlanRuns } from "./plan-runs";
-import { AgenticListQueryOptions, OnError, isUsableId } from "./policy";
+import {
+  AgenticListQueryOptions,
+  OnError,
+  isUsableId,
+  readinessPollInterval,
+} from "./policy";
 
 /**
  * The plans. `withRunCounts` adds each plan's `runCount`, which reads every
@@ -36,6 +42,8 @@ export const useFetchMigrationPlans = ({
       queryFn: () => getMigrationPlans({ runCounts: withRunCounts }),
       enabled,
       retry: agenticRetry,
+      refetchInterval: (plans, query) =>
+        pollThroughTransientErrors(query, readinessPollInterval(plans)),
     });
   return {
     migrationPlans: data || [],
@@ -79,6 +87,8 @@ export const migrationPlanDetailQuery = (id: EntityId | undefined) => ({
 export const useFetchMigrationPlanById = (id: EntityId | undefined) => {
   const { data, isFetching, isInitialLoading, error, refetch } = useQuery({
     ...migrationPlanDetailQuery(id),
+    refetchInterval: (plan, query) =>
+      pollThroughTransientErrors(query, readinessPollInterval([plan])),
   });
   const runs = useFetchPlanRuns(id, { enabled: isUsableId(id) });
   const runCount =

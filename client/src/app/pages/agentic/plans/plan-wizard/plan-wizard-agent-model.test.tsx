@@ -70,10 +70,10 @@ describe("PlanWizard: the model of a stage agent", () => {
         "migration-plan-agent has no model. A plan run cannot start until it has one."
       )
     ).toBeInTheDocument();
-    expect(screen.queryByText(/which is not verified/)).toBeNull();
+    expect(screen.queryByText(/which agents cannot use/)).toBeNull();
   });
 
-  it("still warns about a model that is not verified", async () => {
+  it("still warns about a model agents cannot use", async () => {
     const user = await openAgentSelect();
     const option = await screen.findByRole("option", {
       name: /Code Migrator/,
@@ -82,7 +82,7 @@ describe("PlanWizard: the model of a stage agent", () => {
     await user.click(option);
     expect(
       screen.getByText(
-        "Code Migrator uses Claude, which is not verified. Agents can use a model only after it is verified."
+        "Code Migrator uses Claude, which agents cannot use: it is pending, unreachable or missing."
       )
     ).toBeInTheDocument();
   });

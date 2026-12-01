@@ -333,7 +333,7 @@ describe("StageRunDetail, live approvals", () => {
     ).toBeVisible();
     expect(
       within(panel).getByText(
-        "This page lost the agent's live session. The agent's requests are denied until it reconnects."
+        "This page lost the agent's live session. The agent's requests are denied until this page reconnects."
       )
     ).toBeVisible();
 

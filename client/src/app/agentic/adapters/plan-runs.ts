@@ -194,19 +194,40 @@ const toCommits = (
     : undefined;
 };
 
+/** Why a started workflow run is held, and the stage it is held at. */
+interface RunHold {
+  stage: string;
+  reason: string;
+}
+
+/**
+ * The hold of a workflow run (`heldReason`), at its first stage that has
+ * not succeeded: the stage the controller runs, or fails to create the
+ * AgentRun of.
+ */
+const runHoldOf = (run: ProposedWorkflowRun): RunHold | undefined => {
+  const reason = heldReason(run.status);
+  const stage = run.status?.stages?.find(
+    (part) => part.phase !== "Succeeded"
+  )?.name;
+  return reason != null && stage != null ? { stage, reason } : undefined;
+};
+
 /**
  * A batch stage (`BatchStage`) -> Stage run. Its status aggregates the
  * applications that ran it or still can: a part not started in a workflow
  * run that has ended never runs, so it does not keep the stage Running
  * (Pending only when no application ran it), and a part a run ended in
- * (its plan deleted mid-stage) ends with the run. `runStatuses` is per
- * workflow run of the batch, in batch order.
+ * (its plan deleted mid-stage) ends with the run. `runStatuses`, `runsHeld`
+ * and `runFailures` are per workflow run of the batch, in batch order.
  */
 const toStageRun = (
   stage: BatchStage,
   index: number,
   applications: (HubRef | undefined)[],
   runStatuses: readonly RunStatus[],
+  runsHeld: readonly (RunHold | undefined)[],
+  runFailures: readonly (string | undefined)[],
   {
     agentNames,
     stageApproval = false,
@@ -261,6 +282,13 @@ const toStageRun = (
               applicationId: application.id,
               status: statuses[at],
               runEnded: runsEnded[at],
+              ...(runsHeld[at]?.stage === stage.name &&
+              !isTerminalPhase(statuses[at])
+                ? { heldReason: runsHeld[at]?.reason }
+                : {}),
+              ...(statuses[at] === "Failed" && runFailures[at] != null
+                ? { failureReason: runFailures[at] }
+                : {}),
             },
           ]
         : []
@@ -418,6 +446,8 @@ export const toPlanRun = (
   const held = isTerminalPhase(status)
     ? undefined
     : firstOf((run) => heldReason(run.status));
+  const runsHeld = batch.map(runHoldOf);
+  const runFailures = batch.map((run) => workflowRunFailureReason(run.status));
   const failure =
     status === "Failed"
       ? firstOf((run) => workflowRunFailureReason(run.status))
@@ -445,7 +475,15 @@ export const toPlanRun = (
     ...(failure != null ? { failureReason: failure } : {}),
     ...(notStarted ? { notStarted } : {}),
     stageRuns: batchStages(batch, workflows).map((stage, index) =>
-      toStageRun(stage, index, runApplications, runStatuses, context)
+      toStageRun(
+        stage,
+        index,
+        runApplications,
+        runStatuses,
+        runsHeld,
+        runFailures,
+        context
+      )
     ),
     ...(skills != null ? { skills } : {}),
     ...(excludedSkills != null ? { excludedSkills } : {}),

@@ -258,14 +258,19 @@ export const AgentForm: React.FC<AgentFormProps> = ({
   });
   const selectedModel = useWatch({ control, name: "model" });
   // The prompt is checked against the parameter names: check it again when
-  // they change (and on open, so a saved prompt's problem shows).
+  // they change, and on open. The prompt is marked touched so its error
+  // shows although the user did not edit it, and Save is never disabled
+  // without a reason.
   const parameterRows = useWatch({ control, name: "parameters" });
   const parameterNames = parameterRows
     .map((parameter) => parameter.name)
     .join("\n");
   React.useEffect(() => {
-    if (getValues("prompt").trim() !== "") void trigger("prompt");
-  }, [parameterNames, getValues, trigger]);
+    const prompt = getValues("prompt");
+    if (prompt.trim() !== "") {
+      setValue("prompt", prompt, { shouldTouch: true, shouldValidate: true });
+    }
+  }, [parameterNames, getValues, setValue]);
   // The Hub's refusal of the parameters holds until they change, as a
   // refused field's does until it is edited.
   const parameterValues = JSON.stringify(parameterRows);

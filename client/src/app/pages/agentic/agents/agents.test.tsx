@@ -88,7 +88,7 @@ const useEndpoints = ({
   list = agents,
   plans,
 }: {
-  list?: Agent[];
+  list?: AgenticFixtures["agents"];
   plans: AgenticFixtures["plans"];
 }) => stubAgentic(server, { agents: list, models, plans });
 
@@ -149,7 +149,7 @@ describe("AgentsPage", () => {
       await within(codeMigrator).findByText("Anthropic Production")
     ).toBeInTheDocument();
     expect(
-      within(codeMigrator).getByLabelText("Model not verified")
+      within(codeMigrator).getByLabelText("Model unavailable")
     ).toBeInTheDocument();
     expect(
       within(codeMigrator).getByRole("link", { name: "2 skills, 1 collection" })
@@ -185,7 +185,7 @@ describe("AgentsPage", () => {
       await within(codeMigrator).findByText("Anthropic Production")
     ).toBeInTheDocument();
     expect(
-      within(codeMigrator).queryByLabelText("Model not verified")
+      within(codeMigrator).queryByLabelText("Model unavailable")
     ).toBeNull();
   });
 
@@ -443,7 +443,7 @@ describe("AgentsPage", () => {
       ).not.toHaveAttribute("aria-disabled", "true");
     });
 
-    it("blocks Delete while a plan the plans list leaves out uses the agent", async () => {
+    it("blocks Delete while a plan the plans list leaves out uses the agent, and names it", async () => {
       useEndpoints({ plans: [] });
       serveUnlistedPlanUsing("2");
       renderPage();
@@ -454,12 +454,47 @@ describe("AgentsPage", () => {
         expect(
           screen.getByRole("menuitem", { name: "Delete" })
         ).toHaveAccessibleDescription(
-          "Used by 1 migration plan. Remove it from its stages before deleting it."
+          "Used by kubectl-plan, a migration plan created outside the Hub that the Migration plans list does not show. Remove the agent from its stages before deleting it."
         )
       );
       expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute(
         "aria-disabled",
         "true"
+      );
+    });
+
+    it("counts the listed plans and names the unlisted ones when both use the agent", async () => {
+      useEndpoints({ plans: [plan("1", "Plan A", "1")] });
+      server.use(
+        rest.get("/hub/agentic/workflows", (req, res, ctx) =>
+          req.url.searchParams.get("filter") == null
+            ? res(
+                ctx.json([
+                  {
+                    metadata: {
+                      name: "plan-a",
+                      labels: { "konveyor.io/managed": "true" },
+                    },
+                    spec: { stages: [{ name: "migrate", agentRef: "1" }] },
+                  },
+                  {
+                    metadata: { name: "kubectl-plan" },
+                    spec: { stages: [{ name: "migrate", agentRef: "1" }] },
+                  },
+                ])
+              )
+            : undefined
+        )
+      );
+      renderPage();
+      await screen.findByRole("link", { name: "Plan A" });
+      await openMenu("Code Migrator");
+      await waitFor(() =>
+        expect(
+          screen.getByRole("menuitem", { name: "Delete" })
+        ).toHaveAccessibleDescription(
+          "Used by 1 migration plan and by kubectl-plan, created outside the Hub, which the Migration plans list does not show. Remove the agent from their stages before deleting it."
+        )
       );
     });
 
@@ -519,6 +554,45 @@ describe("AgentsPage", () => {
       expect(
         screen.getByRole("menuitem", { name: "Test agent" })
       ).not.toHaveAttribute("aria-disabled", "true");
+    });
+
+    it("releases Test agent once a later read of the list reports the agent Ready", async () => {
+      const reason = 'Gateway "aws-bedrock" is not Ready';
+      let isReady = false;
+      useEndpoints({
+        list: () =>
+          agents.map((agent) =>
+            agent.name === "Test Runner"
+              ? {
+                  ...agent,
+                  readiness: isReady
+                    ? { ready: true }
+                    : { ready: false, message: reason },
+                }
+              : agent
+          ),
+        plans: [],
+      });
+      renderPage();
+      const user = await openMenu("Test Runner");
+      await user.click(screen.getByRole("menuitem", { name: "Test agent" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(
+        within(dialog).getByRole("heading", {
+          name: /Test Runner is not ready/,
+        })
+      ).toBeInTheDocument();
+
+      // The list's next read (it polls while an agent is not Ready).
+      isReady = true;
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() =>
+        expect(
+          within(dialog).queryByRole("heading", {
+            name: /Test Runner is not ready/,
+          })
+        ).toBeNull()
+      );
     });
 
     it("offers only Test agent with the agent run scope alone", async () => {

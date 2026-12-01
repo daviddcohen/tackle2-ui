@@ -65,11 +65,7 @@ import {
 import { CountLink } from "../components/count-link";
 
 import { useAgentSkillsSummary } from "./agent-skills-summary";
-import {
-  countPlansUsingAgent,
-  getPlansUsingAgent,
-  useAgentDeleteBlockedReason,
-} from "./agent-usage";
+import { getPlansUsingAgent, useAgentDeleteBlockedReason } from "./agent-usage";
 import { AgentFormModal } from "./components/agent-form-modal";
 import { AgentModel } from "./components/agent-model";
 import { AgentTestModal } from "./components/agent-test-modal";
@@ -174,6 +170,12 @@ export const AgentsPage: React.FC = () => {
   });
 
   const { agents, isFetching, fetchError, refetch } = useFetchAgents();
+  // The agent under test as the list reads it now, so its readiness follows
+  // the list (read again while an agent is not Ready) and Start releases.
+  const currentAgentToTest =
+    agentToTest != null
+      ? (agents.find(({ id }) => id === agentToTest.id) ?? agentToTest)
+      : null;
   const {
     migrationPlans,
     isLoading: isLoadingPlans,
@@ -231,9 +233,8 @@ export const AgentsPage: React.FC = () => {
         ...deleteActionProps(
           managedReason ??
             deleteBlockedReason(
-              hasPlanAgentUses
-                ? countPlansUsingAgent(agent.id, planAgentUses)
-                : undefined
+              agent.id,
+              hasPlanAgentUses ? planAgentUses : undefined
             ),
           `agents-table-row-${agent.id}-delete`
         ),
@@ -504,7 +505,9 @@ export const AgentsPage: React.FC = () => {
         onClose={() => setCreateUpdateModalState(null)}
       />
       <AgentTestModal
-        target={agentToTest != null ? { agent: agentToTest } : null}
+        target={
+          currentAgentToTest != null ? { agent: currentAgentToTest } : null
+        }
         onClose={() => setAgentToTest(null)}
       />
       {deleteDialog}

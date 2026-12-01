@@ -185,9 +185,15 @@ export interface SkillCollection {
    * Server-derived: the collection's Ready condition, with the controller's
    * message when not ready (a member skill not ready, or an image that could
    * not be enumerated). Absent until the controller reports it for the
-   * current spec.
+   * current spec, and while it reads the skills of `image`.
    */
   readiness?: Readiness;
+  /**
+   * Server-derived: true while the controller reads the skills of `image`
+   * (Ready False, reason `Enumerating`), after a create or a spec change.
+   * The Agents that use the collection wait meanwhile.
+   */
+  isEnumerating?: boolean;
   /**
    * Server-owned. True for a built-in object the agentic operator installs
    * and reconciles (label `app.kubernetes.io/managed-by:
@@ -627,6 +633,11 @@ interface PlanApplicationImpact {
  */
 export interface PlanAgentUse extends EntityRef {
   agentIds: EntityId[];
+  /**
+   * False for a workflow the plans list leaves out: one created outside the
+   * Hub (kubectl, GitOps), without the `konveyor.io/managed` label.
+   */
+  isListed: boolean;
 }
 
 export interface MigrationPlan {
@@ -958,6 +969,19 @@ export interface StageApplicationStatus {
    * ("Not run"), while other applications may still run the stage.
    */
   runEnded: boolean;
+  /**
+   * Why its own workflow run, started, neither advances nor ends (its
+   * `heldReason`), on the stage it is held at: its first stage that has not
+   * succeeded, as the controller picks it. Its AgentRun may not exist
+   * (AgentRunCreationFailed).
+   */
+  heldReason?: string;
+  /**
+   * Why its own workflow run failed when no stage AgentRun says
+   * (`workflowRunFailureReason`, such as AgentRunDeleted), on its failed
+   * part only.
+   */
+  failureReason?: string;
 }
 
 export interface PlanRun {

@@ -378,7 +378,7 @@ export const useAcpSessions = (
         },
       };
     },
-    // The setters never change; the compiler asks for them.
+    // The setters never change; the exhaustive-deps lint rule asks for them.
     [queryClient, setRequests, setQuestions, setConnections, setReconnecting]
   );
 
@@ -392,6 +392,11 @@ export const useAcpSessions = (
       if (target.get(name) !== session.generation) {
         sessions.current.delete(name);
         session.stop();
+        // An agent run that left forgets its reconnect: back, it starts anew.
+        if (!target.has(name)) {
+          setReconnecting((current) => withEntry(current, name, undefined));
+          setGenerations((current) => withEntry(current, name, undefined));
+        }
       }
     });
     target.forEach((generation, name) => {

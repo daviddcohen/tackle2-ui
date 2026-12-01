@@ -118,11 +118,13 @@ test.describe("Migration next actions", () => {
       /This decision applies only to this application in Run #/
     );
     await confirm.getByRole("button", { name: "Approve and continue" }).click();
-    // The toast names the approved stage, in the one approve string
-    // the run pages use too: no quotes. PF prefixes the title with its
-    // screen reader text ("Success alert:").
+    // The toast names the approved stage and, in a run on several
+    // applications, the one application the decision moved: no quotes. PF
+    // prefixes the title with its screen reader text ("Success alert:").
     await expect(
-      page.getByText(/(?:^|:\s*)Prepare proposal approved$/)
+      page.getByText(
+        /(?:^|:\s*)Prepare proposal approved for Customer Management$/
+      )
     ).toBeVisible();
     await expect(approveButton(page)).toHaveCount(0);
   });
@@ -143,7 +145,11 @@ test.describe("Migration next actions", () => {
       /marked failed and the run stops for this application\. This decision applies only to this application in Run #/
     );
     await confirm.getByRole("button", { name: "Reject", exact: true }).click();
-    await expect(page.getByText(/Run #\d+: .* rejected$/)).toBeVisible();
+    await expect(
+      page.getByText(
+        /(?:^|:\s*)Prepare proposal rejected for Customer Management$/
+      )
+    ).toBeVisible();
     await expect(
       page.getByRole("tabpanel").getByRole("heading").first()
     ).toHaveText(/ failed$/);

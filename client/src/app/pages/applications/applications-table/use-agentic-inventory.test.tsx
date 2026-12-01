@@ -249,7 +249,7 @@ describe("useAgenticInventory without the plan runs read scope", () => {
   });
 
   it("reads no migration status and offers no column, filter, alert or Run migration plan", () => {
-    // What the Hub would answer the request the hook no longer makes.
+    // What the Hub would answer if the hook made the request.
     mockState.fetchError = new Error("403");
     const inventory = renderInventory();
     expect(mockState.requestedIds).toEqual([]);

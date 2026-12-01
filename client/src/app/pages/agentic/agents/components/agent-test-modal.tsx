@@ -22,8 +22,10 @@ import {
 import { DevPaths } from "@app/Paths";
 import {
   Agent,
+  ApplicationRunBlocker,
   Skill,
   agentHasNoModel,
+  applicationRunBlocker,
   defaultTargetBranch,
 } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
@@ -43,6 +45,7 @@ import {
   useStartAgentTestRunMutation,
 } from "@app/queries/agentic";
 import { useFetchApplications } from "@app/queries/applications";
+import { useFetchIdentities } from "@app/queries/identities";
 import { agenticAgentsWriteScopes } from "@app/scopes";
 import { getAxiosErrorMessage } from "@app/utils/utils";
 
@@ -86,6 +89,15 @@ interface FormValues {
   targetBranch: string;
   addedSkillIds: string[];
 }
+
+/** Why a run cannot target the application, in the Run migration plan dialog's words. */
+const APPLICATION_BLOCK_REASONS: Record<ApplicationRunBlocker["kind"], string> =
+  {
+    noRepository: "agentic.execution.preflightReason.noRepository",
+    unsupportedRepository:
+      "agentic.execution.preflightReason.unsupportedRepository",
+    noCredential: "agentic.execution.preflightReason.noCredential",
+  };
 
 const targetKey = (target: AgentTestTarget) =>
   "agent" in target ? `agent-${target.agent.id}` : `skill-${target.skill.id}`;
@@ -268,6 +280,23 @@ const AgentTestModalContent: React.FC<{
     targetBranch,
     selectedApplication != null ? [selectedApplication] : []
   );
+  // A test run clones the application and pushes to the target branch, so
+  // it fails as a plan run does without a Git repository or a credential to
+  // push with: the Run migration plan dialog's check. Without the Hub's
+  // credentials (not readable) only a linked one counts, and none is not
+  // reported.
+  const { identities, isSuccess: hasIdentities } = useFetchIdentities();
+  const applicationBlocker =
+    selectedApplication != null
+      ? applicationRunBlocker(
+          selectedApplication,
+          hasIdentities ? identities : undefined
+        )
+      : undefined;
+  const applicationBlockReason =
+    applicationBlocker != null
+      ? t(APPLICATION_BLOCK_REASONS[applicationBlocker.kind])
+      : undefined;
 
   const applicationOptions: FilterSelectOptionProps[] = applications.map(
     (application) => ({
@@ -466,7 +495,9 @@ const AgentTestModalContent: React.FC<{
                     isLoadingApplications || isApplicationsUnavailable
                   }
                   inputAriaDescribedBy={
-                    isLoadingApplications || isApplicationsUnavailable
+                    isLoadingApplications ||
+                    isApplicationsUnavailable ||
+                    applicationBlockReason != null
                       ? APPLICATION_HELPER_ID
                       : undefined
                   }
@@ -488,6 +519,14 @@ const AgentTestModalContent: React.FC<{
                     <HelperText>
                       <HelperTextItem variant="error">
                         {t("agentic.agent.testApplicationsUnavailable")}
+                      </HelperTextItem>
+                    </HelperText>
+                  </FormHelperText>
+                ) : applicationBlockReason != null ? (
+                  <FormHelperText id={APPLICATION_HELPER_ID}>
+                    <HelperText>
+                      <HelperTextItem variant="error">
+                        {applicationBlockReason}
                       </HelperTextItem>
                     </HelperText>
                   </FormHelperText>
@@ -577,6 +616,7 @@ const AgentTestModalContent: React.FC<{
             agent == null ||
             hasNoModel ||
             isNotReady ||
+            applicationBlocker != null ||
             !isValid ||
             branchCheck.error != null ||
             branchCheck.isPending ||

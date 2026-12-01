@@ -37,13 +37,13 @@ import {
 } from "../../plan-runs/components/run-page-layout";
 
 /**
- * One agent test run, read only, in one view: its status, why it failed
- * (when it did and says why), what it ran on, the branch it pushes to and,
- * once it ended, the verdict on the tree it pushed, then what the agent did. A test run is an AgentRun named by its id, so the
- * transcript reads it as the stage run page reads a stage's, at the full
- * height of the page. Without a transcript source on the server
- * (`agentRunTranscript`) the page ends with the facts; without added skills
- * (`agentTestRunAddedSkills`) that fact is left out.
+ * One agent test run, read only, in one view: its status, why it failed (when
+ * it did and says why), what it ran on, the branch it pushes to and, once it
+ * ended, the verdict on the tree it pushed, then what the agent did. A test run
+ * is an AgentRun named by its id, so the transcript reads it as the stage run
+ * page reads a stage's, at the full height of the page. Without a transcript
+ * source on the server (`agentRunTranscript`) the page ends with the facts;
+ * without added skills (`agentTestRunAddedSkills`) that fact is left out.
  */
 const TestRunDetail: React.FC = () => {
   const { t } = useTranslation();

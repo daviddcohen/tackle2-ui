@@ -22,10 +22,15 @@ import type { ProviderType } from "./types";
 // The hand-off doc has a table row per capability key (section 3) and per
 // proposed route (section 5). These checks keep the doc and the code in step
 // both ways: a new key or route needs a row, a removed one loses its row.
+// They check that names, limits and cells are present, not what the text
+// says about them.
 const root = join(__dirname, "../../../..");
 const doc = readFileSync(join(root, "docs/agentic-handoff.md"), "utf8");
 
-/** The doc's text from a heading line to the next heading of its level or above. */
+/**
+ * The doc's text from a heading line to the next heading of its level or
+ * above.
+ */
 const sectionText = (heading: string) => {
   const start = doc.indexOf(`\n${heading}`);
   if (start === -1) throw new Error(`no heading ${heading}`);

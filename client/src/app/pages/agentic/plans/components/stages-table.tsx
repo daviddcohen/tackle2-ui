@@ -79,8 +79,8 @@ const paragraphs = (text: string) =>
 /**
  * The stages of a migration plan definition:
  * expand toggle · # · Stage (with "Requires approval") · Agent · Model, the
- * provider as a subtle second line and a warning marker when the model is
- * not verified. Rows expand to the stage instructions. Used by the plan
+ * provider as a subtle second line and a warning marker when agents cannot
+ * use the model. Rows expand to the stage instructions. Used by the plan
  * Details tab and the wizard Review; plan runs use `PlanRunStagesTable`.
  */
 export const StagesTable: React.FC<StagesTableProps> = ({
@@ -117,7 +117,7 @@ export const StagesTable: React.FC<StagesTableProps> = ({
     }
     const model = models?.find((candidate) => candidate.id === agent.model.id);
     const name = model?.name ?? agent.model.name;
-    // Same rule as getStagesWithUnverifiedModel: a model the models query does not list is not verified either.
+    // Same rule as getStagesWithUnverifiedModel: a model the models query does not list cannot be used either.
     const isUnverified = models != null && !isUsableModel(model);
     const marker = t("agentic.plan.modelNotVerified", { model: name });
     return (

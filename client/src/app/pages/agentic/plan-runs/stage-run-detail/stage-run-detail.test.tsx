@@ -1,8 +1,12 @@
 import userEvent from "@testing-library/user-event";
 
-import { recordAgenticWrites } from "@app/test-config/agentic-stubs";
+import {
+  agenticError,
+  recordAgenticWrites,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
-import { screen, waitFor, within } from "@app/test-config/test-utils";
+import { act, screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import {
@@ -384,8 +388,10 @@ describe("StageRunDetail", () => {
     });
 
     it("says a held run's stage is on hold, with the run's reason, as the plan run page does", async () => {
-      // The controller keeps the stage's agent run Running while the run is
-      // held, even once its pod has ended.
+      // Held by the stage's own Agent (not Ready), the controller keeps the
+      // stage's agent run Running, even once its pod has ended. Held by
+      // another stage's Agent, the agent run ends as usual and its page says
+      // nothing of the hold.
       const reason = 'AgentWorkflow "java-ee-to-quarkus" is not Ready';
       useRun({ ...running, heldReason: reason });
       useAgentRuns([agentRunOf("1")]);
@@ -408,7 +414,7 @@ describe("StageRunDetail", () => {
       expect(screen.queryByText(/Refreshes while the agent runs/)).toBeNull();
       unmount();
 
-      // A stage the run has not reached reads as before.
+      // A stage the run has not reached is not on hold.
       renderStage("2");
       const pendingHeader = (
         await screen.findByRole("heading", { level: 1 })
@@ -417,6 +423,48 @@ describe("StageRunDetail", () => {
         await within(pendingHeader).findByText(/^Stage 2 of 2 in/)
       ).toBeInTheDocument();
       expect(within(pendingHeader).queryByText(/On hold/)).toBeNull();
+    });
+
+    it("says On hold on the stage whose agent run the controller could not create, not that it starts after the previous one", async () => {
+      const reason =
+        'Failed to create AgentRun for stage "2": admission webhook denied the request';
+      useRun({
+        ...run(
+          [
+            stage(1, "Prepare proposal", "Succeeded", {
+              startedAt: "2026-11-10T10:06:00Z",
+            }),
+            stage(2, "Migrate", "Pending"),
+          ],
+          "Running"
+        ),
+        heldReason: reason,
+      });
+      useAgentRuns([agentRunOf("1", { phase: "Succeeded" })]);
+      const { unmount } = renderStage("2");
+      const header = (await screen.findByRole("heading", { level: 1 })).closest(
+        ".pf-v6-c-page__main-section"
+      ) as HTMLElement;
+      await waitFor(() =>
+        expect(within(header).getByText(/^Stage 2 of 2 in/)).toHaveTextContent(
+          `Stage 2 of 2 in Run #1: Java EE to Quarkus · On hold: ${reason}`
+        )
+      );
+      expect(within(header).getByText("Pending")).toBeInTheDocument();
+      expect(
+        screen.queryByText("This stage starts after Prepare proposal finishes.")
+      ).toBeNull();
+      unmount();
+
+      // The stage it finished is not held.
+      renderStage("1");
+      const doneHeader = (
+        await screen.findByRole("heading", { level: 1 })
+      ).closest(".pf-v6-c-page__main-section") as HTMLElement;
+      expect(
+        await within(doneHeader).findByText(/^Stage 1 of 2 in/)
+      ).toBeInTheDocument();
+      expect(within(doneHeader).queryByText(/On hold/)).toBeNull();
     });
   });
 
@@ -560,5 +608,84 @@ describe("StageRunDetail", () => {
     await waitFor(() => expect(statusLine).toHaveFocus());
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(statusLine).toHaveFocus();
+  });
+});
+
+describe("StageRunDetail through a Hub outage", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const advance = async (ms: number) => {
+    for (let elapsed = 0; elapsed < ms; elapsed += 1000) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1000);
+      });
+    }
+  };
+
+  it("keeps the stage it read, says it could not be refreshed, and catches up once the Hub answers", async () => {
+    // The query logs its failures.
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let hub: "running" | "down" | "finished" = "running";
+    stubAgentic(server, {
+      planRuns: () =>
+        hub === "down"
+          ? agenticError(503, "The Hub is restarting.")
+          : [
+              hub === "running"
+                ? running
+                : run(
+                    [
+                      stage(1, "Prepare proposal", "Succeeded", {
+                        startedAt: "2026-11-10T10:06:00Z",
+                      }),
+                      stage(2, "Migrate", "Succeeded"),
+                    ],
+                    "Succeeded"
+                  ),
+            ],
+    });
+    renderStage("1");
+    const header = (await screen.findByRole("heading", {
+      level: 1,
+      name: "Prepare proposal",
+    })) as HTMLElement;
+    const headerSection = header.closest(
+      ".pf-v6-c-page__main-section"
+    ) as HTMLElement;
+    expect(within(headerSection).getByText("Running")).toBeInTheDocument();
+
+    hub = "down";
+    await advance(7000);
+    expect(
+      await screen.findByRole("heading", {
+        name: /The information shown could not be refreshed/,
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("The Hub is restarting.")).toBeInTheDocument();
+    // What was read stays.
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Prepare proposal" })
+    ).toBeInTheDocument();
+    expect(within(headerSection).getByText("Running")).toBeInTheDocument();
+
+    // No focus, reload or click: the next poll reads the run again.
+    hub = "finished";
+    await advance(6000);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", {
+          name: /The information shown could not be refreshed/,
+        })
+      ).toBeNull()
+    );
+    expect(within(headerSection).getByText("Succeeded")).toBeInTheDocument();
+    consoleError.mockRestore();
   });
 });

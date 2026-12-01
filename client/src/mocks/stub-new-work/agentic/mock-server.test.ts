@@ -1040,7 +1040,10 @@ describe("execution: one source of truth", () => {
     }
   });
 
-  it("serves each application's view from its own workflow run, as the client composes it from the Hub's", async () => {
+  it("serves the application view route as the client's composition of the Hub's runs", async () => {
+    // The mock composes this route with the client's own adapter, so this
+    // guards the route's wiring, not the composition: the next test checks
+    // each application's view against fixed expectations.
     const runFields = (view: ApplicationMigrationView) => ({
       // The aggregate reads a run that waits for a decision as Running.
       runPhase:

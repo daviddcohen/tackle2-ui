@@ -57,6 +57,12 @@ describe("agenticRetry", () => {
     expect(agenticRetry(0, axiosError(503))).toBe(true);
     expect(agenticRetry(1, axiosError(503))).toBe(false);
   });
+
+  it("retries a timeout or a rate limit once, as a 5xx", () => {
+    expect(agenticRetry(0, axiosError(408))).toBe(true);
+    expect(agenticRetry(0, axiosError(429))).toBe(true);
+    expect(agenticRetry(1, axiosError(429))).toBe(false);
+  });
 });
 
 describe("isNotFoundError", () => {
