@@ -37,6 +37,7 @@ import {
   SectionEmpty,
 } from "../../components/detail-section";
 import { useLoadPolicyMarker } from "../../components/load-policy-marker";
+import { NotReadyAlert } from "../../components/not-ready-alert";
 import { AgentModel } from "../components/agent-model";
 
 export interface AgentDetailsTabProps {
@@ -191,6 +192,13 @@ export const AgentDetailsTab: React.FC<AgentDetailsTabProps> = ({
 
   return (
     <DetailSections>
+      {agent.readiness?.ready === false && (
+        <NotReadyAlert
+          title={t("agentic.agent.notReadyTitle")}
+          body={t("agentic.agent.notReadyBody")}
+          message={agent.readiness.message}
+        />
+      )}
       <DetailFacts facts={facts} />
 
       <DetailSection title={t("agentic.agent.personaPrompt")}>

@@ -831,6 +831,72 @@ describe("SkillForm", () => {
     );
   });
 
+  it("adds SKILL.md frontmatter with the name and description to content without one", async () => {
+    recordWrites({ create: createdAs99 });
+    const user = userEvent.setup();
+    const { onClose } = renderForm(null);
+    await fillNewSkill(user);
+    await user.type(
+      screen.getByRole("textbox", { name: /^Description/ }),
+      "Moves code: step by step."
+    );
+    await submit(user);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    // The controller refuses inline content without frontmatter.
+    expect(writes.create[0].content).toBe(
+      '---\nname: "new-migration-skill"\ndescription: "Moves code: step by step."\n---\n\n# Do'
+    );
+  });
+
+  it("adds the frontmatter on edit, named after the skill, described by its name without a description", async () => {
+    recordWrites({ update: defaultReply });
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    render(
+      <SkillForm skill={{ ...skill, description: "" }} onClose={onClose} />
+    );
+    await user.type(screen.getByRole("textbox", { name: /^Content/ }), "!");
+    await submit(user);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(writes.update[0].content).toBe(
+      '---\nname: "1"\ndescription: "Spring Boot to Quarkus migration"\n---\n\n# Spring Boot to Quarkus!'
+    );
+  });
+
+  it("refuses frontmatter the Hub would refuse, with the first reason on the content", async () => {
+    const user = userEvent.setup();
+    renderForm(null);
+    await user.type(
+      screen.getByRole("textbox", { name: /^Name/ }),
+      "New migration skill"
+    );
+    const content = screen.getByRole("textbox", { name: /^Content/ });
+    fireEvent.change(content, {
+      target: { value: "---\nname: new-migration-skill\n---\n# Do" },
+    });
+    await user.tab();
+    await waitFor(() =>
+      expect(content).toHaveAccessibleDescription(
+        expect.stringContaining(
+          "Frontmatter needs a description: it is the only thing the agent uses to decide whether to load this skill."
+        )
+      )
+    );
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+
+    fireEvent.change(content, {
+      target: { value: "---\nname: Not A Name\ndescription: d\n---\n# Do" },
+    });
+    await waitFor(() =>
+      expect(content).toHaveAccessibleDescription(
+        expect.stringContaining(
+          'Name "Not A Name" must be lowercase letters, digits and single hyphens'
+        )
+      )
+    );
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+  });
+
   it("shows a taken name on the name field and keeps refusing it", async () => {
     recordWrites({
       create: agenticError(

@@ -160,6 +160,20 @@ describe("ImportSkillModal", () => {
     expect(importButton).toBeDisabled();
   });
 
+  it("refuses a file whose frontmatter the Hub would refuse", async () => {
+    render(<ImportSkillModal isOpen onClose={jest.fn()} />);
+    await upload(
+      "skill.md",
+      "---\nname: brand-new-skill\n---\n# Brand new skill"
+    );
+    expect(
+      await screen.findByText("agentic.skills.validation.noDescription")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "agentic.skill.importConfirm" })
+    ).toBeDisabled();
+  });
+
   it("creates the Skill without using the help text as its description", async () => {
     const onClose = jest.fn();
     render(<ImportSkillModal isOpen onClose={onClose} />);
@@ -177,7 +191,10 @@ describe("ImportSkillModal", () => {
         name: "Brand new skill",
         description: "",
         sourceType: "inline",
-        content: "# Brand new skill\nBody",
+        // The file has no SKILL.md frontmatter: it gets one, or the
+        // controller would refuse the skill.
+        content:
+          '---\nname: "brand-new-skill"\ndescription: "Brand new skill"\n---\n\n# Brand new skill\nBody',
       },
     ]);
   });

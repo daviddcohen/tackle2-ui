@@ -118,6 +118,47 @@ describe("getPlanConfigurationChecks", () => {
   });
 });
 
+describe("getPlanConfigurationChecks: the plan's Ready condition", () => {
+  it("is an issue when the Hub reports the plan not ready, last", () => {
+    const checks = getPlanConfigurationChecks(
+      {
+        ...plan,
+        readiness: {
+          ready: false,
+          message: 'stage "first": Agent "a" is not Ready',
+        },
+      },
+      [agent],
+      [model]
+    );
+    expect(checks.map((check) => check.id)).toEqual([
+      "stages",
+      "agentModels",
+      "models",
+      "ready",
+    ]);
+    expect(checks.find((check) => check.id === "ready")).toMatchObject({
+      status: "issue",
+      detailKey: "agentic.plan.configurationCheck.ready.notReady",
+    });
+  });
+
+  it("passes for a ready plan, and is left out until the Hub reports it", () => {
+    expect(
+      getPlanConfigurationChecks(
+        { ...plan, readiness: { ready: true } },
+        [agent],
+        [model]
+      ).find((check) => check.id === "ready")?.status
+    ).toBe("passed");
+    expect(
+      getPlanConfigurationChecks(plan, [agent], [model]).some(
+        (check) => check.id === "ready"
+      )
+    ).toBe(false);
+  });
+});
+
 describe("getStagesWithUnverifiedModel", () => {
   const stage = (id: string, order: number, agentId: string) => ({
     ...plan.stages[0],

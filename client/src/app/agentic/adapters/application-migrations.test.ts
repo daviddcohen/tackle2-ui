@@ -13,7 +13,11 @@ import {
 } from "./index";
 
 const reasons: MigrationComposition["reasons"] = (block) =>
-  block.kind === "noModel" ? `noModel:${block.agent}` : block.kind;
+  block.kind === "noModel"
+    ? `noModel:${block.agent}`
+    : block.kind === "notReady"
+      ? `notReady:${block.message}`
+      : block.kind;
 
 const workflow: ProposedWorkflow = {
   metadata: {
@@ -172,6 +176,30 @@ describe("composed application migrations", () => {
         ]),
       }),
       "noModel:migrator",
+    ],
+    [
+      "a plan the Hub reports not ready",
+      composition({
+        workflows: new Map([
+          [
+            "to-quarkus",
+            {
+              ...workflow,
+              status: {
+                conditions: [
+                  {
+                    type: "Ready",
+                    status: "False",
+                    reason: "AgentsNotReady",
+                    message: 'stage "migrate": Agent "migrator" is not Ready',
+                  },
+                ],
+              },
+            },
+          ],
+        ]),
+      }),
+      'notReady:stage "migrate": Agent "migrator" is not Ready',
     ],
   ])("is blocked with a reason on %s", (_case, input, reason) => {
     expect(toApplicationMigrations(input)[1]).toMatchObject({

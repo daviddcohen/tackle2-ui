@@ -258,6 +258,22 @@ describe("AgentRunsTab", () => {
     expect(within(row).getAllByText("Unavailable")).toHaveLength(2);
   });
 
+  it("says why a test run waits to start, under its status", async () => {
+    const reason = 'Agent "agent-2" is not Ready';
+    renderTab({
+      runs: {
+        planRuns,
+        agentTestRuns: [
+          { ...testRun, phase: "Pending", waitingReason: reason },
+        ],
+      },
+    });
+    await screen.findByRole("heading", { name: "Test runs (1)" });
+    const [row] = rowsOf("Test runs");
+    expect(within(row).getByText("Pending")).toBeInTheDocument();
+    expect(within(row).getByText(reason)).toBeInTheDocument();
+  });
+
   it("shows the skills each test run added, None when it added none", async () => {
     const user = userEvent.setup();
     const withSkills: AgentTestRun = {

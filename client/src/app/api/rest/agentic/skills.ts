@@ -14,8 +14,14 @@ import {
   toSkillCardSpec,
 } from "../../../agentic/adapters";
 import { capabilities } from "../../../agentic/capabilities";
-import { toNewResourceName } from "../../../agentic/resource-names";
-import { parseSkillFrontmatter } from "../../../utils/skills";
+import {
+  toNewResourceName,
+  toResourceName,
+} from "../../../agentic/resource-names";
+import {
+  parseSkillFrontmatter,
+  withSkillFrontmatter,
+} from "../../../utils/skills";
 import { RESOURCE_NAME_PATTERN } from "../../agentic/contract";
 import type * as Crd from "../../agentic/contract";
 import type {
@@ -118,6 +124,26 @@ const newSkillCardName = (
 };
 
 /**
+ * The request with inline content the controller accepts: content without
+ * a SKILL.md frontmatter block gets one, named after the card and described
+ * with the skill's description (else its name). The controller refuses
+ * inline content without one, and the card never becomes Ready.
+ */
+const withInlineFrontmatter = (
+  request: SkillRequest,
+  cardName: string
+): SkillRequest =>
+  request.sourceType === "inline" && request.content != null
+    ? {
+        ...request,
+        content: withSkillFrontmatter(request.content, {
+          name: toResourceName(cardName),
+          description: request.description.trim() || request.name,
+        }),
+      }
+    : request;
+
+/**
  * The associations of a request by where they are stored, checked before
  * any write: Hub-scope ones need `hubScopeSkills`, so without it they are
  * refused rather than silently dropped.
@@ -214,7 +240,11 @@ export const createSkill = async (request: SkillRequest) => {
   const { name, fields } = newSkillCardName(request);
   const writes = await agentWrites(name, split, true);
   const card = await hubCall(
-    () => hub.createSkillCard(name, toSkillCardSpec(request)),
+    () =>
+      hub.createSkillCard(
+        name,
+        toSkillCardSpec(withInlineFrontmatter(request, name))
+      ),
     fields
   );
   await writeAssociations(name, split, writes);
@@ -233,7 +263,11 @@ export const updateSkill = async ({
   const current = await hubCall(() => hub.getSkillCard(skillId));
   const writes = await agentWrites(skillId, split, false);
   await hubCall(
-    () => hub.updateSkillCard(skillId, toSkillCardSpec(request, current.spec)),
+    () =>
+      hub.updateSkillCard(
+        skillId,
+        toSkillCardSpec(withInlineFrontmatter(request, skillId), current.spec)
+      ),
     SKILL_FIELDS
   );
   await writeAssociations(skillId, split, writes);

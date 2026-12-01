@@ -1,8 +1,24 @@
 import * as React from "react";
+import { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Alert, Content } from "@patternfly/react-core";
 
 import { EntityRef, PlanRunBlocker } from "@app/agentic";
+
+/** Why a plan cannot run: its row's reason and its line in the alert. */
+export const planRunBlockerReason = (
+  blocker: PlanRunBlocker,
+  t: TFunction
+): string =>
+  blocker.kind === "noModel"
+    ? t("agentic.execution.preflightReason.noModel", {
+        agent: blocker.agent.name,
+      })
+    : blocker.message != null
+      ? t("agentic.execution.preflightReason.notReady", {
+          reason: blocker.message,
+        })
+      : t("agentic.execution.preflightReason.notReadyNoReason");
 
 /** The migration views could not be loaded: nothing can be checked. */
 export const PreflightUnavailableAlert: React.FC = () => {
@@ -42,7 +58,10 @@ export const NoneReadyAlert: React.FC<{ isFixedPlan: boolean }> = ({
   );
 };
 
-/** Plans Run would start that cannot run (a stage Agent without a Model). */
+/**
+ * Plans Run would start that cannot run (a stage Agent without a Model, or
+ * a plan the Hub reports not Ready).
+ */
 export const PlanBlockersAlert: React.FC<{
   blockers: { plan: EntityRef; blocker: PlanRunBlocker }[];
 }> = ({ blockers }) => {
@@ -58,9 +77,7 @@ export const PlanBlockersAlert: React.FC<{
         <Content component="p" key={plan.id}>
           {t("agentic.execution.planBlocked", {
             plan: plan.name,
-            reason: t("agentic.execution.preflightReason.noModel", {
-              agent: blocker.agent.name,
-            }),
+            reason: planRunBlockerReason(blocker, t),
           })}
         </Content>
       ))}

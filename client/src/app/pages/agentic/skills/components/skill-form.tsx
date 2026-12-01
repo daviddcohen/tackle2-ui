@@ -42,7 +42,10 @@ import {
   useUpdateSkillMutation,
 } from "@app/queries/agentic";
 import { agenticSkillCollectionsWriteScopes } from "@app/scopes";
-import { frontmatterResourceName } from "@app/utils/skills";
+import {
+  frontmatterResourceName,
+  inlineSkillContentError,
+} from "@app/utils/skills";
 import {
   duplicateNameCheck,
   getAxiosErrorMessage,
@@ -196,7 +199,22 @@ export const SkillForm: React.FC<SkillFormProps> = ({
     content: string().when("sourceType", {
       is: "inline",
       then: (schema) =>
-        schema.trim().required(t("agentic.skill.validation.contentRequired")),
+        schema
+          .trim()
+          .required(t("agentic.skill.validation.contentRequired"))
+          // A frontmatter block the controller would refuse; content
+          // without one gets one from the name and description.
+          .test("skill-markdown", (value = "", context) => {
+            const issue = inlineSkillContentError(value);
+            return (
+              issue == null ||
+              context.createError({
+                message: t(`agentic.skills.validation.${issue.code}`, {
+                  ...issue.params,
+                }),
+              })
+            );
+          }),
       otherwise: (schema) => schema.optional(),
     }),
     repoUrl: string().when("sourceType", {

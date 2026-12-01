@@ -420,3 +420,40 @@ export function buildSkillMarkdown(input: {
     "",
   ].join("\n");
 }
+
+// --------------------------------------------------------- inline content
+
+/**
+ * Why inline content would not be a valid SKILL.md: its first error, or
+ * undefined when it is valid or starts with no frontmatter block at all
+ * (the save adds one, `withSkillFrontmatter`).
+ */
+export function inlineSkillContentError(
+  md: string
+): SkillValidationIssue | undefined {
+  const content = md.trim();
+  if (splitFrontmatter(content).kind === "noFrontmatter") return undefined;
+  return validateSkillMarkdown(content).errors[0];
+}
+
+/**
+ * Inline content as the controller accepts it: content that starts with no
+ * frontmatter block gets one with the skill's name and description (the
+ * controller refuses a skill without them). Content with a block is
+ * returned as is. Both values are double-quoted, so YAML never reads one
+ * as a number, a boolean or null.
+ */
+export function withSkillFrontmatter(
+  md: string,
+  frontmatter: { name: string; description: string }
+): string {
+  if (splitFrontmatter(md).kind !== "noFrontmatter") return md;
+  return [
+    FENCE,
+    `name: ${JSON.stringify(frontmatter.name.trim())}`,
+    `description: ${JSON.stringify(frontmatter.description.trim())}`,
+    FENCE,
+    "",
+    md,
+  ].join("\n");
+}

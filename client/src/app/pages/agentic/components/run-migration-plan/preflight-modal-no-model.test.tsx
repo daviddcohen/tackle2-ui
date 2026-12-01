@@ -3,6 +3,7 @@ jest.unmock("react-router-dom");
 import { MemoryRouter } from "react-router-dom";
 
 import {
+  Agent,
   ApplicationMigrationMap,
   ApplicationMigrationView,
   MigrationPlan,
@@ -73,6 +74,46 @@ describe("MigrationPreflightModal: a plan whose stage Agent has no model", () =>
       screen.getAllByText(
         "Agent Code Migrator has no model, and the run does not set one."
       )
+    ).toHaveLength(2);
+    expect(screen.queryByText("Ready to start")).toBeNull();
+  });
+});
+
+/** The Run dialog's words, in English, when the Hub reports the plan not Ready. */
+describe("MigrationPreflightModal: a plan the Hub reports not ready", () => {
+  const reason = 'stage "migrate": Agent "Code Migrator" is not Ready';
+  const notReadyPlan: MigrationPlan = {
+    ...blockedPlan,
+    readiness: { ready: false, message: reason },
+  };
+  const modelAgent: Agent = {
+    id: "a1",
+    name: "Code Migrator",
+    description: "",
+    model: { id: "claude", name: "Claude" },
+    skills: [],
+    prompt: "",
+    capabilities: [],
+    parameters: [],
+  };
+
+  it("counts no application as ready, and each row gives the controller's reason", async () => {
+    stubAgentic(server, { plans: [notReadyPlan], agents: [modelAgent] });
+    render(
+      <MemoryRouter>
+        <MigrationPreflightModal
+          applications={applications}
+          migrations={migrations}
+          onClose={jest.fn()}
+          onStartReady={jest.fn()}
+        />
+      </MemoryRouter>
+    );
+    expect(
+      await screen.findByText("0 of 2 applications are ready.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText(`The migration plan is not ready: ${reason}`)
     ).toHaveLength(2);
     expect(screen.queryByText("Ready to start")).toBeNull();
   });

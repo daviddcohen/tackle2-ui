@@ -226,6 +226,47 @@ describe("SkillDetail, Details tab", () => {
     );
   });
 
+  it("shows the content without its SKILL.md frontmatter", async () => {
+    useEndpoints({
+      skill: {
+        ...inlineSkill,
+        content:
+          '---\nname: "spring-boot"\ndescription: "Guidance."\n---\n\n# Spring Boot to Quarkus\nReplace starters.',
+      },
+    });
+    renderPage();
+
+    await findTitle();
+    expect(screen.getByTestId("markdown").textContent).toBe(
+      "# Spring Boot to Quarkus\nReplace starters."
+    );
+  });
+
+  it("says the skill is not ready, with the controller's reason", async () => {
+    const reason =
+      "inline content is not a valid skill: no YAML frontmatter: file does not start with ---";
+    useEndpoints({
+      skill: { ...inlineSkill, readiness: { ready: false, message: reason } },
+    });
+    renderPage();
+
+    await findTitle();
+    expect(
+      screen.getByRole("heading", { name: /This skill is not ready/ })
+    ).toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
+  });
+
+  it("has no readiness alert for a ready skill", async () => {
+    useEndpoints({ skill: { ...inlineSkill, readiness: { ready: true } } });
+    renderPage();
+
+    await findTitle();
+    expect(
+      screen.queryByRole("heading", { name: /This skill is not ready/ })
+    ).toBeNull();
+  });
+
   it("shows a rule as Always followed", async () => {
     useEndpoints({ skill: { ...inlineSkill, loadPolicy: "rule" } });
     renderPage();

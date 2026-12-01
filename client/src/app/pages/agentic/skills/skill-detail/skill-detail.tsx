@@ -48,6 +48,7 @@ import {
   agenticAgentRunsCreateScopes,
   agenticSkillsWriteScopes,
 } from "@app/scopes";
+import { skillBody } from "@app/utils/skills";
 import { formatDate } from "@app/utils/utils";
 
 import { AgentTestModal } from "../../agents/components/agent-test-modal";
@@ -56,6 +57,7 @@ import {
   DetailSection,
   DetailSections,
 } from "../../components/detail-section";
+import { NotReadyAlert } from "../../components/not-ready-alert";
 import { SkillModal } from "../components/skill-modal";
 import {
   getCollectionsContainingSkill,
@@ -273,6 +275,15 @@ const SkillDetail: React.FC = () => {
       >
         <PageSection hasBodyWrapper={false}>
           <DetailSections>
+            {skill.readiness?.ready === false && (
+              <FlexItem>
+                <NotReadyAlert
+                  title={t("agentic.skill.notReadyTitle")}
+                  body={t("agentic.skill.notReadyBody")}
+                  message={skill.readiness.message}
+                />
+              </FlexItem>
+            )}
             <FlexItem>
               <SkillFacts
                 skill={skill}
@@ -290,8 +301,10 @@ const SkillDetail: React.FC = () => {
                     <PanelMain>
                       <PanelMainBody>
                         <Content>
+                          {/* The frontmatter's name and description are
+                              for agents; the page shows the instructions. */}
                           <ReactMarkdown components={skillContentComponents}>
-                            {skill.content}
+                            {skillBody(skill.content)}
                           </ReactMarkdown>
                         </Content>
                       </PanelMainBody>

@@ -19,6 +19,7 @@ import {
   READY_CONDITION,
   RUN_ENV,
   STAGE_LABEL,
+  SUCCEEDED_CONDITION,
   WORKFLOW_READY_REASONS,
   WORKFLOW_RUN_LABEL,
   runHubCoordinates,
@@ -212,7 +213,8 @@ const toCommits = (
  * labelled with the batch and its application. The first carries the
  * session messages; each its own commits (unattributed ones on the first)
  * and its application's `everyStage` skills (the first also those for no
- * application).
+ * application). The waiting reason is the Ready condition of runs with no
+ * phase.
  */
 export const fromPlanRun = (
   run: PlanRun,
@@ -265,7 +267,21 @@ export const fromPlanRun = (
       status: {
         ...(run.name !== run.id ? { displayName: run.name } : {}),
         phase: toPhase(run.status),
-        ...(run.startedAt ? { startTime: run.startedAt } : {}),
+        // A run that waits on its plan is Pending, with no start time yet.
+        ...(run.waitingReason != null
+          ? {
+              conditions: [
+                {
+                  type: READY_CONDITION,
+                  status: "False" as const,
+                  reason: "WorkflowNotReady",
+                  message: run.waitingReason,
+                },
+              ],
+            }
+          : run.startedAt
+            ? { startTime: run.startedAt }
+            : {}),
         ...(run.completedAt != null ? { completionTime: run.completedAt } : {}),
         stages: run.stageRuns.map((stage): ProposedWorkflowRunStageStatus => {
           const part = stageOf(stage, index);
@@ -407,8 +423,9 @@ export const fromStageAgentRun = (
 /**
  * Agent test run -> its AgentRun: the run number as the proposed
  * `status.displayName` when the name is not the id, the added skills as the
- * proposed `spec.skillCards`, the target branch as env `TARGET_BRANCH` and
- * the failure reason as the harness's `stopReason`.
+ * proposed `spec.skillCards`, the target branch as env `TARGET_BRANCH`,
+ * the failure reason as the harness's `stopReason` and the waiting reason
+ * as the Succeeded condition of a Pending run with no start time.
  */
 export const fromAgentTestRun = (run: AgentTestRun): ProposedAgentRun => ({
   metadata: {
@@ -431,7 +448,21 @@ export const fromAgentTestRun = (run: AgentTestRun): ProposedAgentRun => ({
   status: {
     ...(run.name !== run.id ? { displayName: run.name } : {}),
     phase: toPhase(run.phase),
-    ...(run.startedAt != null ? { startTime: run.startedAt } : {}),
+    // A run that waits on its Agent is Pending, with no start time yet.
+    ...(run.waitingReason != null
+      ? {
+          conditions: [
+            {
+              type: SUCCEEDED_CONDITION,
+              status: "Unknown" as const,
+              reason: "AgentNotReady",
+              message: run.waitingReason,
+            },
+          ],
+        }
+      : run.startedAt != null
+        ? { startTime: run.startedAt }
+        : {}),
     ...(run.failureReason != null
       ? { terminationData: { stopReason: run.failureReason } }
       : {}),

@@ -184,7 +184,9 @@ export const getStagesWithoutModel = (
 
 /**
  * Configuration checks of a Plan: its stages have agents, those agents have
- * a model, and their models are verified. A plan no target profile uses is not a configuration
+ * a model, and their models are verified; then, once the Hub reports it, the
+ * plan is Ready (every stage Agent exists and is Ready: a run of a plan
+ * that is not waits without starting). A plan no target profile uses is not a configuration
  * problem (it runs when someone picks it), so there is no target profile
  * check.
  * Pass `undefined` for `agents` or `models`
@@ -254,6 +256,18 @@ export const getPlanConfigurationChecks = (
               ? { count: unavailableStages.length }
               : undefined,
         },
+    ...(plan.readiness != null
+      ? [
+          {
+            id: "ready",
+            labelKey: "agentic.plan.configurationCheck.ready.label",
+            status: plan.readiness.ready ? "passed" : "issue",
+            detailKey: plan.readiness.ready
+              ? "agentic.plan.configurationCheck.ready.passed"
+              : "agentic.plan.configurationCheck.ready.notReady",
+          } satisfies ConfigurationCheck,
+        ]
+      : []),
   ];
 };
 

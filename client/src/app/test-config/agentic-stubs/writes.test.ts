@@ -113,11 +113,13 @@ const quarkus: Skill = {
   content: "Use CDI.",
 };
 
+// With its own SKILL.md frontmatter, the content is written as is.
 const quarkusRequest: SkillRequest = {
   name: "Java EE to Quarkus",
   description: "",
   sourceType: "inline",
-  content: "Use CDI.",
+  content:
+    "---\nname: java-ee-to-quarkus\ndescription: Use CDI.\n---\nUse CDI.",
 };
 
 const migrator: Agent = {
