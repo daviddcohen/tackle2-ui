@@ -105,6 +105,7 @@ describe("statusPresentation", () => {
   it("verification", () => {
     expect(rows(statusPresentation.verification)).toEqual([
       ["verified", "Verified", "success", "CheckCircle"],
+      ["notVerified", "Not verified", "none", "MinusCircle"],
       ["pending", "Pending", "none", "Pending"],
       ["unreachable", "Unreachable", "danger", "ExclamationCircle"],
     ]);

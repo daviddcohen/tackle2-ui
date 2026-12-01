@@ -307,6 +307,15 @@ export const MANAGED_LABEL = "konveyor.io/managed";
 export const MANAGED_BY_LABEL = "app.kubernetes.io/managed-by";
 export const OPERATOR_DEFAULTS_MANAGER = "agentic-controller-defaults";
 
+/**
+ * Names the operator's related-image variable on a shipped default with a
+ * `spec.image`: the operator writes that variable's release image into
+ * `spec.image` (agentic-controller `config/defaults/README.md`). The
+ * shipped Agents run the Java agent image.
+ */
+export const RELATED_IMAGE_ANNOTATION = "konveyor.io/related-image";
+export const AGENT_JAVA_RELATED_IMAGE = "RELATED_IMAGE_AGENT_JAVA";
+
 /** Stamped on runs at create so per-application views are a label selector. */
 export const APPLICATION_LABEL = "konveyor.io/application";
 

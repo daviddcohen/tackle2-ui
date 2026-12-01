@@ -1,8 +1,12 @@
 import userEvent from "@testing-library/user-event";
+import { rest } from "msw";
 import { BrowserRouter } from "react-router-dom";
 
 import { Agent, ModelProjection, Provider } from "@app/agentic";
-import { PROPOSED_AGENTIC_PATHS } from "@app/api/rest/agentic/paths";
+import {
+  HUB_AGENTIC_PATHS,
+  PROPOSED_AGENTIC_PATHS,
+} from "@app/api/rest/agentic/paths";
 import {
   agenticError,
   defaultReply,
@@ -329,6 +333,33 @@ describe("ModelsPage", () => {
     );
   });
 
+  it("shows a model whose provider the Hub does not probe as Not verified, and usable", async () => {
+    withCapabilities({ providers: false });
+    useEndpoints({
+      models: [
+        {
+          ...unusedModel,
+          name: "Bedrock model",
+          provider: { id: "aws-bedrock", name: "aws-bedrock" },
+          verificationStatus: "notVerified",
+          statusReason:
+            'Provider "aws-bedrock" has no OpenAI-compatible /v1/models to probe; endpoint and credentials are unverified',
+        },
+      ],
+    });
+    renderPage();
+    const row = (await screen.findByText("Bedrock model")).closest("tr")!;
+    expect(
+      within(row).getByText("agentic.verificationStatus.notVerified")
+    ).toBeInTheDocument();
+    expect(
+      within(row).queryByText("agentic.verificationStatus.verified")
+    ).toBeNull();
+    expect(row).toHaveTextContent(
+      'Provider "aws-bedrock" has no OpenAI-compatible /v1/models to probe; endpoint and credentials are unverified. agentic.model.notVerifiedEffect'
+    );
+  });
+
   it("names the row actions header, with one header per cell", async () => {
     useEndpoints({ models: [unusedModel] });
     renderPage();
@@ -352,6 +383,54 @@ describe("ModelsPage", () => {
       screen.queryByRole("columnheader", { name: "actions.rowActions" })
     ).toBeNull();
     expect(within(row).getAllByRole("cell")).toHaveLength(5);
+  });
+
+  it("counts every Agent that names the model: a second gateway, or one the Agents list leaves out", async () => {
+    const user = userEvent.setup();
+    useEndpoints({ models: [defaultModel, unusedModel] });
+    // The Hub's whole Agents list, unfiltered: kubectl-agent has no managed label.
+    server.use(
+      rest.get(`*${HUB_AGENTIC_PATHS.agents}`, (req, res, ctx) =>
+        req.url.searchParams.has("filter")
+          ? undefined
+          : res(
+              ctx.json([
+                {
+                  metadata: {
+                    name: "two-gateways",
+                    labels: { "konveyor.io/managed": "true" },
+                  },
+                  spec: {
+                    image: "agent",
+                    gateways: [{ ref: "m1" }, { ref: "m2" }],
+                  },
+                },
+                {
+                  metadata: { name: "kubectl-agent" },
+                  spec: { image: "agent", gateways: [{ ref: "m2" }] },
+                },
+              ])
+            )
+      )
+    );
+    renderPage();
+    const row = (await screen.findByText("Granite Code 20B")).closest("tr")!;
+    await user.click(
+      await within(row).findByRole("button", {
+        name: "agentic.model.usedByAgents",
+      })
+    );
+    // A listed Agent links to its page; the other is plain text.
+    expect(
+      await screen.findByRole("link", { name: "two-gateways" })
+    ).toHaveAttribute("href", "/agents/two-gateways");
+    expect(screen.getByText("kubectl-agent")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "kubectl-agent" })).toBeNull();
+
+    await user.click(within(row).getByRole("button", { name: "Kebab toggle" }));
+    const deleteItem = screen.getByRole("menuitem", { name: "actions.delete" });
+    expect(deleteItem).toHaveAttribute("aria-disabled", "true");
+    expect(deleteItem).toHaveAccessibleDescription("agentic.model.deleteInUse");
   });
 
   it("never reads Not used, or enables Delete, when the agents could not be loaded", async () => {

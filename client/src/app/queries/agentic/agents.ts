@@ -5,6 +5,7 @@ import {
   createAgent,
   deleteAgent,
   getAgentById,
+  getAgentModelUses,
   getAgents,
   updateAgent,
 } from "@app/api/rest/agentic";
@@ -32,6 +33,23 @@ export const useFetchAgents = ({
     isSuccess,
     fetchError: error,
     refetch,
+  };
+};
+
+/**
+ * The Models every Agent names, including the Agents the Agents list leaves
+ * out: a Model's usage and its Delete check.
+ */
+export const useFetchAgentModelUses = () => {
+  const { data, isSuccess, error } = useQuery({
+    queryKey: agenticKeys.list("agents", "modelUses"),
+    queryFn: getAgentModelUses,
+    retry: agenticRetry,
+  });
+  return {
+    agentModelUses: data || [],
+    isSuccess,
+    fetchError: error,
   };
 };
 

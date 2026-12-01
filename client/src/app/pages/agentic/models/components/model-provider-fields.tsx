@@ -31,6 +31,11 @@ interface ModelProviderFieldsProps {
   providers: Provider[];
   /** The edited Model's provider id. */
   savedProviderId?: string;
+  /**
+   * The provider cannot change: the form cannot change the endpoint and
+   * credential that must match it.
+   */
+  isProviderReadOnly?: boolean;
 }
 
 /** Keeps a saved value selectable when the options no longer list it. */
@@ -68,6 +73,7 @@ const catalogOptions = (t: TFunction, savedProviderId: string) => {
 export const ModelProviderFields: React.FC<ModelProviderFieldsProps> = ({
   providers,
   savedProviderId = "",
+  isProviderReadOnly = false,
 }) => {
   const { t } = useTranslation();
   const { control, getValues, setValue } =
@@ -114,11 +120,13 @@ export const ModelProviderFields: React.FC<ModelProviderFieldsProps> = ({
         fieldId="model-provider"
         isRequired
         helperText={
-          selectedProvider
-            ? t("agentic.model.providerEndpoint", {
-                endpoint: selectedProvider.endpoint,
-              })
-            : t("agentic.model.providerHelp")
+          isProviderReadOnly
+            ? t("agentic.model.providerReadOnly")
+            : selectedProvider
+              ? t("agentic.model.providerEndpoint", {
+                  endpoint: selectedProvider.endpoint,
+                })
+              : t("agentic.model.providerHelp")
         }
         renderInput={({ field: { value, onChange } }) => (
           <TypeaheadSelect
@@ -126,6 +134,7 @@ export const ModelProviderFields: React.FC<ModelProviderFieldsProps> = ({
             toggleAriaLabel={t("agentic.model.providerSelect")}
             ariaLabel={t("agentic.model.provider")}
             inputAriaLabel={t("agentic.model.provider")}
+            inputAriaDescribedBy="model-provider-helper"
             value={value}
             options={providerOptions}
             onSelect={(selection) => {
@@ -133,6 +142,7 @@ export const ModelProviderFields: React.FC<ModelProviderFieldsProps> = ({
               onChange(selection ?? "");
             }}
             placeholderText={t("agentic.model.providerPlaceholder")}
+            isDisabled={isProviderReadOnly}
           />
         )}
       />

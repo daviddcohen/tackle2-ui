@@ -11,7 +11,7 @@ import {
 import { ExclamationTriangleIcon } from "@patternfly/react-icons";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { EntityRef, Model, agentHasNoModel } from "@app/agentic";
+import { EntityRef, Model, agentHasNoModel, isUsableModel } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 
 export interface AgentModelProps {
@@ -46,8 +46,7 @@ export const AgentModel: React.FC<AgentModelProps> = ({
   if (agentHasNoModel({ model })) {
     return <EmptyTextMessage message={t("terms.none")} />;
   }
-  const isUnverified =
-    gateway != null && gateway.verificationStatus !== "verified";
+  const isUnverified = gateway != null && !isUsableModel(gateway);
   const name = isUnverified ? (
     <Flex
       spaceItems={{ default: "spaceItemsSm" }}

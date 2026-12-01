@@ -51,6 +51,9 @@ export const resetSharedLists = () => inFlight.clear();
 export const readAgents = () =>
   sharedList(`${H.agents}?filter=managed:true`, hub.getAgents);
 
+/** Every Agent, unfiltered: for the references Model usage checks. */
+export const readAllAgents = () => sharedList(H.agents, hub.getAllAgents);
+
 export const readSkillCards = () => sharedList(H.skills, hub.getSkillCards);
 
 export const readSkillCollections = () =>

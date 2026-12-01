@@ -65,8 +65,10 @@ export interface ProposedCapabilities {
    * the Model form's provider picker and available-models lookup.
    *
    * Off: the Providers page and its navigation entry are not registered and
-   * the Models empty state offers no "Go to providers"; the Model form
-   * offers a fixed provider catalog kept in the UI and a free-text model id.
+   * the Models empty state offers no "Go to providers"; the Model form shows
+   * the provider read-only, named from a fixed catalog kept in the UI (the
+   * endpoint and credential that must match it stay as they are on the
+   * Gateway), and a free-text model id.
    *
    * Waits on: a Provider resource with an available-models probe, or a
    * product decision that the fixed catalog is final. `GatewaySpec.provider`

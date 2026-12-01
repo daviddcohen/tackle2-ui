@@ -12,6 +12,7 @@ import {
   createAgent,
   deleteAgent,
   getAgentById,
+  getAgentModelUses,
   getAgents,
   updateAgent,
 } from "./agents";
@@ -111,6 +112,39 @@ describe("Agents on the Hub", () => {
     });
   });
 
+  it("creates an Agent with the image the operator gave its own Agents", async () => {
+    // The operator writes its release image into the Agents it ships.
+    const released = {
+      ...planAgent,
+      spec: { ...planAgent.spec, image: "registry.example/agent-java:v1" },
+    };
+    const requests = serveHub({
+      ...routes,
+      [`GET ${HUB}/agents`]: [annotated, released],
+    });
+    await createAgent(request);
+    expect(requests.at(-1)).toMatchObject({
+      method: "POST",
+      path: `${HUB}/agents`,
+      body: { spec: { image: "registry.example/agent-java:v1" } },
+    });
+  });
+
+  it.each([
+    ["no operator-managed Agent is listed", [annotated]],
+    ["the Agents cannot be read", hubReply(500, { error: "unavailable" })],
+  ])(
+    "creates an Agent with the default image when %s",
+    async (_case, agents) => {
+      const requests = serveHub({ ...routes, [`GET ${HUB}/agents`]: agents });
+      await createAgent(request);
+      expect(requests.at(-1)).toMatchObject({
+        method: "POST",
+        body: { spec: { image: DEFAULT_AGENT_IMAGE } },
+      });
+    }
+  );
+
   it("sends no proposed fields while they are off", async () => {
     withCapabilities({ entityDescriptions: false, agentCapabilities: false });
     const requests = serveHub(routes);
@@ -158,6 +192,46 @@ describe("Agents on the Hub", () => {
       field: "parameters",
       detail: "a parameter with a default value cannot be required",
     });
+  });
+
+  it("reads the Models of every Agent, the unlisted ones too, for usage", async () => {
+    // A Model used as a second gateway, or by an Agent applied with kubectl
+    // (no managed label), is still in use: the Hub deletes it anyway.
+    const twoGateways = {
+      ...annotated,
+      metadata: {
+        ...annotated.metadata,
+        labels: { "konveyor.io/managed": "true" },
+      },
+      spec: {
+        ...annotated.spec,
+        gateways: [{ ref: "gcp-vertex-ai" }, { ref: "aws-bedrock" }],
+      },
+    };
+    const unlisted = {
+      metadata: { name: "kubectl-agent" },
+      spec: { ...annotated.spec, gateways: [{ ref: "anthropic" }] },
+    };
+    const requests = serveHub({
+      [`GET ${HUB}/agents`]: [twoGateways, unlisted],
+    });
+    expect(await getAgentModelUses()).toEqual([
+      {
+        id: "migration-agent",
+        name: "Migration agent",
+        modelIds: ["gcp-vertex-ai", "aws-bedrock"],
+        isListed: true,
+      },
+      {
+        id: "kubectl-agent",
+        name: "kubectl-agent",
+        modelIds: ["anthropic"],
+        isListed: false,
+      },
+    ]);
+    expect(
+      requests.find(({ path }) => path === `${HUB}/agents`)?.query
+    ).toEqual("");
   });
 
   it("deletes by resource name", async () => {

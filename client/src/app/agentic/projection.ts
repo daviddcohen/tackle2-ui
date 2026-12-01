@@ -15,6 +15,7 @@ import {
   PlanStage,
   RunStatus,
   StageRun,
+  VerificationStatus,
 } from "./types";
 
 /**
@@ -133,6 +134,17 @@ export const getMigrationDisplayStatus = (
 export const agentHasNoModel = (agent: Pick<Agent, "model">) =>
   agent.model.id === "";
 
+/**
+ * True for a Model agents can use: Ready on the Hub, whether its connection
+ * was verified or its provider has nothing to verify. Pending, unreachable
+ * and a Model the models list does not have (`undefined`) are not.
+ */
+export const isUsableModel = (
+  model: { verificationStatus: VerificationStatus } | undefined
+) =>
+  model?.verificationStatus === "verified" ||
+  model?.verificationStatus === "notVerified";
+
 /** A stage whose agent's model cannot be used yet, with what it resolved to. */
 interface StageWithUnverifiedModel {
   stage: PlanStage;
@@ -143,9 +155,9 @@ interface StageWithUnverifiedModel {
 }
 
 /**
- * Stages of `plan`, in order, whose agent's model is not verified (or whose
- * agent or model is missing): agents can use a model only after it is
- * verified. An agent with no model at all is not here: it is in
+ * Stages of `plan`, in order, whose agent's model agents cannot use
+ * (`isUsableModel`), or whose agent or model is missing. An agent with no
+ * model at all is not here: it is in
  * `getStagesWithoutModel`. The Models check and the plan's configuration
  * alert both read it.
  */
@@ -164,8 +176,7 @@ export const getStagesWithUnverifiedModel = (
     })
     .filter(
       ({ agent, model }) =>
-        !(agent != null && agentHasNoModel(agent)) &&
-        model?.verificationStatus !== "verified"
+        !(agent != null && agentHasNoModel(agent)) && !isUsableModel(model)
     );
 
 /**

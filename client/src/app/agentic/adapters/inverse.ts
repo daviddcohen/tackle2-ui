@@ -88,13 +88,15 @@ export const toReadyCondition = (
   message?: string
 ): Condition => ({
   type: "Ready",
-  status: status === "verified" ? "True" : "False",
+  status: status === "verified" || status === "notVerified" ? "True" : "False",
   reason:
     status === "verified"
       ? "Verified"
-      : status === "pending"
-        ? "Verifying"
-        : "ConnectionFailed",
+      : status === "notVerified"
+        ? "VerificationSkipped"
+        : status === "pending"
+          ? "Verifying"
+          : "ConnectionFailed",
   message,
   lastTransitionTime: lastVerified,
 });

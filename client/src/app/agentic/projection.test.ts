@@ -88,6 +88,16 @@ describe("getPlanConfigurationChecks", () => {
     expect(
       disconnectedChecks.find((check) => check.id === "models")?.status
     ).toBe("issue");
+
+    // A provider the Hub does not probe (Ready, VerificationSkipped) is usable.
+    const unprobedChecks = getPlanConfigurationChecks(
+      plan,
+      [agent],
+      [{ ...model, verificationStatus: "notVerified" }]
+    );
+    expect(unprobedChecks.find((check) => check.id === "models")?.status).toBe(
+      "passed"
+    );
   });
 
   it("does not evaluate Models while Agents or Models are not loaded", () => {

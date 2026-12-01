@@ -3,12 +3,17 @@
  * Agent test runs are in `agent-runs.ts`.
  */
 import type * as Crd from "@app/api/agentic/contract";
+import {
+  AGENT_JAVA_RELATED_IMAGE,
+  MANAGED_LABEL,
+  RELATED_IMAGE_ANNOTATION,
+} from "@app/api/agentic/contract";
 import type {
   ProposedAgentResource,
   ProposedAgentSpec,
 } from "@app/api/agentic/proposed";
 
-import { Agent, AgentParameter, AgentRequest } from "../types";
+import { Agent, AgentModelUse, AgentParameter, AgentRequest } from "../types";
 
 import {
   NameIndex,
@@ -23,10 +28,32 @@ import {
 } from "./common";
 
 /**
- * The image a new Agent runs (the CRD requires one and the Agent form does
- * not ask): the Konveyor Java migration agent.
+ * The image a new Agent runs when no operator-managed Agent is listed (the
+ * CRD requires one and the Agent form does not ask): the Konveyor Java
+ * migration agent, as the controller's own defaults name it.
  */
 export const DEFAULT_AGENT_IMAGE = "quay.io/konveyor/agent-java:latest";
+
+/**
+ * The image a new Agent runs: the one the operator gave its own Agents.
+ * On an operator install that is the release's image (a pinned tag, or a
+ * mirror on a disconnected cluster), not the upstream `:latest`. Prefers a
+ * shipped Agent annotated with the Java agent's related image, then any
+ * shipped Agent with an image, then `DEFAULT_AGENT_IMAGE`.
+ */
+export const toDefaultAgentImage = (
+  agents: readonly Crd.AgentResource[]
+): string => {
+  const shipped = agents.filter(
+    (agent) => isOperatorManaged(agent) && !!agent.spec.image
+  );
+  const java = shipped.find(
+    (agent) =>
+      agent.metadata.annotations?.[RELATED_IMAGE_ANNOTATION] ===
+      AGENT_JAVA_RELATED_IMAGE
+  );
+  return (java ?? shipped[0])?.spec.image ?? DEFAULT_AGENT_IMAGE;
+};
 
 /** Display names an Agent read joins, by resource name. */
 export interface AgentNames {
@@ -83,6 +110,16 @@ export const toAgent = (
     updateTime: toUpdateTime(resource.metadata),
   };
 };
+
+/** The Models an Agent names, for a Model's usage and its Delete check. */
+export const toAgentModelUse = (
+  resource: Crd.AgentResource
+): AgentModelUse => ({
+  id: toEntityId(resource.metadata),
+  name: toDisplayName(resource.metadata, resource.spec),
+  modelIds: (resource.spec.gateways ?? []).map(({ ref }) => ref),
+  isListed: resource.metadata.labels?.[MANAGED_LABEL] === "true",
+});
 
 /**
  * What an Agent spec needs that an `AgentRequest` cannot supply: the agent

@@ -201,6 +201,7 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
         titles={{
           unreachable: t("agentic.provider.unreachableTitle"),
           pending: t("agentic.provider.pendingTitle"),
+          notVerified: t("agentic.provider.notVerifiedTitle"),
         }}
         // Asking to fix the endpoint fits only an unreachable provider.
         statusText={verificationStatusText(provider, {
