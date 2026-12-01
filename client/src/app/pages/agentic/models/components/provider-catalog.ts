@@ -7,7 +7,9 @@ import { capabilities } from "@app/agentic/capabilities";
  * The providers a Model can name while the Hub has no Provider resource
  * (`capabilities.providers` off): the runtime provider ids the agentic
  * controller and its harness recognize, written as `Gateway.spec.provider`
- * (controller `internal/controller/gateway_controller.go` `knownProviders`).
+ * (the provider constants in controller
+ * `internal/controller/gateway_controller.go`, kept in step with the
+ * harness `providerEnv`).
  * The controller verifies any other id as an OpenAI-compatible endpoint, so
  * a Model that names one keeps it on edit.
  */

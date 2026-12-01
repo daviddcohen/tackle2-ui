@@ -74,7 +74,10 @@ export interface ProposedCapabilities {
    * product decision that the fixed catalog is final. `GatewaySpec.provider`
    * is a free string that the controller only normalizes (lowercase, `-` to
    * `_`, `internal/controller/gateway_controller.go` `normalizeProvider`),
-   * and the Gateway verification Job checks only reachability.
+   * and the Gateway verification Job checks only reachability. With this
+   * on, the UI writes the Provider's name to `GatewaySpec.provider`, which
+   * the backend must resolve to the runtime id from the Provider's type
+   * (`docs/agentic-handoff.md` section 5, Provider types).
    */
   providers: boolean;
 
@@ -85,9 +88,9 @@ export interface ProposedCapabilities {
    * Off: Set default and the Default label are hidden; the agent form
    * preselects no Model.
    *
-   * Waits on: a stored default (a Hub setting such as
-   * `/settings/agentic.gateway.default`, or a marked namespace Gateway) and a
-   * consumer that applies it to runs. Today a run without `spec.gateway`
+   * Waits on: a stored default (the Hub setting
+   * `/settings/agentic.gateway.default`, seeded as `""` by a Hub migration
+   * because the UI only PUTs it) and a consumer that applies it to runs. Today a run without `spec.gateway`
    * gets only the Agent's single declared gateway (controller
    * `internal/controller/agentrun_controller.go` `validateGateway`).
    */
@@ -183,12 +186,15 @@ export interface ProposedCapabilities {
    * permission request in the live session (`liveApprovals`); a request
    * nobody answers is denied, not left waiting.
    *
-   * Waits on: a decision on durable approvals (`docs/agentic-handoff.md` section 6A):
-   * the harness parking a permission ask durably (proposed
-   * `status.stages[].awaitingDecision` on the AgentWorkflowRun, or a Hub
-   * record the UI can list and answer).
-   * Today an unanswered ask is denied after `HARNESS_HITL_TIMEOUT_SECONDS`
-   * or when no viewer is attached (controller `harness/internal/tee/tee.go`).
+   * Waits on: a gate after the stage in the AgentWorkflowRun controller
+   * (`docs/agentic-handoff.md` section 6A). A stage with
+   * `execution.mode: approve` runs its actions without asking; once its
+   * AgentRun succeeds the workflow run waits (proposed
+   * `status.stages[].awaitingDecision`) until a decision on that workflow
+   * run (route `stageDecision`) starts the next stage or fails the run.
+   * Today `approve` makes the harness ask before each action instead, and
+   * an unanswered ask is denied after `HARNESS_HITL_TIMEOUT_SECONDS` or at
+   * once when no viewer is attached (controller `harness/internal/tee/tee.go`).
    * `konveyor/agentic-controller` PR 348 (attended workflow) points at
    * attended-only.
    */

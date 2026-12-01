@@ -1120,12 +1120,11 @@ const rejectRun = (record: RunRecord) => {
 };
 
 /**
- * A decision on stage `stageId` of run `runId`, as one workflow run of the
- * run posts it: approve continues the run (`approveStage`), reject fails it.
- * Every workflow run of a batch whose stage waits posts one, and the first
- * decides for the run, so the same decision again is accepted and changes
- * nothing. 409 when the stage never waited for one, or was decided the
- * other way; 404 for a stage the run does not have.
+ * A decision on stage `stageId` of run `runId`, as the workflow run that
+ * waits posts it: approve continues the run (`approveStage`), reject fails
+ * it. The same decision again (a retry) is accepted and changes nothing.
+ * 409 when the stage never waited for one, or was decided the other way;
+ * 404 for a stage the run does not have.
  */
 export const decideStage = (
   runId: EntityId,

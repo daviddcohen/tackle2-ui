@@ -58,9 +58,12 @@ export const PROPOSED_AGENTIC_PATHS = {
   providerModels: `${AGENTIC}/providers/:name/models`,
   /**
    * The organization default Gateway (`defaultModel`), a Hub setting.
-   * - GET: the Gateway name as a JSON string, `""` when none is set (the
-   *   Hub seeds its settings; a 404 reads the same).
-   * - PUT a JSON string (the Gateway name): 204.
+   * - GET: the Gateway name as a JSON string, `""` when none is set (a 404
+   *   reads the same).
+   * - PUT a JSON string (the Gateway name): 204. The Hub's settings PUT
+   *   answers 404 for a key it does not hold and the UI never POSTs, so the
+   *   Hub seeds the key as `""` in a migration, as it seeds every setting
+   *   the UI writes. The route does not check that the Gateway exists.
    */
   defaultGateway: `${HUB}/settings/agentic.gateway.default`,
   /**
@@ -102,8 +105,14 @@ export const PROPOSED_AGENTIC_PATHS = {
   /**
    * The skills a draft workflow resolves to, per stage and for every stage,
    * with where each comes from (`planSkillResolve`). Reads only.
-   * - POST `WorkflowSkillsResolveRequest`: 200 with
-   *   `WorkflowSkillsResolution`; 400 when a stage Agent is unknown.
+   * - POST `WorkflowSkillsResolveRequest` (`ResolvePlanSkillsRequest`:
+   *   stage Agent names, target profile and application Hub ids, excluded
+   *   SkillCard names; not a workflow spec): 200 with
+   *   `WorkflowSkillsResolution` (`SkillsByStage`, `stages` and
+   *   `everyStage`). A stage with no `name` answers `""`. An Agent,
+   *   application or target profile that is unknown adds no skills. 400 for
+   *   a malformed body or a target profile pick outside the application's
+   *   archetypes.
    */
   workflowSkillsResolve: `${AGENTIC}/workflows/skills/resolve`,
   /**
@@ -116,37 +125,53 @@ export const PROPOSED_AGENTIC_PATHS = {
   /**
    * The workflow one target profile of an archetype uses
    * (`targetProfilePlans`).
-   * - PUT `TargetProfileWorkflowRequest`: 204; 404 when the archetype, the
-   *   target profile or the workflow is unknown.
+   * - PUT `TargetProfileWorkflowRequest`: 204; 400 for an empty or missing
+   *   `name`; 404 when the archetype, the target profile (of that archetype)
+   *   or the workflow is unknown.
    */
   targetProfileWorkflow: `${HUB}/archetypes/:id/targetprofiles/:profile/workflow`,
   /**
-   * A decision on a workflow run stage that awaits one (`stageApproval`):
-   * the Hub answers the parked permission request.
-   * - POST `StageDecisionRequest`: 204; 409 when the stage awaits none.
+   * A decision on a workflow run stage that waits after it succeeded
+   * (`stageApproval`, a gate after the stage). `:stage` is
+   * `status.stages[].name`; the decision applies to that workflow run only.
+   * - POST `StageDecisionRequest`: 204; approve starts the next stage or
+   *   completes the run, reject fails the stage and the run. The same
+   *   decision again is 204; 409 when the stage never waited or was decided
+   *   the other way; 404 for an unknown run or stage; 400 for any other
+   *   decision.
    */
   stageDecision: `${AGENTIC}/workflowruns/:name/stages/:stage/decision`,
   /**
    * The migration view of applications, aggregated by the Hub
    * (`applicationMigrations`).
    * - GET `?application=1,2`: `ApplicationMigrationResource[]`, one per
-   *   application asked for that the Hub knows.
+   *   application asked for that the Hub knows (none asked: `[]`). Plan
+   *   runs are batch ids, plans are AgentWorkflow names, and
+   *   `preflightReason` is shown as served, not translated.
    */
   applicationMigrations: `${AGENTIC}/applicationmigrations`,
   /**
    * One container's log of an agent run, live from the pod and saved once
    * the run ends (`agentRunLogs`).
-   * - GET `?container=&offset=`: `text/plain`, the log from byte `offset`
-   *   on, with `X-Log-Source: live` or `saved` (saved: the run ended and
-   *   the log is whole); 404 while the container has written nothing.
+   * - GET `?container=&offset=`: `container` is one of
+   *   `AGENT_RUN_CONTAINERS` (`skill-loader`, `agent`), `agent` when
+   *   absent. `text/plain`, the log from byte `offset` on (it may start
+   *   mid-character), with `X-Log-Source: live` or `saved` (saved: the run
+   *   ended and the log is whole). An offset at or past the end answers an
+   *   empty body; 400 for a malformed offset; 404 for an unknown run or
+   *   container, and while the container has written nothing.
    */
   agentRunLogs: `${AGENTIC}/agentruns/:name/logs`,
   /**
    * The recorded transcript of an agent run (`agentRunTranscript`).
-   * - GET `?offset=`: `application/x-ndjson`, the ACP lines from line
+   * - GET `?offset=`: `application/x-ndjson`, the recorded lines from line
    *   `offset` on, with the recording status in `X-Transcript-Status`
-   *   (`recording`, `complete`, `incomplete`, `skipped`) and
-   *   `X-Transcript-Skip-Reason`; 404 when nothing was recorded.
+   *   (`recording`, `complete`, `incomplete`, `skipped`; another value
+   *   reads as `incomplete`) and `X-Transcript-Skip-Reason`
+   *   (`RECORDING_SKIP_REASONS`). A skipped run answers 200 with no lines,
+   *   its status and reason. 404 for an unknown run, and until the recorder
+   *   has created the run's directory; 400 for a malformed offset; an
+   *   offset at or past the end answers no lines.
    */
   agentRunTranscript: `${AGENTIC}/agentruns/:name/transcript`,
 } as const;

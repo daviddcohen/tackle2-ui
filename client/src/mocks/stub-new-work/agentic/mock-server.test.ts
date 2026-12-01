@@ -827,13 +827,13 @@ describe("plan skill review", () => {
     expect(
       await resolvePlanSkills({ stages: [], applications: [{ id: 9999 }] })
     ).toEqual({ stages: [], everyStage: [] });
-    // No applications is the plan preview; a stage without a name is named
-    // after its position.
+    // No applications is the plan preview; a stage without a name answers
+    // an empty one, which the UI words by the stage's order.
     const unnamed = await resolvePlanSkills({
       stages: [{ agent: { id: "2" } }],
       applications: [],
     });
-    expect(unnamed.stages.map(({ name }) => name)).toEqual(["Stage 1"]);
+    expect(unnamed.stages.map(({ name }) => name)).toEqual([""]);
     expect(unnamed.everyStage).toEqual([{ skills: [] }]);
   });
 
