@@ -17,7 +17,10 @@ import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { NotificationsContext } from "@app/components/NotificationsContext";
-import { StateError } from "@app/components/StateError";
+import {
+  AgenticFetchAlert,
+  AgenticFetchError,
+} from "@app/components/agentic-fetch-error";
 import {
   BreadcrumbEntry,
   LinkTarget,
@@ -78,9 +81,8 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
   const linkTo = (pathname: string, search = "") =>
     breadcrumbTo(pathname, search, linkCrumbs);
 
-  const { migrations, isLoading, fetchError } = useFetchApplicationMigrations([
-    applicationId,
-  ]);
+  const { migrations, isLoading, fetchError, refetch, lastUpdatedAt } =
+    useFetchApplicationMigrations([applicationId]);
   // An application the aggregate omits has no Plan: not configured.
   const migration = migrations[applicationId] ?? UNCONFIGURED_MIGRATION;
 
@@ -162,9 +164,19 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
     return <AppPlaceholder />;
   }
 
-  if (fetchError != null) {
-    return <StateError />;
+  if (fetchError != null && lastUpdatedAt == null) {
+    return (
+      <AgenticFetchError error={fetchError} onRetry={() => void refetch()} />
+    );
   }
+  // A failed refresh keeps the migration read before, under this alert.
+  const staleAlert = fetchError != null && (
+    <AgenticFetchAlert
+      title={t("agentic.fetchError.staleTitle")}
+      error={fetchError}
+      onRetry={() => void refetch()}
+    />
+  );
 
   const archetypes = application.archetypes ?? [];
   const latestRun = (
@@ -187,6 +199,7 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
   if (!migration.configured) {
     return (
       <DetailSections>
+        {staleAlert}
         <MigrationFacts
           migration={migration}
           archetypes={archetypes}
@@ -274,6 +287,7 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
   return (
     <>
       <DetailSections>
+        {staleAlert}
         {alert}
         <MigrationFacts
           migration={migration}

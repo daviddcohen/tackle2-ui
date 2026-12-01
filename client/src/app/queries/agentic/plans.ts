@@ -59,7 +59,7 @@ export const migrationPlanDetailQuery = (id: EntityId | undefined) => ({
  * same query as its Runs tab), so the plan shows while they load.
  */
 export const useFetchMigrationPlanById = (id: EntityId | undefined) => {
-  const { data, isFetching, isInitialLoading, error } = useQuery({
+  const { data, isFetching, isInitialLoading, error, refetch } = useQuery({
     ...migrationPlanDetailQuery(id),
   });
   const runs = useFetchPlanRuns(id, { enabled: isUsableId(id) });
@@ -77,6 +77,7 @@ export const useFetchMigrationPlanById = (id: EntityId | undefined) => {
     isLoading: isInitialLoading,
     fetchError: error,
     isNotFound: isNotFoundError(error),
+    refetch,
   };
 };
 

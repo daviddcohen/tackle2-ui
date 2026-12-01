@@ -43,6 +43,7 @@ import {
   deleteActionProps,
   disabledActionProps,
 } from "@app/components/action-props";
+import { AgenticFetchError } from "@app/components/agentic-fetch-error";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { LinkTarget, useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
@@ -166,7 +167,7 @@ export const AgentsPage: React.FC = () => {
     focusAfterDelete: createButtonRef,
   });
 
-  const { agents, isFetching, fetchError } = useFetchAgents();
+  const { agents, isFetching, fetchError, refetch } = useFetchAgents();
   const {
     migrationPlans,
     isLoading: isLoadingPlans,
@@ -367,6 +368,12 @@ export const AgentsPage: React.FC = () => {
               <ConditionalTableBody
                 isLoading={isFetching}
                 isError={!!fetchError}
+                errorEmptyState={
+                  <AgenticFetchError
+                    error={fetchError}
+                    onRetry={() => void refetch()}
+                  />
+                }
                 isNoData={currentPageItems.length === 0}
                 noDataEmptyState={
                   agents.length > 0 ? (

@@ -39,6 +39,7 @@ import {
   deleteActionProps,
   managedActionProps,
 } from "@app/components/action-props";
+import { AgenticFetchError } from "@app/components/agentic-fetch-error";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
@@ -66,7 +67,7 @@ export const SkillCollectionsTab: React.FC = () => {
   );
   const collectionDeleteBlockedReason = useCollectionDeleteBlockedReason();
 
-  const { skillCollections, isFetching, fetchError } =
+  const { skillCollections, isFetching, fetchError, refetch } =
     useFetchSkillCollections();
   const {
     agents,
@@ -263,6 +264,12 @@ export const SkillCollectionsTab: React.FC = () => {
             <ConditionalTableBody
               isLoading={isFetching}
               isError={!!fetchError}
+              errorEmptyState={
+                <AgenticFetchError
+                  error={fetchError}
+                  onRetry={() => void refetch()}
+                />
+              }
               isNoData={currentPageItems.length === 0}
               noDataEmptyState={
                 skillCollections.length > 0 ? (

@@ -10,11 +10,18 @@ import {
   StageSkill,
 } from "@app/agentic";
 import {
+  agenticError,
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
-import { render, screen, waitFor, within } from "@app/test-config/test-utils";
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import PlanRunDetail from "./plan-run-detail";
@@ -841,5 +848,75 @@ describe("PlanRunDetail", () => {
     // It keeps focus once the dialog's close animation ends.
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(statusLine).toHaveFocus();
+  });
+});
+
+describe("PlanRunDetail through a Hub outage", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const advance = async (ms: number) => {
+    for (let elapsed = 0; elapsed < ms; elapsed += 1000) {
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1000);
+      });
+    }
+  };
+
+  it("keeps the run it read, says it could not be refreshed, and catches up once the Hub answers", async () => {
+    // The query logs its failures.
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    let hub: "running" | "down" | "finished" = "running";
+    stubAgentic(server, {
+      planRuns: () =>
+        hub === "down"
+          ? agenticError(503, "The Hub is restarting.")
+          : [
+              run({
+                applications: [{ id: 1, name: "Customer Management" }],
+                status: hub === "running" ? "Running" : "Succeeded",
+              }),
+            ],
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Run #1: Java EE to Quarkus",
+      })
+    ).toBeInTheDocument();
+
+    hub = "down";
+    await advance(7000);
+    expect(
+      await screen.findByRole("heading", {
+        name: /The information shown could not be refreshed/,
+      })
+    ).toBeInTheDocument();
+    expect(screen.getByText("The Hub is restarting.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Run #1: Java EE to Quarkus",
+      })
+    ).toBeInTheDocument();
+
+    // No focus, reload or click: the next poll reads the run again.
+    hub = "finished";
+    await advance(6000);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", {
+          name: /The information shown could not be refreshed/,
+        })
+      ).toBeNull()
+    );
+    consoleError.mockRestore();
   });
 });

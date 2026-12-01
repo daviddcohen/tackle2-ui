@@ -8,7 +8,7 @@ import {
   getPlanRuns,
 } from "@app/api/rest/agentic";
 
-import { pollUnlessErrored } from "../polling";
+import { pollThroughTransientErrors } from "../agentic-polling";
 import { agenticRetry, isNotFoundError } from "../retry";
 
 import { translate } from "./application-migrations";
@@ -39,7 +39,7 @@ export const useFetchPlanRuns = (
     enabled,
     retry: agenticRetry,
     refetchInterval: (runs, query) =>
-      pollUnlessErrored(query, planRunsPollInterval(runs ?? [])),
+      pollThroughTransientErrors(query, planRunsPollInterval(runs ?? [])),
   });
   return {
     planRuns: data || [],
@@ -67,7 +67,7 @@ export const useFetchPlanRun = (runId: EntityId | undefined) => {
   const { data, isFetching, isInitialLoading, error, refetch } = useQuery({
     ...planRunDetailQuery(runId),
     refetchInterval: (run: PlanRun | undefined, query) =>
-      pollUnlessErrored(query, planRunsPollInterval(run ? [run] : [])),
+      pollThroughTransientErrors(query, planRunsPollInterval(run ? [run] : [])),
   });
   const { agentRuns } = useFetchPlanRunAgentRuns(runId, data?.status);
   const planRun = useMemo(

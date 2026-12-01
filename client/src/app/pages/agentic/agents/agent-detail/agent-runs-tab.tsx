@@ -22,6 +22,7 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
+import { AgenticFetchError } from "@app/components/agentic-fetch-error";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { BreadcrumbEntry, breadcrumbTo } from "@app/hooks/useBreadcrumbs";
 import { RunStatus } from "@app/pages/agentic/components/agentic-status";
@@ -56,8 +57,9 @@ const StageRunsSection: React.FC<{
   planRuns: PlanRun[];
   isLoading: boolean;
   fetchError: unknown;
+  onRetry: () => void;
   linkCrumbs: BreadcrumbEntry[];
-}> = ({ agentId, planRuns, isLoading, fetchError, linkCrumbs }) => {
+}> = ({ agentId, planRuns, isLoading, fetchError, onRetry, linkCrumbs }) => {
   const { t } = useTranslation();
   const { notStarted, unavailable } = useEmptyValues();
   const rows = React.useMemo<AgentStageRow[]>(
@@ -172,6 +174,9 @@ const StageRunsSection: React.FC<{
             <ConditionalTableBody
               isLoading={isLoading}
               isError={fetchError != null}
+              errorEmptyState={
+                <AgenticFetchError error={fetchError} onRetry={onRetry} />
+              }
               numRenderedColumns={numRenderedColumns}
             >
               <Tbody>
@@ -328,6 +333,7 @@ const TestRunsSection: React.FC<{
   testRuns: AgentTestRun[];
   isLoading: boolean;
   fetchError: unknown;
+  onRetry: () => void;
   canTestAgent: boolean;
   onStartTest: () => void;
   linkCrumbs: BreadcrumbEntry[];
@@ -335,6 +341,7 @@ const TestRunsSection: React.FC<{
   testRuns,
   isLoading,
   fetchError,
+  onRetry,
   canTestAgent,
   onStartTest,
   linkCrumbs,
@@ -445,6 +452,9 @@ const TestRunsSection: React.FC<{
             <ConditionalTableBody
               isLoading={isLoading}
               isError={fetchError != null}
+              errorEmptyState={
+                <AgenticFetchError error={fetchError} onRetry={onRetry} />
+              }
               numRenderedColumns={
                 hasAddedSkills ? numRenderedColumns : numRenderedColumns - 1
               }
@@ -567,11 +577,13 @@ export const AgentRunsTab: React.FC<AgentRunsTabProps> = ({
     planRuns,
     isLoading: isLoadingPlanRuns,
     fetchError: planRunsError,
+    refetch: refetchPlanRuns,
   } = useFetchPlanRuns();
   const {
     agentTestRuns,
     isLoading: isLoadingTestRuns,
     fetchError: testRunsError,
+    refetch: refetchTestRuns,
   } = useFetchAgentTestRuns(agentId);
   // A failed refresh keeps the runs already listed: no error then.
   return (
@@ -581,12 +593,14 @@ export const AgentRunsTab: React.FC<AgentRunsTabProps> = ({
         planRuns={planRuns}
         isLoading={isLoadingPlanRuns}
         fetchError={planRuns.length > 0 ? null : planRunsError}
+        onRetry={() => void refetchPlanRuns()}
         linkCrumbs={linkCrumbs}
       />
       <TestRunsSection
         testRuns={agentTestRuns}
         isLoading={isLoadingTestRuns}
         fetchError={agentTestRuns.length > 0 ? null : testRunsError}
+        onRetry={() => void refetchTestRuns()}
         canTestAgent={canTestAgent}
         onStartTest={onStartTest}
         linkCrumbs={linkCrumbs}

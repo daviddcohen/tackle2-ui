@@ -16,14 +16,15 @@ import { SkillsTab } from "./components/skills-tab";
 
 /**
  * The tabs the agentic API adds after the upstream ones; none without it.
- * Skills only where the server keeps skills on applications. Read at
- * render, like the capabilities.
+ * Migration and Plan runs only for a user who can read plan runs
+ * (`canReadRuns`, `agenticWorkflowRunsReadScopes`), Skills only where the
+ * server keeps skills on applications. Read at render, like the
+ * capabilities.
  */
-export const agenticApplicationTabs = (): string[] =>
+export const agenticApplicationTabs = (canReadRuns: boolean): string[] =>
   isAgenticEnabled
     ? [
-        MIGRATION_TAB,
-        "plan-runs",
+        ...(canReadRuns ? [MIGRATION_TAB, "plan-runs"] : []),
         ...(capabilities.hubScopeSkills ? ["skills"] : []),
       ]
     : [];

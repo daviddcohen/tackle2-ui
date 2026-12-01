@@ -31,6 +31,7 @@ import {
 } from "@app/components/BreadCrumbPath";
 import { StateError } from "@app/components/StateError";
 import { disabledActionProps } from "@app/components/action-props";
+import { AgenticFetchError } from "@app/components/agentic-fetch-error";
 import { tabPanelId } from "@app/hooks/useUrlTab";
 
 /**
@@ -124,14 +125,22 @@ export interface EntityDetailUnavailableProps {
   breadcrumbs: BreadCrumbPathProps["breadcrumbs"];
   /**
    * The API answered 404 (`isNotFoundError`) or the id can never exist. Every
-   * other failure (5xx, network) is the error branch: the trail and the shared
-   * `StateError`, with no retry.
+   * other failure (5xx, network) is the error branch: the trail and the error
+   * state.
    */
   isNotFound: boolean;
   notFoundTitle: string;
   notFoundBody: string;
   backLabel: string;
   backPath: string;
+  /**
+   * The failed read of an agentic entity: the error branch then shows what
+   * the Hub answered (`AgenticFetchError`) instead of the generic
+   * `StateError`.
+   */
+  error?: unknown;
+  /** Reads the entity again (the error state's Try again). */
+  onRetry?: () => void;
 }
 
 /** Not found (404 or unusable id) vs API failure (5xx, network). */
@@ -144,6 +153,8 @@ export const EntityDetailUnavailable: React.FC<
   notFoundBody,
   backLabel,
   backPath,
+  error,
+  onRetry,
 }) => {
   const navigate = useNavigate();
   return (
@@ -164,6 +175,8 @@ export const EntityDetailUnavailable: React.FC<
             </EmptyStateActions>
           </EmptyStateFooter>
         </EmptyState>
+      ) : error != null ? (
+        <AgenticFetchError error={error} onRetry={onRetry} />
       ) : (
         <StateError />
       )}

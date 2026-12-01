@@ -14,6 +14,7 @@ import { testRunAgentRun } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
+import { AgenticFetchAlert } from "@app/components/agentic-fetch-error";
 import {
   EntityDetailLoading,
   EntityDetailUnavailable,
@@ -42,7 +43,7 @@ import {
 const TestRunDetail: React.FC = () => {
   const { t } = useTranslation();
   const { agentId = "", runId = "" } = useParams<"agentId" | "runId">();
-  const { agentTestRuns, isLoading, isFetching, fetchError } =
+  const { agentTestRuns, isLoading, isFetching, fetchError, refetch } =
     useFetchAgentTestRuns(agentId);
   const run = agentTestRuns.find((candidate) => candidate.id === runId);
   // The cached list can predate a new run (opened from the queued toast while
@@ -76,6 +77,8 @@ const TestRunDetail: React.FC = () => {
         notFoundBody={t("agentic.testRun.notFoundBody")}
         backLabel={t("agentic.testRun.goToTestRuns")}
         backPath={agentRunsPath}
+        error={fetchError}
+        onRetry={() => void refetch()}
       />
     );
   }
@@ -160,6 +163,14 @@ const TestRunDetail: React.FC = () => {
       </PageSection>
 
       <RunPageBody>
+        {/* A failed refresh keeps the run read before, under the alert. */}
+        {fetchError != null && (
+          <AgenticFetchAlert
+            title={t("agentic.fetchError.staleTitle")}
+            error={fetchError}
+            onRetry={() => void refetch()}
+          />
+        )}
         {/* Why it failed, above the facts, as the stage page says it. */}
         {run.phase === "Failed" && run.failureReason != null && (
           <Alert

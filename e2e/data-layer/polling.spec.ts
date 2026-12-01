@@ -1,6 +1,7 @@
 /**
  * Polling policy: lists poll only while something can still change, and stop
- * while errored. Time is driven with Playwright's fake clock, so the "stops
+ * while errored when they never loaded; a list with data polls on through a
+ * transient failure. Time is driven with Playwright's fake clock, so the "stops
  * polling" checks do not depend on wall-clock sleeps: each test first proves
  * that advancing the clock does trigger polling (positive control), then that
  * it no longer does.
@@ -16,6 +17,7 @@ import {
   migrationCell,
   rowActions,
   rowByText,
+  setMockFlags,
   test,
 } from "../support";
 
@@ -124,4 +126,39 @@ test("the plan runs list polls while runs are active and stops while errored", a
     });
   }).toPass();
   await expectNoPolling(page, runs);
+});
+
+test("the plan runs list keeps its runs through a Hub outage and catches up after it", async ({
+  page,
+}) => {
+  const runs = recordRequests(page, /\/hub\/agentic\/workflowruns(\?|$)/);
+  await gotoWorld(page, "/plan-runs", { scenario: "running" });
+  const run = main(page).getByRole("link", { name: /^Run #1/ });
+  await expect(run).toBeVisible();
+
+  await setMockFlags(page, { apiError: true });
+  const stale = main(page).getByRole("heading", {
+    name: /The information shown could not be refreshed/,
+  });
+  await expect(async () => {
+    await page.clock.runFor(5_000);
+    await expect(stale).toBeVisible({ timeout: 500 });
+  }).toPass();
+  // The runs stay, with the Hub's answer and Try again, and polling goes on.
+  await expect(run).toBeVisible();
+  await expect(
+    main(page).getByText("The agentic API dependency is unavailable.")
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("button", { name: "Try again" })
+  ).toBeVisible();
+  await expectPolling(page, runs);
+
+  // Back: the next poll clears the alert, without a reload or a click.
+  await setMockFlags(page, { apiError: false });
+  await expect(async () => {
+    await page.clock.runFor(5_000);
+    await expect(stale).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+  await expect(run).toBeVisible();
 });

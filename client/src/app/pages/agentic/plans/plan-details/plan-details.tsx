@@ -71,7 +71,7 @@ const PlanDetailsPage: React.FC = () => {
   const canViewModels = canOpenAdministration && canReadModels;
   const navigate = useNavigate();
   const { planId = "" } = useParams<"planId">();
-  const { migrationPlan, isLoading, fetchError, isNotFound } =
+  const { migrationPlan, isLoading, fetchError, isNotFound, refetch } =
     useFetchMigrationPlanById(planId);
   const {
     agents,
@@ -82,6 +82,7 @@ const PlanDetailsPage: React.FC = () => {
     planRuns,
     isLoading: isLoadingRuns,
     fetchError: runsFetchError,
+    refetch: refetchRuns,
   } = useFetchPlanRuns(planId);
   // The same server resolution the wizard shows, for the saved plan and its
   // exclusions. Without target profile plans no target profile uses it.
@@ -138,6 +139,8 @@ const PlanDetailsPage: React.FC = () => {
         notFoundBody={t("agentic.plan.notFoundBody")}
         backLabel={t("agentic.plan.backToPlans")}
         backPath={DevPaths.migrationPlans}
+        error={fetchError}
+        onRetry={() => void refetch()}
       />
     );
   }
@@ -243,6 +246,7 @@ const PlanDetailsPage: React.FC = () => {
           planRuns={planRuns}
           isLoading={isLoadingRuns}
           fetchError={runsFetchError}
+          onRetry={() => void refetchRuns()}
           planChildCrumbs={planChildCrumbs}
           runPlan={runPlan}
           runBlockedReason={runBlockedReason}

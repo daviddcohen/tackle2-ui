@@ -2,6 +2,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, generatePath } from "react-router-dom";
 import { Toolbar, ToolbarContent, ToolbarItem } from "@patternfly/react-core";
+import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { DevPaths } from "@app/Paths";
@@ -22,6 +23,10 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
+import {
+  AgenticFetchAlert,
+  AgenticFetchError,
+} from "@app/components/agentic-fetch-error";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { formatTableDate } from "@app/utils/utils";
@@ -64,7 +69,8 @@ const PlanRunStatus: React.FC<{ run: PlanRun }> = ({ run }) => {
  * gets the toolbar, URL state and top pagination. A detail tab (a plan's or
  * an application's runs) leaves it out and its view stays in the table's own
  * state. `isLoading` and `fetchError` render the spinner and error rows in
- * either mode (a plan's Runs tab passes them with no runs); `emptyState`
+ * either mode (a plan's Runs tab passes them with no runs); with runs, a
+ * failed refresh keeps them under an alert above the table. `emptyState`
  * renders inside the table, so a tab with nothing to list shows its own
  * empty section instead, because a section with nothing to list has no
  * table header.
@@ -73,8 +79,13 @@ export interface PlanRunsTableProps {
   runs: PlanRun[];
   /** A spinner row while the runs load. */
   isLoading?: boolean;
-  /** The error row when the runs failed to load. */
+  /**
+   * The error row when the runs failed to load, or with `runs` (a failed
+   * refresh) the alert that they could not be refreshed.
+   */
   fetchError?: unknown;
+  /** Reads the runs again (the error row's or the alert's Try again). */
+  onRetry?: () => void;
   /** False on a migration plan's Runs tab, where the page names the plan. */
   showPlan?: boolean;
   /**
@@ -101,6 +112,7 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
   runs,
   isLoading = false,
   fetchError,
+  onRetry,
   showPlan = true,
   filterCategories,
   emptyState,
@@ -163,9 +175,19 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
   } = tableControls;
 
   const showPagination = hasToolbar || runs.length > 10;
+  // Runs read before stay listed through a failed refresh.
+  const isStale = fetchError != null && runs.length > 0;
 
   return (
     <>
+      {isStale && (
+        <AgenticFetchAlert
+          className={spacing.mbMd}
+          title={t("agentic.fetchError.staleTitle")}
+          error={fetchError}
+          onRetry={onRetry}
+        />
+      )}
       {hasToolbar && (
         <Toolbar {...toolbarProps}>
           <ToolbarContent>
@@ -206,7 +228,10 @@ export const PlanRunsTable: React.FC<PlanRunsTableProps> = ({
         </Thead>
         <ConditionalTableBody
           isLoading={isLoading}
-          isError={fetchError != null}
+          isError={fetchError != null && !isStale}
+          errorEmptyState={
+            <AgenticFetchError error={fetchError} onRetry={onRetry} />
+          }
           isNoData={currentPageItems.length === 0}
           noDataEmptyState={
             runs.length > 0 ? (

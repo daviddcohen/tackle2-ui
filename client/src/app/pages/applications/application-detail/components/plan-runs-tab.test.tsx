@@ -1,5 +1,7 @@
 jest.unmock("react-router-dom");
 
+import userEvent from "@testing-library/user-event";
+import { AxiosError, AxiosHeaders } from "axios";
 import { MemoryRouter } from "react-router-dom";
 
 import { ApplicationMigrationView, PlanRun } from "@app/agentic";
@@ -24,7 +26,24 @@ const mockState: {
   migration?: ApplicationMigrationView;
   migrationsLoading?: boolean;
   migrationsError?: unknown;
-} = { planRuns: [], canRun: true, open: jest.fn() };
+  refetch: jest.Mock;
+} = { planRuns: [], canRun: true, open: jest.fn(), refetch: jest.fn() };
+
+/** The API client's error for a Hub answer of `status` with `data`. */
+const hubError = (status: number, data: unknown) =>
+  new AxiosError(
+    `Request failed with status code ${status}`,
+    AxiosError.ERR_BAD_RESPONSE,
+    undefined,
+    undefined,
+    {
+      status,
+      statusText: "",
+      data,
+      headers: {},
+      config: { headers: new AxiosHeaders() },
+    }
+  );
 
 jest.mock("@app/queries/agentic", () => ({
   // Like the real hook: the runs that include the application asked for.
@@ -41,6 +60,7 @@ jest.mock("@app/queries/agentic", () => ({
       ),
       isLoading: mockState.isLoading ?? false,
       fetchError: mockState.fetchError ?? null,
+      refetch: mockState.refetch,
     };
   },
   useFetchApplicationMigrations: () => ({
@@ -95,6 +115,7 @@ describe("PlanRunsTab", () => {
     mockState.isLoading = undefined;
     mockState.canRun = true;
     mockState.open = jest.fn();
+    mockState.refetch = jest.fn();
     mockState.migration = readyMigration;
     mockState.migrationsLoading = undefined;
     mockState.migrationsError = undefined;
@@ -235,8 +256,34 @@ describe("PlanRunsTab", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the error state when the runs cannot be read", () => {
-    mockState.fetchError = new Error("503");
+  it("shows the Hub's answer and Try again when the runs cannot be read", async () => {
+    mockState.fetchError = hubError(500, {
+      error: "etcdserver: request timed out",
+    });
+    renderTab();
+    expect(screen.getByText("agentic.fetchError.title")).toBeInTheDocument();
+    expect(
+      screen.getByText("etcdserver: request timed out")
+    ).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: "agentic.fetchError.tryAgain" })
+    );
+    expect(mockState.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the runs it read through a failed refresh, under an alert", () => {
+    mockState.planRuns = [run("1", [1, 2])];
+    mockState.fetchError = hubError(503, "");
+    renderTab();
+    expect(
+      screen.getByRole("heading", { name: /agentic\.fetchError\.staleTitle/ })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("grid")).toBeInTheDocument();
+    expect(screen.queryByText("message.unableToConnect")).toBeNull();
+  });
+
+  it("keeps Unable to connect when the Hub cannot be reached", () => {
+    mockState.fetchError = hubError(503, "");
     renderTab();
     expect(screen.getByText("message.unableToConnect")).toBeInTheDocument();
   });

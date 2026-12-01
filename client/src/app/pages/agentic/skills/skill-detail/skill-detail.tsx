@@ -134,7 +134,7 @@ const SkillDetail: React.FC = () => {
     useHasSomeScopes(agenticAgentRunsCreateScopes) &&
     capabilities.agentTestRunAddedSkills;
 
-  const { skill, isLoading, fetchError, isNotFound } =
+  const { skill, isLoading, fetchError, isNotFound, refetch } =
     useFetchSkillById(skillId);
   const { archetypes, isFetching: isLoadingArchetypes } = useFetchArchetypes();
   const {
@@ -194,6 +194,8 @@ const SkillDetail: React.FC = () => {
         notFoundBody={t("agentic.skill.notFoundBody")}
         backLabel={t("agentic.skill.backToSkills")}
         backPath={DevPaths.skills}
+        error={fetchError}
+        onRetry={() => void refetch()}
       />
     );
   }

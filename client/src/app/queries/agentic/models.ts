@@ -9,7 +9,7 @@ import {
   updateModel,
 } from "@app/api/rest/agentic";
 
-import { pollUnlessErrored } from "../polling";
+import { pollThroughTransientErrors } from "../agentic-polling";
 import { agenticRetry } from "../retry";
 
 import { agenticKeys } from "./keys";
@@ -27,7 +27,7 @@ export const useFetchModels = ({
       enabled,
       retry: agenticRetry,
       refetchInterval: (models, query) =>
-        pollUnlessErrored(
+        pollThroughTransientErrors(
           query,
           hasPendingVerification(models) ? POLL_FAST_MS : false
         ),

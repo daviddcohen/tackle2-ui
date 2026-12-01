@@ -12,6 +12,8 @@ export interface PlanRunsTabProps {
   planRuns: PlanRun[];
   isLoading: boolean;
   fetchError: unknown;
+  /** Reads the runs again (the error row's Try again). */
+  onRetry: () => void;
   /** The trail links from this page carry. */
   planChildCrumbs: BreadcrumbEntry[];
   /** Opens Run migration plan on the plan; undefined without the run scope. */
@@ -21,14 +23,15 @@ export interface PlanRunsTabProps {
 }
 
 /**
- * The plan page's Runs tab: the plan's runs, the table's spinner and error
- * rows while they load or fail, or one sentence with Run migration plan
- * when there are none.
+ * The plan page's Runs tab: the plan's runs (under an alert when a refresh
+ * failed), the table's spinner and error rows while they load or fail, or
+ * one sentence with Run migration plan when there are none.
  */
 export const PlanRunsTab: React.FC<PlanRunsTabProps> = ({
   planRuns,
   isLoading,
   fetchError,
+  onRetry,
   planChildCrumbs,
   runPlan,
   runBlockedReason,
@@ -38,13 +41,14 @@ export const PlanRunsTab: React.FC<PlanRunsTabProps> = ({
     breadcrumbTo(pathname, search, planChildCrumbs);
   return (
     <PageSection hasBodyWrapper={false}>
-      {isLoading || fetchError != null ? (
+      {isLoading || (fetchError != null && planRuns.length === 0) ? (
         // The spinner and error rows of the table.
         <DetailSection title={t("agentic.planDetail.runsTitleEmpty")}>
           <PlanRunsTable
             runs={[]}
             isLoading={isLoading}
             fetchError={fetchError}
+            onRetry={onRetry}
             showPlan={false}
             linkTo={linkTo}
           />
@@ -76,7 +80,13 @@ export const PlanRunsTab: React.FC<PlanRunsTabProps> = ({
           })}
           description={t("agentic.planDetail.runsDescription")}
         >
-          <PlanRunsTable runs={planRuns} showPlan={false} linkTo={linkTo} />
+          <PlanRunsTable
+            runs={planRuns}
+            fetchError={fetchError}
+            onRetry={onRetry}
+            showPlan={false}
+            linkTo={linkTo}
+          />
         </DetailSection>
       )}
     </PageSection>
