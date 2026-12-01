@@ -1,4 +1,5 @@
 import userEvent from "@testing-library/user-event";
+import { TFunction } from "i18next";
 import { MemoryRouter } from "react-router-dom";
 
 import { Agent, ModelProjection, Skill, SkillCollection } from "@app/agentic";
@@ -16,7 +17,9 @@ import { server } from "@mocks/server";
 import { AgentForm } from "./agent-form";
 import {
   findDuplicateParameterIndex,
+  findUndeclaredPromptReferences,
   isValidParameterDefault,
+  parametersSchema,
 } from "./agent-parameters-field";
 
 const agent: Agent = {
@@ -237,6 +240,62 @@ describe("AgentForm", () => {
     await user.clear(parameterDefault(1));
     await user.type(parameterDefault(1), "42");
     await waitFor(() => expect(saveButton()).toBeEnabled());
+  });
+
+  it("refuses a parameter name the controller does not accept, on its row", async () => {
+    const user = userEvent.setup();
+    render(<AgentForm agent={agent} onClose={jest.fn()} />);
+    await screen.findByLabelText("agentic.agent.skillsSelect");
+    await user.click(
+      screen.getByRole("button", { name: "agentic.agent.addParameter" })
+    );
+    await user.type(parameterName(0), "target-version");
+    expect(
+      await screen.findByText("agentic.agent.validation.parameterNamePattern")
+    ).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+
+    await user.clear(parameterName(0));
+    await user.type(parameterName(0), "target_version");
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+  });
+
+  it("flags a prompt reference to an undeclared parameter, also after a rename", async () => {
+    const user = userEvent.setup();
+    render(<AgentForm agent={agent} onClose={jest.fn()} />);
+    await screen.findByLabelText("agentic.agent.skillsSelect");
+    const prompt = screen.getByRole("textbox", {
+      name: "agentic.agent.personaPrompt",
+    });
+    await user.clear(prompt);
+    await user.type(prompt, "Migrate to $(agent.target)");
+    expect(
+      await screen.findByText(
+        "agentic.agent.validation.promptUndeclaredParameter"
+      )
+    ).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+
+    // Declaring it clears the error, without touching the prompt again.
+    await user.click(
+      screen.getByRole("button", { name: "agentic.agent.addParameter" })
+    );
+    await user.type(parameterName(0), "target");
+    await waitFor(() =>
+      expect(
+        screen.queryByText("agentic.agent.validation.promptUndeclaredParameter")
+      ).toBeNull()
+    );
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+
+    // Renaming the parameter the prompt still uses flags the prompt again.
+    await user.type(parameterName(0), "_version");
+    expect(
+      await screen.findByText(
+        "agentic.agent.validation.promptUndeclaredParameter"
+      )
+    ).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
   });
 
   it("keeps the name of an existing agent read-only and says why", async () => {
@@ -473,6 +532,18 @@ describe("AgentForm model", () => {
     expect(screen.queryByText("agentic.agent.modelHelp")).toBeNull();
   });
 
+  it("offers a model whose provider the Hub does not probe, without a warning", async () => {
+    // Ready with reason VerificationSkipped (Bedrock, Vertex AI): usable.
+    const user = userEvent.setup();
+    useModels([model("1", "notVerified"), model("2", "pending")]);
+    renderInRouter(<AgentForm agent={agent} onClose={jest.fn()} />);
+    await screen.findByText("agentic.agent.modelHelp");
+    expect(modelInput()).toHaveValue("agentic.agent.modelOption");
+    expect(screen.queryByText("agentic.agent.modelNotVerifiedHelp")).toBeNull();
+    await user.click(modelInput());
+    expect(await screen.findAllByRole("option")).toHaveLength(1);
+  });
+
   it("warns when the agent's current model is not verified", async () => {
     useModels([model("1", "unreachable"), model("2", "verified", true)]);
     renderInRouter(<AgentForm agent={agent} onClose={jest.fn()} />);
@@ -492,6 +563,35 @@ describe("agent parameter rules", () => {
     expect(isValidParameterDefault("boolean", "true")).toBe(true);
     expect(isValidParameterDefault("boolean", "yes")).toBe(false);
     expect(isValidParameterDefault("string", "anything")).toBe(true);
+  });
+
+  it("accepts only parameter names the controller accepts", () => {
+    const valid = (name: string) =>
+      parametersSchema(
+        ((key: string) => key) as unknown as TFunction
+      ).isValidSync([
+        { name, type: "string", description: "", defaultValue: "" },
+      ]);
+    expect(valid("target_version")).toBe(true);
+    expect(valid("_x1")).toBe(true);
+    expect(valid(" Target ")).toBe(true);
+    expect(valid("target-version")).toBe(false);
+    expect(valid("target version")).toBe(false);
+    expect(valid("1st")).toBe(false);
+  });
+
+  it("finds prompt references to undeclared parameters, by exact name", () => {
+    expect(
+      findUndeclaredPromptReferences(
+        "Go to $(agent.target), $(agent.target) and $(agent.Ok) with $(agent.ok) on $(workflow.branch).",
+        ["ok"]
+      )
+    ).toEqual(["target", "Ok"]);
+    expect(findUndeclaredPromptReferences("No references.", [])).toEqual([]);
+    // Not the controller's reference syntax: left alone, as it leaves it.
+    expect(
+      findUndeclaredPromptReferences("$(agent.target-version) $agent.x", [])
+    ).toEqual([]);
   });
 
   it("finds the first repeated parameter name, ignoring case and blanks", () => {

@@ -30,7 +30,12 @@ import {
 } from "@patternfly/react-icons";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { Agent, ModelProjection, agentHasNoModel } from "@app/agentic";
+import {
+  Agent,
+  ModelProjection,
+  agentHasNoModel,
+  isUsableModel,
+} from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { claimEscapeForOpenMenu } from "@app/components/FilterToolbar/components/selectUtils";
 import {
@@ -170,7 +175,7 @@ export const StageCard: React.FC<StageCardProps> = ({
       </HelperTextItem>
       {agentSkillsHelper(selectedAgent)}
     </>
-  ) : models != null && selectedModel?.verificationStatus !== "verified" ? (
+  ) : models != null && !isUsableModel(selectedModel) ? (
     <>
       {/* A model the models query does not list is not verified either (getStagesWithUnverifiedModel). */}
       <HelperTextItem variant="warning">

@@ -34,7 +34,7 @@ import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
 import {
   useCreateModelMutation,
-  useFetchAgents,
+  useFetchAgentModelUses,
   useFetchModels,
   useFetchProviders,
   useUpdateModelMutation,
@@ -88,6 +88,13 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
   // Without Hub credentials an edit keeps the Model's existing credential
   // (the Gateway's Secret), so the field is not offered.
   const hasCredential = capabilities.modelCredentials;
+  // The endpoint and credential must match the provider (the controller
+  // probes the endpoint with the provider's auth header, and runs hand the
+  // key to the provider's client). An edit keeps both unless the form sets
+  // them, from a Provider resource and a Hub credential, so without those
+  // the provider stays as it is.
+  const isProviderReadOnly =
+    isEdit && !(capabilities.providers && hasCredential);
   const { models } = useFetchModels();
   const { providers } = useFetchProviders();
   const { identities, isSuccess: isIdentitiesLoaded } = useFetchIdentities(
@@ -95,11 +102,12 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
     hasCredential
   );
   const credentialsLink = useLinkComponent(AdminPaths.identities);
+  // Every Agent's gateways, those the Agents list leaves out too.
   const {
-    agents,
+    agentModelUses,
     isSuccess: isAgentsLoaded,
     fetchError: agentsError,
-  } = useFetchAgents();
+  } = useFetchAgentModelUses();
   // Names the Hub answered as taken, which the loaded list may not show yet.
   const [takenNames, setTakenNames] = React.useState<string[]>([]);
 
@@ -269,6 +277,7 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
       titles={{
         unreachable: t("agentic.model.unreachableTitle"),
         pending: t("agentic.model.pendingTitle"),
+        notVerified: t("agentic.model.notVerifiedTitle"),
       }}
       // Asking to fix the endpoint fits only an unreachable model. Without
       // the Provider and credential fields there is nothing here to fix:
@@ -279,11 +288,14 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
             ? t("agentic.model.statusAlertAction")
             : t("agentic.model.statusAlertActionHub"),
         pending: t("agentic.model.pendingEffect"),
+        notVerified: t("agentic.model.notVerifiedEffect"),
       })}
       usage={{
         isLoaded: isAgentsLoaded,
         isError: agentsError != null,
-        count: agents.filter((agent) => agent.model.id === model.id).length,
+        count: agentModelUses.filter((agent) =>
+          agent.modelIds.includes(model.id)
+        ).length,
       }}
       usageMessages={{
         inUse: (count) => t("agentic.model.inUse", { count }),
@@ -321,6 +333,7 @@ export const ModelForm: React.FC<ModelFormProps> = ({ model, onClose }) => {
               <ModelProviderFields
                 providers={providers}
                 savedProviderId={model?.provider.id}
+                isProviderReadOnly={isProviderReadOnly}
               />
               {hasCredential && (
                 <HookFormPFGroupController

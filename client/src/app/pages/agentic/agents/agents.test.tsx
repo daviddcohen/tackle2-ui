@@ -150,6 +150,24 @@ describe("AgentsPage", () => {
     ).toHaveAttribute("href", "/migration-plans/3");
   });
 
+  it("does not mark a model whose provider the Hub does not probe", async () => {
+    // Ready with reason VerificationSkipped: not verified, but usable.
+    stubAgentic(server, {
+      agents,
+      models: [{ ...models[0], verificationStatus: "notVerified" }],
+      plans: [],
+    });
+    renderPage();
+    await screen.findByRole("link", { name: "Code Migrator" });
+    const codeMigrator = row("Code Migrator");
+    expect(
+      await within(codeMigrator).findByText("Anthropic Production")
+    ).toBeInTheDocument();
+    expect(
+      within(codeMigrator).queryByLabelText("Model not verified")
+    ).toBeNull();
+  });
+
   it("has one named header per column, Row actions included", async () => {
     useEndpoints({ plans: [] });
     renderPage();

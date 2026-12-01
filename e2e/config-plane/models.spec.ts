@@ -60,7 +60,7 @@ test.describe("Models list", () => {
     ).toBeVisible();
     await expect(
       page.getByText(
-        "Models are the LLMs agents run on. Only verified models can be used by agents."
+        "Models are the LLMs agents run on. Agents cannot use a model that is pending or unreachable."
       )
     ).toBeVisible();
     await expect(page.getByRole("columnheader")).toContainText([

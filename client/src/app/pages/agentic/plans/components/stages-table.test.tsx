@@ -173,6 +173,20 @@ describe("StagesTable", () => {
     );
   });
 
+  it.each(["verified", "notVerified"] as const)(
+    "has no marker for a %s model, which agents can use",
+    (verificationStatus) => {
+      renderTable({
+        rows: [rows[0]],
+        models: [{ ...models[0], verificationStatus }],
+      });
+      const [, row] = screen.getAllByRole("row");
+      expect(
+        within(row).queryByLabelText("agentic.plan.modelNotVerified")
+      ).toBeNull();
+    }
+  );
+
   it("has no marker when the models query failed", () => {
     renderTable({ rows: [rows[0]], models: undefined });
     const [, row] = screen.getAllByRole("row");

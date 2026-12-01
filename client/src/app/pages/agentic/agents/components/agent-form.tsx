@@ -22,6 +22,7 @@ import {
   AgentRequest,
   EntityId,
   isAgenticRequestError,
+  isUsableModel,
   toResourceName,
 } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
@@ -55,6 +56,7 @@ import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
 import {
   AgentParametersField,
   ParameterFormValue,
+  findUndeclaredPromptReferences,
   parametersSchema,
   toAgentParameters,
   toParameterFormValues,
@@ -124,11 +126,10 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     onClose();
   };
 
-  // Verified Models, plus the Agent's current Model so an edit never loses it.
+  // Models agents can use, plus the Agent's current Model so an edit never
+  // loses it.
   const usableGateways = models.filter(
-    (gateway) =>
-      gateway.verificationStatus === "verified" ||
-      gateway.id === agent?.model.id
+    (gateway) => isUsableModel(gateway) || gateway.id === agent?.model.id
   );
   const gatewayOptions: FilterSelectOptionProps[] = usableGateways.map(
     (gateway) => ({
@@ -199,7 +200,25 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     model: string().required(t("agentic.agent.validation.modelRequired")),
     skills: array().of(string().required()).defined(),
     skillCollections: array().of(string().required()).defined(),
-    prompt: string().trim(),
+    // Every $(agent.<name>) the prompt uses must be a declared parameter.
+    prompt: string()
+      .trim()
+      .test("declared-parameters", function (value) {
+        const names = (this.parent?.parameters ?? []).map(
+          (parameter: { name?: string }) => parameter.name ?? ""
+        );
+        const undeclared = findUndeclaredPromptReferences(value ?? "", names);
+        return undeclared.length === 0
+          ? true
+          : this.createError({
+              message: t("agentic.agent.validation.promptUndeclaredParameter", {
+                count: undeclared.length,
+                references: undeclared
+                  .map((name) => `$(agent.${name})`)
+                  .join(", "),
+              }),
+            });
+      }),
     capabilities: string().defined(),
     parameters: parametersSchema(t),
   });
@@ -211,6 +230,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     getValues,
     setValue,
     setError,
+    trigger,
   } = useForm<AgentFormValues>({
     defaultValues: {
       name: agent?.name || "",
@@ -233,12 +253,19 @@ export const AgentForm: React.FC<AgentFormProps> = ({
     name: "skillCollections",
   });
   const selectedModel = useWatch({ control, name: "model" });
+  // The prompt is checked against the parameter names: check it again when
+  // they change (and on open, so a saved prompt's problem shows).
+  const parameterNames = useWatch({ control, name: "parameters" })
+    .map((parameter) => parameter.name)
+    .join("\n");
+  React.useEffect(() => {
+    if (getValues("prompt").trim() !== "") void trigger("prompt");
+  }, [parameterNames, getValues, trigger]);
   const selectedGateway = models.find(
     (gateway) => gateway.id === selectedModel
   );
   const isSelectedModelUnverified =
-    selectedGateway != null &&
-    selectedGateway.verificationStatus !== "verified";
+    selectedGateway != null && !isUsableModel(selectedGateway);
 
   // A new agent starts on the organization default once the models load,
   // only when that model is verified. It is not a user change.

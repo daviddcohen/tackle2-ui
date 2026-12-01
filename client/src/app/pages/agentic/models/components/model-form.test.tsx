@@ -241,6 +241,29 @@ describe("ModelForm", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([
+    [{ providers: false, modelCredentials: true }],
+    [{ providers: true, modelCredentials: false }],
+  ])(
+    "keeps the provider read-only on edit when the form cannot set its endpoint and credential (%o)",
+    async (switches) => {
+      withCapabilities(switches);
+      renderForm({ model, onClose: jest.fn() });
+      await waitFor(() => expect(providerInput()).toBeDisabled());
+      expect(providerInput()).toHaveAccessibleDescription(
+        "agentic.model.providerReadOnly"
+      );
+    }
+  );
+
+  it("offers the provider on edit when the form sets its endpoint and credential", async () => {
+    renderForm({ model, onClose: jest.fn() });
+    await waitFor(() =>
+      expect(providerInput()).toHaveValue("Anthropic Production")
+    );
+    expect(providerInput()).toBeEnabled();
+  });
+
   it("creates the first Model with a credential from the Hub identities", async () => {
     expectWrites({ create: {} as ModelProjection });
     existingModels = [];
@@ -399,6 +422,28 @@ describe("ModelForm", () => {
     expect(screen.queryByText("agentic.model.unreachableTitle")).toBeNull();
   });
 
+  it("counts an Agent that names the model as its second gateway, or is not listed", async () => {
+    server.use(
+      rest.get("*/hub/agentic/agents", (req, res, ctx) =>
+        req.url.searchParams.has("filter")
+          ? undefined
+          : res(
+              ctx.json([
+                {
+                  metadata: { name: "kubectl-agent" },
+                  spec: {
+                    image: "agent",
+                    gateways: [{ ref: "m2" }, { ref: "m1" }],
+                  },
+                },
+              ])
+            )
+      )
+    );
+    renderForm({ model, onClose: jest.fn() });
+    expect(await screen.findByText("agentic.model.inUse")).toBeInTheDocument();
+  });
+
   it("never looks unused while the agents load or after they fail", async () => {
     stubAgenticError(server, "agents", 500);
     renderForm({ model, onClose: jest.fn() });
@@ -512,17 +557,6 @@ describe("ModelForm", () => {
   describe("without Provider resources (providers off)", () => {
     beforeEach(() => withCapabilities({ providers: false }));
 
-    const catalogLabels = [
-      "agentic.model.providerCatalog.anthropic",
-      "agentic.model.providerCatalog.openai",
-      "agentic.model.providerCatalog.xai",
-      "agentic.model.providerCatalog.gcp_vertex_ai",
-      "agentic.model.providerCatalog.aws_bedrock",
-    ];
-    const optionTexts = async () =>
-      (await screen.findAllByRole("option")).map((option) =>
-        option.textContent?.trim()
-      );
     const modelIdText = () =>
       screen.getByRole("textbox", { name: /agentic.model.modelId/ });
 
@@ -533,7 +567,9 @@ describe("ModelForm", () => {
       renderForm({ model: stored, onClose });
     };
 
-    it("offers the runtime provider catalog and a typed Model ID, keeps the typed ID on a provider switch, and keeps the Gateway's endpoint", async () => {
+    // The endpoint and credential come from the Gateway and an edit keeps
+    // them, so a provider switch would leave them with another provider.
+    it("keeps the provider read-only, takes a typed Model ID and keeps the Gateway's endpoint", async () => {
       expectWrites({ update: defaultReply });
       const user = userEvent.setup();
       const onClose = jest.fn();
@@ -545,6 +581,13 @@ describe("ModelForm", () => {
         },
         onClose
       );
+      expect(providerInput()).toHaveValue(
+        "agentic.model.providerCatalog.anthropic"
+      );
+      expect(providerInput()).toBeDisabled();
+      expect(providerInput()).toHaveAccessibleDescription(
+        "agentic.model.providerReadOnly"
+      );
       expect(
         screen.queryByRole("combobox", { name: "agentic.model.modelId" })
       ).toBeNull();
@@ -552,17 +595,7 @@ describe("ModelForm", () => {
         "agentic.model.modelIdHelp"
       );
       await user.clear(modelIdText());
-      await user.type(modelIdText(), "gpt-4o");
-
-      await user.click(providerInput());
-      expect(await optionTexts()).toEqual(catalogLabels);
-      await user.click(
-        screen.getByRole("option", {
-          name: "agentic.model.providerCatalog.openai",
-        })
-      );
-      // a typed ID may still be right for the new provider, so it stays
-      expect(modelIdText()).toHaveValue("gpt-4o");
+      await user.type(modelIdText(), "claude-opus-4-5");
 
       const save = screen.getByRole("button", { name: "actions.save" });
       await waitFor(() => expect(save).toBeEnabled());
@@ -574,8 +607,8 @@ describe("ModelForm", () => {
           id: "m1",
           name: "Claude 3.7 Sonnet",
           description: "Reasoning model.",
-          provider: { id: "openai" },
-          model: "gpt-4o",
+          provider: { id: "anthropic" },
+          model: "claude-opus-4-5",
           endpoint: "https://api.anthropic.com",
           credential: { id: 4 },
         },
@@ -589,7 +622,7 @@ describe("ModelForm", () => {
       ["aws-bedrock", "aws_bedrock"],
       ["gcp-vertex-ai", "gcp_vertex_ai"],
     ])(
-      "offers a saved %s once, as the catalog's %s, and saves it as stored",
+      "names a saved %s as the catalog's %s and saves it as stored",
       async (stored, catalogId) => {
         expectWrites({ update: defaultReply });
         const user = userEvent.setup();
@@ -602,11 +635,9 @@ describe("ModelForm", () => {
           },
           onClose
         );
-        const label = `agentic.model.providerCatalog.${catalogId}`;
-        expect(providerInput()).toHaveValue(label);
-        await user.click(providerInput());
-        expect(await optionTexts()).toEqual(catalogLabels);
-        await user.click(screen.getByRole("option", { name: label }));
+        expect(providerInput()).toHaveValue(
+          `agentic.model.providerCatalog.${catalogId}`
+        );
         await user.clear(modelIdText());
         await user.type(modelIdText(), "new-model");
 

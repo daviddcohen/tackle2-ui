@@ -1256,7 +1256,7 @@
       "model": "Model",
       "modelDefault": "Default",
       "modelDetailsUnavailable": "Provider and status unavailable",
-      "modelHelp": "Only verified models are listed.",
+      "modelHelp": "Only models agents can use are listed.",
       "modelNotVerified": "Agents cannot use this model until it is verified.",
       "modelNotVerifiedLabel": "Model not verified",
       "modelNotVerifiedHelp": "Agents cannot use it until it is verified.",
@@ -1305,6 +1305,9 @@
         "nameRequired": "Name is required.",
         "parameterNameRequired": "A parameter name is required.",
         "parameterNameDuplicate": "Parameter names must be unique.",
+        "parameterNamePattern": "Use only letters, digits and underscores, and do not start with a digit (for example target_version).",
+        "promptUndeclaredParameter_one": "{{references}} is not a declared parameter. Add it under Parameters, or every run of this agent fails.",
+        "promptUndeclaredParameter_other": "{{references}} are not declared parameters. Add them under Parameters, or every run of this agent fails.",
         "parameterDefaultType": "The default value must match the parameter type (a number, or true or false)."
       },
       "skillCollectionsHelp": "The agent also uses every skill in these skill collections in every stage it runs, unless a migration plan excludes them.",
@@ -1374,7 +1377,7 @@
       "deleteInUse_other": "Used by {{count}} agents. Remove it from those agents before deleting it.",
       "deleteTitle": "Delete model?",
       "deleted": "Model deleted",
-      "description": "Models are the LLMs agents run on. Only verified models can be used by agents.",
+      "description": "Models are the LLMs agents run on. Agents cannot use a model that is pending or unreachable.",
       "edit": "Edit model",
       "emptyDescription": "Create a model for agents to run on.",
       "emptyNoProviders": "Create a model provider first, then create models here.",
@@ -1386,6 +1389,7 @@
       "modelId": "Model ID",
       "provider": "Provider",
       "providerHelp": "The model provider that hosts this model.",
+      "providerReadOnly": "The provider cannot be changed: it must match the endpoint and credential set on the model's Gateway resource on the Hub.",
       "providerCatalog": {
         "anthropic": "Anthropic",
         "openai": "OpenAI",
@@ -1414,6 +1418,7 @@
       "usedByTitle_one": "Used by {{count}} agent",
       "usedByTitle_other": "Used by {{count}} agents",
       "pendingEffect": "Agents cannot use it until it is verified.",
+      "notVerifiedEffect": "Agents can use it.",
       "unreachableEffect": "Check the API endpoint and credential.",
       "validation": {
         "credentialRequired": "A credential is required.",
@@ -1436,6 +1441,7 @@
       "inUse_other": "Used by {{count}} agents. Changes apply to them.",
       "unreachableTitle": "This model is unreachable",
       "pendingTitle": "This model is being verified",
+      "notVerifiedTitle": "This model is not verified",
       "statusAlertAction": "Check the API endpoint and credential, then save to verify it again.",
       "statusAlertActionHub": "Its endpoint and credential are set on its Gateway resource on the Hub. Ask a Hub administrator to check them."
     },
@@ -2041,6 +2047,7 @@
       "reviewRequired": "Review before start"
     },
     "verificationStatus": {
+      "notVerified": "Not verified",
       "pending": "Pending",
       "unreachable": "Unreachable",
       "verified": "Verified"
@@ -2521,6 +2528,7 @@
       "endpointHelp": "For example, https://api.anthropic.com/v1",
       "unreachableTitle": "This model provider is unreachable",
       "pendingTitle": "This model provider is being verified",
+      "notVerifiedTitle": "This model provider is not verified",
       "statusAlertAction": "Check the API endpoint, then save to verify it again.",
       "lastVerified": "Last verified {{date}}.",
       "editUsageUnchecked": "Usage could not be checked. Changes apply to every model that uses this provider.",

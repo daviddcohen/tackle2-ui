@@ -110,6 +110,14 @@ export const getAgents = (): Promise<AgentResource[]> =>
     .get<AgentResource[]>(AGENTS, { params: MANAGED_ONLY })
     .then(({ data }) => data);
 
+/**
+ * Every Agent, managed or not: for reference checks, since the Hub does
+ * not check references on delete and an Agent created with kubectl or
+ * GitOps uses Gateways too.
+ */
+export const getAllAgents = (): Promise<AgentResource[]> =>
+  axios.get<AgentResource[]>(AGENTS).then(({ data }) => data);
+
 // The hub's ACP WebSocket requires a nonce in BOTH auth modes (single-use,
 // ~30s TTL) — mint one per dial attempt, never reuse across retries. A 404
 // from the mint endpoint means a pre-nonce hub build; callers then dial
