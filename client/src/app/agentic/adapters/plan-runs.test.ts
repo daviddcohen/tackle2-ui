@@ -1,4 +1,4 @@
-import type { AgentRun } from "@app/api/agentic/contract";
+import type { AgentRun, Condition } from "@app/api/agentic/contract";
 import type {
   MigrationPathResource,
   ProposedWorkflowRun,
@@ -28,6 +28,7 @@ const workflowRun = (
     completionTime,
     stages = [],
     displayName,
+    conditions,
   }: {
     batch?: string;
     phase?: NonNullable<ProposedWorkflowRun["status"]>["phase"];
@@ -35,6 +36,7 @@ const workflowRun = (
     completionTime?: string;
     stages?: ProposedWorkflowRunStageStatus[];
     displayName?: string;
+    conditions?: Condition[];
   } = {}
 ): ProposedWorkflowRun => ({
   metadata: {
@@ -52,7 +54,14 @@ const workflowRun = (
       { name: "TARGET_BRANCH", value: "konveyor/migration-1" },
     ],
   },
-  status: { phase, startTime, completionTime, stages, displayName },
+  status: {
+    phase,
+    startTime,
+    completionTime,
+    stages,
+    displayName,
+    ...(conditions != null ? { conditions } : {}),
+  },
 });
 
 const stage = (
@@ -189,6 +198,10 @@ describe("AgentWorkflowRun batch -> Plan run", () => {
             application: { id: 1, name: "Inventory" },
           },
         ],
+        applicationStatuses: [
+          { applicationId: 1, status: "Succeeded", runEnded: true },
+          { applicationId: 2, status: "Failed", runEnded: true },
+        ],
       },
     ]);
   });
@@ -222,6 +235,16 @@ describe("AgentWorkflowRun batch -> Plan run", () => {
         "Failed",
         expected,
       ]);
+      // Each application keeps its own part: application 1 never runs the
+      // stage, which its ended run says.
+      expect(run.stageRuns[1].applicationStatuses).toEqual([
+        { applicationId: 1, status: "Pending", runEnded: true },
+        {
+          applicationId: 2,
+          status: secondStage,
+          runEnded: secondRun !== "Running",
+        },
+      ]);
     }
   );
 
@@ -240,6 +263,96 @@ describe("AgentWorkflowRun batch -> Plan run", () => {
     ]);
     expect(run.status).toBe("Failed");
     expect(run.stageRuns[1].status).toBe("Pending");
+  });
+
+  it("says a Pending stage whose AgentRun exists is starting, while its run goes on", () => {
+    const waiting = (phase: "Running" | "Failed") =>
+      workflowRun("r-1", 1, {
+        batch: "r",
+        phase,
+        stages: [
+          stage("prepare", "Pending", { agentRunName: "r-1-prepare" }),
+          stage("migrate", "Pending"),
+        ],
+      });
+    const run = toPlanRun([waiting("Running")]);
+    expect(run.stageRuns[0]).toMatchObject({
+      status: "Pending",
+      starting: true,
+    });
+    expect(run.stageRuns[1]).not.toHaveProperty("starting");
+    // A run that ended (its plan deleted, for one) never starts it.
+    expect(toPlanRun([waiting("Failed")]).stageRuns[0]).not.toHaveProperty(
+      "starting"
+    );
+  });
+
+  it("says why a started run is held, and why a run failed when no stage does", () => {
+    const notReady: Condition = {
+      type: "Ready",
+      status: "False",
+      reason: "WorkflowNotReady",
+      message: 'AgentWorkflow "migrate-app" is not Ready',
+    };
+    const held = toPlanRun([
+      workflowRun("r-1", 1, {
+        batch: "r",
+        phase: "Running",
+        startTime: "2026-11-02T09:10:00Z",
+        stages: [stage("prepare", "Running", { agentRunName: "r-1-prepare" })],
+        conditions: [notReady],
+      }),
+    ]);
+    expect(held).toMatchObject({
+      status: "Running",
+      heldReason: 'AgentWorkflow "migrate-app" is not Ready',
+    });
+    expect(held).not.toHaveProperty("failureReason");
+
+    // Its plan deleted mid-stage: the run fails with its stage left Running.
+    const failed = toPlanRun([
+      workflowRun("r-1", 1, {
+        batch: "r",
+        phase: "Failed",
+        startTime: "2026-11-02T09:10:00Z",
+        completionTime: "2026-11-02T09:20:00Z",
+        stages: [
+          stage("prepare", "Running", { agentRunName: "r-1-prepare" }),
+          stage("migrate", "Pending"),
+        ],
+        conditions: [
+          {
+            ...notReady,
+            reason: "WorkflowNotFound",
+            message: 'AgentWorkflow "migrate-app" not found',
+          },
+        ],
+      }),
+    ]);
+    expect(failed).toMatchObject({
+      status: "Failed",
+      failureReason: 'AgentWorkflow "migrate-app" not found',
+    });
+    expect(failed).not.toHaveProperty("heldReason");
+    // The stage it was in ends with it; the next never runs.
+    expect(failed.stageRuns.map((stageRun) => stageRun.status)).toEqual([
+      "Failed",
+      "Pending",
+    ]);
+  });
+
+  it("says a run none of whose workflow runs started has not started, until it ends", () => {
+    const waiting = (startTime?: string) =>
+      toPlanRun([
+        workflowRun("r-1", 1, { batch: "r", phase: "Pending" }),
+        workflowRun("r-2", 2, { batch: "r", phase: "Pending", startTime }),
+      ]);
+    expect(waiting()).toMatchObject({ status: "Pending", notStarted: true });
+    expect(waiting("2026-11-02T09:10:00Z")).not.toHaveProperty("notStarted");
+    // A run that never started and failed (its plan deleted) holds nothing.
+    expect(
+      toPlanRun([workflowRun("r-1", 1, { batch: "r", phase: "Failed" })])
+    ).not.toHaveProperty("notStarted");
   });
 
   it("names the plan run by the Hub's display name, else by its id", () => {
@@ -316,6 +429,79 @@ describe("stage agent runs of a batch", () => {
       podName: "r-1-migrate-pod",
       liveMessages: messages,
     });
+  });
+
+  it("gives a waiting AgentRun's reason", () => {
+    const message =
+      'Waiting for sandbox pod "r-1-migrate" to run (unschedulable: 0/1 nodes are available: 1 node(s) were unschedulable.)';
+    const waiting: AgentRun = {
+      metadata: { name: "r-1-migrate" },
+      spec: { agentRef: "migrate" },
+      status: {
+        phase: "Pending",
+        sandboxName: "r-1-migrate",
+        conditions: [
+          {
+            type: "Succeeded",
+            status: "Unknown",
+            reason: "PodNotRunning",
+            message,
+          },
+        ],
+      },
+    };
+    const [run] = toStageAgentRuns(
+      [
+        workflowRun("r-1", 1, {
+          batch: "r",
+          stages: [
+            stage("migrate", "Pending", { agentRunName: "r-1-migrate" }),
+          ],
+        }),
+      ],
+      new Map([["r-1-migrate", waiting]])
+    );
+    expect(run).toMatchObject({ phase: "Pending", waitingReason: message });
+    expect(run).not.toHaveProperty("startedAt");
+  });
+
+  it("takes the AgentRun's own end while the stage stays Running", () => {
+    // A run held because its plan turned not Ready: the controller stops
+    // copying the AgentRun's phase, so the stage reads Running for good.
+    const ended: AgentRun = {
+      metadata: { name: "r-1-migrate" },
+      spec: { agentRef: "migrate" },
+      status: {
+        phase: "Succeeded",
+        startTime: "2026-11-02T09:10:00Z",
+        completionTime: "2026-11-02T09:20:00Z",
+      },
+    };
+    const held = workflowRun("r-1", 1, {
+      batch: "r",
+      stages: [stage("migrate", "Running", { agentRunName: "r-1-migrate" })],
+    });
+    const [run] = toStageAgentRuns([held], new Map([["r-1-migrate", ended]]));
+    expect(run).toMatchObject({
+      phase: "Succeeded",
+      completedAt: "2026-11-02T09:20:00Z",
+    });
+
+    // A stage waiting for a decision keeps its status over the AgentRun's.
+    const awaiting = workflowRun("r-1", 1, {
+      batch: "r",
+      stages: [
+        stage("migrate", "Running", {
+          agentRunName: "r-1-migrate",
+          awaitingDecision: { since: "2026-11-02T09:20:00Z" },
+        }),
+      ],
+    });
+    expect(
+      toStageAgentRuns([awaiting], new Map([["r-1-migrate", ended]]), {
+        stageApproval: true,
+      })[0].phase
+    ).toBe("AwaitingApproval");
   });
 });
 

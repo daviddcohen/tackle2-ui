@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { EntityId, PlanRun, withStageAgentRuns } from "@app/agentic";
 import {
   approveStageRun,
+  deletePlanRun,
   getPlanRunById,
   getPlanRuns,
 } from "@app/api/rest/agentic";
@@ -98,4 +99,23 @@ export const useApproveStageMutation = (
     "runDecision",
     onSuccess,
     onError
+  );
+
+/**
+ * Deletes a plan run that has not started (`deletePlanRun`), and drops its
+ * detail query.
+ */
+export const useDeletePlanRunMutation = (
+  onSuccess: () => void,
+  onError: OnError
+) =>
+  useAgenticMutation(
+    (runId: EntityId) => deletePlanRun(runId, translate),
+    "planRunDelete",
+    onSuccess,
+    onError,
+    (queryClient, _data, runId) =>
+      queryClient.removeQueries({
+        queryKey: agenticKeys.detail("planRuns", runId),
+      })
   );

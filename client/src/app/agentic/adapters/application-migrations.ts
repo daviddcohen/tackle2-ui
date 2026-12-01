@@ -20,7 +20,11 @@ import {
   RunnableApplication,
   applicationRunBlocker,
 } from "../run-eligibility";
-import { waitingReason } from "../run-outcome";
+import {
+  heldReason,
+  waitingReason,
+  workflowRunFailureReason,
+} from "../run-outcome";
 import {
   ApplicationMigrationMap,
   ApplicationMigrationPath,
@@ -111,7 +115,12 @@ const latestRunOf = (
 const runStatusOf = (
   run: ProposedWorkflowRun,
   stageApproval: boolean
-): { status: RunStatus; stages: ApplicationMigrationStageExecution[] } => {
+): {
+  status: RunStatus;
+  stages: ApplicationMigrationStageExecution[];
+  /** The stage starting: Pending, its AgentRun created, the run going on. */
+  starting?: string;
+} => {
   const stages = (run.status?.stages ?? []).map(
     (stage): ApplicationMigrationStageExecution => {
       const phase: RunStatus =
@@ -132,10 +141,19 @@ const runStatusOf = (
   const status = stages.some(({ phase }) => phase === "AwaitingApproval")
     ? "AwaitingApproval"
     : (run.status?.phase ?? "Pending");
-  return { status, stages };
+  const starting = isTerminalPhase(status)
+    ? undefined
+    : stages.find(
+        ({ phase }, at) =>
+          phase === "Pending" && run.status?.stages?.[at]?.agentRunName != null
+      )?.stageName;
+  return { status, stages, ...(starting != null ? { starting } : {}) };
 };
 
-/** The stage a run is at: the waiting one, else the running, else failed. */
+/**
+ * The stage a run is at: the waiting one, else the running, else failed
+ * (else the starting one, `runStatusOf`).
+ */
 const currentStageOf = (stages: ApplicationMigrationStageExecution[]) =>
   (["AwaitingApproval", "Running", "Failed"] as const)
     .map((phase) => stages.find((stage) => stage.phase === phase))
@@ -228,6 +246,9 @@ const composeOne = (
   const updatedAt =
     latest?.status?.completionTime ??
     (latest != null ? startOf(latest) || undefined : undefined);
+  const waiting = waitingReason(latest?.status);
+  const held = heldReason(latest?.status);
+  const failure = workflowRunFailureReason(latest?.status);
 
   return {
     configured,
@@ -255,9 +276,12 @@ const composeOne = (
     ...(current != null
       ? {
           runPhase: current.status,
-          currentStage: currentStageOf(current.stages),
+          currentStage: currentStageOf(current.stages) ?? current.starting,
         }
       : {}),
+    ...(waiting != null ? { waitingReason: waiting } : {}),
+    ...(held != null ? { heldReason: held } : {}),
+    ...(failure != null ? { failureReason: failure } : {}),
     intervention:
       current?.status === "AwaitingApproval" ? "actionRequired" : "none",
     stages: current?.stages ?? [],

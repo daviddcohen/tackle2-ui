@@ -391,6 +391,32 @@ export interface AgentTestRunRequest {
   addedSkills?: IdRef[];
 }
 
+/**
+ * The controller's verdict on the tree an agent run pushed: whether the
+ * harness re-ran the commands of the plan's Verification section on it and
+ * they passed. Only `passed` is a measured pass. `notRun` means the harness
+ * measured nothing (it says why), `notReported` that the run reported no
+ * verification, and `unknown` a verdict this UI does not know, which
+ * claims nothing. It never changes the run's phase: a Succeeded run may be
+ * not verified.
+ */
+export type AgentRunVerificationResult =
+  | "passed"
+  | "failed"
+  | "incomplete"
+  | "notRun"
+  | "notReported"
+  | "unknown";
+
+/** An agent run's verification (`runVerification`). */
+export interface AgentRunVerification {
+  result: AgentRunVerificationResult;
+  /** The harness's own reason, such as the command that failed or why nothing ran. */
+  reason?: string;
+  /** The commit the result describes: the tip of the branch the run pushed. */
+  commit?: string;
+}
+
 export interface AgentTestRun {
   id: EntityId;
   /**
@@ -403,8 +429,13 @@ export interface AgentTestRun {
   application?: HubRef;
   task: string;
   phase: RunStatus;
-  /** Absent when the run reports neither a start nor a creation time. */
+  /**
+   * When the run started (`status.startTime`). Absent until it starts; a
+   * run that failed before its pod existed never has one.
+   */
   startedAt?: string;
+  /** When the run was created: what a list sorts a run that never started by. */
+  createdAt?: string;
   /**
    * The skills the request added for this run only (`AgentTestRunRequest.
    * addedSkills`), not every skill the run had. Absent or empty when none
@@ -417,9 +448,12 @@ export interface AgentTestRun {
   failureReason?: string;
   /**
    * Why the run has not started (`waitingReason`), such as its Agent not
-   * being Ready; only while it is Pending and has no Sandbox yet.
+   * being Ready or its sandbox pod not running yet; only while it is
+   * Pending.
    */
   waitingReason?: string;
+  /** The verdict on the tree it pushed (`runVerification`); absent until the run ends. */
+  verification?: AgentRunVerification;
 }
 
 // ---------------------------------------------------------------------------
@@ -837,6 +871,21 @@ export interface ApplicationMigrationView {
   preflightReason?: string;
   runPhase?: RunStatus;
   currentStage?: string;
+  /**
+   * Why the application's latest run has not started (`waitingReason`),
+   * such as its migration plan not being Ready; only while it is Pending.
+   */
+  waitingReason?: string;
+  /**
+   * Why the application's latest run, started, neither advances nor ends
+   * (`heldReason`), such as its migration plan turning not Ready.
+   */
+  heldReason?: string;
+  /**
+   * Why the application's latest run failed when no stage says
+   * (`workflowRunFailureReason`), such as its migration plan deleted.
+   */
+  failureReason?: string;
   intervention: HumanInterventionState;
   action?: ApplicationMigrationAction;
   /**
@@ -884,6 +933,31 @@ export interface StageRun {
   awaitingSince?: string;
   output?: string;
   commits?: ApplicationMigrationCommit[];
+  /**
+   * Each application's own part of the stage, in the run's application
+   * order: its status for the stage, which `status` aggregates, and whether
+   * its own workflow run has ended. Absent when the server does not tell
+   * the applications apart.
+   */
+  applicationStatuses?: StageApplicationStatus[];
+  /**
+   * Pending, but the controller has created the agent run of an
+   * application whose run goes on: the stage is starting (its sandbox or
+   * its Agent is not ready yet), not waiting for an earlier stage.
+   */
+  starting?: boolean;
+}
+
+/** One application's part of a stage run (`StageRun.applicationStatuses`). */
+export interface StageApplicationStatus {
+  applicationId: number;
+  /** Its status for the stage: Pending until its agent run starts. */
+  status: RunStatus;
+  /**
+   * Its own workflow run has ended. A Pending part then never runs
+   * ("Not run"), while other applications may still run the stage.
+   */
+  runEnded: boolean;
 }
 
 export interface PlanRun {
@@ -902,6 +976,24 @@ export interface PlanRun {
    * while it is Pending.
    */
   waitingReason?: string;
+  /**
+   * Why the run, started, neither advances nor ends (`heldReason` of its
+   * first application run that gives one), such as its migration plan
+   * turning not Ready; only while it has not ended.
+   */
+  heldReason?: string;
+  /**
+   * Why the run failed when no stage says (`workflowRunFailureReason` of
+   * its first application run that gives one), such as its migration plan
+   * deleted or a stage's agent run deleted; only once it failed.
+   */
+  failureReason?: string;
+  /**
+   * The controller has started none of its application runs (none has a
+   * start time) and the run has not ended: it waits for its plan to be
+   * Ready, and has run nothing. Such a run may be deleted.
+   */
+  notStarted?: boolean;
   stageRuns: StageRun[];
   /**
    * Snapshot at start, computed by the server's skill resolver: what each

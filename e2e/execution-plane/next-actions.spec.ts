@@ -111,11 +111,11 @@ test.describe("Migration next actions", () => {
     await statusLink(page, "Customer Management", "Action required").click();
     await expectMigrationTab(page, "Customer Management");
     await approveButton(page).click();
-    // The decision belongs to the shared plan run: the confirmation says
-    // it applies to every application in it.
+    // The decision goes to this application's own workflow run: the
+    // confirmation says it applies to this application only.
     const confirm = page.getByRole("dialog");
     await expect(confirm).toContainText(
-      /This decision applies to all \d+ applications in Run #/
+      /This decision applies only to this application in Run #/
     );
     await confirm.getByRole("button", { name: "Approve and continue" }).click();
     // The toast names the approved stage, in the one approve string
@@ -140,7 +140,7 @@ test.describe("Migration next actions", () => {
       .click();
     const confirm = page.getByRole("dialog");
     await expect(confirm).toContainText(
-      /marked failed and the run stops\. This decision applies to all \d+ applications in Run #/
+      /marked failed and the run stops for this application\. This decision applies only to this application in Run #/
     );
     await confirm.getByRole("button", { name: "Reject", exact: true }).click();
     await expect(page.getByText(/Run #\d+: .* rejected$/)).toBeVisible();
@@ -162,10 +162,10 @@ test.describe("Migration next actions", () => {
     await expect(
       page.locator('td[data-label="Migration"]').getByRole("link")
     ).toHaveCount(await statuses.count());
-    await statuses.first().click();
-    await expect(
-      page.getByRole("tab", { name: "Migration", selected: true })
-    ).toBeVisible();
+    // Each application of a run has its own workflow run: open one whose own
+    // run waits for the decision.
+    await statusLink(page, "Branch Operations", "Action required").click();
+    await expectMigrationTab(page, "Branch Operations");
     await expect(
       page.getByRole("button", { name: "Reject", exact: true })
     ).toBeVisible();

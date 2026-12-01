@@ -11,11 +11,7 @@ import {
 } from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
-import {
-  getOrderedStageRuns,
-  getStageDefinition,
-  isTerminalRunPhase,
-} from "@app/agentic";
+import { getOrderedStageRuns, getStageDefinition } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { PageHeader } from "@app/components/PageHeader";
@@ -190,11 +186,12 @@ const StageRunDetail: React.FC = () => {
     breadcrumbTo(pathname, search, stageChildCrumbs);
   const shown = shownRunOf(
     stageRun,
-    selection.isSeveral ? selection.agentRun : undefined
+    selection.isSeveral ? selection.agentRun : undefined,
+    selection.ownPart
   );
-  // Once the run has ended, a stage (or an application's part) that never
-  // ran reads "Not run" rather than Pending.
-  const runEnded = isTerminalRunPhase(planRun.status);
+  // Once the selected application's run has ended, a stage (or its part)
+  // that never ran reads "Not run" rather than Pending.
+  const { runEnded } = selection;
   const ordered = getOrderedStageRuns(planRun);
   const position = {
     position: ordered.findIndex((s) => s.stageId === stageRun.stageId) + 1,
@@ -217,6 +214,12 @@ const StageRunDetail: React.FC = () => {
         ? () => runMigrationPlan.open?.(undefined)
         : undefined,
     permissionRequest,
+    // In a run on several applications, a failure reads the shown
+    // application's own reason, never another application's.
+    failureDetails:
+      selection.isSeveral && selection.agentRun?.phase === "Failed"
+        ? { summary: selection.agentRun.failureReason }
+        : undefined,
   };
   // Transcript, Logs and YAML open with the alert of a stage that waits for
   // this user's decision, in its own section above the view, without "View
@@ -226,6 +229,7 @@ const StageRunDetail: React.FC = () => {
       surface="stage"
       planRun={planRun}
       stageRun={stageRun}
+      attention={attention.attention}
       applicationName={attention.attentionName}
       {...decision}
       wrapper={(alert) => (
@@ -286,7 +290,6 @@ const StageRunDetail: React.FC = () => {
                   selectedId: selection.selectedId,
                   onSelect: selection.select,
                   statuses: selection.applicationStatuses,
-                  runEnded,
                   toggleRef: attention.toggleRef,
                 }}
               />
@@ -396,7 +399,6 @@ const StageRunDetail: React.FC = () => {
             <PageSection hasBodyWrapper={false} isFilled>
               <StageAgentRunTab
                 tab={tab}
-                planRun={planRun}
                 stageRun={stageRun}
                 selection={selection}
                 logsFocus={logsFocus}

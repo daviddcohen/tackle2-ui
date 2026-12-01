@@ -20,6 +20,8 @@ import {
   RUN_ENV,
   STAGE_LABEL,
   SUCCEEDED_CONDITION,
+  VERIFICATION_REASONS,
+  VERIFIED_CONDITION,
   WORKFLOW_READY_REASONS,
   WORKFLOW_RUN_LABEL,
   runHubCoordinates,
@@ -37,6 +39,7 @@ import type {
 
 import type { StageAgentRun } from "../observability";
 import {
+  AgentRunVerification,
   AgentTestRun,
   AgentTestRunRequest,
   ApplicationMigrationMap,
@@ -174,8 +177,9 @@ export interface PlanRunEncoding {
   /** Default: `{run id}-{application id}`. */
   workflowRunName?: (application: HubRef, index: number) => string;
   /**
-   * The application's own status and times for a stage. Default: the
-   * stage's (every application is where the run is).
+   * The application's own status and times for a stage. Default: its part
+   * of the stage (`applicationStatuses`), else the stage's (every
+   * application is where the run is).
    */
   stageOf?: (
     stage: StageRun,
@@ -208,19 +212,68 @@ const toCommits = (
       ...(url ? { url } : {}),
     }));
 
+/** One application's part of a stage, when the stage tells them apart. */
+const partOf = (stage: StageRun, application: HubRef | undefined) =>
+  stage.applicationStatuses?.find(
+    (part) => part.applicationId === application?.id
+  );
+
+/**
+ * One application's own workflow run status: the run's, unless its parts
+ * of the stages say its own run has ended (then Failed when one of them
+ * failed, else Succeeded).
+ */
+const applicationRunStatus = (run: PlanRun, application: HubRef): RunStatus => {
+  const parts = run.stageRuns.flatMap((stage) => {
+    const part = partOf(stage, application);
+    return part != null ? [part] : [];
+  });
+  if (!parts.some((part) => part.runEnded)) return run.status;
+  return parts.some((part) => part.status === "Failed")
+    ? "Failed"
+    : "Succeeded";
+};
+
+/**
+ * The Ready condition of one application's run that is held by its plan, or
+ * that failed with no stage's reason (its plan deleted).
+ */
+const runConditions = (
+  run: PlanRun,
+  status: RunStatus
+): { conditions?: Crd.Condition[] } => {
+  const ready = (reason: string, message: string) => ({
+    conditions: [
+      { type: READY_CONDITION, status: "False" as const, reason, message },
+    ],
+  });
+  if (run.heldReason != null && status !== "Succeeded" && status !== "Failed") {
+    return ready("WorkflowNotReady", run.heldReason);
+  }
+  if (run.failureReason != null && status === "Failed") {
+    return ready("WorkflowNotFound", run.failureReason);
+  }
+  return {};
+};
+
 /**
  * Plan run -> its AgentWorkflowRuns, one per application in order, each
  * labelled with the batch and its application. The first carries the
  * session messages; each its own commits (unattributed ones on the first)
  * and its application's `everyStage` skills (the first also those for no
  * application). The waiting reason is the Ready condition of runs with no
- * phase.
+ * phase; the held and failure reasons that of the runs they apply to. A
+ * stage that tells its applications apart (`applicationStatuses`) gives
+ * each its own part and run end.
  */
 export const fromPlanRun = (
   run: PlanRun,
   {
     workflowRunName = (application) => `${run.id}-${application.id}`,
-    stageOf = (stage) => stage,
+    stageOf = (stage, index) => {
+      const part = partOf(stage, run.applications[index]);
+      return part != null ? { ...stage, status: part.status } : stage;
+    },
     agentRunName = () => undefined,
     sessionMessages = () => undefined,
   }: PlanRunEncoding = {}
@@ -266,7 +319,7 @@ export const fromPlanRun = (
       },
       status: {
         ...(run.name !== run.id ? { displayName: run.name } : {}),
-        phase: toPhase(run.status),
+        phase: toPhase(applicationRunStatus(run, application)),
         // A run that waits on its plan is Pending, with no start time yet.
         ...(run.waitingReason != null
           ? {
@@ -279,9 +332,10 @@ export const fromPlanRun = (
                 },
               ],
             }
-          : run.startedAt
+          : run.startedAt && !run.notStarted
             ? { startTime: run.startedAt }
             : {}),
+        ...runConditions(run, applicationRunStatus(run, application)),
         ...(run.completedAt != null ? { completionTime: run.completedAt } : {}),
         stages: run.stageRuns.map((stage): ProposedWorkflowRunStageStatus => {
           const part = stageOf(stage, index);
@@ -368,9 +422,58 @@ const toRunUsage = (usage: StageAgentRun["usage"]): RunUsage | undefined => {
 };
 
 /**
+ * A verification -> the `Verified` condition the controller sets: True only
+ * for a pass, Unknown when nothing was reported, and a reason the UI does
+ * not know for `unknown`.
+ */
+const toVerifiedCondition = ({
+  result,
+}: AgentRunVerification): Crd.Condition => ({
+  type: VERIFIED_CONDITION,
+  status:
+    result === "passed"
+      ? "True"
+      : result === "notReported" || result === "unknown"
+        ? "Unknown"
+        : "False",
+  reason:
+    result === "unknown"
+      ? "VerificationNotKnown"
+      : VERIFICATION_REASONS[result],
+});
+
+/**
+ * The harness's termination record of a run: its stop reason and, unless
+ * it reported none, its verification (a status the controller does not
+ * know for `unknown`).
+ */
+const toTerminationData = (
+  stopReason: string | undefined,
+  verification: AgentRunVerification | undefined
+): Crd.HarnessTerminationData | undefined => {
+  const { result, reason, commit } = verification ?? {};
+  const record =
+    result != null && result !== "notReported"
+      ? {
+          status: result === "unknown" ? "notKnown" : result,
+          ...(reason != null ? { reason } : {}),
+          ...(commit != null ? { commit } : {}),
+        }
+      : undefined;
+  if (stopReason == null && record == null) return undefined;
+  return {
+    ...(stopReason != null ? { stopReason } : {}),
+    ...(record != null ? { verification: record } : {}),
+  };
+};
+
+/**
  * Stage agent run -> its AgentRun, labelled with its workflow run
  * (`workflowRunName`) and stage, as the controller labels it. `acpReady`
- * is the `ACPReady` condition, with the controller's reasons.
+ * is the `ACPReady` condition, with the controller's reasons; the failure
+ * reason the harness's stop reason; the waiting reason the Succeeded
+ * condition of a sandbox pod that does not run yet; the verification the
+ * `Verified` condition and the harness's record.
  */
 export const fromStageAgentRun = (
   run: StageAgentRun,
@@ -380,6 +483,34 @@ export const fromStageAgentRun = (
   }: { workflowRunName: string; agentRef?: string }
 ): ProposedAgentRun => {
   const usage = toRunUsage(run.usage);
+  const terminationData = toTerminationData(
+    run.failureReason,
+    run.verification
+  );
+  const conditions: Crd.Condition[] = [
+    ...(run.acpReady != null
+      ? [
+          {
+            type: ACP_READY_CONDITION,
+            status: run.acpReady ? ("True" as const) : ("False" as const),
+            reason: run.acpReady ? "Listening" : "NotListening",
+          },
+        ]
+      : []),
+    ...(run.waitingReason != null
+      ? [
+          {
+            type: SUCCEEDED_CONDITION,
+            status: "Unknown" as const,
+            reason: "PodNotRunning",
+            message: run.waitingReason,
+          },
+        ]
+      : []),
+    ...(run.verification != null
+      ? [toVerifiedCondition(run.verification)]
+      : []),
+  ];
   return {
     metadata: {
       name: run.name,
@@ -405,17 +536,8 @@ export const fromStageAgentRun = (
       ...(run.startedAt != null ? { startTime: run.startedAt } : {}),
       ...(run.completedAt != null ? { completionTime: run.completedAt } : {}),
       ...(usage != null ? { usage } : {}),
-      ...(run.acpReady != null
-        ? {
-            conditions: [
-              {
-                type: ACP_READY_CONDITION,
-                status: run.acpReady ? "True" : "False",
-                reason: run.acpReady ? "Listening" : "NotListening",
-              },
-            ],
-          }
-        : {}),
+      ...(terminationData != null ? { terminationData } : {}),
+      ...(conditions.length > 0 ? { conditions } : {}),
     },
   };
 };
@@ -424,50 +546,60 @@ export const fromStageAgentRun = (
  * Agent test run -> its AgentRun: the run number as the proposed
  * `status.displayName` when the name is not the id, the added skills as the
  * proposed `spec.skillCards`, the target branch as env `TARGET_BRANCH`,
- * the failure reason as the harness's `stopReason` and the waiting reason
- * as the Succeeded condition of a Pending run with no start time.
+ * the failure reason as the harness's `stopReason`, the waiting reason
+ * as the Succeeded condition of a Pending run with no start time, and the
+ * verification as the `Verified` condition and the harness's record.
  */
-export const fromAgentTestRun = (run: AgentTestRun): ProposedAgentRun => ({
-  metadata: {
-    name: run.id,
-    ...(run.application != null
-      ? { labels: { [APPLICATION_LABEL]: String(run.application.id) } }
-      : {}),
-    ...(run.startedAt != null ? { creationTimestamp: run.startedAt } : {}),
-  },
-  spec: {
-    agentRef: run.agent.id,
-    ...(run.task ? { instructions: run.task } : {}),
-    ...(run.application != null
-      ? { env: appEnv(run.application.id, run.targetBranch) }
-      : {}),
-    ...(run.addedSkills != null && run.addedSkills.length > 0
-      ? { skillCards: run.addedSkills.map(({ id }) => ({ ref: id })) }
-      : {}),
-  },
-  status: {
-    ...(run.name !== run.id ? { displayName: run.name } : {}),
-    phase: toPhase(run.phase),
-    // A run that waits on its Agent is Pending, with no start time yet.
+export const fromAgentTestRun = (run: AgentTestRun): ProposedAgentRun => {
+  // A run that waits on its Agent is Pending, with no start time yet.
+  const conditions: Crd.Condition[] = [
     ...(run.waitingReason != null
-      ? {
-          conditions: [
-            {
-              type: SUCCEEDED_CONDITION,
-              status: "Unknown" as const,
-              reason: "AgentNotReady",
-              message: run.waitingReason,
-            },
-          ],
-        }
-      : run.startedAt != null
+      ? [
+          {
+            type: SUCCEEDED_CONDITION,
+            status: "Unknown" as const,
+            reason: "AgentNotReady",
+            message: run.waitingReason,
+          },
+        ]
+      : []),
+    ...(run.verification != null
+      ? [toVerifiedCondition(run.verification)]
+      : []),
+  ];
+  const terminationData = toTerminationData(
+    run.failureReason,
+    run.verification
+  );
+  return {
+    metadata: {
+      name: run.id,
+      ...(run.application != null
+        ? { labels: { [APPLICATION_LABEL]: String(run.application.id) } }
+        : {}),
+      ...(run.createdAt != null ? { creationTimestamp: run.createdAt } : {}),
+    },
+    spec: {
+      agentRef: run.agent.id,
+      ...(run.task ? { instructions: run.task } : {}),
+      ...(run.application != null
+        ? { env: appEnv(run.application.id, run.targetBranch) }
+        : {}),
+      ...(run.addedSkills != null && run.addedSkills.length > 0
+        ? { skillCards: run.addedSkills.map(({ id }) => ({ ref: id })) }
+        : {}),
+    },
+    status: {
+      ...(run.name !== run.id ? { displayName: run.name } : {}),
+      phase: toPhase(run.phase),
+      ...(run.waitingReason == null && run.startedAt != null
         ? { startTime: run.startedAt }
         : {}),
-    ...(run.failureReason != null
-      ? { terminationData: { stopReason: run.failureReason } }
-      : {}),
-  },
-});
+      ...(conditions.length > 0 ? { conditions } : {}),
+      ...(terminationData != null ? { terminationData } : {}),
+    },
+  };
+};
 
 /** An AgentRun the UI created for a test run -> the request it came from. */
 export const toAgentTestRunRequestOf = (

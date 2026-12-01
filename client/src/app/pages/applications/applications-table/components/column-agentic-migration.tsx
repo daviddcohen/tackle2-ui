@@ -39,8 +39,9 @@ interface ColumnAgenticMigrationProps {
 /**
  * The inventory Migration cell: the status,
  * linked to the application's Migration tab, and at most one subtle second
- * line. Pending, running and action required say "{plan} · {stage}"; Blocked
- * and Review before start show the server's reason verbatim, never linked.
+ * line. Pending, running and action required say "{plan} · {stage}", or why
+ * the run waits to start or is held; Blocked and Review before start show
+ * the server's reason verbatim, never linked.
  */
 export const ColumnAgenticMigration: React.FC<ColumnAgenticMigrationProps> = ({
   migration,
@@ -63,7 +64,15 @@ export const ColumnAgenticMigration: React.FC<ColumnAgenticMigrationProps> = ({
   // In a run, the plan that run uses (it can differ from the plan the next
   // run uses, `migration.plan`).
   const runPlan = migration.planRunPlan ?? migration.plan;
-  if (IN_RUN.includes(status) && runPlan) {
+  if (IN_RUN.includes(status) && migration.heldReason != null) {
+    supportingText = t("agentic.common.heldReason", {
+      reason: migration.heldReason,
+    });
+  } else if (IN_RUN.includes(status) && migration.waitingReason != null) {
+    supportingText = t("agentic.common.waitingToStartReason", {
+      reason: migration.waitingReason,
+    });
+  } else if (IN_RUN.includes(status) && runPlan) {
     supportingText = migration.currentStage
       ? t("agentic.execution.planStage", {
           plan: runPlan.name,

@@ -10,7 +10,12 @@ import {
   type HarnessTerminationData,
   READY_CONDITION,
   SUCCEEDED_CONDITION,
+  VERIFICATION_REASONS,
+  VERIFIED_CONDITION,
+  WORKFLOW_RUN_REASONS,
 } from "@app/api/agentic/contract";
+
+import type { AgentRunVerification, AgentRunVerificationResult } from "./types";
 
 /**
  * ACP stop reasons that only say how the agent's last turn ended, not that
@@ -53,13 +58,10 @@ export function failureStopReason(
 }
 
 /**
- * The readable part of a termination message. The controller copies the
- * agent container's whole termination log into the Succeeded condition, and
- * the Konveyor harness writes that as JSON (agentic-controller#189), whose
- * `stopReason` is the only sentence worth showing. Returns undefined for
- * anything that is not such a JSON object, so callers keep their own text.
+ * The `stopReason` of a termination message written as JSON, as written;
+ * undefined for any other message.
  */
-export function unwrapStopReason(message?: string): string | undefined {
+const rawStopReason = (message?: string): string | undefined => {
   if (typeof message !== "string") return undefined;
   const text = message.trim();
   if (!text.startsWith("{") || !text.endsWith("}")) return undefined;
@@ -67,12 +69,23 @@ export function unwrapStopReason(message?: string): string | undefined {
     const parsed: unknown = JSON.parse(text);
     if (typeof parsed !== "object" || parsed === null) return undefined;
     const stopReason = (parsed as HarnessTerminationData).stopReason;
-    return typeof stopReason === "string" && stopReason.trim()
-      ? stopReason.trim()
-      : undefined;
+    return typeof stopReason === "string" ? stopReason : undefined;
   } catch {
     return undefined;
   }
+};
+
+/**
+ * The readable part of a termination message. The controller copies the
+ * agent container's whole termination log into the Succeeded condition, and
+ * the Konveyor harness writes that as JSON (agentic-controller#189), whose
+ * `stopReason` is the only sentence worth showing. Returns undefined for
+ * anything that is not such a JSON object, and for a stop reason that only
+ * says how the turn ended (`failureStopReason`), so callers keep their own
+ * text.
+ */
+export function unwrapStopReason(message?: string): string | undefined {
+  return failureStopReason({ stopReason: rawStopReason(message) });
 }
 
 /**
@@ -97,25 +110,27 @@ export function explanatoryCondition(
 /**
  * The message of the explanatory condition. For a failed run
  * (Succeeded=False, reason Failed) the harness's `stopReason` is the
- * readable part of what the controller copied there; every other message is
- * shown as is (plain text, the controller's own LimitReached text, or JSON
- * from a harness with a different schema).
+ * readable part of what the controller copied there, unless it only says
+ * how the turn ended ("cancelled" for a question nobody answered,
+ * "end_turn" after a crash): then the condition says nothing worth showing.
+ * Every other message is shown as is (plain text, the controller's own
+ * LimitReached text, or JSON from a harness with a different schema).
  */
 export function explanatoryMessage(
   condition?: Condition,
   terminationData?: HarnessTerminationData
 ): string | undefined {
-  const stopReason = terminationData?.stopReason;
-  if (
+  const isHarnessFailure =
     condition?.type === SUCCEEDED_CONDITION &&
     condition.status === "False" &&
-    condition.reason === AGENT_RUN_REASONS.failed &&
-    typeof stopReason === "string" &&
-    stopReason.trim() !== ""
-  ) {
-    return stopReason;
+    condition.reason === AGENT_RUN_REASONS.failed;
+  const stopReason = terminationData?.stopReason;
+  if (isHarnessFailure && typeof stopReason === "string" && stopReason.trim()) {
+    return failureStopReason(terminationData);
   }
-  return unwrapStopReason(condition?.message) ?? condition?.message;
+  return rawStopReason(condition?.message) != null
+    ? unwrapStopReason(condition?.message)
+    : condition?.message;
 }
 
 /**
@@ -141,24 +156,121 @@ export function runFailureReason(
 /**
  * Why a run the controller has not started waits: its explanatory
  * condition's message while the run is Pending (the CRDs default the phase
- * to Pending) and has neither a start time nor a Sandbox. An AgentRun whose
- * Agent is not Ready waits with Succeeded=Unknown (AgentNotReady;
- * GatewayNotFound and SandboxCreationFailed likewise), an AgentWorkflowRun
- * whose AgentWorkflow is not Ready with Ready=False (WorkflowNotReady);
- * either starts by itself once the cause is fixed. Undefined once the run
- * has started (a created Sandbox waiting for its pod is a normal start), and
- * when nothing explains the wait.
+ * to Pending) and has no start time. An AgentRun whose Agent is not Ready
+ * waits with Succeeded=Unknown (AgentNotReady; GatewayNotFound and
+ * SandboxCreationFailed likewise), and one whose sandbox pod does not run
+ * yet with PodNotRunning (the pod cannot be scheduled, or a container
+ * waits for its image); an AgentWorkflowRun whose AgentWorkflow is not
+ * Ready with Ready=False (WorkflowNotReady). Each starts by itself once the
+ * cause is gone, and nothing ends the wait unless the controller has a
+ * startup deadline. Undefined once the run has started, and when nothing
+ * explains the wait (a Sandbox just created).
  */
 export function waitingReason(status?: {
   phase?: string;
   startTime?: string;
-  sandboxName?: string;
   conditions?: Condition[];
 }): string | undefined {
   if (status?.phase && status.phase !== "Pending") return undefined;
-  if (status?.startTime || status?.sandboxName) return undefined;
+  if (status?.startTime) return undefined;
   const text = explanatoryMessage(
     explanatoryCondition(status?.conditions)
   )?.trim();
   return text ? text : undefined;
+}
+
+/** The phases after which a run never changes. */
+const TERMINAL_PHASES = new Set(["Succeeded", "Failed"]);
+
+/**
+ * Why a workflow run that started and has not ended does not move: its
+ * Ready condition's message when it is neither progress nor a stage's.
+ * The controller holds a started run whose AgentWorkflow turned not Ready
+ * (WorkflowNotReady): its stage's AgentRun may end, but the run neither
+ * advances nor ends until the plan is Ready again. It retries a stage
+ * AgentRun it could not create (AgentRunCreationFailed) the same way.
+ * Undefined before the run starts (`waitingReason`) and once it ended.
+ */
+export function heldReason(status?: {
+  phase?: string;
+  startTime?: string;
+  conditions?: Condition[];
+}): string | undefined {
+  if (!status?.startTime) return undefined;
+  if (status.phase != null && TERMINAL_PHASES.has(status.phase)) {
+    return undefined;
+  }
+  const text = explanatoryMessage(
+    explanatoryCondition(status.conditions)
+  )?.trim();
+  return text ? text : undefined;
+}
+
+/**
+ * Why a failed workflow run failed, when no stage says: its Ready
+ * condition's message for a run-level outcome, such as its AgentWorkflow
+ * deleted (WorkflowNotFound), a stage's AgentRun deleted (AgentRunDeleted)
+ * or a parameter the stage cannot resolve (InvalidParams). Undefined for a
+ * stage failure (StageFailed: its AgentRun gives the reason) and for a run
+ * that has not failed.
+ */
+export function workflowRunFailureReason(status?: {
+  phase?: string;
+  conditions?: Condition[];
+}): string | undefined {
+  if (status?.phase !== "Failed") return undefined;
+  const condition = explanatoryCondition(status.conditions);
+  if (condition?.reason === WORKFLOW_RUN_REASONS.stageFailed) return undefined;
+  const text = explanatoryMessage(condition)?.trim();
+  return text ? text : undefined;
+}
+
+/** The `Verified` reasons that are not a pass, by their verdict. */
+const NOT_PASSED = new Map<string, AgentRunVerificationResult>([
+  [VERIFICATION_REASONS.failed, "failed"],
+  [VERIFICATION_REASONS.incomplete, "incomplete"],
+  [VERIFICATION_REASONS.notRun, "notRun"],
+  [VERIFICATION_REASONS.notReported, "notReported"],
+]);
+
+/** A commit id, as the controller accepts one before naming it. */
+const COMMIT = /^[0-9a-f]{7,64}$/i;
+
+/**
+ * The verdict on the tree an AgentRun pushed: its `Verified` condition,
+ * which the controller sets once the agent container exited, with the
+ * harness's own reason and the commit it measured
+ * (`terminationData.verification`). Undefined while the run has no such
+ * condition: it has not ended, it never started, or the controller
+ * predates it. Only VerificationPassed with status True is a pass. The
+ * controller may add reasons, so one this UI does not know reads
+ * `unknown` and claims nothing.
+ */
+export function runVerification(
+  run: Pick<AgentRun, "status">
+): AgentRunVerification | undefined {
+  const condition = run.status?.conditions?.find(
+    (candidate) => candidate.type === VERIFIED_CONDITION
+  );
+  if (condition == null) return undefined;
+  const result: AgentRunVerificationResult =
+    condition.reason === VERIFICATION_REASONS.passed
+      ? condition.status === "True"
+        ? "passed"
+        : "unknown"
+      : (NOT_PASSED.get(condition.reason ?? "") ?? "unknown");
+  // Another harness may write another object: read only what type-checks.
+  const record: unknown = run.status?.terminationData?.verification;
+  const field = (key: "reason" | "commit") => {
+    if (typeof record !== "object" || record === null) return undefined;
+    const value: unknown = (record as Record<string, unknown>)[key];
+    return typeof value === "string" ? value.trim() : undefined;
+  };
+  const reason = field("reason");
+  const commit = field("commit");
+  return {
+    result,
+    ...(reason ? { reason } : {}),
+    ...(commit != null && COMMIT.test(commit) ? { commit } : {}),
+  };
 }

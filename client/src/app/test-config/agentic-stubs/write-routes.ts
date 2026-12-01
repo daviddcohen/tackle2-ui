@@ -97,6 +97,12 @@ export interface AgenticWrites {
      * whose stage awaits one). The Hub answers no content.
      */
     approve: Write<Payload<typeof approveStageRun>>;
+    /**
+     * One entry per workflow run deleted (a plan run delete sends one
+     * DELETE per workflow run of the batch): its name. The Hub answers no
+     * content.
+     */
+    delete: Write<string>;
   };
   applicationMigrations: {
     /**

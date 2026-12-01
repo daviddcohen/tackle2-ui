@@ -56,7 +56,7 @@ describe("Agent test runs on the Hub", () => {
         application: { id: 1, name: "Inventory" },
         task: "Try it.",
         phase: "Succeeded",
-        startedAt: "2026-11-02T09:00:00Z",
+        createdAt: "2026-11-02T09:00:00Z",
       },
     ]);
     expect(await getAgentTestRuns()).toHaveLength(2);

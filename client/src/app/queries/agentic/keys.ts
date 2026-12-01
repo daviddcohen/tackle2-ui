@@ -102,6 +102,8 @@ export const MUTATION_EFFECTS = {
    */
   application: ["applicationMigrations", "planRuns", "agentRunObservability"],
   runDecision: ["planRuns", "applicationMigrations", "agentRunObservability"],
+  // A deleted run frees its applications and its plan's Delete.
+  planRunDelete: ["planRuns", "applicationMigrations", "plans"],
 } as const satisfies Record<string, readonly AgenticQueryGroup[]>;
 
 export type AgenticMutationKind = keyof typeof MUTATION_EFFECTS;

@@ -267,6 +267,60 @@ describe("PlanRunStagesTable Context column", () => {
     ).toBeVisible();
   });
 
+  it("counts only the applications that ran a stage", () => {
+    // App 1's run ended at stage 1: it never runs stage 2.
+    const parts = (
+      ...entries: [status: StageRun["status"], runEnded: boolean][]
+    ) =>
+      entries.map(([status, runEnded], index) => ({
+        applicationId: index + 1,
+        status,
+        runEnded,
+      }));
+    render(
+      <MemoryRouter>
+        <PlanRunStagesTable
+          runId="1"
+          linkTo={(pathname) => ({ to: pathname })}
+          stageRuns={[
+            stageRun({
+              order: 1,
+              status: "Failed",
+              startedAt: "2026-11-10T10:06:00Z",
+            }),
+            stageRun({
+              order: 2,
+              status: "Succeeded",
+              startedAt: "2026-11-10T10:15:00Z",
+              applicationStatuses: parts(
+                ["Pending", true],
+                ["Succeeded", true],
+                ["Succeeded", true]
+              ),
+            }),
+          ]}
+          agentRuns={{
+            agentRuns: [2, 3].map((id) => ({
+              ...agentRun("s2", id === 2 ? 100_000 : 140_000),
+              name: `run-1-s2-app-${id}`,
+              application: { id, name: `App ${id}` },
+            })),
+            isLoading: false,
+            isUnavailable: false,
+            applicationCount: 3,
+          }}
+        />
+      </MemoryRouter>
+    );
+    expect(rows()[1][6]).toBe("Up to 70%");
+    expect(
+      screen.getByRole("progressbar", { name: "Context window of Stage 2" })
+    ).toHaveAttribute(
+      "aria-valuetext",
+      "Up to 70% across 2 applications, lowest 50%"
+    );
+  });
+
   it("leaves out the lowest when every application reads the same", () => {
     render(
       <MemoryRouter>

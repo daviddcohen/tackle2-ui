@@ -336,6 +336,52 @@ describe("StageRunDetail", () => {
       ).toBeInTheDocument();
       expect(within(runningHeader).queryByText("Not run")).toBeNull();
     });
+
+    it("says a stage whose agent run waits for its pod is starting, with the controller's reason", async () => {
+      const reason =
+        'Waiting for sandbox pod "run-1-stage-1" to run (unschedulable: 0/1 nodes are available: 1 node(s) were unschedulable.)';
+      useRun(
+        run(
+          [
+            stage(1, "Prepare proposal", "Pending"),
+            stage(2, "Migrate", "Pending"),
+          ],
+          "Running"
+        )
+      );
+      useAgentRuns([
+        agentRunOf("1", {
+          phase: "Pending",
+          podName: "run-1-stage-1",
+          usage: undefined,
+          waitingReason: reason,
+        }),
+      ]);
+      renderStage("1");
+      expect(
+        await screen.findByRole("heading", {
+          name: "Info alert: This stage is starting.",
+        })
+      ).toBeVisible();
+      expect(
+        screen.queryByText("This stage starts when the run starts.")
+      ).toBeNull();
+      expect(
+        await screen.findByText(`The agent is starting: ${reason}`)
+      ).toBeVisible();
+      expect(fact("Pod")).toHaveTextContent("run-1-stage-1");
+      expect(fact("Turns")).toHaveTextContent("Not reported yet");
+
+      // Its YAML holds the AgentRun.
+      await userEvent.click(screen.getByRole("tab", { name: "YAML" }));
+      const editor = await screen.findByTestId("code-editor");
+      await waitFor(() =>
+        expect(editor).toHaveTextContent("name: run-1-stage-1")
+      );
+      expect(
+        screen.queryByText("The YAML appears when this stage starts.")
+      ).toBeNull();
+    });
   });
 
   describe("tabs", () => {

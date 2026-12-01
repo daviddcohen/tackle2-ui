@@ -58,9 +58,21 @@ export const MigrationFacts: React.FC<{
 
   const statusFact: Fact = [
     t("terms.status"),
-    // Polling changes the status: screen readers hear the new one.
+    // Polling changes the status: screen readers hear the new one. A run
+    // that waits to start or is held says why.
     <span key="status" aria-live="polite" aria-atomic="true">
-      <MigrationStatus status={getMigrationDisplayStatus(migration)} />
+      <MigrationStatus
+        status={getMigrationDisplayStatus(migration)}
+        supportingText={
+          migration.heldReason != null
+            ? t("agentic.common.heldReason", { reason: migration.heldReason })
+            : migration.waitingReason != null
+              ? t("agentic.common.waitingToStartReason", {
+                  reason: migration.waitingReason,
+                })
+              : undefined
+        }
+      />
     </span>,
   ];
   const archetypeFact: Fact = [

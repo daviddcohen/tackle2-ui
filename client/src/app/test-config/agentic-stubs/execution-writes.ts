@@ -11,7 +11,7 @@
  * - `agentTestRuns.start`: the AgentRun create (`toAgentTestRunRequestOf`).
  * - `planRuns.approve`: a decision on each workflow run of the batch that
  *   awaits one, rebuilt into one `{ runId, stageId }` per stage between two
- *   workflow run list reads.
+ *   workflow run list reads; `delete`: each workflow run deleted, by name.
  * - `applicationMigrations.decide`: a decision on the application's
  *   workflow run (`{ applicationId, decision }`); `start`: one workflow run
  *   per application, each logged as what it was started with
@@ -57,7 +57,7 @@ import { type Res, handler } from "./replies";
 export const EXECUTION_OPERATIONS = {
   agentTestRuns: ["start"],
   plans: ["create", "update", "delete", "assign"],
-  planRuns: ["approve"],
+  planRuns: ["approve", "delete"],
   applicationMigrations: ["start", "decide"],
 } as const;
 
@@ -267,12 +267,26 @@ const stageDecision = () =>
     return respond(await outcome, res, ctx, noContent(res, ctx));
   });
 
+const workflowRunDelete = () =>
+  handler("delete", `${H.workflowRuns}/:name`, async (req, res, ctx) => {
+    if (recording("planRuns") == null) return undefined;
+    const name = String(req.params.name);
+    log("planRuns", "delete", name);
+    return respond(
+      await answer("planRuns", "delete", name),
+      res,
+      ctx,
+      noContent(res, ctx)
+    );
+  });
+
 /** Every Hub write of the execution plane. */
 export const executionWriteHandlers = (): RestHandler[] => [
   ...planHandlers(),
   testRunStart(),
   migrationStart(),
   stageDecision(),
+  workflowRunDelete(),
 ];
 
 /** Records the writes of an execution group from now on. */

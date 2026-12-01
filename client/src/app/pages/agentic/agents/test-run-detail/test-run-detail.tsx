@@ -24,8 +24,13 @@ import { useFetchAgentTestRuns } from "@app/queries/agentic";
 import { formatDate } from "@app/utils/utils";
 
 import { FullHeightView } from "../../components/agent-run/full-height-view";
+import { runVerificationFact } from "../../components/agent-run/run-verification-fact";
 import { AgentRunTranscript } from "../../components/agent-run/transcript/agent-run-transcript";
-import { DetailFacts, LinkLabels } from "../../components/detail-section";
+import {
+  DetailFacts,
+  DetailFactsProps,
+  LinkLabels,
+} from "../../components/detail-section";
 import {
   RunPageBody,
   RunStatusLine,
@@ -33,8 +38,8 @@ import {
 
 /**
  * One agent test run, read only, in one view: its status, why it failed
- * (when it did and says why), what it ran on and the branch it pushes to,
- * then what the agent did. A test run is an AgentRun named by its id, so the
+ * (when it did and says why), what it ran on, the branch it pushes to and,
+ * once it ended, the verdict on the tree it pushed, then what the agent did. A test run is an AgentRun named by its id, so the
  * transcript reads it as the stage run page reads a stage's, at the full
  * height of the page. Without a transcript source on the server
  * (`agentRunTranscript`) the page ends with the facts; without added skills
@@ -85,7 +90,7 @@ const TestRunDetail: React.FC = () => {
 
   const isStarted = run.phase !== "Pending";
   const addedSkills = run.addedSkills ?? [];
-  const facts: [string, React.ReactNode][] = [
+  const facts: DetailFactsProps["facts"] = [
     [
       t("terms.application"),
       run.application != null ? (
@@ -137,6 +142,9 @@ const TestRunDetail: React.FC = () => {
             ),
           ] as [string, React.ReactNode],
         ]
+      : []),
+    ...(run.verification != null
+      ? [runVerificationFact(t, run.verification)]
       : []),
   ];
 

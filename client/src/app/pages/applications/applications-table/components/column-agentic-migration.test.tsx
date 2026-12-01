@@ -71,6 +71,31 @@ describe("ColumnAgenticMigration", () => {
     expect(screen.queryByText("Java EE to Quarkus")).not.toBeInTheDocument();
   });
 
+  it.each([
+    [
+      { runPhase: "Pending", waitingReason: "Plan not Ready" },
+      "waitingToStartReason",
+    ],
+    [
+      {
+        runPhase: "Running",
+        currentStage: "Migrate",
+        heldReason: "Plan not Ready",
+      },
+      "heldReason",
+    ],
+  ] as const)(
+    "says why a run waits to start or is held, before plan and stage: %j",
+    (overrides, key) => {
+      renderCell(view(overrides));
+      expect(screen.getByText(`agentic.common.${key}`)).toBeInTheDocument();
+      expect(
+        screen.queryByText("agentic.execution.planStage")
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Java EE to Quarkus")).not.toBeInTheDocument();
+    }
+  );
+
   it("shows the server's reason, not linked, before a blocked start", () => {
     renderCell(
       view({

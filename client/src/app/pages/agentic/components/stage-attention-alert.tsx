@@ -177,6 +177,12 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
    */
   planRunTo?: LinkTarget;
   /**
+   * The stage page, in a run on several applications: the attention worked
+   * out for the shown application (`useStageAttention`), used instead of
+   * the stage's own.
+   */
+  attention?: StageAttention;
+  /**
    * Places the alert in the caller's layout (a page section, a stack item).
    * It is called only when there is something to show, so the caller renders
    * no empty wrapper.
@@ -194,14 +200,16 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
  */
 export const StageAttentionAlert: React.FC<StageAttentionAlertProps> = ({
   wrapper,
+  attention: given,
   ...props
 }) => {
   const attention: StageAttention | undefined =
-    props.permissionRequest != null
+    given ??
+    (props.permissionRequest != null
       ? { kind: "approval", stageRun: props.stageRun }
       : getStageAttention(props.planRun, props.stageRun, {
           stageApproval: capabilities.stageApproval,
-        });
+        }));
   if (attention == null) return null;
   const alert = <AttentionAlert attention={attention} {...props} />;
   return wrapper != null ? wrapper(alert) : alert;
@@ -541,6 +549,11 @@ const AttentionAlert: React.FC<
                 : firstLine(stage?.output)}
             </Content>
           );
+    // Without a stage's reason, the run's own outcome (its plan or a
+    // stage's agent run deleted, for example), which no change in the
+    // application repositories fixes.
+    const runReason =
+      failureDetails == null && !details ? planRun.failureReason : undefined;
     return (
       <Alert
         variant="danger"
@@ -561,6 +574,11 @@ const AttentionAlert: React.FC<
       >
         <Stack hasGutter>
           {details && <StackItem>{details}</StackItem>}
+          {runReason != null && (
+            <StackItem>
+              <Content component="p">{runReason}</Content>
+            </StackItem>
+          )}
           {restartBlockedReason && (
             <StackItem>
               <Content component="p">
@@ -570,11 +588,13 @@ const AttentionAlert: React.FC<
               </Content>
             </StackItem>
           )}
-          <StackItem>
-            <Content component="p">
-              {t("agentic.stageAttention.failedNextStep")}
-            </Content>
-          </StackItem>
+          {runReason == null && (
+            <StackItem>
+              <Content component="p">
+                {t("agentic.stageAttention.failedNextStep")}
+              </Content>
+            </StackItem>
+          )}
           {onRunMigrationPlan != null && (
             <StackItem>
               {actionRow([
@@ -597,6 +617,10 @@ const AttentionAlert: React.FC<
   // Approval.
   const approvalStage = attention.stageRun;
   const next = attention.next;
+  // The application tab posts its decision to that application's own run,
+  // which moves no other application of a run on several.
+  const oneOfSeveral =
+    surface === "application" && planRun.applications.length > 1;
   const values = {
     agent: approvalStage.agent.name,
     stage: approvalStage.name,
@@ -624,9 +648,16 @@ const AttentionAlert: React.FC<
       ...values,
       application: applicationName,
     }),
-    application: next
-      ? t("agentic.stageAttention.decisionBody", values)
-      : t("agentic.stageAttention.decisionBodyLast", values),
+    application: oneOfSeveral
+      ? t(
+          next
+            ? "agentic.stageAttention.decisionBodyApplication"
+            : "agentic.stageAttention.decisionBodyApplicationLast",
+          values
+        )
+      : next
+        ? t("agentic.stageAttention.decisionBody", values)
+        : t("agentic.stageAttention.decisionBodyLast", values),
   };
   const body =
     permissionRequest != null
@@ -639,7 +670,9 @@ const AttentionAlert: React.FC<
       : onApprove == null
         ? t("agentic.stageAttention.waitingBody", values)
         : approveBody[surface];
-  const scope = t("agentic.stageAttention.decisionScope", values);
+  const scope = oneOfSeveral
+    ? t("agentic.stageAttention.decisionScopeApplication", values)
+    : t("agentic.stageAttention.decisionScope", values);
   // A live request is one action of one agent run: approving it moves no
   // stage, and no other application, on.
   const approveMessage =
@@ -746,7 +779,12 @@ const AttentionAlert: React.FC<
         message={
           decision === "reject"
             ? [
-                t("agentic.stageAttention.confirmRejectBody", values),
+                t(
+                  oneOfSeveral
+                    ? "agentic.stageAttention.confirmRejectBodyApplication"
+                    : "agentic.stageAttention.confirmRejectBody",
+                  values
+                ),
                 scope,
                 t("agentic.stageAttention.cannotBeUndone"),
               ].join(" ")

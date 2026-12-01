@@ -39,29 +39,35 @@ import { DurationValue } from "./duration-value";
 
 const PlanRunStatus: React.FC<{ run: PlanRun }> = ({ run }) => {
   const { t } = useTranslation();
-  // A failed run gets no second line here: its status says enough in a list.
+  // A run that waits to start or is held says why, a run at a stage names
+  // it. A failed run gets no second line here: its status says enough in a
+  // list.
   const current = getCurrentStage(run);
   const status = current?.stageRun.status;
-  return (
-    <RunStatus
-      status={run.status}
-      supportingText={
-        current == null
-          ? undefined
-          : isAwaitingDecision(status)
-            ? t("agentic.planRunsTable.approvalNeeded", {
-                stage: current.stageRun.name,
-              })
-            : status === "Running"
-              ? t("agentic.common.stagePosition", {
-                  position: current.position,
-                  total: current.total,
-                  stage: current.stageRun.name,
-                })
-              : undefined
-      }
-    />
-  );
+  let supportingText: string | undefined;
+  if (run.heldReason != null) {
+    supportingText = t("agentic.common.heldReason", {
+      reason: run.heldReason,
+    });
+  } else if (run.waitingReason != null) {
+    supportingText = t("agentic.common.waitingToStartReason", {
+      reason: run.waitingReason,
+    });
+  } else if (current != null && isAwaitingDecision(status)) {
+    supportingText = t("agentic.planRunsTable.approvalNeeded", {
+      stage: current.stageRun.name,
+    });
+  } else if (
+    current != null &&
+    (status === "Running" || status === "Pending")
+  ) {
+    supportingText = t("agentic.common.stagePosition", {
+      position: current.position,
+      total: current.total,
+      stage: current.stageRun.name,
+    });
+  }
+  return <RunStatus status={run.status} supportingText={supportingText} />;
 };
 
 /**

@@ -11,6 +11,8 @@ import { WORKFLOW_RUN_LABEL } from "@app/api/agentic/contract";
 
 import { withStageAgentRuns } from "../observability";
 
+import { fromAgentTestRun } from "./execution-inverse";
+
 import {
   DEFAULT_AGENT_IMAGE,
   DISPLAY_NAME_ANNOTATION,
@@ -495,7 +497,29 @@ describe("AgentRun -> Agent test run", () => {
       task: "Upgrade to Jakarta EE 10",
       phase: "Running",
       startedAt: "2026-11-02T10:00:00Z",
+      createdAt: created,
     });
+  });
+
+  it("gives no start to a run that failed before its pod", () => {
+    // InvalidGateway: the controller fails the run before any Sandbox, with
+    // no start time. Its creation time only orders it in a list.
+    const neverStarted = toAgentTestRun({
+      ...testRun,
+      status: {
+        phase: "Failed",
+        conditions: [
+          {
+            type: "Succeeded",
+            status: "False",
+            reason: "InvalidGateway",
+            message: 'gateway "other" is not listed in agent spec.gateways',
+          },
+        ],
+      },
+    });
+    expect(neverStarted).not.toHaveProperty("startedAt");
+    expect(neverStarted.createdAt).toBe(created);
   });
 
   it("falls back to APP_ID, then leaves the application out", () => {
@@ -546,6 +570,40 @@ describe("AgentRun -> Agent test run", () => {
     // A run that has not failed has no reason; one with no branch, no branch.
     expect(toAgentTestRun(testRun)).not.toHaveProperty("failureReason");
     expect(toAgentTestRun(testRun)).not.toHaveProperty("targetBranch");
+  });
+
+  it("reads the verdict on the tree it pushed once it ended", () => {
+    const ended = toAgentTestRun({
+      ...testRun,
+      status: {
+        phase: "Succeeded",
+        startTime: "2026-11-02T10:00:00Z",
+        conditions: [
+          { type: "Succeeded", status: "True", reason: "Succeeded" },
+          {
+            type: "Verified",
+            status: "False",
+            reason: "VerificationNotRun",
+            message:
+              "No verification command ran, so the pushed tree is unverified: docs/plan.md has no ## Verification section. status.terminationData.verification.commands records each command and its exit code",
+          },
+        ],
+        terminationData: {
+          verification: {
+            status: "notRun",
+            reason: "docs/plan.md has no ## Verification section",
+          },
+        },
+      },
+    });
+    expect(ended.verification).toEqual({
+      result: "notRun",
+      reason: "docs/plan.md has no ## Verification section",
+    });
+    expect(toAgentTestRun(fromAgentTestRun(ended)).verification).toEqual(
+      ended.verification
+    );
+    expect(toAgentTestRun(testRun)).not.toHaveProperty("verification");
   });
 
   it("tells test runs from workflow stage runs", () => {
@@ -1108,6 +1166,9 @@ describe("AgentWorkflowRun -> Plan run", () => {
           approvedAt: undefined,
           output: undefined,
           commits: undefined,
+          applicationStatuses: [
+            { applicationId: 12, status: "Succeeded", runEnded: false },
+          ],
         },
         {
           stageId: "migrate",
@@ -1122,6 +1183,9 @@ describe("AgentWorkflowRun -> Plan run", () => {
           approvedAt: undefined,
           output: undefined,
           commits: undefined,
+          applicationStatuses: [
+            { applicationId: 12, status: "Running", runEnded: false },
+          ],
         },
       ],
       skills: undefined,

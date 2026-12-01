@@ -107,7 +107,7 @@ describe("StageRunDetail", () => {
       })),
     };
     const severalRun = (
-      status: "Failed" | "AwaitingApproval",
+      status: "Failed" | "AwaitingApproval" | "Running",
       overrides: Partial<PlanRun> = {}
     ): PlanRun => ({
       ...run(
@@ -341,6 +341,140 @@ describe("StageRunDetail", () => {
       expect(searchParam("application")).toBe("1");
     });
 
+    /**
+     * Customer Management failed stage 1, so its run ended and it never runs
+     * stage 2, while Inventory Service runs stage 2 (`inventoryRun`).
+     */
+    const endedEarly = (inventoryRun: "Running" | "Succeeded"): PlanRun => ({
+      ...run(
+        [
+          stage(1, "Prepare proposal", "Failed", {
+            startedAt: "2026-11-10T10:06:00Z",
+            applicationStatuses: [
+              { applicationId: 1, status: "Failed", runEnded: true },
+              { applicationId: 2, status: "Succeeded", runEnded: false },
+            ],
+          }),
+          stage(2, "Migrate", inventoryRun, {
+            startedAt: "2026-11-11T13:00:00Z",
+            applicationStatuses: [
+              { applicationId: 1, status: "Pending", runEnded: true },
+              {
+                applicationId: 2,
+                status: inventoryRun,
+                runEnded: inventoryRun !== "Running",
+              },
+            ],
+          }),
+        ],
+        inventoryRun === "Running" ? "Running" : "Failed"
+      ),
+      applications: [customer, inventory],
+    });
+    const endedEarlyAgentRuns = (inventoryRun: "Running" | "Succeeded") => [
+      agentRunOf("1", {
+        application: customer,
+        phase: "Failed",
+        startedAt: "2026-11-10T10:06:00Z",
+        podName: "pod-customer",
+        failureReason: "clone failed: repository not found",
+      }),
+      agentRunOf("1", {
+        name: "run-1-stage-1-app-2",
+        application: inventory,
+        phase: "Succeeded",
+        startedAt: "2026-11-11T12:00:00Z",
+        podName: "pod-inventory",
+      }),
+      agentRunOf("2", {
+        name: "run-1-stage-2-app-2",
+        application: inventory,
+        phase: inventoryRun,
+        startedAt: "2026-11-11T13:00:00Z",
+        podName: "pod-inventory-2",
+      }),
+    ];
+
+    it.each(["Running", "Succeeded"] as const)(
+      "reads Not run, with no start, for an application whose run ended before the stage (the other application's stage %s)",
+      async (inventoryRun) => {
+        useRun(endedEarly(inventoryRun));
+        useAgentRuns(endedEarlyAgentRuns(inventoryRun));
+        useNamedViews();
+        renderStage("2", "?application=1");
+        const head = await header();
+        await within(head).findByRole("button", {
+          name: "Application: Customer Management",
+        });
+        await waitFor(() =>
+          expect(within(head).getByText("Not run")).toBeVisible()
+        );
+        expect(within(head).queryByText(inventoryRun)).toBeNull();
+        expect(
+          within(head).getByText(/^Stage 2 of 2 in/)
+        ).not.toHaveTextContent(/Started/);
+        expect(fact("Duration")).not.toHaveTextContent(/\d/);
+
+        // Each application with its own status for the stage.
+        await userEvent.click(
+          within(head).getByRole("button", { name: /^Application: / })
+        );
+        const options = within(
+          await screen.findByRole("listbox", { name: "Applications" })
+        ).getAllByRole("option");
+        expect(options.map((option) => option.textContent)).toEqual([
+          "Customer ManagementNot run",
+          `Inventory Service${inventoryRun}`,
+        ]);
+        await userEvent.keyboard("{Escape}");
+
+        // Its views say the agent never started, not that it is coming.
+        await userEvent.click(screen.getByRole("tab", { name: "YAML" }));
+        expect(
+          await screen.findByText("The agent did not start for this stage.")
+        ).toBeVisible();
+        expect(
+          screen.queryByText("Waiting for the agent to start.")
+        ).toBeNull();
+      }
+    );
+
+    it("shows the selected application's own failure reason, never another's", async () => {
+      useRun(severalRun("Failed"));
+      useAgentRuns([
+        agentRunOf("1", {
+          application: customer,
+          phase: "Failed",
+          startedAt: "2026-11-10T10:06:00Z",
+          failureReason: "clone failed: customer-management not found",
+        }),
+        agentRunOf("1", {
+          name: "run-1-stage-1-app-2",
+          application: inventory,
+          phase: "Failed",
+          startedAt: "2026-11-11T12:00:00Z",
+          failureReason: "no write access to inventory-service",
+        }),
+      ]);
+      useNamedViews();
+      renderStage("1", "?application=2");
+      expect(
+        await screen.findByText("no write access to inventory-service")
+      ).toBeVisible();
+      expect(screen.queryByText(/customer-management not found/)).toBeNull();
+      expect(
+        screen.queryByText("Error: Unable to resolve dependency tree.")
+      ).toBeNull();
+
+      await pickApplication("Customer Management");
+      expect(
+        await screen.findByText("clone failed: customer-management not found")
+      ).toBeVisible();
+      expect(
+        screen.queryByText("no write access to inventory-service")
+      ).toBeNull();
+    });
+
     it("names no application when several failed", async () => {
       useRun(severalRun("Failed"));
       useSeveralAgentRuns("Failed", "Failed");
@@ -353,6 +487,53 @@ describe("StageRunDetail", () => {
       expect(
         screen.getByRole("button", { name: "Run migration plan" })
       ).toBeVisible();
+    });
+
+    it("shows an application's own failure while another still runs the stage", async () => {
+      // The stage aggregate reads Running while Customer Management works.
+      useRun(
+        severalRun("Running", {
+          stageRuns: [
+            stage(1, "Prepare proposal", "Running", {
+              startedAt: "2026-11-10T10:06:00Z",
+            }),
+            stage(2, "Migrate", "Pending"),
+          ],
+        })
+      );
+      useAgentRuns([
+        agentRunOf("1", {
+          application: customer,
+          phase: "Running",
+          startedAt: "2026-11-10T10:06:00Z",
+        }),
+        agentRunOf("1", {
+          name: "run-1-stage-1-app-2",
+          application: inventory,
+          phase: "Failed",
+          startedAt: "2026-11-11T12:00:00Z",
+          failureReason: "no write access to inventory-service",
+        }),
+      ]);
+      useNamedViews();
+      renderStage("1", "?application=2");
+      expect(
+        await screen.findByRole("heading", {
+          name: "Danger alert: Prepare proposal failed for Inventory Service",
+        })
+      ).toBeVisible();
+      expect(
+        screen.getByText("no write access to inventory-service")
+      ).toBeVisible();
+
+      // The application that still works reads no failure.
+      await pickApplication("Customer Management");
+      await screen.findByRole("button", {
+        name: "Application: Customer Management",
+      });
+      await waitFor(() =>
+        expect(screen.queryByRole("heading", { name: /alert:/ })).toBeNull()
+      );
     });
 
     it("shows the selected application's commits and duration", async () => {

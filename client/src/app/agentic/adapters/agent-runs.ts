@@ -34,7 +34,11 @@ import {
   AgentRunUsage,
   StageAgentRun,
 } from "../observability";
-import { runFailureReason, waitingReason } from "../run-outcome";
+import {
+  runFailureReason,
+  runVerification,
+  waitingReason,
+} from "../run-outcome";
 import {
   AgentTestRun,
   AgentTestRunRequest,
@@ -174,6 +178,9 @@ export const toStageAgentRun = (
     context.applicationNames
   );
   const failureReason = runFailureReason(run);
+  const verification = runVerification(run);
+  const phase = context.phase ?? status?.phase ?? "Pending";
+  const waiting = phase === "Pending" ? waitingReason(status) : undefined;
   const acp = status?.conditions?.find(
     (condition) => condition.type === ACP_READY_CONDITION
   );
@@ -185,7 +192,7 @@ export const toStageAgentRun = (
     runId: context.runId,
     stageId: context.stageId,
     ...(application != null ? { application } : {}),
-    phase: context.phase ?? status?.phase ?? "Pending",
+    phase,
     ...(status?.sandboxName ? { podName: status.sandboxName } : {}),
     ...(acp != null ? { acpReady: acp.status === "True" } : {}),
     containers: [...AGENT_RUN_CONTAINERS],
@@ -199,6 +206,8 @@ export const toStageAgentRun = (
       ? { liveMessages: context.liveMessages }
       : {}),
     ...(failureReason != null ? { failureReason } : {}),
+    ...(waiting != null ? { waitingReason: waiting } : {}),
+    ...(verification != null ? { verification } : {}),
   };
 };
 
@@ -219,10 +228,12 @@ export interface AgentTestRunNames {
  * AgentRun -> Agent test run. Its id is the AgentRun name; its name the
  * proposed `status.displayName` (`entityDescriptions`), else that name.
  * `application` is omitted when the run carries no application label or
- * `APP_ID`, `startedAt` when it has neither a start nor a creation time,
+ * `APP_ID`, `startedAt` until the run has started (`status.startTime`; a
+ * run that failed validation before its pod never has one),
  * `addedSkills` unless the run has the proposed `spec.skillCards`
- * (`agentTestRunAddedSkills`), `targetBranch` without env `TARGET_BRANCH`
- * and `failureReason` unless the run failed and says why.
+ * (`agentTestRunAddedSkills`), `targetBranch` without env `TARGET_BRANCH`,
+ * `failureReason` unless the run failed and says why, and `verification`
+ * until the run has a `Verified` condition.
  */
 export const toAgentTestRun = (
   run: ProposedAgentRun,
@@ -234,13 +245,15 @@ export const toAgentTestRun = (
     run.spec.env,
     names.applications
   );
-  const startedAt = run.status?.startTime ?? run.metadata.creationTimestamp;
+  const startedAt = run.status?.startTime;
+  const createdAt = run.metadata.creationTimestamp;
   const addedSkills = run.spec.skillCards?.map(({ ref }) =>
     toEntityRef(ref, names.skills)
   );
   const { targetBranch } = runHubCoordinates(run.spec.env);
   const failureReason = runFailureReason(run);
   const waiting = waitingReason(run.status);
+  const verification = runVerification(run);
   return {
     id,
     name: run.status?.displayName?.trim() || id,
@@ -249,10 +262,12 @@ export const toAgentTestRun = (
     task: run.spec.instructions ?? "",
     phase: run.status?.phase ?? "Pending",
     ...(startedAt != null ? { startedAt } : {}),
+    ...(createdAt != null ? { createdAt } : {}),
     ...(addedSkills != null && addedSkills.length > 0 ? { addedSkills } : {}),
     ...(targetBranch ? { targetBranch } : {}),
     ...(failureReason != null ? { failureReason } : {}),
     ...(waiting != null ? { waitingReason: waiting } : {}),
+    ...(verification != null ? { verification } : {}),
   };
 };
 

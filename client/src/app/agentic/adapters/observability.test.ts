@@ -566,6 +566,56 @@ describe("toStageAgentRun", () => {
     ).not.toHaveProperty("acpReady");
   });
 
+  it("reads the verdict on the tree it pushed, and serves it back through the inverse", () => {
+    // A stage the harness verified and found failing still Succeeded: the
+    // verdict never changes the phase (agentic-controller#302).
+    const verified = agentRun({
+      ...succeeded.status,
+      conditions: [
+        { type: "Succeeded", status: "True", reason: "Succeeded" },
+        {
+          type: "Verified",
+          status: "False",
+          reason: "VerificationFailed",
+          message:
+            "A verification command in the run's plan did not pass on commit 4f2a9c1e7b3d: Test failed: mvn -q verify. status.terminationData.verification.commands records each command and its exit code",
+        },
+      ],
+      terminationData: {
+        ...succeeded.status?.terminationData,
+        verification: {
+          status: "failed",
+          reason: "Test failed: mvn -q verify",
+          commit: "4f2a9c1e7b3d5a6f8e9d0c1b2a3f4e5d6c7b8a9f",
+          commands: [
+            { label: "Build", status: "passed", exitCode: 0 },
+            { label: "Test", status: "failed", exitCode: 1, output: "FAIL" },
+          ],
+        },
+      },
+    });
+    const context = { runId: "1", stageId: "2" };
+    const shown = toStageAgentRun(verified, context);
+    expect(shown).toMatchObject({
+      phase: "Succeeded",
+      verification: {
+        result: "failed",
+        reason: "Test failed: mvn -q verify",
+        commit: "4f2a9c1e7b3d5a6f8e9d0c1b2a3f4e5d6c7b8a9f",
+      },
+    });
+    expect(
+      toStageAgentRun(
+        fromStageAgentRun(shown, { workflowRunName: "run-1" }),
+        context
+      ).verification
+    ).toEqual(shown.verification);
+    // Running, it has no verdict yet.
+    expect(toStageAgentRun(running, context)).not.toHaveProperty(
+      "verification"
+    );
+  });
+
   it("has no pod, start, usage or log source before the pod exists", () => {
     const pending = toStageAgentRun(agentRun({ phase: "Pending" }, {}), {
       runId: "1",

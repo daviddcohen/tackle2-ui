@@ -449,13 +449,21 @@ interface CurrentStage {
 /**
  * The stage a plan run is at, for the run status line ("Stage n of m:
  * {stage}") and the runs table: the stage awaiting
- * approval, else the running one, else the failed one. Undefined while no
- * stage is in one of these states (a pending or succeeded run).
+ * approval, else the running one, else the failed one, else the one
+ * starting (Pending, its agent run created). Undefined while no stage is in
+ * one of these states (a pending or succeeded run).
  */
 export function getCurrentStage(planRun: PlanRun): CurrentStage | undefined {
   const stageRuns = getOrderedStageRuns(planRun);
-  for (const status of ["AwaitingApproval", "Running", "Failed"] as const) {
-    const index = stageRuns.findIndex((stageRun) => stageRun.status === status);
+  const matches = [
+    (stageRun: StageRun) => stageRun.status === "AwaitingApproval",
+    (stageRun: StageRun) => stageRun.status === "Running",
+    (stageRun: StageRun) => stageRun.status === "Failed",
+    (stageRun: StageRun) =>
+      stageRun.status === "Pending" && stageRun.starting === true,
+  ];
+  for (const match of matches) {
+    const index = stageRuns.findIndex(match);
     if (index >= 0) {
       return {
         stageRun: stageRuns[index],

@@ -157,7 +157,7 @@ describe("StageApplicationRow", () => {
           selection={{
             selectedId: 2,
             onSelect,
-            statuses: new Map([[1, "Failed"]]),
+            statuses: new Map([[1, { status: "Failed" }]]),
           }}
         />
       </MemoryRouter>
