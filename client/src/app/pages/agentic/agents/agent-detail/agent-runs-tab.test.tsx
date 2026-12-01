@@ -375,7 +375,7 @@ describe("AgentRunsTab", () => {
     renderTab({ runs: { agentTestRuns: agenticError(403) } });
     expect(
       await within(screen.getByRole("grid", { name: "Test runs" })).findByText(
-        "Unable to connect"
+        "Unable to load data"
       )
     ).toBeInTheDocument();
     expect(
@@ -410,7 +410,7 @@ describe("AgentRunsTab", () => {
     withCapabilities({ agentTestRunAddedSkills: false });
     renderTab({ runs: { planRuns, agentTestRuns: agenticError(403) } });
     const grid = screen.getByRole("grid", { name: "Test runs" });
-    await within(grid).findByText("Unable to connect");
+    await within(grid).findByText("Unable to load data");
     expect(within(grid).getByRole("cell")).toHaveAttribute(
       "colspan",
       String(within(grid).getAllByRole("columnheader").length)

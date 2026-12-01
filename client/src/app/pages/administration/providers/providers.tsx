@@ -34,6 +34,7 @@ import {
   TableRowContentWithControls,
 } from "@app/components/TableControls";
 import { deleteActionProps } from "@app/components/action-props";
+import { AgenticFetchError } from "@app/components/agentic-fetch-error";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import {
@@ -58,7 +59,8 @@ const ProvidersPage: React.FC = () => {
   const { t } = useTranslation();
   const canManageProviders = useHasSomeScopes(agenticGatewaysWriteScopes);
 
-  const { providers, isFetching, isLoading, fetchError } = useFetchProviders();
+  const { providers, isFetching, isLoading, fetchError, refetch } =
+    useFetchProviders();
   // Usage comes from the models query: never "Not used" or an enabled Delete before it succeeded.
   const {
     models,
@@ -246,6 +248,12 @@ const ProvidersPage: React.FC = () => {
               <ConditionalTableBody
                 isLoading={isLoading}
                 isError={!!fetchError}
+                errorEmptyState={
+                  <AgenticFetchError
+                    error={fetchError}
+                    onRetry={() => void refetch()}
+                  />
+                }
                 isNoData={currentPageItems.length === 0}
                 noDataEmptyState={
                   providers.length > 0 ? (

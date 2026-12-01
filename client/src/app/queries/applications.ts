@@ -23,6 +23,7 @@ import {
   updateApplication,
 } from "@app/api/rest";
 
+import { invalidateAgentic } from "./agentic/keys";
 import { assessmentsByItemIdQueryKey } from "./assessments";
 import { pollUntilFirstLoadFails } from "./polling";
 import { useRetryUnlessNotFound } from "./retry";
@@ -129,6 +130,7 @@ export const useUpdateApplicationMutation = (
     mutationFn: updateApplication,
     onSuccess: (_res, payload) => {
       queryClient.invalidateQueries({ queryKey: [ApplicationsQueryKey] });
+      void invalidateAgentic(queryClient, "application");
       onSuccess(payload);
     },
     onError: onError,
@@ -188,6 +190,7 @@ export const useBulkPatchApplicationsMutation = (
       await queryClient.invalidateQueries({
         queryKey: [ApplicationsQueryKey],
       });
+      void invalidateAgentic(queryClient, "application");
 
       onSuccess(results);
     },
@@ -204,6 +207,7 @@ export const useCreateApplicationMutation = (
     mutationFn: createApplication,
     onSuccess: (application: Application, payload: New<Application>) => {
       queryClient.invalidateQueries({ queryKey: [ApplicationsQueryKey] });
+      void invalidateAgentic(queryClient, "application");
       onSuccess(application, payload);
     },
     onError: onError,
@@ -220,6 +224,7 @@ export const useBulkDeleteApplicationMutation = (
     onSuccess: (res, vars) => {
       onSuccess(vars.ids.length);
       queryClient.invalidateQueries({ queryKey: [ApplicationsQueryKey] });
+      void invalidateAgentic(queryClient, "application");
     },
     onError: onError,
   });

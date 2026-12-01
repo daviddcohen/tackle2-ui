@@ -12,7 +12,7 @@ import {
 } from "@app/api/rest/agentic";
 import i18n from "@app/i18n";
 
-import { pollUnlessErrored } from "../polling";
+import { pollThroughTransientErrors } from "../agentic-polling";
 import { agenticRetry } from "../retry";
 
 import { agenticKeys } from "./keys";
@@ -33,23 +33,26 @@ export const translate: Translate = (key, values) => i18n.t(key, values ?? {});
  * applications, and its errors never block the application list.
  */
 export const useFetchApplicationMigrations = (applicationIds: number[]) => {
-  const { data, isFetching, isInitialLoading, error, refetch } = useQuery({
-    queryKey: agenticKeys.list("applicationMigrations", {
-      applicationIds: [...applicationIds].sort((a, b) => a - b),
-    }),
-    queryFn: () => getApplicationMigrations(applicationIds, translate),
-    enabled: applicationIds.length > 0,
-    retry: agenticRetry,
-    keepPreviousData: true,
-    refetchInterval: (migrations, query) =>
-      pollUnlessErrored(query, migrationsPollInterval(migrations)),
-  });
+  const { data, dataUpdatedAt, isFetching, isInitialLoading, error, refetch } =
+    useQuery({
+      queryKey: agenticKeys.list("applicationMigrations", {
+        applicationIds: [...applicationIds].sort((a, b) => a - b),
+      }),
+      queryFn: () => getApplicationMigrations(applicationIds, translate),
+      enabled: applicationIds.length > 0,
+      retry: agenticRetry,
+      keepPreviousData: true,
+      refetchInterval: (migrations, query) =>
+        pollThroughTransientErrors(query, migrationsPollInterval(migrations)),
+    });
   return {
     migrations: data || {},
     isFetching,
     isLoading: isInitialLoading,
     fetchError: error,
     refetch,
+    /** When the views shown were read; undefined until a read succeeds. */
+    lastUpdatedAt: dataUpdatedAt || undefined,
   };
 };
 

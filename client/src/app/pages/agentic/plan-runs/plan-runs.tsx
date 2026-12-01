@@ -99,7 +99,8 @@ const PlanRunsPage: React.FC = () => {
   const inventoryLink = useLinkComponent(DevPaths.applications);
 
   const { search } = useLocation();
-  const { planRuns, isFetching, isLoading, fetchError } = useFetchPlanRuns();
+  const { planRuns, isFetching, isLoading, fetchError, refetch } =
+    useFetchPlanRuns();
   // Hub membership (`archetype.applications`) relates a run to archetypes,
   // for the Archetype filter. The runs do not wait for it. A failed refresh
   // keeps the last ones: they are unavailable only when an error left no data.
@@ -201,6 +202,7 @@ const PlanRunsPage: React.FC = () => {
               runs={planRuns}
               isLoading={isLoading || isWaitingForArchetypes}
               fetchError={fetchError}
+              onRetry={() => void refetch()}
               filterCategories={filterCategories}
               emptyState={
                 <NoDataEmptyState

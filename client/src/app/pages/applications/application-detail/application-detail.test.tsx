@@ -7,7 +7,10 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { DevPaths } from "@app/Paths";
 import { ApplicationMigrationMap, Skill } from "@app/agentic";
 import { Application } from "@app/api/models";
-import { agenticSkillsWriteScopes } from "@app/scopes";
+import {
+  agenticSkillsWriteScopes,
+  agenticWorkflowRunsReadScopes,
+} from "@app/scopes";
 import { stubAgentic } from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
 import { createLocationProbe } from "@app/test-config/location-probe";
@@ -27,6 +30,7 @@ import ApplicationDetail from "./application-detail";
 
 const mockState: {
   canManageSkills: boolean;
+  canReadRuns: boolean;
   requestedIds: (number | undefined)[];
   fetch: {
     application?: Application;
@@ -35,6 +39,7 @@ const mockState: {
   };
 } = {
   canManageSkills: true,
+  canReadRuns: true,
   requestedIds: [],
   fetch: { isFetching: false, fetchError: null },
 };
@@ -47,7 +52,11 @@ jest.mock("@app/Constants", () => ({
 jest.mock("@app/auth", () => ({
   ...jest.requireActual("@app/auth"),
   useHasSomeScopes: (scopes: string[]) =>
-    scopes === agenticSkillsWriteScopes ? mockState.canManageSkills : true,
+    scopes === agenticSkillsWriteScopes
+      ? mockState.canManageSkills
+      : scopes === agenticWorkflowRunsReadScopes
+        ? mockState.canReadRuns
+        : true,
 }));
 
 const mockApplicationBase: Application = {
@@ -157,6 +166,7 @@ beforeEach(() => {
     planRuns: [],
   });
   mockState.canManageSkills = true;
+  mockState.canReadRuns = true;
   mockState.requestedIds = [];
   mockState.fetch = {
     application: mockApplicationBase,
@@ -339,6 +349,35 @@ describe("ApplicationDetail states", () => {
       title.compareDocumentPosition(alertTitle) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+  });
+
+  it("has no Migration or Plan runs tab for a user who cannot read plan runs", async () => {
+    mockState.canReadRuns = false;
+    const migrationReads = jest.fn();
+    stubAgentic(server, {
+      applicationMigrations: () => {
+        migrationReads();
+        return migrations;
+      },
+    });
+    renderPage("/applications/1?tab=migration");
+    // The link falls back to the first tab.
+    expect(
+      await screen.findByRole("tab", { name: "terms.details", selected: true })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("tab", { name: "agentic.execution.detailsTab" })
+    ).toBeNull();
+    expect(
+      screen.queryByRole("tab", {
+        name: "agentic.applicationDetail.tabPlanRuns",
+      })
+    ).toBeNull();
+    // Skills does not read runs.
+    expect(
+      screen.getByRole("tab", { name: "agentic.applicationDetail.tabSkills" })
+    ).toBeInTheDocument();
+    expect(migrationReads).not.toHaveBeenCalled();
   });
 
   it("pairs every tab with a panel it names and controls", () => {

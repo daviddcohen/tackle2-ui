@@ -12,6 +12,7 @@ import {
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { PageHeader } from "@app/components/PageHeader";
+import { AgenticFetchAlert } from "@app/components/agentic-fetch-error";
 import {
   DetailTabPanel,
   EntityDetailLoading,
@@ -68,7 +69,8 @@ const StageRunDetail: React.FC = () => {
 
   const canManageRun = useHasSomeScopes(agenticWorkflowRunsCreateScopes);
 
-  const { planRun, isLoading, fetchError, isNotFound } = useFetchPlanRun(runId);
+  const { planRun, isLoading, fetchError, isNotFound, refetch } =
+    useFetchPlanRun(runId);
   // The stage definition comes from the run's snapshot, not the current Plan.
   const stageRun = planRun?.stageRuns.find((sr) => sr.stageId === stageId);
   const selection = useStageAgentRun({ runId, stageId, planRun, stageRun });
@@ -142,6 +144,8 @@ const StageRunDetail: React.FC = () => {
           notFoundBody={t("agentic.planRun.notFoundBody")}
           backLabel={t("agentic.planRun.backToPlanRuns")}
           backPath={DevPaths.planRuns}
+          error={fetchError}
+          onRetry={() => void refetch()}
         />
       );
     }
@@ -257,6 +261,18 @@ const StageRunDetail: React.FC = () => {
           }
         />
       </PageSection>
+
+      {/* A failed refresh of the run keeps what was read, under the alert,
+          on every tab. */}
+      {fetchError != null && (
+        <PageSection hasBodyWrapper={false}>
+          <AgenticFetchAlert
+            title={t("agentic.fetchError.staleTitle")}
+            error={fetchError}
+            onRetry={() => void refetch()}
+          />
+        </PageSection>
+      )}
 
       <PageSection hasBodyWrapper={false} type="tabs">
         <Tabs

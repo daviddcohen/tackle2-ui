@@ -2071,6 +2071,16 @@
       "managedByKonveyor": "Managed by Konveyor. Changes are reverted automatically.",
       "stagePosition": "Stage {{position}} of {{total}}: {{stage}}"
     },
+    "fetchError": {
+      "title": "Unable to load data",
+      "rbacTitle": "The Hub cannot read agentic resources",
+      "rbacHint": "The Hub's ServiceAccount was denied by Kubernetes RBAC. The Hub reads Agents, Gateways, AgentRuns and their credential Secrets from its own namespace only, so they must be created there, and the tackle-hub ServiceAccount needs a Role granting access to konveyor.io resources in that namespace.",
+      "serverResponse": "Server response:",
+      "serverResponseStatus": "Server response ({{status}}):",
+      "unreachable": "There was an error retrieving data. Check your connection and try again.",
+      "staleTitle": "The information shown could not be refreshed",
+      "tryAgain": "Try again"
+    },
     "skillsTable": {
       "excluded": "Excluded"
     },

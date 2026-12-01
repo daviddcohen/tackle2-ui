@@ -205,6 +205,12 @@ export const agenticWorkflowsWriteScopes = [
 export const agenticAgentRunsCreateScopes = ["agentic.agentruns:post"];
 export const agenticAgentRunsDeleteScopes = ["agentic.agentruns:delete"];
 
+/**
+ * Reading plan runs and the migration status composed from them: the
+ * inventory's Migration column, filters and alerts, and the application's
+ * Migration and Plan runs tabs.
+ */
+export const agenticWorkflowRunsReadScopes = ["agentic.workflowruns:get"];
 export const agenticWorkflowRunsCreateScopes = ["agentic.workflowruns:post"];
 export const agenticWorkflowRunsDeleteScopes = ["agentic.workflowruns:delete"];
 

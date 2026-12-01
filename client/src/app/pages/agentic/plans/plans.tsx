@@ -39,6 +39,7 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
+import { AgenticFetchError } from "@app/components/agentic-fetch-error";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
@@ -78,9 +79,8 @@ const MigrationPlansPage: React.FC = () => {
     null
   );
 
-  const { migrationPlans, isFetching, fetchError } = useFetchMigrationPlans({
-    withRunCounts: true,
-  });
+  const { migrationPlans, isFetching, fetchError, refetch } =
+    useFetchMigrationPlans({ withRunCounts: true });
   // The marker needs both secondary lists: no marker until they load, and
   // none if either fails.
   const { agents, models } = useLoadedAgentsAndModels();
@@ -266,6 +266,12 @@ const MigrationPlansPage: React.FC = () => {
               <ConditionalTableBody
                 isLoading={isFetching}
                 isError={!!fetchError}
+                errorEmptyState={
+                  <AgenticFetchError
+                    error={fetchError}
+                    onRetry={() => void refetch()}
+                  />
+                }
                 isNoData={currentPageItems.length === 0}
                 noDataEmptyState={
                   migrationPlans.length > 0 ? (

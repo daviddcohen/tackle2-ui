@@ -26,8 +26,10 @@
  * yet", not an error: the transcript reads as `none`, the log as empty, and
  * polling goes on. In a terminal phase a 404 log is an error (the container
  * has no log) and a 404 transcript is `none` (no recording).
- * Polling stops while a query is errored (`pollUnlessErrored`) and, as for
- * every TanStack query, in background tabs.
+ * Polling goes on through a transient failure of a query that has data,
+ * and stops after a 4xx or when the first read fails
+ * (`pollThroughTransientErrors`) and, as for every TanStack query, in
+ * background tabs.
  */
 import { useEffect, useMemo, useRef } from "react";
 import {
@@ -60,7 +62,7 @@ import {
   getPlanRunAgentRuns,
 } from "@app/api/rest/agentic";
 
-import { pollUnlessErrored } from "../polling";
+import { pollThroughTransientErrors } from "../agentic-polling";
 import { agenticRetry, isNotFoundError } from "../retry";
 
 import { agenticKeys } from "./keys";
@@ -139,12 +141,15 @@ export const agentRunPollInterval = (
 
 /**
  * The interval of an observability query: none once `isFinal(value)` (it
- * cannot change any more), none while errored, none in a terminal phase
+ * cannot change any more), none while errored as
+ * `pollThroughTransientErrors` says, none in a terminal phase
  * after a read in that phase or once `isSettled(value)` (the value already
  * shows the end), else by phase.
  */
 const observabilityInterval = <T>(
-  query: { state: { status: QueryStatus; data?: PhasedRead<T> } },
+  query: {
+    state: { status: QueryStatus; data?: PhasedRead<T>; error?: unknown };
+  },
   phase: RunStatus | undefined,
   cadence: ObservabilityCadence,
   {
@@ -154,7 +159,7 @@ const observabilityInterval = <T>(
 ) => {
   const read = query.state.data;
   if (read != null && isFinal(read.value)) return false;
-  return pollUnlessErrored(
+  return pollThroughTransientErrors(
     query,
     agentRunPollInterval(
       phase,

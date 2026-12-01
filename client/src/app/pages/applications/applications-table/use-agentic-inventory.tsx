@@ -19,11 +19,15 @@ import {
   IFilterValues,
 } from "@app/components/FilterToolbar/FilterToolbar";
 import { disabledActionProps } from "@app/components/action-props";
+import { AgenticFetchAlert } from "@app/components/agentic-fetch-error";
 import { BreadcrumbEntry, LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { statusPresentation } from "@app/pages/agentic/components/agentic-status";
 import { useRunMigrationPlanLauncher } from "@app/pages/agentic/components/run-migration-plan/run-migration-plan-launcher";
 import { useFetchApplicationMigrations } from "@app/queries/agentic";
-import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
+import {
+  agenticWorkflowRunsCreateScopes,
+  agenticWorkflowRunsReadScopes,
+} from "@app/scopes";
 import { universalComparator } from "@app/utils/utils";
 
 import { ApplicationActionSlots } from "../application-actions/use-application-actions";
@@ -82,8 +86,9 @@ interface AgenticInventoryOptions {
  * Everything the agentic API adds to the application inventory: the
  * Migration column, its two filters, the alerts above the toolbar, Run
  * migration plan (toolbar kebab and row) and Manage skills (row), with their
- * modals. Without the agentic API it adds nothing and the migrations query
- * stays disabled.
+ * modals. Without the agentic API, or for a user who cannot read plan runs,
+ * it adds no migration status or Run migration plan, and the migrations
+ * query stays disabled.
  */
 export const useAgenticInventory = ({
   applications,
@@ -92,21 +97,27 @@ export const useAgenticInventory = ({
   onStarted,
 }: AgenticInventoryOptions) => {
   const { t } = useTranslation();
+  // The status is composed from the plan runs: without reading them the
+  // Hub answers 403, so the column, filters and alerts are left out.
+  const canReadRuns = useHasSomeScopes(agenticWorkflowRunsReadScopes);
+  const isMigrationShown = isAgenticEnabled && canReadRuns;
   const canRunWorkflows = useHasSomeScopes(agenticWorkflowRunsCreateScopes);
-  const canStartMigrations = isAgenticEnabled && canRunWorkflows;
+  // The run dialog reads the statuses too.
+  const canStartMigrations = isMigrationShown && canRunWorkflows;
   const skills = useManageApplicationSkills();
 
   const applicationIds = applications
     .map((application) => application.id)
     .filter((id): id is number => id != null);
-  // Without the agentic API the query is disabled (no application ids). It
-  // never blocks the inventory: while it loads or if it fails, the rows
-  // render and only the Migration column degrades.
+  // Without the agentic API or the read scope the query is disabled (no
+  // application ids). It never blocks the inventory: while it loads or if
+  // it fails, the rows render and only the Migration column degrades.
   const {
     migrations,
     isLoading: isLoadingMigrations,
     fetchError: migrationsFetchError,
-  } = useFetchApplicationMigrations(isAgenticEnabled ? applicationIds : []);
+    refetch: refetchMigrations,
+  } = useFetchApplicationMigrations(isMigrationShown ? applicationIds : []);
   const areMigrationsAvailable =
     !isLoadingMigrations && migrationsFetchError == null;
   const getMigration = (application: DecoratedApplication) =>
@@ -188,7 +199,7 @@ export const useAgenticInventory = ({
   };
   // Plans come from target profiles: without them no application names
   // one, so there is no plan filter.
-  const filterCategories = !isAgenticEnabled
+  const filterCategories = !isMigrationShown
     ? []
     : capabilities.targetProfilePlans
       ? [statusFilter, planFilter]
@@ -197,14 +208,14 @@ export const useAgenticInventory = ({
   // Every application, not only the current page or filter. A decision
   // exists only with stage approvals.
   const actionRequiredCount =
-    isAgenticEnabled && capabilities.stageApproval && areMigrationsAvailable
+    isMigrationShown && capabilities.stageApproval && areMigrationsAvailable
       ? applications.filter(
           (application) => getStatus(application) === "actionRequired"
         ).length
       : 0;
 
   return {
-    isEnabled: isAgenticEnabled,
+    isEnabled: isMigrationShown,
     columnTitle: t("agentic.execution.columnTitle"),
     sortValue: getStatus,
     filterCategories,
@@ -218,13 +229,12 @@ export const useAgenticInventory = ({
       setFilterValues: (values: IFilterValues<string>) => void;
     }) => (
       <>
-        {isAgenticEnabled && migrationsFetchError != null && (
-          <Alert
-            isInline
-            variant="warning"
+        {isMigrationShown && migrationsFetchError != null && (
+          <AgenticFetchAlert
             className={spacing.mbMd}
-            component="h2"
             title={t("agentic.execution.statusUnavailable")}
+            error={migrationsFetchError}
+            onRetry={() => void refetchMigrations()}
           />
         )}
         {actionRequiredCount > 0 && (

@@ -58,7 +58,7 @@ const AgentDetail: React.FC = () => {
   const deleteBlockedReason = useAgentDeleteBlockedReason();
   const [isTestOpen, setIsTestOpen] = React.useState(false);
 
-  const { agent, isLoading, fetchError, isNotFound } =
+  const { agent, isLoading, fetchError, isNotFound, refetch } =
     useFetchAgentById(agentId);
   const {
     migrationPlans,
@@ -110,6 +110,8 @@ const AgentDetail: React.FC = () => {
         notFoundBody={t("agentic.agent.notFoundBody")}
         backLabel={t("agentic.agent.backToAgents")}
         backPath={DevPaths.agents}
+        error={fetchError}
+        onRetry={() => void refetch()}
       />
     );
   }

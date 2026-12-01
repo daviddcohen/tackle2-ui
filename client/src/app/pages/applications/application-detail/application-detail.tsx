@@ -31,7 +31,10 @@ import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import { useFetchApplicationById } from "@app/queries/applications";
 import { isNotFoundError } from "@app/queries/retry";
 import { useFetchTaskDashboard } from "@app/queries/tasks";
-import { applicationsWriteScopes } from "@app/scopes";
+import {
+  agenticWorkflowRunsReadScopes,
+  applicationsWriteScopes,
+} from "@app/scopes";
 import { getAxiosErrorMessage } from "@app/utils/utils";
 
 import { ApplicationActionsDropdown } from "../application-actions/application-actions-dropdown";
@@ -61,9 +64,9 @@ type UpstreamTab = keyof typeof UPSTREAM_TABS;
 const isUpstreamTab = (tab: string): tab is UpstreamTab =>
   Object.hasOwn(UPSTREAM_TABS, tab);
 
-const appDetailTabs = (): string[] => [
+const appDetailTabs = (canReadRuns: boolean): string[] => [
   ...Object.keys(UPSTREAM_TABS),
-  ...agenticApplicationTabs(),
+  ...agenticApplicationTabs(canReadRuns),
 ];
 
 const TAB_PREFIX = "application-detail";
@@ -92,7 +95,8 @@ const ApplicationDetail: React.FC<{ applicationId: number }> = ({
   const navigate = useNavigate();
   const isValidId = Number.isSafeInteger(applicationId);
 
-  const tabs = appDetailTabs();
+  const canReadRuns = useHasSomeScopes(agenticWorkflowRunsReadScopes);
+  const tabs = appDetailTabs(canReadRuns);
   const [activeTab, setActiveTab] = useUrlTab(tabs, "details");
 
   // Polling stops by itself once the application cannot be read at all.

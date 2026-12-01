@@ -45,6 +45,7 @@ import {
   deleteActionProps,
   disabledActionProps,
 } from "@app/components/action-props";
+import { AgenticFetchError } from "@app/components/agentic-fetch-error";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
@@ -77,7 +78,8 @@ const ModelsPage: React.FC = () => {
   const canCreateModels =
     canManageModels && capabilities.modelCredentials && capabilities.providers;
   const hasDefault = capabilities.defaultModel;
-  const { models, isFetching, isLoading, fetchError } = useFetchModels();
+  const { models, isFetching, isLoading, fetchError, refetch } =
+    useFetchModels();
   // Usage comes from every Agent's gateways, those the Agents list leaves out
   // too: never "Not used" or an enabled Delete before it succeeded.
   const {
@@ -359,6 +361,12 @@ const ModelsPage: React.FC = () => {
               <ConditionalTableBody
                 isLoading={isLoading || isEmptyStateWaiting}
                 isError={!!fetchError}
+                errorEmptyState={
+                  <AgenticFetchError
+                    error={fetchError}
+                    onRetry={() => void refetch()}
+                  />
+                }
                 isNoData={currentPageItems.length === 0}
                 noDataEmptyState={emptyState}
                 numRenderedColumns={numRenderedColumns}
