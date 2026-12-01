@@ -16,6 +16,7 @@ import {
 import flex from "@patternfly/react-styles/css/utilities/Flex/flex";
 
 import {
+  HubRef,
   PlanRun,
   StageAttention,
   StageRun,
@@ -182,6 +183,13 @@ export type StageAttentionAlertProps = StageAttentionSurface & {
    * the stage's own.
    */
   attention?: StageAttention;
+  /**
+   * The stage page, in a run on several applications, while the live
+   * request is another application's than the shown one: "Show
+   * {application}" selects that application. It takes the place of "View
+   * logs", which would open the shown application's log.
+   */
+  showApplication?: { application: HubRef; onShow: () => void };
   /**
    * Places the alert in the caller's layout (a page section, a stack item).
    * It is called only when there is something to show, so the caller renders
@@ -437,6 +445,7 @@ const AttentionAlert: React.FC<
   applicationName,
   failureApplicationName,
   permissionRequest,
+  showApplication,
 }) => {
   const { t } = useTranslation();
   // The confirm is for the live request shown when it opened: once another
@@ -614,7 +623,30 @@ const AttentionAlert: React.FC<
     );
   }
 
-  // Approval.
+  // Approval. Another application's live request offers that application
+  // where the shown one's log would be.
+  const showLabel =
+    showApplication != null
+      ? t("agentic.stageAttention.showApplication", {
+          application: showApplication.application.name,
+        })
+      : undefined;
+  const approvalLink =
+    showApplication != null ? (
+      <AlertActionLink onClick={showApplication.onShow}>
+        {showLabel}
+      </AlertActionLink>
+    ) : (
+      reviewActionLink
+    );
+  const approvalButton =
+    showApplication != null ? (
+      <Button variant="link" onClick={showApplication.onShow}>
+        {showLabel}
+      </Button>
+    ) : (
+      reviewButton
+    );
   const approvalStage = attention.stageRun;
   const next = attention.next;
   // The application tab posts its decision to that application's own run,
@@ -734,7 +766,7 @@ const AttentionAlert: React.FC<
                 stage: approvalStage.name,
               })
         }
-        actionLinks={onApprove == null ? reviewActionLink : undefined}
+        actionLinks={onApprove == null ? approvalLink : undefined}
         {...focusProps}
       >
         <Stack hasGutter>
@@ -761,7 +793,7 @@ const AttentionAlert: React.FC<
                     {t("agentic.stageAttention.reject")}
                   </Button>
                 ),
-                reviewButton,
+                approvalButton,
               ])}
             </StackItem>
           )}

@@ -319,6 +319,7 @@ describe("useApproveStage", () => {
         id: "run-2-stage-4-app-2/kperm-1",
         title: "shell · mvn verify",
         applicationName: "Inventory Service",
+        applicationId: 2,
       });
     });
 

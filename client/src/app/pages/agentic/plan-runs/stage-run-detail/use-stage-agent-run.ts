@@ -89,6 +89,12 @@ export const useStageAgentRun = ({
     stageRun != null && isSeveral
       ? stageApplicationStatusOf(stageRun, selectedId)
       : undefined;
+  const phase: RunStatus =
+    agentRun?.phase ?? own?.status ?? stageRun?.status ?? "Pending";
+  const shownRunEnded = own?.runEnded ?? runEnded;
+  // At this stage: it runs or waits, or its agent run is starting.
+  const isAtStage =
+    !isTerminalRunPhase(phase) && (phase !== "Pending" || agentRun != null);
   return {
     agentRuns,
     isLoading,
@@ -111,12 +117,22 @@ export const useStageAgentRun = ({
      * in a run on several applications can differ from the stage's (the
      * worst one), else the selected application's own part.
      */
-    phase: agentRun?.phase ?? own?.status ?? stageRun?.status ?? "Pending",
+    phase,
     /**
      * The selected application's run (in a run on one application, the
      * run) has ended: a Pending stage reads "Not run".
      */
-    runEnded: own?.runEnded ?? runEnded,
+    runEnded: shownRunEnded,
+    /**
+     * Why the run, started, neither advances nor ends (`PlanRun.heldReason`,
+     * such as its migration plan turning not Ready), while the selected
+     * application's run is at this stage. The controller then keeps the
+     * stage's agent run Running, even once its pod has ended.
+     */
+    heldReason:
+      planRun?.heldReason != null && !shownRunEnded && isAtStage
+        ? planRun.heldReason
+        : undefined,
   };
 };
 

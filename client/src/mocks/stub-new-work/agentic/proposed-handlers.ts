@@ -17,6 +17,7 @@ import { PROPOSED_AGENTIC_PATHS as P } from "@app/api/rest/agentic/paths";
 
 import * as catalog from "./catalog";
 import { PROVIDER_KIND, found, providerStore } from "./crd/config-codec";
+import { applicationMigrationsOf } from "./crd/execution-codec";
 import {
   LOADING_DELAY_MS,
   type Req,
@@ -358,10 +359,7 @@ const handlers: RestHandler[] = [
           .portfolioApplications()
           .map(({ id, name }) => [id, name] as const)
       );
-      return fromApplicationMigrations(
-        execution.getApplicationMigrations(ids),
-        names
-      );
+      return fromApplicationMigrations(applicationMigrationsOf(ids), names);
     })
   ),
 

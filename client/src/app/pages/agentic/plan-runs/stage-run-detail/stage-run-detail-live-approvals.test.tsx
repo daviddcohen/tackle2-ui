@@ -513,6 +513,81 @@ describe("StageRunDetail, live approvals", () => {
       expect(customerSocket.answers).toHaveLength(1);
     });
 
+    it("selects the requesting application in one step, and never by itself", async () => {
+      const user = userEvent.setup();
+      mintNonces();
+      useRun(onSeveral);
+      useAgentRuns([customerRun, inventoryRun]);
+      renderStageWithToasts("?application=2");
+      const customerSocket = await socketOf("run-1-stage-1");
+      const inventorySocket = await socketOf("run-1-stage-1-app-2");
+
+      act(() =>
+        customerSocket.receive(
+          permissionRequest("kperm-1", "shell · mvn verify")
+        )
+      );
+      expect(
+        await screen.findByRole("heading", {
+          name: "Warning alert: Prepare proposal needs approval for Customer Management",
+        })
+      ).toBeVisible();
+      // The page stays on Inventory Service: its log is not the request's.
+      expect(
+        screen.getByRole("button", { name: "Application: Inventory Service" })
+      ).toBeVisible();
+      expect(screen.queryByRole("link", { name: "View logs" })).toBeNull();
+
+      await user.click(
+        screen.getByRole("button", { name: "Show Customer Management" })
+      );
+      const toggle = await screen.findByRole("button", {
+        name: "Application: Customer Management",
+      });
+      await waitFor(() => expect(toggle).toHaveFocus());
+      // The same request, now with the shown application's log.
+      expect(
+        screen.getByRole("heading", {
+          name: "Warning alert: Prepare proposal needs approval for Customer Management",
+        })
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "Show Customer Management" })
+      ).toBeNull();
+      expect(screen.getByRole("link", { name: "View logs" })).toBeVisible();
+
+      await approveInDialog(user);
+      expect(customerSocket.answers).toEqual([
+        {
+          jsonrpc: "2.0",
+          id: "kperm-1",
+          result: { outcome: { outcome: "selected", optionId: "allow_once" } },
+        },
+      ]);
+      expect(inventorySocket.answers).toEqual([]);
+    });
+
+    it("offers the requesting application on the view tabs too", async () => {
+      const user = userEvent.setup();
+      mintNonces();
+      useRun(onSeveral);
+      useAgentRuns([customerRun, inventoryRun]);
+      renderStageWithToasts("?application=1&tab=logs");
+      const inventorySocket = await socketOf("run-1-stage-1-app-2");
+      act(() => inventorySocket.receive(permissionRequest("kperm-1")));
+      await user.click(
+        await screen.findByRole("button", { name: "Show Inventory Service" })
+      );
+      expect(
+        await screen.findByRole("button", {
+          name: "Application: Inventory Service",
+        })
+      ).toBeVisible();
+      expect(
+        screen.getByRole("tab", { name: "Logs", selected: true })
+      ).toBeVisible();
+    });
+
     it("closes the confirm when its request closes and another application's request with the same id shows, sending nothing", async () => {
       const user = userEvent.setup();
       mintNonces();

@@ -7,6 +7,7 @@ import axios, { AxiosError, isAxiosError } from "axios";
 
 import {
   Agent,
+  ApplicationMigrationView,
   MigrationPlan,
   MigrationPlanRequest,
   ResolvePlanSkillsRequest,
@@ -51,6 +52,7 @@ import {
   PROPOSED_AGENTIC_PATHS as P,
   pathOf,
 } from "@app/api/rest/agentic/paths";
+import { withCapabilities } from "@app/test-config/capabilities";
 import { server } from "@mocks/server";
 
 import handlers from "./crd/handlers";
@@ -1020,17 +1022,89 @@ describe("execution: one source of truth", () => {
         detail.applications.map((a) => a.id),
         t
       );
-      detail.applications.forEach((application) => {
+      detail.applications.forEach((application, index) => {
         const view = migrations[application.id];
         expect(view.planRun?.id).toBe("2");
         expect(view.planRunPlan?.name).toBe(detail.planName);
         if (detail.status === "AwaitingApproval") {
-          expect(view.intervention).toBe("actionRequired");
+          // The decision is the first application's: the others passed
+          // the stage, and their own runs go on.
+          expect(view.intervention).toBe(
+            index === 0 ? "actionRequired" : "none"
+          );
+          expect(view.runPhase).toBe("Running");
         } else {
           expect(view.runPhase).toBe(detail.status);
         }
       });
     }
+  });
+
+  it("serves each application's view from its own workflow run, as the client composes it from the Hub's", async () => {
+    const runFields = (view: ApplicationMigrationView) => ({
+      // The aggregate reads a run that waits for a decision as Running.
+      runPhase:
+        view.runPhase === "AwaitingApproval" ? "Running" : view.runPhase,
+      currentStage: view.currentStage,
+      intervention: view.intervention,
+      stages: view.stages.map(({ stageName, phase, completedAt }) => ({
+        stageName,
+        phase,
+        completedAt,
+      })),
+    });
+    for (const scenario of [
+      "running",
+      "failed",
+      "completed",
+      "actionRequired",
+    ] as const) {
+      setScenario(scenario);
+      const runs = await getPlanRuns();
+      const ids = [
+        ...new Set(runs.flatMap((r) => r.applications.map((a) => a.id))),
+      ];
+      const served = await getApplicationMigrations(ids, t);
+      withCapabilities({ applicationMigrations: false });
+      const composed = await getApplicationMigrations(ids, t);
+      withCapabilities({ applicationMigrations: true });
+      for (const id of ids) {
+        expect({ id, ...runFields(served[id]) }).toEqual({
+          id,
+          ...runFields(composed[id]),
+        });
+      }
+    }
+  });
+
+  it("gives a run's decision and a stage's failure only to the application whose own run has them", async () => {
+    // Run 1 is on Customer Management (1), then Claims Processing (3).
+    setScenario("actionRequired");
+    let views = await getApplicationMigrations([1, 3], t);
+    expect(views[1].intervention).toBe("actionRequired");
+    expect(views[1].action).toBeDefined();
+    expect(views[1].currentStage).toBe(
+      views[1].stages.find((stage) => stage.phase === "AwaitingApproval")
+        ?.stageName
+    );
+    // Claims Processing passed that stage: its own run goes on.
+    expect(views[3].intervention).toBe("none");
+    expect(views[3].action).toBeUndefined();
+    expect(views[3].runPhase).toBe("Running");
+    expect(
+      views[3].stages.some((stage) => stage.phase === "AwaitingApproval")
+    ).toBe(false);
+
+    setScenario("failed");
+    views = await getApplicationMigrations([1, 3], t);
+    const failed = views[1].stages.find((stage) => stage.phase === "Failed");
+    expect(failed?.summary).toBeTruthy();
+    const passed = views[3].stages.find(
+      (stage) => stage.stageName === failed?.stageName
+    );
+    expect(passed?.phase).toBe("Succeeded");
+    expect(passed?.summary).toBeUndefined();
+    expect(passed?.evidence).toBeUndefined();
   });
 
   it("puts every application of every run in the portfolio", async () => {

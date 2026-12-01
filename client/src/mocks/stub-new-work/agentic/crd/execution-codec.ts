@@ -33,6 +33,9 @@
  *   `spec.skillCards`. A POST starts a test run named `metadata.name`; no
  *   PUT; a DELETE removes a test run and leaves a stage AgentRun as it is
  *   (its workflow run owns it).
+ * - The migration view of applications (`applicationMigrationsOf`): what
+ *   a run tells is composed from each application's own workflow run, as
+ *   the client composes it from the Hub's (`toApplicationMigrations`).
  * - The proposed fields are served only with the proposed contract
  *   (`agentic-proposed`): the display names and description, a stage's
  *   exclusions, a workflow run's target profile, archetype and exclusions,
@@ -41,7 +44,12 @@
  */
 import { RestHandler, rest } from "msw";
 
-import type { EntityId } from "@app/agentic";
+import type {
+  ApplicationMigrationMap,
+  ApplicationMigrationView,
+  EntityId,
+} from "@app/agentic";
+import { toApplicationMigrations } from "@app/agentic/adapters/application-migrations";
 import {
   fromAgentTestRun,
   fromMigrationPlan,
@@ -298,6 +306,72 @@ export const toWorkflowRuns = (run: MockPlanRun): ProposedWorkflowRun[] => {
     };
   });
 };
+
+/**
+ * An application's migration view with what its own workflow run tells
+ * (`own`, composed from it): the run's phase, the stage it is at, whether
+ * it waits for a decision and each stage's phase and end. In a run on
+ * several applications one application can wait for a decision, or fail
+ * a stage, that the others passed. The mock's decision and result stay
+ * where the application's own run waits or succeeded, and a stage's
+ * failure details where its own stage failed.
+ */
+const withOwnRun = (
+  view: ApplicationMigrationView,
+  own: ApplicationMigrationView
+): ApplicationMigrationView => {
+  const { currentStage: _stage, action, result, ...rest } = view;
+  // The aggregate reads a run that waits for a decision as Running.
+  const runPhase =
+    own.runPhase === "AwaitingApproval" ? "Running" : own.runPhase;
+  return {
+    ...rest,
+    ...(runPhase != null ? { runPhase } : {}),
+    ...(own.currentStage != null ? { currentStage: own.currentStage } : {}),
+    intervention: own.intervention,
+    ...(own.intervention === "actionRequired" && action != null
+      ? { action }
+      : {}),
+    ...(runPhase === "Succeeded" && result != null ? { result } : {}),
+    stages: own.stages.map((stage, index) => {
+      const served = view.stages[index];
+      return stage.phase === "Failed" && served?.phase === "Failed"
+        ? {
+            ...stage,
+            ...(served.summary != null ? { summary: served.summary } : {}),
+            ...(served.evidence != null ? { evidence: served.evidence } : {}),
+          }
+        : stage;
+    }),
+  };
+};
+
+/**
+ * The migration view of applications, as the proposed
+ * `applicationMigrations` route serves it: `execution`'s view, with what a
+ * run tells composed from the application's own workflow run of its
+ * latest plan run.
+ */
+export const applicationMigrationsOf = (
+  applicationIds: number[]
+): ApplicationMigrationMap =>
+  Object.fromEntries(
+    Object.entries(execution.getApplicationMigrations(applicationIds)).map(
+      ([key, view]) => {
+        const applicationId = Number(key);
+        const run = execution.latestRunFor(applicationId);
+        if (run == null) return [applicationId, view];
+        const own = toApplicationMigrations({
+          applicationIds: [applicationId],
+          runs: toWorkflowRuns(run),
+          stageApproval: true,
+          // Only the run's fields are read.
+          reasons: () => "",
+        })[applicationId];
+        return [applicationId, withOwnRun(view, own)];
+      }
+    )
+  );
 
 /** Plan runs as AgentWorkflowRuns. */
 export const workflowRunStore = (
