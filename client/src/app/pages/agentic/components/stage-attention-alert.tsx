@@ -95,6 +95,15 @@ export interface LiveSessionNotice {
   onReconnect: () => void;
 }
 
+/** The stage's other live requests, which wait while one shows. */
+export interface WaitingLiveRequests {
+  count: number;
+  /** In a run on several applications, the applications whose agents ask them. */
+  applicationNames?: string[];
+  /** Shows the next request in place of the shown one. */
+  onShowNext: () => void;
+}
+
 /**
  * Where the alert sits, which sets the approval body: the plan run page, a
  * stage page (its own `stageRun`) or an application's Migration tab.
@@ -112,9 +121,14 @@ export type StageAttentionSurface =
        * A live permission request of one of the stage's agent runs: the
        * agent asks to go on with one action (`title`) while the stage runs.
        * The alert is the stage's approval, and `onApprove` answers the
-       * request. `id` names the request among every agent run's requests.
+       * request. `id` names the request among every agent run's requests;
+       * `waiting` counts the others, and moves to the next.
        */
-      permissionRequest?: { id: string; title?: string };
+      permissionRequest?: {
+        id: string;
+        title?: string;
+        waiting?: WaitingLiveRequests;
+      };
     };
 
 export type StageAttentionAlertProps = StageAttentionSurface & {
@@ -409,6 +423,7 @@ const LiveApprovalStageAlert: React.FC<{
     <Alert
       variant="info"
       isInline
+      isLiveRegion
       component="h2"
       title={t("agentic.stageAttention.liveStageTitle", {
         stage: stageRun.name,
@@ -744,6 +759,17 @@ const AttentionAlert: React.FC<
       : onApprove == null
         ? t("agentic.stageAttention.waitingBody", values)
         : approveBody[surface];
+  // The other live requests wait, each timed by its agent on its own.
+  const waiting = permissionRequest?.waiting;
+  const waitingText =
+    waiting != null
+      ? waiting.applicationNames != null
+        ? t("agentic.stageAttention.liveWaitingApplications", {
+            count: waiting.count,
+            applications: waiting.applicationNames,
+          })
+        : t("agentic.stageAttention.liveWaiting", { count: waiting.count })
+      : undefined;
   const scope = oneOfSeveral
     ? t("agentic.stageAttention.decisionScopeApplication", values)
     : t("agentic.stageAttention.decisionScope", values);
@@ -813,6 +839,7 @@ const AttentionAlert: React.FC<
       >
         <Stack hasGutter>
           <StackItem>{body}</StackItem>
+          {waitingText != null && <StackItem>{waitingText}</StackItem>}
           {onApprove != null && (
             <StackItem>
               {actionRow([
@@ -836,6 +863,16 @@ const AttentionAlert: React.FC<
                   </Button>
                 ),
                 approvalButton,
+                waiting != null && (
+                  <Button
+                    key="next"
+                    variant="link"
+                    isDisabled={isDeciding}
+                    onClick={waiting.onShowNext}
+                  >
+                    {t("agentic.stageAttention.showNextRequest")}
+                  </Button>
+                ),
               ])}
             </StackItem>
           )}

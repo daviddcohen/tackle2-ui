@@ -174,7 +174,8 @@ describe("docs/agentic-handoff.md", () => {
     for (const [ask, why, where] of rows) {
       expect(ask).not.toBe("");
       expect(why).not.toBe("");
-      // A file or function of the Hub, the controller or the harness.
+      // A name in backticks (meant to be a file or function of the Hub,
+      // the controller or the harness; not checked further).
       expect(where).toMatch(/`[^`]+`/);
     }
   });

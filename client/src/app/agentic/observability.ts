@@ -402,25 +402,32 @@ export const defaultStageAgentRun = (
 };
 
 /**
- * The applications whose agent run for a stage needs a person: in a stage
- * that waits for approval, those waiting; in a failed stage, those that
- * failed. In the run's application order; empty for any other stage status
- * or when the agent runs name no application.
+ * The applications whose part of a stage needs a person: in a stage that
+ * waits for approval, those waiting; in a failed stage, those that failed.
+ * A part counts when the application's own run reports it so
+ * (`applicationStatuses`), which holds for an application whose agent run
+ * is gone (deleted, or erased by a TTL), or when its agent run does. In the
+ * run's application order; empty for any other stage status, or when
+ * neither tells the applications apart.
  */
 export const stageAttentionApplications = (
   stageAgentRuns: readonly StageAgentRun[],
-  stageStatus: RunStatus | undefined,
+  stageRun: Pick<StageRun, "status" | "applicationStatuses"> | undefined,
   applications: readonly HubRef[]
-): HubRef[] =>
-  stageStatus === "AwaitingApproval" || stageStatus === "Failed"
-    ? applications.filter((application) =>
-        stageAgentRuns.some(
-          (agentRun) =>
-            agentRun.phase === stageStatus &&
-            agentRun.application?.id === application.id
-        )
+): HubRef[] => {
+  const status = stageRun?.status;
+  if (status !== "AwaitingApproval" && status !== "Failed") return [];
+  return applications.filter(
+    (application) =>
+      stageApplicationStatusOf(stageRun ?? {}, application.id)?.status ===
+        status ||
+      stageAgentRuns.some(
+        (agentRun) =>
+          agentRun.phase === status &&
+          agentRun.application?.id === application.id
       )
-    : [];
+  );
+};
 
 /**
  * In a stage that failed for several applications, the one whose failure

@@ -282,10 +282,14 @@ const AgentTestModalContent: React.FC<{
   );
   // A test run clones the application and pushes to the target branch, so
   // it fails as a plan run does without a Git repository or a credential to
-  // push with: the Run migration plan dialog's check. Without the Hub's
-  // credentials (not readable) only a linked one counts, and none is not
-  // reported.
-  const { identities, isSuccess: hasIdentities } = useFetchIdentities();
+  // push with: the Run migration plan dialog's check. Start waits for the
+  // Hub's credentials; when they cannot be read, only a linked one counts,
+  // and none is not reported.
+  const {
+    identities,
+    isSuccess: hasIdentities,
+    isFetching: isLoadingIdentities,
+  } = useFetchIdentities();
   const applicationBlocker =
     selectedApplication != null
       ? applicationRunBlocker(
@@ -616,6 +620,7 @@ const AgentTestModalContent: React.FC<{
             agent == null ||
             hasNoModel ||
             isNotReady ||
+            isLoadingIdentities ||
             applicationBlocker != null ||
             !isValid ||
             branchCheck.error != null ||

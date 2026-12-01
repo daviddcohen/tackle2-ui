@@ -322,7 +322,41 @@ describe("SkillCollectionDetail", () => {
     await user.hover(remove);
     expect(
       await screen.findByText(
-        "Unrelated Agent uses skills this collection generates from its image, which are deleted with it. Remove them from that agent before deleting it."
+        "Unrelated Agent uses skills this collection generates from its image, which are deleted with the collection. Remove those skills from that agent before deleting the collection."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("disables Delete while another collection names a skill the collection generates", async () => {
+    // Deleting it would delete the card the other collection names, which
+    // the controller then reads not Ready, and its Agents with it.
+    stubAgentic(server, {
+      skillCollections: [
+        { ...collection, image: "quay.io/konveyor/skills:1" },
+        {
+          id: "2",
+          name: "Team skills",
+          description: "",
+          skills: [{ id: "2", name: "Spring Boot to Quarkus migration" }],
+        },
+      ],
+      skills: skills.map((skill) => ({ ...skill, generatedBy: "1" })),
+      agents: [],
+      models,
+    });
+    renderPage();
+    const user = userEvent.setup();
+
+    await screen.findByRole("heading", { name: "Skills (2)" });
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    const remove = screen.getByRole("menuitem", { name: "Delete" });
+    await waitFor(() =>
+      expect(remove).toHaveAttribute("aria-disabled", "true")
+    );
+    await user.hover(remove);
+    expect(
+      await screen.findByText(
+        "The collection Team skills names skills this collection generates from its image, which are deleted with this collection. Remove those skills from that collection before deleting this one."
       )
     ).toBeInTheDocument();
   });
