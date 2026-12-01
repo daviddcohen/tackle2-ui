@@ -12,7 +12,7 @@
  * (`PROPOSED_AGENTIC_PATHS`), called only while their capability is on
  * (`@app/agentic/capabilities`). Each function group (one file per group)
  * says which resources it reads and joins and which proposed fields and
- * routes it uses; docs/agentic-handoff.md has the full inventory.
+ * routes it uses.
  */
 export * from "./agent-run-observability";
 export * from "./agent-test-runs";

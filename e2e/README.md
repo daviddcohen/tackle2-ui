@@ -1,7 +1,7 @@
 # Agentic end-to-end suite (Playwright)
 
 Regression suite for the agentic migration UI running against the MSW-mocked
-backend (`MOCK=stub`). Upstream's own end-to-end suite is Cypress
+backend (`MOCK=stub`). The repository's main end-to-end suite is Cypress
 (`cypress/`); this suite covers the agentic pages and flows.
 
 ## Running
@@ -68,7 +68,7 @@ the workers) is the longest part.
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `config-plane/`    | Configuration plane: Models, Providers, Agents, Skills and Skill collections. Lists, row actions and in-use guards, create/edit forms and validation, RBAC per role, cross-entity effects of renames and deletes, and a per-role/scenario page-health matrix (no console errors, raw i18n keys, `undefined`/`NaN`). |
 | `execution-plane/` | Execution plane: the inventory Migration column and next actions, preflight and starting migrations, plan runs (list and its filters, detail, approval, stage progression, stage runs), the plan wizard, plan impact, and execution RBAC per role.                                                                  |
-| `navigation/`      | Routes, sidebar and perspectives, breadcrumbs and navigation context (history-state trails, an exhaustive link sweep), not-found states, URL-backed tabs, and regression checks for the upstream (non-agentic) pages the agentic UI touched.                                                                        |
+| `navigation/`      | Routes, sidebar and perspectives, breadcrumbs and navigation context (history-state trails, an exhaustive link sweep), not-found states, URL-backed tabs, and regression checks for the existing (non-agentic) pages the agentic UI touched.                                                                        |
 | `data-layer/`      | The mock API contract (the Hub's status codes and semantics on the agentic routes, the proposed routes' bodies), query behavior seen on the network (no retries on 404, no `/NaN` requests), cache invalidation after writes, and polling policy (driven by Playwright's fake clock).                               |
 | `support/`         | Shared helpers, imported as `../support`: `test`/`expect` with fixtures, the mock world and role, the fake clock, locators and interactions, mock API calls, the fixture graph.                                                                                                                                     |
 
