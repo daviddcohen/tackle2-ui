@@ -6,11 +6,44 @@ import { EntityId, StageAgentRun, StageRun } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { NotificationsContext } from "@app/components/NotificationsContext";
-import { useAcpSession, useApproveStageMutation } from "@app/queries/agentic";
+import {
+  LiveSessionProblem,
+  useAcpSessions,
+  useApproveStageMutation,
+} from "@app/queries/agentic";
 import { agenticAcpScopes } from "@app/scopes";
 import { getAxiosErrorMessage } from "@app/utils/utils";
 
 import { LiveSessionNotice } from "../../components/stage-attention-alert";
+
+/** How often the page reads the agent runs while one starts, so it attaches soon after the agent listens. */
+const STARTING_POLL_MS = 1_000;
+
+/** The notices' order: a refusal first, then a lost session, then denied requests. */
+const PROBLEM_ORDER: readonly LiveSessionProblem[] = [
+  "refused",
+  "lost",
+  "denying",
+];
+
+/**
+ * A live permission request the stage page shows. `id` names it among the
+ * requests of every agent run of the stage (`LiveSessionRequest.key`): the
+ * agent's own ids repeat across applications.
+ */
+export interface StagePermissionRequest {
+  id: string;
+  /** What the agent asks to run. */
+  title?: string;
+  /** In a run on several applications, the application whose agent asks. */
+  applicationName?: string;
+}
+
+/** The agent asked a question the page holds and does not answer. */
+export interface LiveQuestionNotice {
+  /** In a run on several applications, when one application's agent asks. */
+  applicationName?: string;
+}
 
 /**
  * Approves a stage of a plan run, for the plan run page and the stage page
@@ -22,22 +55,35 @@ import { LiveSessionNotice } from "../../components/stage-attention-alert";
  * message on failure.
  *
  * Otherwise approvals are live (`liveApprovals`): the stage page passes
- * the stage and its shown agent run (`live`), and while that agent run
- * runs a stage that requires approval, the page attaches to its live
- * session (with `agenticAcpScopes`). `permissionRequest` is the agent's
- * request the page shows, and `approve` lets the agent go ahead with the
+ * the stage and its agent runs (`live`), and while the stage requires
+ * approval the page attaches to the live session of each agent run that
+ * runs and listens (with `agenticAcpScopes`): in a run on several
+ * applications every application's agent asks on its own, and a request no
+ * page is attached for is denied at once. `permissionRequest` is the oldest
+ * request across them, and `approve` lets the agent go ahead with the
  * request its confirm was opened for (`requestId`), never another one; a
  * toast then says what the agent did ("Request approved" once the action
  * runs), or that the request had already closed and nothing was sent. A
- * request that closes without this page's answer is reported in a
- * toast, and `liveSession` is the page's notice while it cannot approve
- * the agent's requests (the session lost, or requests denied after one went
- * unanswered). Without a request `approve` is undefined, as on a page that
- * passes no `live`.
+ * request that closes without this page's answer is reported in a toast.
+ * `liveSessions` are the page's notices while it cannot approve some agent
+ * run's requests (the session lost, or requests denied after one went
+ * unanswered), one per problem, and `liveQuestion` says when an agent asked
+ * a question the page cannot answer. While an agent run of the stage
+ * starts, the agent runs are read every second, so the page attaches soon
+ * after the agent listens. Without a request `approve` is undefined, as on
+ * a page that passes no `live`.
  */
 export const useApproveStage = (
   runId: EntityId,
-  live?: { stageRun?: StageRun; agentRun?: StageAgentRun }
+  live?: {
+    stageRun?: StageRun;
+    /** The stage's agent runs, one per application. */
+    agentRuns?: readonly StageAgentRun[];
+    /** The run is on several applications: notices name the application. */
+    isSeveral?: boolean;
+    /** Reads the agent runs again. */
+    refetchAgentRuns?: () => unknown;
+  }
 ) => {
   const { t } = useTranslation();
   const { pushNotification } = React.useContext(NotificationsContext);
@@ -58,49 +104,94 @@ export const useApproveStage = (
     );
 
   const canAttach = useHasSomeScopes(agenticAcpScopes);
-  const agentRun = live?.agentRun;
-  const session = useAcpSession(agentRun?.name, {
-    enabled:
-      capabilities.liveApprovals &&
-      canAttach &&
-      live?.stageRun?.requiresApproval === true &&
-      agentRun?.phase === "Running" &&
-      agentRun.acpReady === true,
-    onClosedElsewhere: (closure) =>
-      pushNotification(
-        closure === "denied"
-          ? {
-              title: t("agentic.stageAttention.liveDenied"),
-              message: t("agentic.stageAttention.liveDeniedBody"),
-              variant: "warning",
-            }
-          : {
-              title: t("agentic.stageAttention.liveAnsweredElsewhere"),
-              message: t("agentic.stageAttention.liveAnsweredElsewhereBody"),
-              variant: "info",
-            }
-      ),
-    onApproved: (outcome) =>
-      pushNotification(
-        outcome === "ran"
-          ? {
-              title: t("agentic.stageAttention.liveApproved"),
-              variant: "success",
-            }
-          : outcome === "failed"
+  const isAttachable =
+    capabilities.liveApprovals &&
+    canAttach &&
+    live?.stageRun?.requiresApproval === true;
+  const agentRuns = isAttachable ? (live?.agentRuns ?? []) : [];
+  const session = useAcpSessions(
+    agentRuns
+      .filter(
+        (agentRun) => agentRun.phase === "Running" && agentRun.acpReady === true
+      )
+      .map((agentRun) => agentRun.name),
+    {
+      onClosedElsewhere: (closure) =>
+        pushNotification(
+          closure === "denied"
             ? {
-                title: t("agentic.stageAttention.liveActionFailed"),
-                message: t("agentic.stageAttention.liveActionFailedBody"),
+                title: t("agentic.stageAttention.liveDenied"),
+                message: t("agentic.stageAttention.liveDeniedBody"),
                 variant: "warning",
               }
             : {
-                title: t("agentic.stageAttention.liveApprovalSent"),
-                message: t("agentic.stageAttention.liveApprovalSentBody"),
+                title: t("agentic.stageAttention.liveAnsweredElsewhere"),
+                message: t("agentic.stageAttention.liveAnsweredElsewhereBody"),
                 variant: "info",
               }
-      ),
+        ),
+      onApproved: (outcome) =>
+        pushNotification(
+          outcome === "ran"
+            ? {
+                title: t("agentic.stageAttention.liveApproved"),
+                variant: "success",
+              }
+            : outcome === "failed"
+              ? {
+                  title: t("agentic.stageAttention.liveActionFailed"),
+                  message: t("agentic.stageAttention.liveActionFailedBody"),
+                  variant: "warning",
+                }
+              : {
+                  title: t("agentic.stageAttention.liveApprovalSent"),
+                  // Without transcripts there is no tab to read on in.
+                  message: capabilities.agentRunTranscript
+                    ? t("agentic.stageAttention.liveApprovalSentBody")
+                    : t(
+                        "agentic.stageAttention.liveApprovalSentBodyNoTranscript"
+                      ),
+                  variant: "info",
+                }
+        ),
+    }
+  );
+
+  // The harness denies the agent's asks until a page attaches: while an
+  // agent run starts (its pod, then its ACP endpoint), read the agent runs
+  // every second rather than at the usual pace.
+  const isStarting = agentRuns.some(
+    (agentRun) =>
+      agentRun.phase === "Pending" ||
+      (agentRun.phase === "Running" && agentRun.acpReady === false)
+  );
+  const refetchAgentRuns = React.useRef(live?.refetchAgentRuns);
+  React.useEffect(() => {
+    refetchAgentRuns.current = live?.refetchAgentRuns;
   });
-  const request = session.pending;
+  React.useEffect(() => {
+    if (!isStarting) return;
+    const timer = setInterval(
+      () => void refetchAgentRuns.current?.(),
+      STARTING_POLL_MS
+    );
+    return () => clearInterval(timer);
+  }, [isStarting]);
+
+  const applicationNameOf = (agentRunName: string) =>
+    live?.isSeveral
+      ? agentRuns.find((agentRun) => agentRun.name === agentRunName)
+          ?.application?.name
+      : undefined;
+  const pending = session.pending;
+  const request: StagePermissionRequest | undefined =
+    pending != null
+      ? {
+          id: pending.key,
+          title: pending.title,
+          applicationName: applicationNameOf(pending.agentRun),
+        }
+      : undefined;
   const approveRequest = async (_stageRun: StageRun, requestId?: string) => {
     if (requestId == null) return;
     if (!session.approve(requestId)) {
@@ -112,6 +203,32 @@ export const useApproveStage = (
     }
   };
 
+  // A session that shows a request works; the others' problems, one notice
+  // per problem, each with Reconnect for its own sessions.
+  const troubled = session.states.filter(
+    (state) => state.problem != null && !state.hasRequest
+  );
+  const liveSessions = PROBLEM_ORDER.flatMap((problem): LiveSessionNotice[] => {
+    const group = troubled.filter((state) => state.problem === problem);
+    if (group.length === 0) return [];
+    return [
+      {
+        problem,
+        // The role is the user's: a refusal is the same for every application.
+        applicationName:
+          group.length === 1 && problem !== "refused"
+            ? applicationNameOf(group[0].agentRun)
+            : undefined,
+        isReconnecting: group.every((state) => state.isReconnecting),
+        onReconnect: () =>
+          group
+            .filter((state) => !state.isReconnecting)
+            .forEach((state) => session.reconnect(state.agentRun)),
+      },
+    ];
+  });
+  const asking = session.states.filter((state) => state.hasQuestion);
+
   return {
     approve: capabilities.stageApproval
       ? approve
@@ -119,16 +236,19 @@ export const useApproveStage = (
         ? approveRequest
         : undefined,
     isApproving: isPending,
-    /** The live permission request of the shown agent run, while one is pending. */
+    /** The oldest live permission request of the stage's agent runs, while one is pending. */
     permissionRequest: request,
-    /** Why the page cannot approve the agent's requests, with the way back. */
-    liveSession:
-      session.problem != null && request == null
+    /** Why the page cannot approve some agent run's requests, with the way back. */
+    liveSessions,
+    /** An agent asked a question the page cannot answer. */
+    liveQuestion:
+      asking.length > 0
         ? ({
-            problem: session.problem,
-            isReconnecting: session.isReconnecting,
-            onReconnect: session.reconnect,
-          } satisfies LiveSessionNotice)
+            applicationName:
+              asking.length === 1
+                ? applicationNameOf(asking[0].agentRun)
+                : undefined,
+          } satisfies LiveQuestionNotice)
         : undefined,
   };
 };
