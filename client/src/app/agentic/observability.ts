@@ -314,20 +314,13 @@ export const withApplicationAgentRuns = (
   applicationId: number
 ): ApplicationMigrationStageExecution[] =>
   stages.map((stage, index) => {
-    const atIndex = planRun?.stageRuns[index];
-    const stageRun =
-      atIndex?.name === stage.stageName
-        ? atIndex
-        : planRun?.stageRuns.find(
-            (candidate) => candidate.name === stage.stageName
-          );
-    const agentRun =
-      stageRun != null
-        ? stageAgentRunFor(
-            stageAgentRunsOf(agentRuns, stageRun.stageId),
-            applicationId
-          )
-        : undefined;
+    const agentRun = applicationStageAgentRun(
+      stage,
+      index,
+      planRun,
+      agentRuns,
+      applicationId
+    );
     if (agentRun == null) return stage;
     const completedAt =
       stage.completedAt ??
@@ -341,6 +334,32 @@ export const withApplicationAgentRuns = (
       ...(summary != null ? { summary } : {}),
     };
   });
+
+/**
+ * One application's agent run of a stage of its migration view, the stage
+ * at `index`: matched as in `withApplicationAgentRuns`.
+ */
+export const applicationStageAgentRun = (
+  stage: ApplicationMigrationStageExecution,
+  index: number,
+  planRun: PlanRun | undefined,
+  agentRuns: readonly StageAgentRun[],
+  applicationId: number
+): StageAgentRun | undefined => {
+  const atIndex = planRun?.stageRuns[index];
+  const stageRun =
+    atIndex?.name === stage.stageName
+      ? atIndex
+      : planRun?.stageRuns.find(
+          (candidate) => candidate.name === stage.stageName
+        );
+  return stageRun != null
+    ? stageAgentRunFor(
+        stageAgentRunsOf(agentRuns, stageRun.stageId),
+        applicationId
+      )
+    : undefined;
+};
 
 /** The agent run of one application among a stage's agent runs. */
 export const stageAgentRunFor = (

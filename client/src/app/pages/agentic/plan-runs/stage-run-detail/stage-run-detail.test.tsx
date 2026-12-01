@@ -382,6 +382,42 @@ describe("StageRunDetail", () => {
         screen.queryByText("The YAML appears when this stage starts.")
       ).toBeNull();
     });
+
+    it("says a held run's stage is on hold, with the run's reason, as the plan run page does", async () => {
+      // The controller keeps the stage's agent run Running while the run is
+      // held, even once its pod has ended.
+      const reason = 'AgentWorkflow "java-ee-to-quarkus" is not Ready';
+      useRun({ ...running, heldReason: reason });
+      useAgentRuns([agentRunOf("1")]);
+      const { unmount } = renderStage("1");
+      const header = (await screen.findByRole("heading", { level: 1 })).closest(
+        ".pf-v6-c-page__main-section"
+      ) as HTMLElement;
+      expect(
+        await within(header).findByText(/^Stage 1 of 2 in/)
+      ).toHaveTextContent(
+        `Stage 1 of 2 in Run #1: Java EE to Quarkus · On hold: ${reason}`
+      );
+      expect(within(header).getByText("Running")).toBeInTheDocument();
+      expect(within(header).queryByText(/Started/)).toBeNull();
+      const heading = await screen.findByRole("heading", {
+        level: 2,
+        name: "Agent run",
+      });
+      expect(heading.parentElement).toHaveTextContent(`On hold: ${reason}`);
+      expect(screen.queryByText(/Refreshes while the agent runs/)).toBeNull();
+      unmount();
+
+      // A stage the run has not reached reads as before.
+      renderStage("2");
+      const pendingHeader = (
+        await screen.findByRole("heading", { level: 1 })
+      ).closest(".pf-v6-c-page__main-section") as HTMLElement;
+      expect(
+        await within(pendingHeader).findByText(/^Stage 2 of 2 in/)
+      ).toBeInTheDocument();
+      expect(within(pendingHeader).queryByText(/On hold/)).toBeNull();
+    });
   });
 
   describe("tabs", () => {

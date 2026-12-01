@@ -439,6 +439,33 @@ describe("StageRunDetail", () => {
       }
     );
 
+    it("says On hold only for an application whose run is held at the stage", async () => {
+      const reason = 'AgentWorkflow "java-ee-to-quarkus" is not Ready';
+      useRun({ ...endedEarly("Running"), heldReason: reason });
+      useAgentRuns(endedEarlyAgentRuns("Running"));
+      useNamedViews();
+      renderStage("2", "?application=2");
+      const head = await header();
+      await within(head).findByRole("button", {
+        name: "Application: Inventory Service",
+      });
+      await waitFor(() =>
+        expect(within(head).getByText(/^Stage 2 of 2 in/)).toHaveTextContent(
+          `· On hold: ${reason}`
+        )
+      );
+
+      // Customer Management's run ended before the stage.
+      await pickApplication("Customer Management");
+      await within(head).findByRole("button", {
+        name: "Application: Customer Management",
+      });
+      await waitFor(() =>
+        expect(within(head).getByText("Not run")).toBeVisible()
+      );
+      expect(within(head).queryByText(/On hold/)).toBeNull();
+    });
+
     it("shows the selected application's own failure reason, never another's", async () => {
       useRun(severalRun("Failed"));
       useAgentRuns([

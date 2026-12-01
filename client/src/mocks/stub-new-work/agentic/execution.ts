@@ -1461,6 +1461,14 @@ export const getApplicationMigration = (
   };
 };
 
+/** The application's latest plan run: the one its migration view reads. */
+export const latestRunFor = (
+  applicationId: number
+): MockPlanRun | undefined => {
+  const record = latestRecordFor(applicationId);
+  return record != null ? presentRun(record) : undefined;
+};
+
 export const getApplicationMigrations = (applicationIds: number[]) => {
   const requested = new Set(applicationIds);
   return Object.fromEntries(
