@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#000000" />
     <meta name="version" content="2.0.0" />
     <link rel="manifest" href="manifest.json" />
-    <base href="/" />
+    <base href="<%= typeof basePath !== "undefined" ? basePath : "/" %>" />
     <script>
       window._env = "<%= _env %>";
     </script>

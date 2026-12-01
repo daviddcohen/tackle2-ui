@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import { getRouterBasename } from "@app/utils/base-path";
 import { DisallowCharacters } from "@app/utils/type-utils";
 import { objectKeys } from "@app/utils/utils";
 
@@ -86,12 +87,14 @@ export const useUrlParams = <
     // This also retains any unrelated params that might be present and allows newParams to be a partial update.
     // The hash and the navigation state are carried over.
     const { pathname, search } = document.location;
+    // navigate() adds the router basename, which document.location already has.
+    const routerPathname = pathname.slice(getRouterBasename().length) || "/";
     const existingSearchParams = new URLSearchParams(search);
     // We prefix the params object here so the serialize function doesn't have to care about the keyPrefix.
     const newPrefixedSerializedParams = withPrefixes(serialize(newParams));
     navigate(
       {
-        pathname,
+        pathname: routerPathname,
         hash: location.hash,
         search: trimAndStringifyUrlParams({
           existingSearchParams,

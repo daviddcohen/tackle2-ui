@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 
 import App from "@app/App";
 import { AuthProvider } from "@app/auth";
+import { getBasePath, withBasePath } from "@app/utils/base-path";
 
 import "@app/dayjs";
 import "@app/i18n";
@@ -32,7 +33,14 @@ const renderApp = () => {
 if (process.env.NODE_ENV === "development") {
   import("./mocks/browser").then((browserMocks) => {
     if (browserMocks.config.enabled) {
-      browserMocks.worker.start();
+      browserMocks.worker.start({
+        // Register the worker under the app's base path so it controls the
+        // pages when the app is served from a subpath.
+        serviceWorker: {
+          url: withBasePath("mockServiceWorker.js"),
+          options: { scope: getBasePath() },
+        },
+      });
     }
     renderApp();
   });
