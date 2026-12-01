@@ -100,9 +100,18 @@ describe("getStageAttention", () => {
     const byName = (name: string) =>
       awaiting.stageRuns.find((s) => s.name === name);
     const [first, last] = [byName("Migrate"), byName("Validate")];
+    expect(getStageAttention(awaiting, first, { stageApproval: true })).toEqual(
+      {
+        kind: "pending",
+        key: "agentic.stageAttention.startsAfterApproval",
+        values: { stage: "Prepare proposal" },
+      }
+    );
+    // Without durable approvals nothing holds the next stage back: it
+    // starts when the previous one finishes.
     expect(getStageAttention(awaiting, first)).toEqual({
       kind: "pending",
-      key: "agentic.stageAttention.startsAfterApproval",
+      key: "agentic.stageAttention.startsAfterStage",
       values: { stage: "Prepare proposal" },
     });
     expect(getStageAttention(awaiting, last)).toEqual({
@@ -925,6 +934,25 @@ describe("StageAttentionAlert, pending stage", () => {
       })
     ).toBeInTheDocument();
     expect(alertBox()).toHaveClass("pf-m-info", "pf-m-plain");
+  });
+
+  it("waits for the previous stage to finish where approvals are live", () => {
+    // A real Hub: the next stage starts when the previous one succeeds.
+    withCapabilities({ stageApproval: false });
+    const running = planRun("Running", [
+      stage(1, "Prepare proposal", "Running", { requiresApproval: true }),
+      stage(2, "Migrate", "Pending"),
+    ]);
+    renderAlert({
+      surface: "stage",
+      planRun: running,
+      stageRun: running.stageRuns[1],
+    });
+    expect(
+      screen.getByRole("heading", {
+        name: /This stage starts after Prepare proposal finishes\./,
+      })
+    ).toBeInTheDocument();
   });
 
   it("renders nothing when nothing needs attention", () => {

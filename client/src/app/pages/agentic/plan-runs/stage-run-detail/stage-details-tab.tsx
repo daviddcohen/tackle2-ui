@@ -80,11 +80,13 @@ export const StageDetailsTab: React.FC<StageDetailsTabProps> = ({
   // The approval gate is ahead of a gated stage until it succeeds, and of
   // any stage waiting for approval. A gated stage that succeeded without an
   // approval record (for example in an unattended run) says so, never "Not
-  // required". With live approvals the agent asks before each action
-  // while the stage runs, not after it.
+  // required". With live approvals the agent asks before each action while
+  // the stage runs, not after it, and nothing records the answers: a gated
+  // stage reads its approval mode whatever its status.
   const isGateAhead =
     stageRun.status === "AwaitingApproval" ||
-    (stage.requiresApproval && stageRun.status !== "Succeeded");
+    (stage.requiresApproval &&
+      (stageRun.status !== "Succeeded" || capabilities.liveApprovals));
   const facts: DetailFactsProps["facts"] = [
     [
       t("agentic.entity.agent"),

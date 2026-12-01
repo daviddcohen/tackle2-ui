@@ -19,13 +19,16 @@ import {
   PlanRun,
   StageAttention,
   StageRun,
+  getOrderedStageRuns,
   getStageAttention,
 } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
+import { useHasSomeScopes } from "@app/auth";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { LinkTarget } from "@app/hooks/useBreadcrumbs";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { LiveSessionProblem } from "@app/queries/agentic";
+import { agenticAcpScopes } from "@app/scopes";
 
 /** The first line of raw controller output: the alert is a summary, the stage page has the rest. */
 const firstLine = (output?: string) =>
@@ -75,6 +78,11 @@ const STAGE_APPROVE_BODY_KEYS = {
  */
 export interface LiveSessionNotice {
   problem: LiveSessionProblem;
+  /**
+   * In a run on several applications, the one application whose session
+   * has the problem; undefined when it is more than one.
+   */
+  applicationName?: string;
   /** A reconnect is under way. */
   isReconnecting: boolean;
   /** Attaches again: the harness offers the agent's requests to this page. */
@@ -95,9 +103,10 @@ export type StageAttentionSurface =
       surface: "stage";
       stageRun: StageRun;
       /**
-       * A live permission request of the shown agent run: the agent asks to
-       * go on with one action (`title`) while the stage runs. The alert is
-       * the stage's approval, and `onApprove` answers the request.
+       * A live permission request of one of the stage's agent runs: the
+       * agent asks to go on with one action (`title`) while the stage runs.
+       * The alert is the stage's approval, and `onApprove` answers the
+       * request. `id` names the request among every agent run's requests.
        */
       permissionRequest?: { id: string; title?: string };
     };
@@ -190,7 +199,9 @@ export const StageAttentionAlert: React.FC<StageAttentionAlertProps> = ({
   const attention: StageAttention | undefined =
     props.permissionRequest != null
       ? { kind: "approval", stageRun: props.stageRun }
-      : getStageAttention(props.planRun, props.stageRun);
+      : getStageAttention(props.planRun, props.stageRun, {
+          stageApproval: capabilities.stageApproval,
+        });
   if (attention == null) return null;
   const alert = <AttentionAlert attention={attention} {...props} />;
   return wrapper != null ? wrapper(alert) : alert;
@@ -234,14 +245,17 @@ const useFocusOnLeave = (onLeave?: () => void, isDialogOpen = false) => {
 
 const LIVE_NOTICE_KEYS: Record<
   LiveSessionProblem,
-  { title: string; body: string }
+  { title: string; titleForApplication?: string; body: string }
 > = {
   lost: {
     title: "agentic.stageAttention.liveLostTitle",
+    titleForApplication: "agentic.stageAttention.liveLostTitleForApplication",
     body: "agentic.stageAttention.liveLostBody",
   },
   denying: {
     title: "agentic.stageAttention.liveDenyingTitle",
+    titleForApplication:
+      "agentic.stageAttention.liveDenyingTitleForApplication",
     body: "agentic.stageAttention.liveDenyingBody",
   },
   refused: {
@@ -253,9 +267,10 @@ const LIVE_NOTICE_KEYS: Record<
 /**
  * The stage page's notice while it cannot approve the agent's live requests,
  * in the attention area of Details and of the view tabs, with Reconnect
- * unless the Hub refused the session. When it goes while it holds focus (the
- * reconnect attached), `onLeave` moves focus on, as `onDecided` does for the
- * decision alert.
+ * unless the Hub refused the session. In a run on several applications it
+ * names the application when only one has the problem. When it goes while
+ * it holds focus (the reconnect attached), `onLeave` moves focus on, as
+ * `onDecided` does for the decision alert.
  */
 export const LiveSessionAlert: React.FC<{
   notice: LiveSessionNotice;
@@ -270,7 +285,13 @@ export const LiveSessionAlert: React.FC<{
       isInline
       isLiveRegion
       component="h2"
-      title={t(keys.title)}
+      title={
+        notice.applicationName != null && keys.titleForApplication != null
+          ? t(keys.titleForApplication, {
+              application: notice.applicationName,
+            })
+          : t(keys.title)
+      }
       actionLinks={
         notice.problem !== "refused" && (
           <AlertActionLink
@@ -289,6 +310,102 @@ export const LiveSessionAlert: React.FC<{
     </Alert>
   );
 };
+
+/**
+ * The stage page's notice while an agent's question is held: the page never
+ * answers questions, and the harness fails the agent's run when nobody
+ * answers in time. In a run on several applications it names the
+ * application when only one agent asks.
+ */
+export const LiveQuestionAlert: React.FC<{ applicationName?: string }> = ({
+  applicationName,
+}) => {
+  const { t } = useTranslation();
+  return (
+    <Alert
+      variant="warning"
+      isInline
+      isLiveRegion
+      component="h2"
+      title={
+        applicationName != null
+          ? t("agentic.stageAttention.liveQuestionTitleForApplication", {
+              application: applicationName,
+            })
+          : t("agentic.stageAttention.liveQuestionTitle")
+      }
+    >
+      {t("agentic.stageAttention.liveQuestionBody")}
+    </Alert>
+  );
+};
+
+/**
+ * The stages of a run whose agent asks for approval before each action now
+ * (they require approval and run), other than `exceptStageId`, with live
+ * approvals and for a user who can attach to the live session. Only a stage
+ * page attaches, and the agent's requests are denied while none is open.
+ */
+export const useLiveApprovalStages = (
+  planRun: PlanRun | undefined,
+  exceptStageId?: string
+): StageRun[] => {
+  const canAttach = useHasSomeScopes(agenticAcpScopes);
+  if (!capabilities.liveApprovals || !canAttach || planRun == null) return [];
+  return getOrderedStageRuns(planRun).filter(
+    (stageRun) =>
+      stageRun.requiresApproval &&
+      stageRun.status === "Running" &&
+      stageRun.stageId !== exceptStageId
+  );
+};
+
+const LiveApprovalStageAlert: React.FC<{
+  stageRun: StageRun;
+  stageTo: LinkTarget;
+}> = ({ stageRun, stageTo }) => {
+  const { t } = useTranslation();
+  const stageLink = useLinkComponent(stageTo);
+  return (
+    <Alert
+      variant="info"
+      isInline
+      component="h2"
+      title={t("agentic.stageAttention.liveStageTitle", {
+        stage: stageRun.name,
+      })}
+      actionLinks={
+        stageLink != null && (
+          <AlertActionLink component={stageLink}>
+            {t("agentic.stageAttention.viewStage")}
+          </AlertActionLink>
+        )
+      }
+    >
+      {t("agentic.stageAttention.liveStageBody")}
+    </Alert>
+  );
+};
+
+/**
+ * Points to the pages of the stages that ask for approval now
+ * (`useLiveApprovalStages`): one info alert each, with "View stage".
+ */
+export const LiveApprovalStagesAlert: React.FC<{
+  stageRuns: StageRun[];
+  stageTo: (stageRun: StageRun) => LinkTarget;
+}> = ({ stageRuns, stageTo }) => (
+  <Stack hasGutter>
+    {stageRuns.map((stageRun) => (
+      <StackItem key={stageRun.stageId}>
+        <LiveApprovalStageAlert
+          stageRun={stageRun}
+          stageTo={stageTo(stageRun)}
+        />
+      </StackItem>
+    ))}
+  </Stack>
+);
 
 const AttentionAlert: React.FC<
   Omit<StageAttentionAlertProps, "wrapper" | "stageRun"> & {

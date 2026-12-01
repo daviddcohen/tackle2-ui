@@ -41,7 +41,11 @@ import {
 import { DurationValue } from "../../components/duration-value";
 import { PlanRunStagesTable } from "../../components/plan-run-stages-table";
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan/run-migration-plan-launcher";
-import { StageAttentionAlert } from "../../components/stage-attention-alert";
+import {
+  LiveApprovalStagesAlert,
+  StageAttentionAlert,
+  useLiveApprovalStages,
+} from "../../components/stage-attention-alert";
 import {
   EVERY_STAGE_COLLAPSE_AFTER,
   StageSkillsTable,
@@ -67,6 +71,9 @@ const PlanRunDetail: React.FC = () => {
   } = useFetchPlanRunAgentRuns(runId, planRun?.status);
 
   const { approve, isApproving } = useApproveStage(runId);
+  // Live approvals happen on the stage page only: point to the stages that
+  // ask for them now.
+  const liveStages = useLiveApprovalStages(planRun);
   // After a decision the alert goes: focus moves to the new status.
   const statusLineRef = React.useRef<HTMLDivElement>(null);
 
@@ -300,6 +307,19 @@ const PlanRunDetail: React.FC = () => {
               runMigrationPlan.open != null
                 ? () => runMigrationPlan.open?.(undefined)
                 : undefined
+            }
+          />
+        )}
+        {liveStages.length > 0 && (
+          <LiveApprovalStagesAlert
+            stageRuns={liveStages}
+            stageTo={(stageRun) =>
+              runLink(
+                generatePath(DevPaths.stageRunDetails, {
+                  runId: planRun.id,
+                  stageId: stageRun.stageId,
+                })
+              )
             }
           />
         )}

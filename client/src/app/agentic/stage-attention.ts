@@ -13,11 +13,14 @@ export type StageAttention =
  * The attention a run needs (`stageRun` omitted: the stage awaiting approval,
  * else the failed stage or the failed run), or that one stage needs on its
  * own page, where a stage that has not run also says why.
- * Only the run's own stage snapshot is read.
+ * Only the run's own stage snapshot is read. `stageApproval` says whether
+ * an approval holds the next stage back (durable stage approvals); without
+ * it a stage starts when the previous one finishes.
  */
 export const getStageAttention = (
   planRun: PlanRun,
-  stageRun?: StageRun
+  stageRun?: StageRun,
+  { stageApproval = false }: { stageApproval?: boolean } = {}
 ): StageAttention | undefined => {
   const ordered = getOrderedStageRuns(planRun);
   const nextOf = (stage: StageRun) =>
@@ -60,7 +63,7 @@ export const getStageAttention = (
       return {
         kind: "pending",
         key:
-          previous.requiresApproval && !previous.approvedAt
+          stageApproval && previous.requiresApproval && !previous.approvedAt
             ? "agentic.stageAttention.startsAfterApproval"
             : "agentic.stageAttention.startsAfterStage",
         values: { stage: previous.name },

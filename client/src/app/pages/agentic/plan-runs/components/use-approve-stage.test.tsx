@@ -24,15 +24,24 @@ jest.mock("@app/auth", () => ({
   useHasSomeScopes: () => mockGrantedScopes.all,
 }));
 
-// The live session, as the stage page's hook sees it.
+// The live sessions, as the stage page's hook sees them.
 const mockSession = {
-  pending: undefined as { id: string; title?: string } | undefined,
-  problem: undefined as "lost" | "denying" | undefined,
+  pending: undefined as
+    | { agentRun: string; key: string; id: string; title?: string }
+    | undefined,
+  states: [] as {
+    agentRun: string;
+    problem?: "lost" | "denying" | "refused";
+    isReconnecting: boolean;
+    hasRequest: boolean;
+    hasQuestion: boolean;
+  }[],
   /** Whether `approve` finds the request (it sends the answer). */
   isSent: true,
   approve: jest.fn(),
   reconnect: jest.fn(),
-  calls: [] as { name?: string; enabled: boolean }[],
+  /** The agent runs each render attached to. */
+  calls: [] as string[][],
   onClosedElsewhere: undefined as
     | ((closure: "answered" | "denied") => void)
     | undefined,
@@ -42,25 +51,25 @@ const mockSession = {
 };
 jest.mock("@app/queries/agentic", () => ({
   ...jest.requireActual("@app/queries/agentic"),
-  useAcpSession: (
-    name: string | undefined,
+  useAcpSessions: (
+    names: string[],
     options: {
-      enabled: boolean;
       onClosedElsewhere: (closure: "answered" | "denied") => void;
       onApproved: (outcome: "ran" | "failed" | "unconfirmed") => void;
     }
   ) => {
-    mockSession.calls.push({ name, enabled: options.enabled });
+    mockSession.calls.push(names);
     mockSession.onClosedElsewhere = options.onClosedElsewhere;
     mockSession.onApproved = options.onApproved;
     return {
-      pending: options.enabled ? mockSession.pending : undefined,
-      approve: (id: string) => {
-        mockSession.approve(id);
+      pending: names.length > 0 ? mockSession.pending : undefined,
+      approve: (key: string) => {
+        mockSession.approve(key);
         return mockSession.isSent;
       },
-      problem: options.enabled ? mockSession.problem : undefined,
-      isReconnecting: false,
+      states: mockSession.states.filter(({ agentRun }) =>
+        names.includes(agentRun)
+      ),
       reconnect: mockSession.reconnect,
     };
   },
@@ -93,7 +102,7 @@ beforeEach(() => {
   stubAgentic(server, { planRuns: [planRun] });
   mockGrantedScopes.all = true;
   mockSession.pending = undefined;
-  mockSession.problem = undefined;
+  mockSession.states = [];
   mockSession.isSent = true;
   mockSession.calls = [];
 });
@@ -111,8 +120,26 @@ const agentRun: StageAgentRun = {
   acpReady: true,
   containers: ["agent"],
 };
-const live = { stageRun: runningStage, agentRun };
+const live = { stageRun: runningStage, agentRuns: [agentRun] };
 const lastCall = () => mockSession.calls[mockSession.calls.length - 1];
+/** A request of `agentRun`, as the sessions report it. */
+const pendingOf = (id: string, title?: string, run = agentRun.name) => ({
+  agentRun: run,
+  key: `${run}/${id}`,
+  id,
+  title,
+});
+/** A session's state, as the sessions report it. */
+const stateOf = (
+  run: string,
+  state: Partial<(typeof mockSession.states)[number]>
+) => ({
+  agentRun: run,
+  isReconnecting: false,
+  hasRequest: false,
+  hasQuestion: false,
+  ...state,
+});
 
 describe("useApproveStage", () => {
   it("approves the stage and says so by its name", async () => {
@@ -164,33 +191,72 @@ describe("useApproveStage", () => {
     renderHook(() => useApproveStage("2", live), {
       notifications: createMockNotifications(),
     });
-    expect(lastCall()).toEqual({ name: "run-2-stage-4", enabled: false });
+    expect(lastCall()).toEqual([]);
   });
 
   describe("live approvals", () => {
     beforeEach(() => withCapabilities({ stageApproval: false }));
 
-    it("attaches to the shown agent run while it runs and listens", () => {
+    const customer = { id: 1, name: "Customer Management" };
+    const inventory = { id: 2, name: "Inventory Service" };
+    const billing = { id: 3, name: "Billing" };
+    const customerRun = { ...agentRun, application: customer };
+    const inventoryRun: StageAgentRun = {
+      ...agentRun,
+      name: "run-2-stage-4-app-2",
+      application: inventory,
+    };
+    /** The stage on several applications, each agent run as given. */
+    const several = (...agentRuns: StageAgentRun[]) => ({
+      stageRun: runningStage,
+      agentRuns,
+      isSeveral: true,
+    });
+
+    it("attaches to the agent run while it runs and listens", () => {
       renderHook(() => useApproveStage("2", live), {
         notifications: createMockNotifications(),
       });
-      expect(lastCall()).toEqual({ name: "run-2-stage-4", enabled: true });
+      expect(lastCall()).toEqual(["run-2-stage-4"]);
+    });
+
+    it("attaches to every application's agent run that runs and listens", () => {
+      renderHook(
+        () =>
+          useApproveStage(
+            "2",
+            several(customerRun, inventoryRun, {
+              ...agentRun,
+              name: "run-2-stage-4-app-3",
+              application: billing,
+              acpReady: false,
+            })
+          ),
+        { notifications: createMockNotifications() }
+      );
+      expect(lastCall()).toEqual(["run-2-stage-4", "run-2-stage-4-app-2"]);
     });
 
     it.each<[string, Parameters<typeof useApproveStage>[1], boolean?]>([
       [
         "a stage that does not require approval",
-        { stageRun: { ...runningStage, requiresApproval: false }, agentRun },
+        {
+          stageRun: { ...runningStage, requiresApproval: false },
+          agentRuns: [agentRun],
+        },
       ],
       [
         "an agent run that does not listen yet",
-        { stageRun: runningStage, agentRun: { ...agentRun, acpReady: false } },
+        {
+          stageRun: runningStage,
+          agentRuns: [{ ...agentRun, acpReady: false }],
+        },
       ],
       [
         "an agent run that ended",
         {
           stageRun: runningStage,
-          agentRun: { ...agentRun, phase: "Succeeded" },
+          agentRuns: [{ ...agentRun, phase: "Succeeded" }],
         },
       ],
       ["no agent run", { stageRun: runningStage }],
@@ -200,7 +266,7 @@ describe("useApproveStage", () => {
       renderHook(() => useApproveStage("2", liveArgs), {
         notifications: createMockNotifications(),
       });
-      expect(lastCall().enabled).toBe(false);
+      expect(lastCall()).toEqual([]);
     });
 
     it("offers no approval without a pending request", () => {
@@ -212,17 +278,23 @@ describe("useApproveStage", () => {
     });
 
     it("approves the pending request in the session, not the stage", async () => {
-      mockSession.pending = { id: "kperm-1", title: "shell · mvn verify" };
+      mockSession.pending = pendingOf("kperm-1", "shell · mvn verify");
       const writes = recordAgenticWrites(server, "planRuns", {});
       const notifications = createMockNotifications();
       const { result } = renderHook(() => useApproveStage("2", live), {
         notifications,
       });
-      expect(result.current.permissionRequest).toEqual(mockSession.pending);
+      expect(result.current.permissionRequest).toEqual({
+        id: "run-2-stage-4/kperm-1",
+        title: "shell · mvn verify",
+        applicationName: undefined,
+      });
 
-      await act(() => result.current.approve?.(runningStage, "kperm-1"));
+      await act(() =>
+        result.current.approve?.(runningStage, "run-2-stage-4/kperm-1")
+      );
 
-      expect(mockSession.approve).toHaveBeenCalledWith("kperm-1");
+      expect(mockSession.approve).toHaveBeenCalledWith("run-2-stage-4/kperm-1");
       expect(writes.approve ?? []).toEqual([]);
       // Approved only once the agent says the action runs.
       expect(notifications.pushNotification).not.toHaveBeenCalled();
@@ -230,6 +302,23 @@ describe("useApproveStage", () => {
       expect(notifications.pushNotification).toHaveBeenCalledWith({
         title: "Request approved",
         variant: "success",
+      });
+    });
+
+    it("names the application whose agent asks in a run on several", () => {
+      mockSession.pending = pendingOf(
+        "kperm-1",
+        "shell · mvn verify",
+        inventoryRun.name
+      );
+      const { result } = renderHook(
+        () => useApproveStage("2", several(customerRun, inventoryRun)),
+        { notifications: createMockNotifications() }
+      );
+      expect(result.current.permissionRequest).toEqual({
+        id: "run-2-stage-4-app-2/kperm-1",
+        title: "shell · mvn verify",
+        applicationName: "Inventory Service",
       });
     });
 
@@ -260,19 +349,37 @@ describe("useApproveStage", () => {
       ]);
     });
 
+    it("points to no transcript where the server keeps none", () => {
+      withCapabilities({ stageApproval: false, agentRunTranscript: false });
+      const notifications = createMockNotifications();
+      renderHook(() => useApproveStage("2", live), { notifications });
+
+      act(() => mockSession.onApproved?.("unconfirmed"));
+
+      expect(notifications.pushNotification).toHaveBeenCalledWith({
+        title: "Approval sent",
+        message: "The agent has not reported the action yet.",
+        variant: "info",
+      });
+    });
+
     it("approves the request its confirm was opened for, not a newer one", async () => {
-      mockSession.pending = { id: "kperm-2", title: "shell · rm -rf" };
+      mockSession.pending = pendingOf("kperm-2", "shell · rm -rf");
       const { result } = renderHook(() => useApproveStage("2", live), {
         notifications: createMockNotifications(),
       });
 
-      await act(() => result.current.approve?.(runningStage, "kperm-1"));
+      await act(() =>
+        result.current.approve?.(runningStage, "run-2-stage-4/kperm-1")
+      );
 
-      expect(mockSession.approve.mock.calls).toEqual([["kperm-1"]]);
+      expect(mockSession.approve.mock.calls).toEqual([
+        ["run-2-stage-4/kperm-1"],
+      ]);
     });
 
     it("approves nothing without the request its confirm was opened for", async () => {
-      mockSession.pending = { id: "kperm-1" };
+      mockSession.pending = pendingOf("kperm-1");
       const { result } = renderHook(() => useApproveStage("2", live), {
         notifications: createMockNotifications(),
       });
@@ -284,16 +391,20 @@ describe("useApproveStage", () => {
 
     it("says nothing was sent for a request that closed first", async () => {
       // The confirm's request closed while another one is now pending.
-      mockSession.pending = { id: "kperm-2" };
+      mockSession.pending = pendingOf("kperm-2");
       mockSession.isSent = false;
       const notifications = createMockNotifications();
       const { result } = renderHook(() => useApproveStage("2", live), {
         notifications,
       });
 
-      await act(() => result.current.approve?.(runningStage, "kperm-1"));
+      await act(() =>
+        result.current.approve?.(runningStage, "run-2-stage-4/kperm-1")
+      );
 
-      expect(mockSession.approve.mock.calls).toEqual([["kperm-1"]]);
+      expect(mockSession.approve.mock.calls).toEqual([
+        ["run-2-stage-4/kperm-1"],
+      ]);
 
       expect(notifications.pushNotification.mock.calls).toEqual([
         [
@@ -333,20 +444,133 @@ describe("useApproveStage", () => {
     });
 
     it("gives the page the session's problem, with Reconnect, while no request shows", () => {
-      mockSession.problem = "lost";
+      mockSession.states = [stateOf(agentRun.name, { problem: "lost" })];
       const { result, rerender } = renderHook(
         () => useApproveStage("2", live),
         { notifications: createMockNotifications() }
       );
-      expect(result.current.liveSession).toEqual({
-        problem: "lost",
-        isReconnecting: false,
-        onReconnect: mockSession.reconnect,
-      });
+      expect(result.current.liveSessions).toEqual([
+        {
+          problem: "lost",
+          applicationName: undefined,
+          isReconnecting: false,
+          onReconnect: expect.any(Function),
+        },
+      ]);
+      act(() => result.current.liveSessions[0].onReconnect());
+      expect(mockSession.reconnect.mock.calls).toEqual([[agentRun.name]]);
 
-      mockSession.pending = { id: "kperm-1" };
+      mockSession.states = [
+        stateOf(agentRun.name, { problem: "denying", hasRequest: true }),
+      ];
       rerender();
-      expect(result.current.liveSession).toBeUndefined();
+      expect(result.current.liveSessions).toEqual([]);
+    });
+
+    it("gives one notice per problem, naming the one application that has it", () => {
+      const billingRun: StageAgentRun = {
+        ...agentRun,
+        name: "run-2-stage-4-app-3",
+        application: billing,
+      };
+      mockSession.states = [
+        stateOf(customerRun.name, { problem: "denying" }),
+        stateOf(inventoryRun.name, { problem: "lost" }),
+        stateOf(billingRun.name, { problem: "lost", isReconnecting: true }),
+      ];
+      const { result } = renderHook(
+        () =>
+          useApproveStage("2", several(customerRun, inventoryRun, billingRun)),
+        { notifications: createMockNotifications() }
+      );
+      expect(
+        result.current.liveSessions.map(
+          ({ problem, applicationName, isReconnecting }) => ({
+            problem,
+            applicationName,
+            isReconnecting,
+          })
+        )
+      ).toEqual([
+        { problem: "lost", applicationName: undefined, isReconnecting: false },
+        {
+          problem: "denying",
+          applicationName: "Customer Management",
+          isReconnecting: false,
+        },
+      ]);
+
+      // Reconnect dials again the sessions of its notice not already doing so.
+      act(() => result.current.liveSessions[0].onReconnect());
+      expect(mockSession.reconnect.mock.calls).toEqual([[inventoryRun.name]]);
+    });
+
+    it("says when an agent asked a question, naming its application", () => {
+      mockSession.states = [
+        stateOf(customerRun.name, {}),
+        stateOf(inventoryRun.name, { hasQuestion: true }),
+      ];
+      const { result } = renderHook(
+        () => useApproveStage("2", several(customerRun, inventoryRun)),
+        { notifications: createMockNotifications() }
+      );
+      expect(result.current.liveQuestion).toEqual({
+        applicationName: "Inventory Service",
+      });
+    });
+
+    it("reads the agent runs every second while one starts, then at the usual pace", () => {
+      jest.useFakeTimers();
+      try {
+        const refetchAgentRuns = jest.fn();
+        const { rerender } = renderHook(
+          ({ agentRuns }: { agentRuns: StageAgentRun[] }) =>
+            useApproveStage("2", {
+              stageRun: runningStage,
+              agentRuns,
+              refetchAgentRuns,
+            }),
+          {
+            notifications: createMockNotifications(),
+            initialProps: {
+              agentRuns: [{ ...agentRun, phase: "Pending", acpReady: false }],
+            },
+          }
+        );
+        act(() => jest.advanceTimersByTime(2_000));
+        expect(refetchAgentRuns).toHaveBeenCalledTimes(2);
+
+        rerender({ agentRuns: [{ ...agentRun, acpReady: false }] });
+        act(() => jest.advanceTimersByTime(1_000));
+        expect(refetchAgentRuns).toHaveBeenCalledTimes(3);
+
+        // It listens: the page attaches, and the usual poll takes over.
+        rerender({ agentRuns: [agentRun] });
+        act(() => jest.advanceTimersByTime(5_000));
+        expect(refetchAgentRuns).toHaveBeenCalledTimes(3);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("reads the agent runs at the usual pace for a stage that does not require approval", () => {
+      jest.useFakeTimers();
+      try {
+        const refetchAgentRuns = jest.fn();
+        renderHook(
+          () =>
+            useApproveStage("2", {
+              stageRun: { ...runningStage, requiresApproval: false },
+              agentRuns: [{ ...agentRun, acpReady: false }],
+              refetchAgentRuns,
+            }),
+          { notifications: createMockNotifications() }
+        );
+        act(() => jest.advanceTimersByTime(5_000));
+        expect(refetchAgentRuns).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

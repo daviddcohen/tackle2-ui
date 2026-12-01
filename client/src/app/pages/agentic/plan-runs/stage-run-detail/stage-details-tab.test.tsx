@@ -146,6 +146,28 @@ describe("StageRunDetail", () => {
     expect(fact("Approval")).toHaveTextContent("No approval recorded");
   });
 
+  it("reads the approval mode of a gated stage that succeeded where approvals are live", async () => {
+    // Live answers are not recorded: "No approval recorded" would say
+    // nobody approved.
+    withCapabilities({ stageApproval: false });
+    useRun(
+      run(
+        [
+          stage(1, "Prepare proposal", "Succeeded", {
+            startedAt: "2026-11-10T10:06:00Z",
+            requiresApproval: true,
+          }),
+        ],
+        "Succeeded"
+      )
+    );
+    renderStage("1");
+    await screen.findByRole("heading", { level: 1 });
+    expect(fact("Approval")).toHaveTextContent(
+      "Before each action, while the stage runs"
+    );
+  });
+
   it("says approval is required for a stage waiting for it, even if its definition has no gate", async () => {
     useRun(
       run(

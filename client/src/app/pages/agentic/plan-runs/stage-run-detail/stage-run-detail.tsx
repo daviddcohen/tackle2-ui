@@ -1,7 +1,14 @@
 import * as React from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, generatePath, useParams } from "react-router-dom";
-import { PageSection, Tab, TabTitleText, Tabs } from "@patternfly/react-core";
+import {
+  PageSection,
+  Stack,
+  StackItem,
+  Tab,
+  TabTitleText,
+  Tabs,
+} from "@patternfly/react-core";
 
 import { DevPaths } from "@app/Paths";
 import {
@@ -26,8 +33,11 @@ import { formatDate } from "@app/utils/utils";
 
 import { useRunMigrationPlanLauncher } from "../../components/run-migration-plan/run-migration-plan-launcher";
 import {
+  LiveApprovalStagesAlert,
+  LiveQuestionAlert,
   LiveSessionAlert,
   StageAttentionAlert,
+  useLiveApprovalStages,
 } from "../../components/stage-attention-alert";
 import {
   RunStatusLine,
@@ -86,8 +96,22 @@ const StageRunDetail: React.FC = () => {
     stageStatus: stageRun?.status,
   });
 
-  const { approve, isApproving, permissionRequest, liveSession } =
-    useApproveStage(runId, { stageRun, agentRun: selection.agentRun });
+  // Every application's agent run of the stage asks on its own: the page
+  // attaches to each, whichever application it shows.
+  const {
+    approve,
+    isApproving,
+    permissionRequest,
+    liveSessions,
+    liveQuestion,
+  } = useApproveStage(runId, {
+    stageRun,
+    agentRuns: selection.agentRuns,
+    isSeveral: selection.isSeveral,
+    refetchAgentRuns: selection.refetch,
+  });
+  // Other stages of the run that ask for approval now, on their own pages.
+  const liveStages = useLiveApprovalStages(planRun, stageId);
   const onApprove =
     canManageRun || permissionRequest != null ? approve : undefined;
   // After a decision the alert goes: focus moves to the new status.
@@ -209,11 +233,42 @@ const StageRunDetail: React.FC = () => {
       )}
     />
   );
-  // While the page cannot approve the agent's live requests, every tab says
-  // so in the attention area.
-  const liveNotice = liveSession != null && (
-    <LiveSessionAlert notice={liveSession} onLeave={onDecided} />
-  );
+  // While the page cannot approve some of the agents' live requests, an
+  // agent's question is held, or another stage asks for approval on its own
+  // page, every tab says so in the attention area.
+  const liveNotices = [
+    ...liveSessions.map((notice) => (
+      <LiveSessionAlert
+        key={`session-${notice.problem}`}
+        notice={notice}
+        onLeave={onDecided}
+      />
+    )),
+    ...(liveQuestion != null
+      ? [
+          <LiveQuestionAlert
+            key="question"
+            applicationName={liveQuestion.applicationName}
+          />,
+        ]
+      : []),
+    ...(liveStages.length > 0
+      ? [
+          <LiveApprovalStagesAlert
+            key="stages"
+            stageRuns={liveStages}
+            stageTo={(other) =>
+              linkTo(
+                generatePath(DevPaths.stageRunDetails, {
+                  runId: planRun.id,
+                  stageId: other.stageId,
+                })
+              )
+            }
+          />,
+        ]
+      : []),
+  ];
   return (
     <>
       <PageSection hasBodyWrapper={false}>
@@ -306,7 +361,7 @@ const StageRunDetail: React.FC = () => {
           selection={selection}
           shown={shown}
           attention={attention}
-          liveNotice={liveNotice}
+          liveNotice={liveNotices.length > 0 ? liveNotices : undefined}
           decision={{
             ...decision,
             viewLogsTo: logsFocus.viewLogsTo,
@@ -328,8 +383,14 @@ const StageRunDetail: React.FC = () => {
             activeKey={activeTab}
             isFilled
           >
-            {liveNotice && (
-              <PageSection hasBodyWrapper={false}>{liveNotice}</PageSection>
+            {liveNotices.length > 0 && (
+              <PageSection hasBodyWrapper={false}>
+                <Stack hasGutter>
+                  {liveNotices.map((notice) => (
+                    <StackItem key={notice.key}>{notice}</StackItem>
+                  ))}
+                </Stack>
+              </PageSection>
             )}
             {viewAlert}
             <PageSection hasBodyWrapper={false} isFilled>
