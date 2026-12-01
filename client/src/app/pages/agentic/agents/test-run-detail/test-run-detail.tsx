@@ -149,7 +149,11 @@ const TestRunDetail: React.FC = () => {
                 ? t("agentic.planRun.startedAt", {
                     started: formatDate(new Date(run.startedAt)),
                   })
-                : undefined}
+                : run.waitingReason != null
+                  ? t("agentic.common.waitingToStartReason", {
+                      reason: run.waitingReason,
+                    })
+                  : undefined}
             </RunStatusLine>
           }
         />

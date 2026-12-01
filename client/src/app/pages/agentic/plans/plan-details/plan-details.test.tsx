@@ -302,6 +302,17 @@ describe("PlanDetailsPage", () => {
     expect(within(modelCell).queryByRole("img")).toBeNull();
   });
 
+  it("says the plan is not ready, with the controller's reason", async () => {
+    const reason = 'stage "migrate": Agent "code-migrator" is not Ready';
+    useEndpoints({ ...plan, readiness: { ready: false, message: reason } });
+    renderAt();
+    expect(
+      await screen.findByRole("heading", { name: /agentic.plan.notReadyTitle/ })
+    ).toBeInTheDocument();
+    expect(screen.getByText("agentic.plan.notReadyBody")).toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
+  });
+
   it("offers View models only to users who can open Models", async () => {
     mockGrantedScopes.all = false;
     mockGrantedScopes.scopes = ["agentic.workflows:get"];

@@ -18,6 +18,7 @@ import {
   toDisplayName,
   toEntityId,
   toEntityRef,
+  toReadiness,
   toUpdateTime,
 } from "./common";
 
@@ -58,6 +59,7 @@ export const toAgent = (
 ): Agent => {
   const spec: ProposedAgentSpec = resource.spec;
   const firstGateway = spec.gateways?.[0]?.ref;
+  const readiness = toReadiness(resource);
   return {
     id: toEntityId(resource.metadata),
     name: toDisplayName(resource.metadata, spec),
@@ -75,6 +77,7 @@ export const toAgent = (
     prompt: spec.prompt ?? "",
     capabilities: spec.capabilities ?? [],
     parameters: (spec.params ?? []).map(toParameter),
+    ...(readiness != null ? { readiness } : {}),
     operatorManaged: isOperatorManaged(resource),
     createTime: resource.metadata.creationTimestamp,
     updateTime: toUpdateTime(resource.metadata),

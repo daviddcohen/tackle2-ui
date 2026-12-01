@@ -177,6 +177,25 @@ describe("PlanRunDetail", () => {
     expect(fact("Commits")).toHaveTextContent("None");
   });
 
+  it("says why a pending run waits to start, such as its plan not being ready", async () => {
+    useRun(
+      run({
+        status: "Pending",
+        waitingReason: 'AgentWorkflow "to-quarkus" is not Ready',
+        stageRuns: [stage(1, "Prepare proposal", "Pending")],
+      })
+    );
+    renderPage();
+    expect(
+      await screen.findByText(
+        'Waiting to start: AgentWorkflow "to-quarkus" is not Ready'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Waiting to start. Prepare proposal runs first.")
+    ).toBeNull();
+  });
+
   it("says Not finished for a running duration it cannot read yet, Unavailable once it ended", async () => {
     // The awaiting stage has no agent message to stop the clock.
     useRun(

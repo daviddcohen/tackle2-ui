@@ -3,12 +3,13 @@
  * and Skill collection <-> SkillCollection (`/hub/agentic/skillcollections`).
  */
 import type * as Crd from "@app/api/agentic/contract";
+import { SKILL_RESOLVABLE_CONDITION } from "@app/api/agentic/contract";
 import type {
   ProposedSkillCollection,
   ProposedSkillCollectionSpec,
   SkillAttachment,
 } from "@app/api/agentic/proposed";
-import { skillSourceKind } from "@app/utils/skills";
+import { SkillSourceKind, skillSourceKind } from "@app/utils/skills";
 
 import {
   Skill,
@@ -28,8 +29,29 @@ import {
   toDisplayName,
   toEntityId,
   toEntityRef,
+  toReadiness,
   toUpdateTime,
 } from "./common";
+
+/**
+ * The card's Ready condition. An image card stays Ready when its image
+ * cannot be found: the Resolvable condition says so (False), and the skill
+ * reads not ready with its message. Resolvable Unknown (the registry could
+ * not be checked) is not a problem the card has.
+ */
+const toSkillReadiness = (
+  card: Crd.SkillCard,
+  kind: SkillSourceKind | undefined
+) => {
+  const ready = toReadiness(card);
+  const resolvable =
+    kind === "image"
+      ? toReadiness(card, SKILL_RESOLVABLE_CONDITION)
+      : undefined;
+  return ready?.ready !== false && resolvable?.ready === false
+    ? resolvable
+    : ready;
+};
 
 const SOURCE_TYPES = {
   inline: "inline",
@@ -111,6 +133,7 @@ export const toSkill = (
   const id = toEntityId(card.metadata);
   const { spec } = card;
   const kind = skillSourceKind(spec) ?? presentSourceKind(spec);
+  const readiness = toSkillReadiness(card, kind);
   return {
     id,
     name: spec.displayName || id,
@@ -123,6 +146,7 @@ export const toSkill = (
     imageRef: kind === "image" ? spec.image : undefined,
     loadPolicy: toLoadPolicy(spec.type),
     associations: toSkillAssociations(id, agents, attachments),
+    ...(readiness != null ? { readiness } : {}),
     operatorManaged: isOperatorManaged(card),
     createTime: card.metadata.creationTimestamp,
     updateTime: toUpdateTime(card.metadata),

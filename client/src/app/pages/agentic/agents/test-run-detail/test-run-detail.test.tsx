@@ -205,6 +205,22 @@ describe("TestRunDetail", () => {
     expect(transcriptNames).toEqual([]);
   });
 
+  it("says why a test run waits to start", async () => {
+    useTestRuns([
+      testRun({
+        phase: "Pending",
+        waitingReason: 'Agent "code-migrator" is not Ready',
+      }),
+    ]);
+    renderPage();
+    expect(
+      await screen.findByText(
+        'Waiting to start: Agent "code-migrator" is not Ready'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Started /)).toBeNull();
+  });
+
   it("says a missing test run was not found, with the way back to the test runs", async () => {
     useTestRuns([testRun()]);
     renderPage("9999");

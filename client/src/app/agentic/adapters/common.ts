@@ -1,13 +1,14 @@
-import type { EnvVar, ObjectMeta } from "@app/api/agentic/contract";
+import type { Condition, EnvVar, ObjectMeta } from "@app/api/agentic/contract";
 import {
   APPLICATION_LABEL,
   MANAGED_BY_LABEL,
   OPERATOR_DEFAULTS_MANAGER,
+  READY_CONDITION,
   runHubCoordinates,
 } from "@app/api/agentic/contract";
 
 import { toNewResourceName, toResourceName } from "../resource-names";
-import { EntityId, EntityRef, HubRef } from "../types";
+import { EntityId, EntityRef, HubRef, Readiness } from "../types";
 
 // The adapters' plan stage names use them; pages import them from
 // `@app/agentic`.
@@ -91,6 +92,37 @@ export const toUpdateTime = (metadata: ObjectMeta): string | undefined =>
     .map(({ time }) => time as string)
     .sort()
     .pop();
+
+/**
+ * A resource's Ready condition (or the condition `type`). Undefined until
+ * the controller set it, while it is Unknown, and while it was set for an
+ * older spec (`observedGeneration` below `metadata.generation`, right after
+ * an edit): it says nothing about the current one yet.
+ */
+export const toReadiness = (
+  resource: {
+    metadata?: ObjectMeta;
+    status?: { conditions?: Condition[] };
+  },
+  type = READY_CONDITION
+): Readiness | undefined => {
+  const ready = resource.status?.conditions?.find(
+    (condition) => condition.type === type
+  );
+  if (ready == null || ready.status === "Unknown") return undefined;
+  const generation = resource.metadata?.generation;
+  if (
+    generation != null &&
+    ready.observedGeneration != null &&
+    ready.observedGeneration < generation
+  ) {
+    return undefined;
+  }
+  const message = ready.message?.trim();
+  return ready.status === "True"
+    ? { ready: true }
+    : { ready: false, ...(message ? { message } : {}) };
+};
 
 /**
  * Display names by entity id. Agentic CRDs reference each other by

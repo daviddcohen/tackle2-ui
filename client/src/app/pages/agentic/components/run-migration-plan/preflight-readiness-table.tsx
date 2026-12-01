@@ -25,6 +25,7 @@ import {
   preflightDisplayStatus,
 } from "@app/pages/agentic/components/agentic-status";
 
+import { planRunBlockerReason } from "./preflight-alerts";
 import { PlanChoice, PreflightRow, TargetProfileChoice } from "./start-groups";
 import { TargetProfileSelect } from "./target-profile-select";
 import { PreflightState, hasTargetProfileChoice } from "./use-preflight-state";
@@ -280,9 +281,7 @@ export const PreflightReadinessTable: React.FC<
                   <PreflightReason
                     reason={
                       blocker != null
-                        ? t("agentic.execution.preflightReason.noModel", {
-                            agent: blocker.agent.name,
-                          })
+                        ? planRunBlockerReason(blocker, t)
                         : migration.preflightReason
                     }
                   />

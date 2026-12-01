@@ -1336,6 +1336,8 @@
       "testNoModelHelp": "A test run needs a model. Edit the agent to choose one.",
       "testNoModelHelpAdmin": "A test run needs a model. Ask a Hub administrator to set one for this agent.",
       "testNoModelHelpDefault": "A test run needs a model. Ask a Hub administrator to set a default model.",
+      "testNotReady": "{{agent}} is not ready",
+      "testNotReadyHelp": "A test run would wait without starting until the agent is ready.",
       "testRunQueued": "{{name}} queued",
       "testSkillIncludedCollection": "Already included: in skill collection {{collection}}",
       "testSkillIncludedDirect": "Already included: the agent has this skill",
@@ -1346,6 +1348,8 @@
       "viewTestRun": "View test run",
       "notFoundTitle": "Agent not found",
       "notFoundBody": "This agent may have been deleted, or the link is out of date.",
+      "notReadyTitle": "This agent is not ready",
+      "notReadyBody": "Its test runs, and runs of the migration plans that use it, wait without starting until it is ready.",
       "backToAgents": "Back to agents",
       "modelOption": "{{model}} ({{provider}})",
       "noVerifiedModels": "No verified models yet. Agents can use a model once it is verified."
@@ -1457,6 +1461,11 @@
           "unavailable_one": "A stage uses a model that is not verified",
           "unavailable_other": "{{count}} stages use a model that is not verified"
         },
+        "ready": {
+          "label": "Ready",
+          "notReady": "This plan is not ready: its runs wait without starting.",
+          "passed": "This plan is ready."
+        },
         "stages": {
           "assigned_one": "{{count}} stage has an agent.",
           "assigned_other": "{{count}} stages have an agent.",
@@ -1510,6 +1519,8 @@
       "deleteAssigned_other": "This plan is assigned to {{profiles, list}}. Assign another plan to those target profiles before deleting it.",
       "noStagesTitle": "This plan has no stages",
       "noStagesBody": "Add at least one stage before this plan can run.",
+      "notReadyTitle": "This plan is not ready",
+      "notReadyBody": "Its runs wait without starting until it is ready.",
       "affectedStagesIntro": "Agents can use a model only after it is verified. Affected stages:",
       "affectedStage": "{{stage}}: {{agent}} uses {{model}} ({{status}})",
       "affectedStageNoModel": "{{stage}}: {{agent}} has no model",
@@ -1649,7 +1660,7 @@
       "repository": "Repository",
       "importFile": "Import skill file",
       "importDescription": "Creates an inline skill from a Markdown or text file.",
-      "importFileHelp": "Markdown (.md) or text (.txt). The first heading, or else the file name, becomes the skill name.",
+      "importFileHelp": "Markdown (.md) or text (.txt). The first heading, or else the file name, becomes the skill name. Without SKILL.md frontmatter, the name is added as frontmatter.",
       "importFileUpload": "Skill file",
       "importFileUploadPlaceholder": "Drag and drop a file or upload one",
       "importFileUploadBrowse": "Browse",
@@ -1657,6 +1668,8 @@
       "importSuccess": "Skill imported",
       "notFoundTitle": "Skill not found",
       "notFoundBody": "This skill may have been deleted, or the link is out of date.",
+      "notReadyTitle": "This skill is not ready",
+      "notReadyBody": "Agents that use it cannot run until it is fixed.",
       "backToSkills": "Back to skills",
       "targetProfileOption": "{{profile}} ({{archetype}})",
       "usage": "Usage",
@@ -1688,7 +1701,7 @@
       "toolbarActions": "Skill actions",
       "formDescription": "A skill gives agents migration knowledge from inline Markdown, a Git repository or an OCI image.",
       "sourceTypeHelp": "Inline: write the skill here. Git: load it from a repository path. OCI image: load it from a container image.",
-      "contentHelp": "Markdown. Agents read it as instructions.",
+      "contentHelp": "Markdown. Agents read it as instructions. Without SKILL.md frontmatter, the name and description are added as frontmatter.",
       "repositoryHelp": "For example, https://github.com/org/repo.",
       "imageHelp": "For example, quay.io/org/skill-name:latest.",
       "associationFields": {
@@ -1786,7 +1799,7 @@
         "noFrontmatter": "Content must start with a YAML frontmatter block (a line containing only ---).",
         "unterminatedFrontmatter": "Frontmatter is not closed: add a line containing only --- after the YAML header.",
         "noName": "Frontmatter needs a name.",
-        "noDescription": "Frontmatter needs a description — it is the only thing the agent uses to decide whether to load this skill.",
+        "noDescription": "Frontmatter needs a description: it is the only thing the agent uses to decide whether to load this skill.",
         "descriptionTooLong": "Description is {{count}} characters; the limit is 1024.",
         "nameInvalid": "Name \"{{name}}\" must be lowercase letters, digits and single hyphens, and cannot start or end with a hyphen.",
         "nameTooLong": "Name is {{count}} characters; the limit is 64.",
@@ -1853,7 +1866,9 @@
         "inProgress": "A plan run on this application has not ended yet.",
         "noModel": "Agent {{agent}} has no model, and the run does not set one.",
         "noRepository": "The application has no source repository.",
-        "notConfigured": "No target profile of this application has a migration plan."
+        "notConfigured": "No target profile of this application has a migration plan.",
+        "notReady": "The migration plan is not ready: {{reason}}",
+        "notReadyNoReason": "The migration plan is not ready."
       },
       "startRefused": {
         "needsPick": "{{name}} has several target profiles with a migration plan. Pick one.",
@@ -2041,6 +2056,7 @@
     "common": {
       "actions": "Actions",
       "unavailable": "Unavailable",
+      "waitingToStartReason": "Waiting to start: {{reason}}",
       "nameReadOnly": "Names cannot be changed after creation.",
       "nameNoLetters": "Name must include at least one Latin letter or digit (a-z or 0-9) to build its resource name.",
       "usageUnchecked": "Usage could not be checked. Try again later.",

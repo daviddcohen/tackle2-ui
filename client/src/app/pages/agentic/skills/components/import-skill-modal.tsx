@@ -24,7 +24,10 @@ import { HookFormPFTextInput } from "@app/components/HookFormPFFields";
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
 import { useCreateSkillMutation, useFetchSkills } from "@app/queries/agentic";
-import { frontmatterResourceName } from "@app/utils/skills";
+import {
+  frontmatterResourceName,
+  inlineSkillContentError,
+} from "@app/utils/skills";
 import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
 
 const FORM_ID = "import-skill-form";
@@ -116,6 +119,19 @@ const ImportSkillModalContent: React.FC<{ onClose: () => void }> = ({
     content: string()
       .trim()
       .required(t("agentic.skill.validation.contentRequired"))
+      // A frontmatter block the controller would refuse; a file without one
+      // gets one from the name.
+      .test("skill-markdown", (value = "", context) => {
+        const issue = inlineSkillContentError(value);
+        return (
+          issue == null ||
+          context.createError({
+            message: t(`agentic.skills.validation.${issue.code}`, {
+              ...issue.params,
+            }),
+          })
+        );
+      })
       .test(
         "duplicate-frontmatter-name",
         t("agentic.skill.validation.frontmatterNameDuplicate"),
