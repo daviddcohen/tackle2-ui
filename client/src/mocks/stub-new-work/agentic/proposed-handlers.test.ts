@@ -23,6 +23,7 @@ import {
   getPlanRun,
   listMigrationPaths,
   resetExecutionWorld,
+  workflowRunNameOf,
 } from "./execution";
 import { setMockWorld } from "./mock-world";
 
@@ -57,15 +58,30 @@ describe("the default Model setting", () => {
     ).toEqual([expect.objectContaining({ id: other.id })]);
   });
 
-  it("reads an empty name without a default, and refuses an unknown Gateway", async () => {
+  it("reads an empty name without a default", async () => {
     db.models.forEach((model) => {
       model.isOrganizationDefault = false;
     });
     expect((await axios.get(P.defaultGateway)).data).toBe("");
-    expect(await statusOf(axios.put(P.defaultGateway, '"nope"'))).toBe(404);
-    expect(await statusOf(axios.put(P.defaultGateway, { name: "1" }))).toBe(
-      400
-    );
+  });
+
+  it("stores any value, as the Hub's settings PUT does", async () => {
+    const put = (body: unknown) =>
+      axios.put(P.defaultGateway, JSON.stringify(body), {
+        headers: { "Content-Type": "application/json" },
+      });
+    // A name no Gateway has clears the default.
+    expect((await put("nope")).status).toBe(204);
+    expect((await axios.get(P.defaultGateway)).data).toBe("");
+    expect(
+      (await getModels()).filter((model) => model.isOrganizationDefault)
+    ).toEqual([]);
+    const name = db.models[0].id;
+    await put(name);
+    expect((await axios.get(P.defaultGateway)).data).toBe(name);
+    // Not a name: the UI reads it as no default.
+    expect((await put({ name })).status).toBe(204);
+    expect((await axios.get(P.defaultGateway)).data).toBe("");
   });
 });
 
@@ -192,13 +208,24 @@ describe("execution routes", () => {
     const decide = (name: string, stage: string, body: unknown) =>
       axios.post(pathOf(P.stageDecision, { name, stage }), body);
     expect(getPlanRun("2").stageRuns[0].status).toBe("AwaitingApproval");
+    // The decision is per workflow run: only the first application's waits
+    // in the mock, so another application's run has nothing to decide.
+    const [, other] = getPlanRun("2").applications;
+    const otherRun = workflowRunNameOf("2", other.id, 1);
+    expect(await statusOf(decide(otherRun, "4", { decision: "approve" }))).toBe(
+      409
+    );
+    expect(getPlanRun("2").stageRuns[0].status).toBe("AwaitingApproval");
     expect((await decide("run-2", "4", { decision: "approve" })).status).toBe(
       204
     );
     expect(getPlanRun("2").stageRuns[0].status).toBe("Succeeded");
-    // Every workflow run of the plan run posts it: the same one is a 204.
+    // A retry of the same decision is a 204.
     expect((await decide("run-2", "4", { decision: "approve" })).status).toBe(
       204
+    );
+    expect(await statusOf(decide(otherRun, "4", { decision: "approve" }))).toBe(
+      409
     );
     const conflict = decide("run-2", "4", { decision: "reject" });
     expect(await statusOf(conflict)).toBe(409);

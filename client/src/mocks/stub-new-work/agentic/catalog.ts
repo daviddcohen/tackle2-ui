@@ -865,7 +865,8 @@ export const resolvePlanSkills = (
     const stage = asBody(value);
     return {
       agentId: entityIdOf(stage.agent, `stages[${index}].agent`),
-      name: optionalString(stage, "name") || `Stage ${index + 1}`,
+      // Absent, the stage's group is unnamed: the UI words it by its order.
+      name: optionalString(stage, "name") ?? "",
     };
   });
   let context: ResolutionContext = {
