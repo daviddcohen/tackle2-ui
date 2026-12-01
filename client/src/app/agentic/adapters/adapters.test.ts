@@ -28,6 +28,7 @@ import {
   toModel,
   toNameIndex,
   toPlanRun,
+  toPlanRunBlocker,
   toSkill,
   toSkillCardSpec,
   toSkillCollection,
@@ -842,11 +843,73 @@ describe("AgentWorkflow -> Migration Plan", () => {
       kind: "noModel",
       agent: { id: "migrate", name: "migrate" },
     });
+    const runnable: AgentResource = {
+      ...agent,
+      spec: { ...agent.spec, gateways: [{ ref: "claude-sonnet" }], params: [] },
+    };
     expect(
-      toMigrationPlan(workflow, { agents: new Map([["migrate", agent]]) })
+      toMigrationPlan(workflow, { agents: new Map([["migrate", runnable]]) })
         .runBlocker
     ).toBeUndefined();
     expect(toMigrationPlan(workflow).runBlocker).toBeUndefined();
+  });
+
+  it("names a stage Agent with several Models, which the run does not pick", () => {
+    // The fixture Agent declares two gateways: the controller fails the
+    // stage (InvalidGateway) unless the run sets spec.gateway.
+    const agents = new Map([["migrate", agent]]);
+    expect(toMigrationPlan(workflow, { agents }).runBlocker).toEqual({
+      kind: "severalModels",
+      agent: { id: "migrate", name: "migrate" },
+      models: ["claude-sonnet", "gpt-4o"],
+    });
+    expect(toPlanRunBlocker(workflow, agents, { model: true })).toEqual({
+      kind: "missingParameter",
+      agent: { id: "migrate", name: "migrate" },
+      parameter: "attempts",
+    });
+  });
+
+  it("names a required stage Agent parameter without a default, until the run sets it", () => {
+    const withParams = (params: AgentResource["spec"]["params"]) =>
+      new Map([
+        [
+          "migrate",
+          {
+            ...agent,
+            spec: {
+              ...agent.spec,
+              gateways: [{ ref: "claude-sonnet" }],
+              params,
+            },
+          },
+        ],
+      ]);
+    // `attempts` is required and has no default; `dry_run` has one.
+    expect(
+      toMigrationPlan(workflow, { agents: withParams(agent.spec.params) })
+        .runBlocker
+    ).toEqual({
+      kind: "missingParameter",
+      agent: { id: "migrate", name: "migrate" },
+      parameter: "attempts",
+    });
+    expect(
+      toPlanRunBlocker(workflow, withParams(agent.spec.params), {
+        params: { attempts: "3" },
+      })
+    ).toBeUndefined();
+    // An empty default is no default, for the controller too.
+    expect(
+      toMigrationPlan(workflow, {
+        agents: withParams([{ name: "version", required: true, default: "" }]),
+      }).runBlocker
+    ).toMatchObject({ kind: "missingParameter", parameter: "version" });
+    expect(
+      toMigrationPlan(workflow, {
+        agents: withParams([{ name: "version", default: "3" }]),
+      }).runBlocker
+    ).toBeUndefined();
   });
 
   it("writes stages: kept ids, new unique names, approval as execution mode", () => {

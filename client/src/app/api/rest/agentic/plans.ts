@@ -2,6 +2,7 @@ import {
   EntityId,
   MigrationPlan,
   MigrationPlanRequest,
+  PlanAgentUse,
   WithId,
   assertNotRenamed,
 } from "../../../agentic";
@@ -9,6 +10,7 @@ import {
   PlanContext,
   toCreateMetadata,
   toMigrationPlan,
+  toPlanAgentUse,
   toWorkflowSpec,
 } from "../../../agentic/adapters";
 import { capabilities } from "../../../agentic/capabilities";
@@ -19,6 +21,7 @@ import { FieldPaths, hubCall } from "./errors";
 import {
   agentNames,
   executionFields,
+  readAllWorkflows,
   readMigrationPaths,
   readWorkflowRuns,
   readWorkflows,
@@ -104,6 +107,14 @@ export const getMigrationPlans = async ({
   ]);
   return read.map((workflow) => toMigrationPlan(workflow, context));
 };
+
+/**
+ * The Agents every plan on the Hub names, managed or not (the list is read
+ * unfiltered): an Agent's Delete check. The Hub deletes an Agent a plan
+ * still names, and that plan then stops being Ready.
+ */
+export const getPlanAgentUses = async (): Promise<PlanAgentUse[]> =>
+  (await hubCall(readAllWorkflows)).map(toPlanAgentUse);
 
 export const getMigrationPlanById = async (
   planId: EntityId

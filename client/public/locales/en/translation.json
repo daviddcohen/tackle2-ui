@@ -1472,6 +1472,12 @@
           "notReady": "This plan is not ready: its runs wait without starting.",
           "passed": "This plan is ready."
         },
+        "stageAgentRuns": {
+          "label": "Stage agents can run",
+          "missingParameter": "Agent {{agent}} requires the parameter {{parameter}}, and a run does not set parameters: every run fails on that stage.",
+          "severalModels": "Agent {{agent}} has several models ({{models}}), and a run does not pick one: every run fails on that stage.",
+          "title": "A stage agent cannot run"
+        },
         "stages": {
           "assigned_one": "{{count}} stage has an agent.",
           "assigned_other": "{{count}} stages have an agent.",
@@ -1618,7 +1624,7 @@
       },
       "skillsIntroStages": "Each stage gets its agent's skills and the skills in Every stage.",
       "skillsIntroExclusions": "Clear a skill to exclude it from this plan; it is then left out of every stage. Skills attached to an application stay included: a plan cannot exclude them, only a run can.",
-      "requireApprovalDescriptionLive": "The agent asks for approval before each action in this stage, on the stage page while it runs. A request no one answers in time is denied."
+      "requireApprovalDescriptionLive": "The agent asks for approval before each action in this stage, on the stage page while it runs. With nobody on that page, each action is denied at once, and a request no one answers in time is denied."
     },
     "skill": {
       "branch": "Branch",
@@ -1870,11 +1876,16 @@
       "noStageDecisionPending": "No application waits for a decision on this stage.",
       "preflightReason": {
         "inProgress": "A plan run on this application has not ended yet.",
+        "inProgressWaiting": "A plan run on this application is waiting to start, and starts by itself once this is fixed: {{reason}}",
+        "missingParameter": "Agent {{agent}} requires the parameter {{parameter}}, and the run does not set parameters. Give the parameter a default value on the agent.",
+        "noCredential": "The application has no source credential to push with. Attach a Source Control credential that can push to its repository, or set one as the default.",
         "noModel": "Agent {{agent}} has no model, and the run does not set one.",
         "noRepository": "The application has no source repository.",
         "notConfigured": "No target profile of this application has a migration plan.",
         "notReady": "The migration plan is not ready: {{reason}}",
-        "notReadyNoReason": "The migration plan is not ready."
+        "notReadyNoReason": "The migration plan is not ready.",
+        "severalModels": "Agent {{agent}} has several models ({{models}}), and the run does not pick one. Each stage agent needs exactly one model.",
+        "unsupportedRepository": "The application's repository is not a Git repository. Plan runs support only Git."
       },
       "startRefused": {
         "needsPick": "{{name}} has several target profiles with a migration plan. Pick one.",
@@ -1904,7 +1915,8 @@
       "targetBranch": "Target branch",
       "targetBranchDescription": "The Git branch the run pushes its commits to. Pick one that is not the repository's default or source branch.",
       "targetBranchRequired": "A target branch is required.",
-      "targetBranchInvalid": "Enter a valid Git branch name. It cannot contain \"..\", \"~\", \"^\" or \":\", start or end with \"/\", or end with \".lock\".",
+      "targetBranchInvalid": "Enter a valid Git branch name. It cannot contain spaces, \"..\", \"//\", \"@{\" or any of ~ ^ : ? * [ \\, start with \"-\" or \"/\", or end with \"/\" or \".\". No part between slashes can start with \".\" or end with \".lock\".",
+      "targetBranchSharedRepository": "{{first}} and {{second}} use the same repository, so their runs cannot share one target branch. Run them separately.",
       "targetBranchIsSource_one": "This is the source branch of {{application}}. Enter another branch.",
       "targetBranchIsSource_other": "This is the source branch of {{count}} of the applications, {{application}} among them. Enter another branch.",
       "targetBranchUnchecked": "The source branches of the applications could not be read, so this branch is not checked against them.",

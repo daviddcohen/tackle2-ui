@@ -29,6 +29,7 @@ import {
   useFetchAgentById,
   useFetchMigrationPlans,
   useFetchModels,
+  useFetchPlanAgentUses,
 } from "@app/queries/agentic";
 import {
   agenticAgentRunsCreateScopes,
@@ -36,6 +37,7 @@ import {
 } from "@app/scopes";
 
 import {
+  countPlansUsingAgent,
   getPlansUsingAgent,
   useAgentDeleteBlockedReason,
 } from "../agent-usage";
@@ -66,6 +68,9 @@ const AgentDetail: React.FC = () => {
     isLoading: isLoadingPlans,
     fetchError: plansError,
   } = useFetchMigrationPlans();
+  // Every plan on the Hub, for Delete: the plans list leaves some out.
+  const { planAgentUses, isSuccess: hasPlanAgentUses } =
+    useFetchPlanAgentUses();
   const {
     models,
     isLoading: isLoadingGateways,
@@ -148,7 +153,9 @@ const AgentDetail: React.FC = () => {
                 canManageAgents ? () => requestDelete(agent) : undefined
               }
               deleteDisabledReason={deleteBlockedReason(
-                hasPlans ? plansUsingAgent.length : undefined
+                hasPlanAgentUses
+                  ? countPlansUsingAgent(agent.id, planAgentUses)
+                  : undefined
               )}
               managedReason={
                 agent.operatorManaged

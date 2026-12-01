@@ -17,6 +17,7 @@ import {
   MigrationPath,
   MigrationPlan,
   MigrationPlanRequest,
+  PlanAgentUse,
   PlanReadiness,
   PlanRunBlocker,
   PlanStage,
@@ -141,27 +142,62 @@ const toRunCount = (id: string, runs: readonly ProposedWorkflowRun[]) =>
   new Set(runs.filter((run) => run.spec.workflowRef === id).map(toPlanRunId))
     .size;
 
+/** What a run sets that the stage checks depend on. */
+export interface PlanRunInputs {
+  /** The run sets a Model (`spec.gateway`) for every stage. */
+  model?: boolean;
+  /** The run's parameter values by name (`spec.params`). */
+  params?: Readonly<Record<string, string>>;
+}
+
+/** Why `agent` fails a stage of a run with `inputs`, as the controller does. */
+const toStageAgentBlocker = (
+  agent: Crd.AgentResource,
+  { model = false, params = {} }: PlanRunInputs
+): PlanRunBlocker | undefined => {
+  const stageAgent = {
+    id: toEntityId(agent.metadata),
+    name: toDisplayName(agent.metadata, agent.spec),
+  };
+  const gateways = agent.spec.gateways ?? [];
+  if (!model && gateways.length === 0) {
+    return { kind: "noModel", agent: stageAgent };
+  }
+  if (!model && gateways.length > 1) {
+    return {
+      kind: "severalModels",
+      agent: stageAgent,
+      models: gateways.map(({ ref }) => ref),
+    };
+  }
+  const missing = (agent.spec.params ?? []).find(
+    ({ name, required, default: value }) =>
+      required === true && (value ?? "") === "" && params[name] == null
+  );
+  return missing != null
+    ? { kind: "missingParameter", agent: stageAgent, parameter: missing.name }
+    : undefined;
+};
+
 /**
- * The first stage Agent of `workflow` that declares no Gateway: a run that
- * sets no Model of its own fails on that stage. A stage whose Agent is
- * not in `agents` (by name) is not checked. Else the workflow when the Hub
- * reports it not Ready: a run of it waits and never starts.
+ * The first stage Agent of `workflow` that fails its stage of a run with
+ * `inputs` (by default a run that sets no Model and no parameter, as the
+ * run dialog sends it): one that declares no Gateway or several (the
+ * controller needs the run to pick one), or one with a required parameter
+ * without a default. A stage whose Agent is not in `agents` (by name) is
+ * not checked. Else the workflow when the Hub reports it not Ready: a run
+ * of it waits and never starts.
  */
 export const toPlanRunBlocker = (
   workflow: Crd.AgentWorkflow | ProposedWorkflow,
-  agents: ReadonlyMap<string, Crd.AgentResource>
+  agents: ReadonlyMap<string, Crd.AgentResource>,
+  inputs: PlanRunInputs = {}
 ): PlanRunBlocker | undefined => {
   for (const { agentRef } of workflow.spec.stages ?? []) {
     const agent = agents.get(agentRef);
-    if (agent != null && (agent.spec.gateways ?? []).length === 0) {
-      return {
-        kind: "noModel",
-        agent: {
-          id: toEntityId(agent.metadata),
-          name: toDisplayName(agent.metadata, agent.spec),
-        },
-      };
-    }
+    const blocker =
+      agent != null ? toStageAgentBlocker(agent, inputs) : undefined;
+    if (blocker != null) return blocker;
   }
   const readiness = toPlanReadiness(workflow);
   return readiness?.ready === false
@@ -171,6 +207,17 @@ export const toPlanRunBlocker = (
       }
     : undefined;
 };
+
+/** The Agents a workflow's stages name, for an Agent's Delete check. */
+export const toPlanAgentUse = (
+  workflow: Crd.AgentWorkflow | ProposedWorkflow
+): PlanAgentUse => ({
+  id: toEntityId(workflow.metadata),
+  name: toDisplayName(workflow.metadata, workflow.spec),
+  agentIds: [
+    ...new Set((workflow.spec.stages ?? []).map(({ agentRef }) => agentRef)),
+  ],
+});
 
 /**
  * AgentWorkflow -> Migration Plan. A stage's id is the CRD stage `name`, its
@@ -183,8 +230,9 @@ export const toPlanRunBlocker = (
  * (the migration paths), `runCount` (the runs) and the display names of
  * stage agents and excluded skills. `excludedSkills` is the union of the
  * stages' proposed `skills.exclude`; `readiness` the Ready condition;
- * `runBlocker` the first stage Agent without a Model (from the Agents),
- * else a workflow that is not Ready.
+ * `runBlocker` the first stage Agent that fails a run the dialog starts (no
+ * Model, several, or a required parameter without a default; from the
+ * Agents), else a workflow that is not Ready.
  */
 export const toMigrationPlan = (
   workflow: Crd.AgentWorkflow | ProposedWorkflow,

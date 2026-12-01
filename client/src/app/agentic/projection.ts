@@ -194,8 +194,50 @@ export const getStagesWithoutModel = (
   });
 
 /**
+ * A stage Agent that fails every run the dialog starts although it has a
+ * Model: several Models and the run picks none, or a required parameter
+ * without a default (`MigrationPlan.runBlocker`). Only when there is one:
+ * the Agents check above covers an Agent with no Model.
+ */
+const stageAgentRunChecks = (plan: MigrationPlan): ConfigurationCheck[] => {
+  const blocker = plan.runBlocker;
+  if (blocker?.kind === "severalModels") {
+    return [
+      {
+        id: "stageAgentRuns",
+        labelKey: "agentic.plan.configurationCheck.stageAgentRuns.label",
+        status: "issue",
+        detailKey:
+          "agentic.plan.configurationCheck.stageAgentRuns.severalModels",
+        detailValues: {
+          agent: blocker.agent.name,
+          models: blocker.models.join(", "),
+        },
+      },
+    ];
+  }
+  if (blocker?.kind === "missingParameter") {
+    return [
+      {
+        id: "stageAgentRuns",
+        labelKey: "agentic.plan.configurationCheck.stageAgentRuns.label",
+        status: "issue",
+        detailKey:
+          "agentic.plan.configurationCheck.stageAgentRuns.missingParameter",
+        detailValues: {
+          agent: blocker.agent.name,
+          parameter: blocker.parameter,
+        },
+      },
+    ];
+  }
+  return [];
+};
+
+/**
  * Configuration checks of a Plan: its stages have agents, those agents have
- * a model, and their models are verified; then, once the Hub reports it, the
+ * a model (one, with every required parameter defaulted, when that fails a
+ * run), and their models are verified; then, once the Hub reports it, the
  * plan is Ready (every stage Agent exists and is Ready: a run of a plan
  * that is not waits without starting). A plan no target profile uses is not a configuration
  * problem (it runs when someone picks it), so there is no target profile
@@ -247,6 +289,7 @@ export const getPlanConfigurationChecks = (
               ? { count: modellessStages.length }
               : undefined,
         },
+    ...stageAgentRunChecks(plan),
     unavailableStages == null
       ? {
           id: "models",

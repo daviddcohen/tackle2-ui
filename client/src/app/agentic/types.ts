@@ -526,6 +526,15 @@ interface PlanApplicationImpact {
   applications?: HubRef[];
 }
 
+/**
+ * The Agents a plan's stages name, read from every AgentWorkflow on the Hub
+ * (the plans list shows only those labelled `konveyor.io/managed`): an
+ * Agent's Delete check, since the Hub deletes an Agent a plan still names.
+ */
+export interface PlanAgentUse extends EntityRef {
+  agentIds: EntityId[];
+}
+
 export interface MigrationPlan {
   id: EntityId;
   name: string;
@@ -560,11 +569,11 @@ export interface MigrationPlan {
    */
   readiness?: PlanReadiness;
   /**
-   * A stage Agent that declares no Model (controller Gateway): a run of the
-   * plan that sets no Model of its own fails on that stage. Else the plan
-   * not Ready (`readiness`): a run waits without starting. Absent when
-   * neither holds, or when the Agents cannot be read and the plan's Ready
-   * condition is not reported.
+   * A stage Agent that declares no Model (controller Gateway) or several, or
+   * has a required parameter without a default: a run of the plan that sets
+   * neither fails on that stage. Else the plan not Ready (`readiness`): a
+   * run waits without starting. Absent when none holds, or when the Agents
+   * cannot be read and the plan's Ready condition is not reported.
    */
   runBlocker?: PlanRunBlocker;
   /**
@@ -589,12 +598,18 @@ export interface Readiness {
 export type PlanReadiness = Readiness;
 
 /**
- * What stops a run of a plan (`MigrationPlan.runBlocker`): a stage Agent
- * without a Model when the run sets none, or the plan not Ready (a run
- * would wait without starting), with the controller's message.
+ * What stops a run of a plan (`MigrationPlan.runBlocker`), the first found
+ * stage by stage: a stage Agent without a Model (`noModel`) or with several
+ * (`severalModels`, its gateway names) when the run sets none, a stage
+ * Agent parameter that is required, has no default and is not set by the
+ * run (`missingParameter`); else the plan not Ready (a run would wait
+ * without starting), with the controller's message. The controller fails
+ * the stage's AgentRun on the first three (InvalidGateway, InvalidParams).
  */
 export type PlanRunBlocker =
   | { kind: "noModel"; agent: EntityRef }
+  | { kind: "severalModels"; agent: EntityRef; models: string[] }
+  | { kind: "missingParameter"; agent: EntityRef; parameter: string }
   | { kind: "notReady"; message?: string };
 
 export interface MigrationPlanRequest {

@@ -9,16 +9,30 @@ import { EntityRef, PlanRunBlocker } from "@app/agentic";
 export const planRunBlockerReason = (
   blocker: PlanRunBlocker,
   t: TFunction
-): string =>
-  blocker.kind === "noModel"
-    ? t("agentic.execution.preflightReason.noModel", {
+): string => {
+  switch (blocker.kind) {
+    case "noModel":
+      return t("agentic.execution.preflightReason.noModel", {
         agent: blocker.agent.name,
-      })
-    : blocker.message != null
-      ? t("agentic.execution.preflightReason.notReady", {
-          reason: blocker.message,
-        })
-      : t("agentic.execution.preflightReason.notReadyNoReason");
+      });
+    case "severalModels":
+      return t("agentic.execution.preflightReason.severalModels", {
+        agent: blocker.agent.name,
+        models: blocker.models.join(", "),
+      });
+    case "missingParameter":
+      return t("agentic.execution.preflightReason.missingParameter", {
+        agent: blocker.agent.name,
+        parameter: blocker.parameter,
+      });
+    case "notReady":
+      return blocker.message != null
+        ? t("agentic.execution.preflightReason.notReady", {
+            reason: blocker.message,
+          })
+        : t("agentic.execution.preflightReason.notReadyNoReason");
+  }
+};
 
 /** The migration views could not be loaded: nothing can be checked. */
 export const PreflightUnavailableAlert: React.FC = () => {
@@ -59,8 +73,8 @@ export const NoneReadyAlert: React.FC<{ isFixedPlan: boolean }> = ({
 };
 
 /**
- * Plans Run would start that cannot run (a stage Agent without a Model, or
- * a plan the Hub reports not Ready).
+ * Plans Run would start that cannot run (a stage Agent that would fail its
+ * stage, or a plan the Hub reports not Ready).
  */
 export const PlanBlockersAlert: React.FC<{
   blockers: { plan: EntityRef; blocker: PlanRunBlocker }[];

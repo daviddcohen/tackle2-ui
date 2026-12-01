@@ -8,13 +8,42 @@ import { useFetchApplications } from "@app/queries/applications";
 /** Why the typed target branch cannot be used for the applications that run. */
 export type TargetBranchIssue =
   | { kind: "branchInvalid" }
-  | { kind: "branchMatchesSource"; applications: string[] };
+  | { kind: "branchMatchesSource"; applications: string[] }
+  | { kind: "sharedRepository"; applications: [string, string] };
+
+/** A repository URL as a key: case, a trailing `/` and `.git` aside. */
+const repositoryKey = (url: string | undefined) =>
+  url
+    ?.trim()
+    .toLowerCase()
+    .replace(/\/+$/, "")
+    .replace(/\.git$/, "") || undefined;
+
+/**
+ * The first two applications on one repository URL (a monorepo's
+ * applications differ by `repository.path` only): their runs would push to
+ * one target branch at once, so one push fails or stacks on the other's.
+ */
+const sharedRepository = (
+  applications: (RunnableApplication & { name: string })[]
+): [string, string] | undefined => {
+  const byRepository = new Map<string, string>();
+  for (const { name, repository } of applications) {
+    const key = repositoryKey(repository?.url);
+    if (key == null) continue;
+    const other = byRepository.get(key);
+    if (other != null) return [other, name];
+    byRepository.set(key, name);
+  }
+  return undefined;
+};
 
 /**
  * The target branch check of a run (the Run migration plan dialog, the Test
- * agent dialog): not a valid Git branch name, or the source branch of an
- * application that runs (named in the dialog's order). An empty branch is
- * the form's required rule.
+ * agent dialog): not a valid Git branch name, the source branch of an
+ * application that runs (named in the dialog's order), or one branch for
+ * two applications on the same repository. An empty branch is the form's
+ * required rule.
  */
 export const targetBranchIssue = (
   branch: string,
@@ -28,11 +57,15 @@ export const targetBranchIssue = (
     (application) =>
       targetBranchBlocker(application, branch)?.kind === "branchMatchesSource"
   );
-  return matching.length > 0
-    ? {
-        kind: "branchMatchesSource",
-        applications: matching.map(({ name }) => name),
-      }
+  if (matching.length > 0) {
+    return {
+      kind: "branchMatchesSource",
+      applications: matching.map(({ name }) => name),
+    };
+  }
+  const shared = sharedRepository(applications);
+  return shared != null
+    ? { kind: "sharedRepository", applications: shared }
     : undefined;
 };
 
@@ -40,13 +73,22 @@ export const targetBranchIssue = (
 export const targetBranchMessage = (
   t: TFunction,
   issue: TargetBranchIssue
-): string =>
-  issue.kind === "branchInvalid"
-    ? t("agentic.execution.targetBranchInvalid")
-    : t("agentic.execution.targetBranchIsSource", {
+): string => {
+  switch (issue.kind) {
+    case "branchInvalid":
+      return t("agentic.execution.targetBranchInvalid");
+    case "branchMatchesSource":
+      return t("agentic.execution.targetBranchIsSource", {
         count: issue.applications.length,
         application: issue.applications[0],
       });
+    case "sharedRepository":
+      return t("agentic.execution.targetBranchSharedRepository", {
+        first: issue.applications[0],
+        second: issue.applications[1],
+      });
+  }
+};
 
 /** The target branch check of the applications Run starts. */
 export interface TargetBranchCheck {
@@ -63,7 +105,7 @@ export interface TargetBranchCheck {
 
 /**
  * Checks `branch` as the target branch of `applications` (the ones Run
- * starts), with their source branches from the Hub's application records.
+ * starts), with their repositories from the Hub's application records.
  */
 export const useTargetBranchCheck = (
   branch: string,

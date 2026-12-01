@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 
-import { EntityId, MigrationPlan } from "@app/agentic";
+import { EntityId, MigrationPlan, PlanAgentUse } from "@app/agentic";
 
 /**
  * Plans with at least one Stage assigned to the Agent. The Hub does not
@@ -14,6 +14,16 @@ export const getPlansUsingAgent = (
   plans.filter((plan) =>
     plan.stages.some((stage) => stage.agent?.id === agentId)
   );
+
+/**
+ * How many plans on the Hub name the Agent in a stage, the ones the plans
+ * list leaves out (applied with kubectl or GitOps) included: the Delete
+ * check, since the Hub deletes an Agent a plan still names.
+ */
+export const countPlansUsingAgent = (
+  agentId: EntityId,
+  uses: PlanAgentUse[]
+): number => uses.filter(({ agentIds }) => agentIds.includes(agentId)).length;
 
 /**
  * Why Delete is disabled, from the number of plans using the agent:

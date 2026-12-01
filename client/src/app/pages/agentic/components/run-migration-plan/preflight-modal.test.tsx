@@ -338,6 +338,31 @@ describe("MigrationPreflightModal target branch", () => {
     await waitFor(() => expect(startButton()).toBeEnabled());
   });
 
+  it("holds Run when two applications that run share a repository", async () => {
+    server.use(
+      rest.get("/hub/applications", (_req, res, ctx) =>
+        res(
+          ctx.json(
+            applications.map((application) => ({
+              ...application,
+              repository: {
+                kind: "git",
+                url: "https://git.example.com/monorepo.git",
+                path: `app-${application.id}`,
+              },
+            }))
+          )
+        )
+      )
+    );
+    renderModal({ migrations: { 1: view({}), 3: view({}) } });
+    expect(
+      await screen.findByText("agentic.execution.targetBranchSharedRepository")
+    ).toBeInTheDocument();
+    expect(targetBranch()).toHaveAttribute("aria-invalid", "true");
+    expect(startButton()).toBeDisabled();
+  });
+
   it("waits for the applications' source branches before Run", async () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
