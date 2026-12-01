@@ -189,6 +189,45 @@ describe("AgentsPage", () => {
     ).toBeNull();
   });
 
+  it("marks an agent the Hub reports not Ready, with the controller's message", async () => {
+    const user = userEvent.setup();
+    stubAgentic(server, {
+      agents: [
+        makeAgent("1", "Code Migrator", {
+          readiness: {
+            ready: false,
+            message: 'SkillCard "java-foundation" is not Ready',
+          },
+        }),
+        makeAgent("2", "Test Runner", { readiness: { ready: true } }),
+        // Not reported yet (no Ready condition for the current spec).
+        makeAgent("3", "Proposer"),
+      ],
+      models,
+      plans: [],
+    });
+    renderPage();
+    await screen.findByRole("link", { name: "Code Migrator" });
+
+    const marker = within(row("Code Migrator")).getByRole("img", {
+      name: 'This agent is not ready. SkillCard "java-foundation" is not Ready',
+    });
+    // Focusable, so the tooltip opens from the keyboard too.
+    expect(marker).toHaveAttribute("tabindex", "0");
+    await user.hover(marker);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("This agent is not ready");
+    expect(tooltip).toHaveTextContent(
+      'SkillCard "java-foundation" is not Ready'
+    );
+
+    for (const name of ["Test Runner", "Proposer"]) {
+      expect(
+        within(row(name)).queryByRole("img", { name: /not ready/ })
+      ).toBeNull();
+    }
+  });
+
   it("has one named header per column, Row actions included", async () => {
     useEndpoints({ plans: [] });
     renderPage();

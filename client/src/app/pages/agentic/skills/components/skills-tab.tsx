@@ -47,6 +47,7 @@ import { useLocalTableControls } from "@app/hooks/table-controls";
 import { useBreadcrumbs } from "@app/hooks/useBreadcrumbs";
 import { useFormModalState } from "@app/hooks/useFormModalState";
 import { rowActionsFocusProps } from "@app/pages/agentic/components/menu-return-focus";
+import { NotReadyMarker } from "@app/pages/agentic/components/not-ready-marker";
 import { useDeleteWithConfirm } from "@app/pages/agentic/components/use-delete-with-confirm";
 import {
   useDeleteSkillMutation,
@@ -332,6 +333,10 @@ export const SkillsTab: React.FC = () => {
                               >
                                 {skill.name}
                               </Link>
+                              <NotReadyMarker
+                                title={t("agentic.skill.notReadyTitle")}
+                                readiness={skill.readiness}
+                              />
                             </FlexItem>
                             {skill.loadPolicy === "rule" && (
                               <FlexItem>

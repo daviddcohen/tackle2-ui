@@ -188,6 +188,64 @@ describe("SkillsPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("marks a skill the Hub reports not Ready, with the controller's message", async () => {
+    const user = userEvent.setup();
+    const reason =
+      "inline content is not a valid skill: SKILL.md has no frontmatter";
+    useEndpoints({
+      skillList: [
+        { ...skills[0], readiness: { ready: false, message: reason } },
+        { ...skills[1], readiness: { ready: true } },
+        // Not reported yet (no Ready condition for the current spec).
+        skills[2],
+      ],
+    });
+    renderAt();
+
+    const checklist = await rowOf("API compatibility checklist");
+    const marker = within(checklist).getByRole("img", {
+      name: `This skill is not ready. ${reason}`,
+    });
+    expect(marker).toHaveAttribute("tabindex", "0");
+    await user.hover(marker);
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("This skill is not ready");
+    expect(tooltip).toHaveTextContent(reason);
+    // The rule marker stays.
+    expect(within(checklist).getByText("Always followed")).toBeInTheDocument();
+
+    for (const name of ["Jakarta EE namespace migration", "Unused skill"]) {
+      expect(
+        within(await rowOf(name)).queryByRole("img", { name: /not ready/ })
+      ).toBeNull();
+    }
+  });
+
+  it("marks a skill collection the Hub reports not Ready", async () => {
+    const user = userEvent.setup();
+    const reason =
+      'skill "api-checklist": SkillCard "api-checklist" is not Ready';
+    useEndpoints({
+      collectionList: [
+        { ...collections[0], readiness: { ready: false, message: reason } },
+        { ...collections[1], readiness: { ready: true } },
+      ],
+    });
+    renderAt("?tab=collections");
+
+    const foundation = await rowOf("Java modernization foundation");
+    const marker = within(foundation).getByRole("img", {
+      name: `This skill collection is not ready. ${reason}`,
+    });
+    await user.hover(marker);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(reason);
+    expect(
+      within(await rowOf("Single skill pack")).queryByRole("img", {
+        name: /not ready/,
+      })
+    ).toBeNull();
+  });
+
   it("says Unavailable for the usage the server leaves out", async () => {
     // On the Hub associations are unknown for every skill at once (the
     // attachments could not be read), not for one of a list.
