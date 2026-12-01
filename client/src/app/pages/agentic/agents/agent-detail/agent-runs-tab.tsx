@@ -295,7 +295,7 @@ const AddedSkillsCell: React.FC<{
         started:
           run.startedAt != null
             ? formatTableDate(new Date(run.startedAt))
-            : t("agentic.common.unavailable"),
+            : t("terms.notStarted"),
       })}
       collapsedText={t("agentic.agentDetail.moreAddedSkills", {
         count: addedSkills.length - 2,
@@ -367,7 +367,8 @@ const TestRunsSection: React.FC<{
     sortableColumns: ["started"],
     initialSort: { columnKey: "started", direction: "desc" },
     getSortValues: (run) => ({
-      started: startedSortValue(run.phase, run.startedAt),
+      // A run that never started sorts by when it was created.
+      started: startedSortValue(run.phase, run.startedAt ?? run.createdAt),
     }),
     isPaginationEnabled: true,
     initialItemsPerPage: 10,
@@ -527,11 +528,10 @@ const TestRunsSection: React.FC<{
                         modifier="nowrap"
                         {...getTdProps({ columnKey: "started" })}
                       >
-                        {run.phase === "Pending"
-                          ? notStarted
-                          : run.startedAt != null
-                            ? formatTableDate(new Date(run.startedAt))
-                            : unavailable}
+                        {/* A run that failed before its pod never started. */}
+                        {run.startedAt != null && run.phase !== "Pending"
+                          ? formatTableDate(new Date(run.startedAt))
+                          : notStarted}
                       </Td>
                     </TableRowContentWithControls>
                   </Tr>

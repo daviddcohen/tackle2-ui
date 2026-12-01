@@ -166,6 +166,19 @@ export const VERIFICATION_REASONS = {
   notReported: "VerificationNotReported",
 } as const;
 
+/**
+ * Reasons of the AgentWorkflowRun `Ready` condition that are not progress:
+ * the run's own outcome when no stage explains it, or why it is held.
+ */
+export const WORKFLOW_RUN_REASONS = {
+  workflowNotFound: "WorkflowNotFound",
+  workflowNotReady: "WorkflowNotReady",
+  invalidParams: "InvalidParams",
+  agentRunCreationFailed: "AgentRunCreationFailed",
+  agentRunDeleted: "AgentRunDeleted",
+  stageFailed: "StageFailed",
+} as const;
+
 /** Reasons of the AgentWorkflow `Ready` condition. */
 export const WORKFLOW_READY_REASONS = {
   allAgentsReady: "AllAgentsReady",

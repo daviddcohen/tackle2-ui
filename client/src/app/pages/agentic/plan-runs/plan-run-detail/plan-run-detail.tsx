@@ -1,11 +1,12 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Link, generatePath, useParams } from "react-router-dom";
+import { Link, generatePath, useNavigate, useParams } from "react-router-dom";
 import { PageSection } from "@patternfly/react-core";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
 import { DevPaths } from "@app/Paths";
 import {
+  PlanRun,
   getStageAttention,
   isTerminalRunPhase,
   planRunDurationSeconds,
@@ -19,6 +20,7 @@ import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { PageHeader } from "@app/components/PageHeader";
 import { AgenticFetchAlert } from "@app/components/agentic-fetch-error";
 import {
+  EntityDetailActions,
   EntityDetailLoading,
   EntityDetailUnavailable,
 } from "@app/components/entity-detail/entity-detail";
@@ -28,10 +30,14 @@ import {
   useBreadcrumbs,
 } from "@app/hooks/useBreadcrumbs";
 import {
+  useDeletePlanRunMutation,
   useFetchPlanRun,
   useFetchPlanRunAgentRuns,
 } from "@app/queries/agentic";
-import { agenticWorkflowRunsCreateScopes } from "@app/scopes";
+import {
+  agenticWorkflowRunsCreateScopes,
+  agenticWorkflowRunsDeleteScopes,
+} from "@app/scopes";
 
 import {
   DetailFacts,
@@ -50,6 +56,7 @@ import {
   EVERY_STAGE_COLLAPSE_AFTER,
   StageSkillsTable,
 } from "../../components/stage-skills-table";
+import { useDeleteWithConfirm } from "../../components/use-delete-with-confirm";
 import { RunPageBody } from "../components/run-page-layout";
 import { useApproveStage } from "../components/use-approve-stage";
 
@@ -90,6 +97,19 @@ const PlanRunDetail: React.FC = () => {
   const runMigrationPlan = useRunMigrationPlanLauncher({
     rerunOf: planRun,
     linkCrumbs: runChildCrumbs,
+  });
+
+  // A run that never started holds its applications until it does: it can
+  // be deleted, as nothing ran.
+  const canDeleteRuns = useHasSomeScopes(agenticWorkflowRunsDeleteScopes);
+  const navigate = useNavigate();
+  const { requestDelete, deleteDialog } = useDeleteWithConfirm<PlanRun>({
+    useDeleteMutation: useDeletePlanRunMutation,
+    title: t("agentic.planRun.deleteTitle"),
+    message: (item) =>
+      t("agentic.planRun.deleteDescription", { run: item.name }),
+    deletedMessage: t("agentic.planRun.deleted"),
+    onDeleted: () => navigate(DevPaths.planRuns),
   });
 
   if (!planRun) {
@@ -258,6 +278,11 @@ const PlanRunDetail: React.FC = () => {
           description={
             <PlanRunStatusLine planRun={planRun} focusRef={statusLineRef} />
           }
+          btnActions={
+            canDeleteRuns && planRun.notStarted ? (
+              <EntityDetailActions onDelete={() => requestDelete(planRun)} />
+            ) : undefined
+          }
         />
       </PageSection>
 
@@ -383,6 +408,7 @@ const PlanRunDetail: React.FC = () => {
       </RunPageBody>
 
       {runMigrationPlan.modal}
+      {deleteDialog}
     </>
   );
 };

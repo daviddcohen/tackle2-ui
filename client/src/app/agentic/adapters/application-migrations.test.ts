@@ -346,6 +346,91 @@ describe("composed application migrations", () => {
     });
   });
 
+  it("names the stage that is starting, its AgentRun created", () => {
+    const starting = (
+      phase: NonNullable<ProposedWorkflowRun["status"]>["phase"]
+    ): ProposedWorkflowRun => ({
+      ...run("r-1", 1, phase, "2026-11-02T09:00:00Z"),
+      status: {
+        phase,
+        startTime: "2026-11-02T09:00:00Z",
+        stages: [
+          { name: "assess", phase: "Pending", agentRunName: "r-1-assess" },
+          { name: "migrate", displayName: "Migrate", phase: "Pending" },
+        ],
+      },
+    });
+    expect(
+      toApplicationMigrations(composition({ runs: [starting("Running")] }))[1]
+    ).toMatchObject({ runPhase: "Running", currentStage: "assess" });
+    // An ended run is at no stage.
+    expect(
+      toApplicationMigrations(composition({ runs: [starting("Failed")] }))[1]
+        .currentStage
+    ).toBeUndefined();
+  });
+
+  it("says why its own latest run waits, is held or failed", () => {
+    const withStatus = (
+      applicationId: number,
+      status: NonNullable<ProposedWorkflowRun["status"]>
+    ): ProposedWorkflowRun => ({
+      ...run(`r-${applicationId}`, applicationId, status.phase, ""),
+      status,
+    });
+    const ready = (reason: string, message: string) => [
+      { type: "Ready", status: "False" as const, reason, message },
+    ];
+    const views = toApplicationMigrations(
+      composition({
+        runs: [
+          withStatus(1, {
+            phase: "Running",
+            startTime: "2026-11-02T09:00:00Z",
+            conditions: ready(
+              "WorkflowNotReady",
+              'AgentWorkflow "to-quarkus" is not Ready'
+            ),
+          }),
+          withStatus(2, {
+            phase: "Pending",
+            conditions: ready(
+              "WorkflowNotReady",
+              'AgentWorkflow "to-quarkus" is not Ready'
+            ),
+          }),
+        ],
+      })
+    );
+    expect(views[1]).toMatchObject({
+      heldReason: 'AgentWorkflow "to-quarkus" is not Ready',
+    });
+    expect(views[1]).not.toHaveProperty("waitingReason");
+    expect(views[2]).toMatchObject({
+      waitingReason: 'AgentWorkflow "to-quarkus" is not Ready',
+    });
+    expect(views[2]).not.toHaveProperty("heldReason");
+
+    const failed = toApplicationMigrations(
+      composition({
+        runs: [
+          withStatus(1, {
+            phase: "Failed",
+            startTime: "2026-11-02T09:00:00Z",
+            completionTime: "2026-11-02T09:05:00Z",
+            conditions: ready(
+              "WorkflowNotFound",
+              'AgentWorkflow "to-quarkus" not found'
+            ),
+          }),
+        ],
+      })
+    )[1];
+    expect(failed).toMatchObject({
+      failureReason: 'AgentWorkflow "to-quarkus" not found',
+    });
+  });
+
   it("does not await a decision while the stage decision is not read", () => {
     const view = toApplicationMigrations(
       composition({

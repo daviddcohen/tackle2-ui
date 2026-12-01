@@ -245,7 +245,8 @@ describe("AgentRunsTab", () => {
     expect(screen.queryByText("Type")).toBeNull();
   });
 
-  it("shows Unavailable for a test run that names no application or start", async () => {
+  it("shows Unavailable for a test run that names no application, Not started for one that never started", async () => {
+    // A run that failed before its pod (InvalidGateway) has no start time.
     const {
       application: _application,
       startedAt: _startedAt,
@@ -255,7 +256,8 @@ describe("AgentRunsTab", () => {
     await screen.findByRole("heading", { name: "Test runs (1)" });
     const [row] = rowsOf("Test runs");
     expect(within(row).getAllByRole("link")).toHaveLength(1);
-    expect(within(row).getAllByText("Unavailable")).toHaveLength(2);
+    expect(within(row).getAllByText("Unavailable")).toHaveLength(1);
+    expect(within(row).getByText("Not started")).toBeInTheDocument();
   });
 
   it("says why a test run waits to start, under its status", async () => {

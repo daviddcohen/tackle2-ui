@@ -201,8 +201,9 @@ describe("Why a run waits", () => {
     ).toBe(message);
   });
 
-  it("says nothing once the run has started, or when nothing explains the wait", () => {
-    // A created Sandbox waiting for its pod is a normal start.
+  it("gives the reason the sandbox pod of a test run does not run yet", () => {
+    const message =
+      'Waiting for sandbox pod "migrator-test-1" to run (unschedulable: 0/1 nodes are available: 1 node(s) were unschedulable.)';
     expect(
       toAgentTestRun(
         testRun({
@@ -213,7 +214,27 @@ describe("Why a run waits", () => {
               type: "Succeeded",
               status: "Unknown",
               reason: "PodNotRunning",
-              message: "pod is Pending",
+              message,
+            },
+          ],
+        })
+      ).waitingReason
+    ).toBe(message);
+  });
+
+  it("says nothing once the run has started, or when nothing explains the wait", () => {
+    // A Sandbox just created: on its way.
+    expect(
+      toAgentTestRun(
+        testRun({
+          phase: "Pending",
+          sandboxName: "migrator-test-1",
+          conditions: [
+            {
+              type: "Succeeded",
+              status: "Unknown",
+              reason: "SandboxCreated",
+              message: 'Sandbox "migrator-test-1" created',
             },
           ],
         })

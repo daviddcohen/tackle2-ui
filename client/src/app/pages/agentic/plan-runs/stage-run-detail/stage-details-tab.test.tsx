@@ -401,6 +401,62 @@ describe("StageRunDetail", () => {
       expect(screen.queryByText("Context window")).toBeNull();
     });
 
+    it("shows the verdict on the tree an ended agent run pushed, with its help", async () => {
+      // The harness's check failed, yet the stage Succeeded: the verdict
+      // never changes the status.
+      useRun(awaiting);
+      useAgentRuns([
+        agentRunOf("1", {
+          phase: "Succeeded",
+          verification: {
+            result: "failed",
+            reason: "Test failed: mvn -q verify",
+            commit: "4f2a9c1e7b3d5a6f8e9d0c1b2a3f4e5d6c7b8a9f",
+          },
+        }),
+      ]);
+      renderStage("1");
+      await screen.findByRole("heading", { level: 1 });
+      const verification = await waitFor(() => fact("Verification"));
+      expect(verification).toHaveTextContent(
+        "FailedOn commit 4f2a9c1e7b3d: Test failed: mvn -q verify"
+      );
+      // The outcome leads the agent run's facts; the context window stays last.
+      const terms = screen
+        .getAllByRole("term")
+        .map((term) => term.textContent?.trim());
+      expect(terms.slice(3, 5)).toEqual(["Verification", "Model ID"]);
+      expect(terms[terms.length - 1]).toBe("Context window");
+      await userEvent.click(
+        screen.getByRole("button", {
+          name: "More information about verification",
+        })
+      );
+      expect(
+        await screen.findByText(/runs the commands in the Verification section/)
+      ).toBeVisible();
+    });
+
+    it("claims no verdict for a running agent run, nor one the UI does not know", async () => {
+      useRun(awaiting);
+      useAgentRuns([agentRunOf("1")]);
+      const { unmount } = renderStage("1");
+      await screen.findByRole("heading", { level: 1 });
+      await screen.findByText("run-1-stage-1-x7k2p");
+      expect(screen.queryByText("Verification")).toBeNull();
+      unmount();
+
+      useAgentRuns([
+        agentRunOf("1", {
+          phase: "Succeeded",
+          verification: { result: "unknown" },
+        }),
+      ]);
+      renderStage("1");
+      const verification = await waitFor(() => fact("Verification"));
+      expect(verification).toHaveTextContent(/^Unknown$/);
+    });
+
     it("says a running stage has no usage yet, never Not reported", async () => {
       useRun(running);
       useAgentRuns([

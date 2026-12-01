@@ -11,6 +11,7 @@ import {
 } from "@app/agentic";
 import {
   agenticError,
+  defaultReply,
   recordAgenticWrites,
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
@@ -201,6 +202,97 @@ describe("PlanRunDetail", () => {
     expect(
       screen.queryByText("Waiting to start. Prepare proposal runs first.")
     ).toBeNull();
+  });
+
+  it("says why a started run is held, such as its plan not being ready", async () => {
+    useRun(run({ heldReason: 'AgentWorkflow "to-quarkus" is not Ready' }));
+    renderPage();
+    expect(
+      await screen.findByText(
+        'On hold: AgentWorkflow "to-quarkus" is not Ready'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Stage 1 of 2: Prepare proposal/)).toBeNull();
+  });
+
+  it("says why a run failed when no stage does, with no repository advice", async () => {
+    // Its plan deleted mid-stage: the stage it was in ends with the run.
+    useRun(
+      run({
+        status: "Failed",
+        completedAt: "2026-11-10T10:20:00Z",
+        failureReason: 'AgentWorkflow "to-quarkus" not found',
+        stageRuns: [
+          stage(1, "Prepare proposal", "Failed", {
+            startedAt: "2026-11-10T10:06:00Z",
+          }),
+          stage(2, "Migrate", "Pending"),
+        ],
+      })
+    );
+    renderPage();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Danger alert: Prepare proposal failed",
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('AgentWorkflow "to-quarkus" not found')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/application repositor/i)).toBeNull();
+  });
+
+  describe("a run that has not started", () => {
+    const notStarted = run({
+      status: "Pending",
+      notStarted: true,
+      waitingReason: 'AgentWorkflow "to-quarkus" is not Ready',
+      stageRuns: [stage(1, "Prepare proposal", "Pending")],
+    });
+
+    it("deletes it, once confirmed, and goes to the plan runs", async () => {
+      const user = userEvent.setup();
+      useRun(notStarted);
+      const writes = recordAgenticWrites(server, "planRuns", {
+        delete: defaultReply,
+      });
+      render(
+        <MemoryRouter initialEntries={["/plan-runs/1"]}>
+          <Routes>
+            <Route path={DevPaths.planRunDetails} element={<PlanRunDetail />} />
+            <Route path={DevPaths.planRuns} element={<p>Plan runs list</p>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(
+        await screen.findByText(
+          'Waiting to start: AgentWorkflow "to-quarkus" is not Ready'
+        )
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Actions" }));
+      await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+      const dialog = screen.getByRole("dialog");
+      expect(dialog).toHaveTextContent(
+        "Run #1: Java EE to Quarkus will be deleted. It has not started, so nothing ran, and its applications can run a migration plan again. This action cannot be undone."
+      );
+      await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+      expect(await screen.findByText("Plan runs list")).toBeInTheDocument();
+      expect(writes.delete).toEqual(["1-1", "1-3"]);
+    });
+
+    it("offers no Delete once the run started, or without the scope", async () => {
+      useRun(run({}));
+      const { unmount } = renderPage();
+      await screen.findByText(/^Stage 1 of 2: Prepare proposal/);
+      expect(screen.queryByRole("button", { name: "Actions" })).toBeNull();
+      unmount();
+
+      mockGrantedScopes.all = false;
+      useRun(notStarted);
+      renderPage();
+      await screen.findByText(/^Waiting to start: /);
+      expect(screen.queryByRole("button", { name: "Actions" })).toBeNull();
+    });
   });
 
   it("says Not finished for a running duration it cannot read yet, Unavailable once it ended", async () => {

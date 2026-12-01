@@ -247,7 +247,10 @@ const failedStageRun = (
     { workflowRunName, agentRef: stage.agent.id }
   );
 
-/** A failed stage's output as its AgentRun's stop reason. */
+/**
+ * A failed stage's output as its AgentRun's stop reason, unless the agent
+ * run gives its own (`failureReason`).
+ */
 const withOutput = (
   agentRun: ProposedAgentRun,
   stage: StageRun
@@ -260,7 +263,8 @@ const withOutput = (
           phase: "Failed",
           terminationData: {
             ...agentRun.status?.terminationData,
-            stopReason: stage.output,
+            stopReason:
+              agentRun.status?.terminationData?.stopReason ?? stage.output,
           },
         },
       }
@@ -268,7 +272,8 @@ const withOutput = (
 
 /**
  * One plan run's workflow runs, with the stage agent runs it has: each
- * application's part of a stage takes its agent run's phase when those
+ * application's part of a stage is its own part (`applicationStatuses`)
+ * when the stage gives one, else takes its agent run's phase when those
  * phases add up to the stage status, else the stage status. A part names
  * its agent run's AgentRun; without one, a failed part with the stage's
  * `output` names one that carries it, and with `nameStarted` (the stage
@@ -295,6 +300,11 @@ const encodePlanRun = (
           : index === 0)
     );
   const statusOf = (stage: StageRun, index: number): RunStatus => {
+    // A stage that tells its applications apart gives each its own part.
+    const part = stage.applicationStatuses?.find(
+      ({ applicationId }) => applicationId === applications[index]?.id
+    );
+    if (part != null) return part.status;
     const phases = applications.map(
       (_, at) => matchOf(stage, at)?.phase ?? stage.status
     );

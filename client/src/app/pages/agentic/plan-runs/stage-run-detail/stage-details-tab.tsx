@@ -53,6 +53,7 @@ export interface StageDetailsTabProps {
     | "onDecided"
     | "onRunMigrationPlan"
     | "permissionRequest"
+    | "failureDetails"
   >;
 }
 
@@ -73,7 +74,8 @@ export const StageDetailsTab: React.FC<StageDetailsTabProps> = ({
   decision,
 }) => {
   const { t } = useTranslation();
-  const isStarted = stageRun.status !== "Pending";
+  // A Pending agent run is starting (its sandbox or its Agent is not ready).
+  const isStarted = selection.phase !== "Pending" || selection.agentRun != null;
   // Until the application is chosen, a filter by it would keep every
   // application's Every stage group and every commit.
   const isChoosing = selection.isSeveral && selection.selectedId == null;
@@ -150,18 +152,27 @@ export const StageDetailsTab: React.FC<StageDetailsTabProps> = ({
           surface="stage"
           planRun={planRun}
           stageRun={stageRun}
+          attention={attention}
           applicationName={attentionName}
           {...decision}
         />
       )}
       <DetailFacts facts={facts} isTwoColumn />
 
-      {/* A Pending stage has no agent run yet. */}
+      {/* A Pending stage has no agent run yet, unless it is starting. */}
       {isStarted && (
         <DetailSection
           title={t("agentic.stageRun.agentRunTitle")}
           description={
-            selection.phase === "Running" ? (
+            selection.phase === "Pending" ? (
+              selection.agentRun?.waitingReason != null ? (
+                t("agentic.stageRun.agentStartingReason", {
+                  reason: selection.agentRun.waitingReason,
+                })
+              ) : (
+                t("agentic.stageRun.agentStarting")
+              )
+            ) : selection.phase === "Running" ? (
               <>
                 {t("agentic.agentRun.refreshesWhileRunning")}
                 {selection.updatedAt != null && (

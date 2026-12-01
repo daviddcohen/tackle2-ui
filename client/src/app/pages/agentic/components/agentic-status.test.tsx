@@ -111,6 +111,17 @@ describe("statusPresentation", () => {
     ]);
   });
 
+  it("run verification: only a measured pass is green, and nothing else claims one", () => {
+    expect(rows(statusPresentation.runVerification)).toEqual([
+      ["passed", "Passed", "success", "CheckCircle"],
+      ["failed", "Failed", "warning", "ExclamationTriangle"],
+      ["incomplete", "Incomplete", "warning", "ExclamationTriangle"],
+      ["notRun", "Not run", "none", "MinusCircle"],
+      ["notReported", "Not reported", "none", "Unknown"],
+      ["unknown", "Unknown", "none", "Unknown"],
+    ]);
+  });
+
   it("configuration checks and their aggregate", () => {
     expect(rows(statusPresentation.configuration)).toEqual([
       ["passed", "Passed", "success", "CheckCircle"],

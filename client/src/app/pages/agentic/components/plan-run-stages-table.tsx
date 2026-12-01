@@ -10,6 +10,7 @@ import {
   StageRun,
   inStageOrder,
   stageAgentRunsOf,
+  stageApplicationCount,
   stageRunDurationSeconds,
 } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
@@ -139,9 +140,10 @@ export const PlanRunStagesTable: React.FC<PlanRunStagesTableProps> = ({
       </Thead>
       <Tbody>
         {inStageOrder(stageRuns).map((stageRun) => {
+          // Counted over the applications that ran the stage or still can.
           const context = stageContext(
             stageAgentRunsOf(agentRuns.agentRuns, stageRun.stageId),
-            agentRuns.applicationCount ?? 1
+            stageApplicationCount(stageRun, agentRuns.applicationCount ?? 1)
           );
           return (
             <Tr key={stageRun.stageId}>

@@ -11,7 +11,6 @@ import {
 } from "@patternfly/react-core";
 
 import {
-  PlanRun,
   RunStatus,
   StageAgentRun,
   StageRun,
@@ -29,9 +28,10 @@ import { useLogsFocus } from "./use-logs-focus";
 import { StageAgentRunSelection } from "./use-stage-agent-run";
 
 interface AgentRunViewProps {
-  /** The run's status: a run that ended before the stage started never runs it. */
-  planRunStatus: RunStatus;
-  stageStatus: RunStatus;
+  /** The shown application's status for the stage. */
+  status: RunStatus;
+  /** Its run has ended: a stage it has not started never runs. */
+  runEnded: boolean;
   /** The shown agent run; undefined until it is listed. */
   agentRun?: StageAgentRun;
   isLoading: boolean;
@@ -53,16 +53,17 @@ const NotStarted: React.FC<{ message: string }> = ({ message }) => (
 );
 
 /**
- * A view of the stage's agent run (Transcript, Logs, YAML): its "appears
- * when this stage starts" state for a Pending stage ("did not start" once
- * the run has ended), then the view, which owns its own loading, empty and
- * error states. A started stage whose agent run is not listed yet (the
+ * A view of the stage's agent run (Transcript, Logs, YAML): the view once
+ * the agent run is listed (also while it waits for its pod), which owns
+ * its own loading, empty and error states; before that, "appears when this
+ * stage starts" for a Pending stage ("did not start" once the run has
+ * ended). A started stage whose agent run is not listed yet (the
  * controller creates it a moment after the stage starts) waits for it
  * while it can still run, and says the agent never started once it ended.
  */
 const AgentRunView: React.FC<AgentRunViewProps> = ({
-  planRunStatus,
-  stageStatus,
+  status,
+  runEnded,
   agentRun,
   isLoading,
   isUnavailable,
@@ -72,20 +73,18 @@ const AgentRunView: React.FC<AgentRunViewProps> = ({
   children,
 }) => {
   const { t } = useTranslation();
-  if (stageStatus === "Pending") {
+  if (agentRun != null) {
+    return <FullHeightView>{children(agentRun)}</FullHeightView>;
+  }
+  if (status === "Pending") {
     // The run ended before this stage started: it never will.
     return (
       <NotStarted
         message={
-          isTerminalRunPhase(planRunStatus)
-            ? t("agentic.stageRun.agentNeverStarted")
-            : notStartedMessage
+          runEnded ? t("agentic.stageRun.agentNeverStarted") : notStartedMessage
         }
       />
     );
-  }
-  if (agentRun != null) {
-    return <FullHeightView>{children(agentRun)}</FullHeightView>;
   }
   if (isLoading) {
     return <Spinner size="lg" aria-label={t("agentic.stageRun.loadingView")} />;
@@ -105,7 +104,7 @@ const AgentRunView: React.FC<AgentRunViewProps> = ({
       />
     );
   }
-  if (isTerminalRunPhase(stageStatus)) {
+  if (isTerminalRunPhase(status)) {
     return <NotStarted message={t("agentic.stageRun.agentNeverStarted")} />;
   }
   return (
@@ -139,16 +138,15 @@ const NOT_STARTED_KEYS: Record<AgentRunTab, string> = {
  */
 export const StageAgentRunTab: React.FC<{
   tab: AgentRunTab;
-  planRun: PlanRun;
   stageRun: StageRun;
   selection: StageAgentRunSelection;
   logsFocus: ReturnType<typeof useLogsFocus>;
-}> = ({ tab, planRun, stageRun, selection, logsFocus }) => {
+}> = ({ tab, stageRun, selection, logsFocus }) => {
   const { t } = useTranslation();
   return (
     <AgentRunView
-      planRunStatus={planRun.status}
-      stageStatus={stageRun.status}
+      status={selection.phase}
+      runEnded={selection.runEnded}
       agentRun={selection.agentRun}
       isLoading={selection.isLoading}
       isUnavailable={selection.isUnavailable}

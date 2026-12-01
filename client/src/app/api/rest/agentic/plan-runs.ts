@@ -11,6 +11,7 @@ import type {
   ProposedWorkflow,
   ProposedWorkflowRun,
 } from "../../agentic/proposed";
+import { deleteWorkflowRun } from "../agent-runs";
 
 import type { Translate } from "./application-migrations";
 import { hubCall } from "./errors";
@@ -167,4 +168,32 @@ export const approveStageRun = async (
         .join("; "),
     })
   );
+};
+
+/**
+ * Deletes a plan run that has not started: every workflow run of the
+ * batch, while none has a start time (the controller has created no
+ * AgentRun for any; each waits for its plan to be Ready). Refused, worded
+ * with `t`, once one has started, so a run that ran keeps its history.
+ * Each delete is sent whatever the others answer; the first failure is
+ * the answer.
+ */
+export const deletePlanRun = async (
+  runId: EntityId,
+  t: Translate
+): Promise<void> => {
+  const batch = await hubCall(() => readBatch(runId));
+  if (batch.length === 0) throw planRunNotFound(runId);
+  if (batch.some((run) => run.status?.startTime)) {
+    throw new Error(t("agentic.planRun.deleteStarted"));
+  }
+  const results = await Promise.allSettled(
+    batch.map((run) =>
+      hubCall(() => deleteWorkflowRun(run.metadata.name ?? ""))
+    )
+  );
+  const failure = results.find(
+    (result): result is PromiseRejectedResult => result.status === "rejected"
+  );
+  if (failure != null) throw failure.reason;
 };

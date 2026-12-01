@@ -7,6 +7,7 @@ import {
   defaultStageAgentRun,
   stageAgentRunFor,
   stageAgentRunsOf,
+  stageApplicationCount,
   stageAttentionApplications,
   stageFailureApplication,
   testRunAgentRun,
@@ -318,6 +319,30 @@ describe("withStageAgentRuns", () => {
     expect(stage).not.toHaveProperty("completedAt");
   });
 
+  it("ends a stage that only some applications ran when their agent runs end", () => {
+    // Claims ended at an earlier stage: its run never runs this one.
+    const [stage] = withStageAgentRuns(
+      planRun({
+        ...stageRun("verify", "Succeeded"),
+        applicationStatuses: [
+          { applicationId: claims.id, status: "Pending", runEnded: true },
+          { applicationId: inventory.id, status: "Succeeded", runEnded: true },
+        ],
+      }),
+      [
+        timed(
+          agentRun("verify", inventory, "Succeeded"),
+          "2026-11-02T09:31:00Z",
+          "2026-11-02T09:31:09Z"
+        ),
+      ]
+    ).stageRuns;
+    expect(stage).toMatchObject({
+      startedAt: "2026-11-02T09:31:00Z",
+      completedAt: "2026-11-02T09:31:09Z",
+    });
+  });
+
   it("gives no reason to a stage that did not fail", () => {
     const [stage] = withStageAgentRuns(
       planRun(stageRun("migrate", "AwaitingApproval")),
@@ -331,6 +356,29 @@ describe("withStageAgentRuns", () => {
       ]
     ).stageRuns;
     expect(stage).not.toHaveProperty("output");
+  });
+});
+
+describe("stageApplicationCount", () => {
+  it("counts the applications that ran a stage or still can", () => {
+    const parts = (
+      ...entries: [status: RunStatus, runEnded: boolean][]
+    ): Pick<StageRun, "applicationStatuses"> => ({
+      applicationStatuses: entries.map(([status, runEnded], index) => ({
+        applicationId: index + 1,
+        status,
+        runEnded,
+      })),
+    });
+    expect(
+      stageApplicationCount(
+        parts(["Pending", true], ["Succeeded", true], ["Pending", false]),
+        3
+      )
+    ).toBe(2);
+    expect(stageApplicationCount(parts(["Failed", true]), 1)).toBe(1);
+    // A stage that does not tell its applications apart: all of them.
+    expect(stageApplicationCount({}, 3)).toBe(3);
   });
 });
 

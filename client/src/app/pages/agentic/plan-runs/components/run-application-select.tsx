@@ -23,13 +23,12 @@ export interface RunApplicationSelectProps {
   selectedId?: number;
   onSelect: (applicationId: number) => void;
   /**
-   * Each application's agent run status for this stage, by application id.
-   * An application without one (agent runs loading or unavailable) has an
-   * option without a description.
+   * Each application's status for this stage, by application id, and
+   * whether its own run has ended (a Pending status then reads "Not
+   * run"). An application without one (agent runs loading or unavailable)
+   * has an option without a description.
    */
-  statuses?: ReadonlyMap<number, RunStatus>;
-  /** The run has ended: a Pending agent run reads "Not run". */
-  runEnded?: boolean;
+  statuses?: ReadonlyMap<number, { status: RunStatus; runEnded?: boolean }>;
   /** The toggle, for the page to move focus to it. */
   toggleRef?: React.RefObject<HTMLButtonElement | null>;
 }
@@ -46,7 +45,6 @@ export const RunApplicationSelect: React.FC<RunApplicationSelectProps> = ({
   selectedId,
   onSelect,
   statuses,
-  runEnded,
   toggleRef: callerToggleRef,
 }) => {
   const { t } = useTranslation();
@@ -104,7 +102,10 @@ export const RunApplicationSelect: React.FC<RunApplicationSelectProps> = ({
               value={application.id}
               description={
                 status != null
-                  ? t(runStatusPresentation(status, runEnded).labelKey)
+                  ? t(
+                      runStatusPresentation(status.status, status.runEnded)
+                        .labelKey
+                    )
                   : undefined
               }
             >

@@ -11,6 +11,7 @@ import {
   getStageAttention,
   isPreflightReady,
   isTerminalRunPhase,
+  planRunForApplication,
   withApplicationAgentRuns,
 } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
@@ -87,8 +88,9 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
   const migration = migrations[applicationId] ?? UNCONFIGURED_MIGRATION;
 
   // The attention alert and the latest plan run's facts read the run
-  // itself, like the run page. A decision belongs to the run, which can
-  // cover several applications: deciding here decides for all of them.
+  // itself, like the run page. Each application of the run has its own
+  // workflow run: a failure here is this application's own, and a decision
+  // posted here moves only this application's run.
   const {
     planRun,
     isLoading: isLoadingRun,
@@ -152,7 +154,10 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
   const runMigrationPlan = useRunMigrationPlanLauncher({
     applications: [{ id: applicationId, name: application.name }],
     migrations,
-    rerunOf: planRun?.status === "Failed" ? planRun : undefined,
+    rerunOf:
+      (migration.runPhase ?? planRun?.status) === "Failed"
+        ? planRun
+        : undefined,
     linkCrumbs,
   });
   const openRunMigrationPlan =
@@ -226,7 +231,13 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
 
   const status = getMigrationDisplayStatus(migration);
   const failedStage = migrationStages.find((stage) => stage.phase === "Failed");
-  const attention = planRun != null ? getStageAttention(planRun) : undefined;
+  // The run as this application lives it: another application's failure or
+  // decision is not this application's.
+  const ownRun =
+    planRun != null
+      ? planRunForApplication(planRun, applicationId, migration)
+      : undefined;
+  const attention = ownRun != null ? getStageAttention(ownRun) : undefined;
   // The alert shows the failure's summary, so the Stages table leaves it out.
   const alertShowsFailure = attention?.kind === "failed";
   const stages =
@@ -244,12 +255,12 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
 
   // Only an alert with something to say takes a place in the section stack.
   const alert =
-    planRun != null && attention != null ? (
+    ownRun != null && attention != null ? (
       <StageAttentionAlert
         surface="application"
-        planRun={planRun}
+        planRun={ownRun}
         reviewStageTo={(stageRun) =>
-          stageRunTo(planRun.id, stageRun.stageId, applicationId, linkTo)
+          stageRunTo(ownRun.id, stageRun.stageId, applicationId, linkTo)
         }
         onApprove={canDecide ? decide("approve") : undefined}
         onReject={canDecide ? decide("reject") : undefined}
@@ -260,11 +271,16 @@ export const MigrationTab: React.FC<MigrationTabProps> = ({
           document.getElementById(LATEST_PLAN_RUN_HEADING_ID)?.focus()
         }
         onRunMigrationPlan={openRunMigrationPlan}
-        failureDetails={failedStage}
+        // Without a reason of its stage, the alert gives its run's own.
+        failureDetails={
+          failedStage?.summary || failedStage?.evidence?.length
+            ? failedStage
+            : undefined
+        }
         restartBlockedReason={
           !isPreflightReady(migration) ? migration.preflightReason : undefined
         }
-        planRunTo={linkTo(planRunPath(planRun.id))}
+        planRunTo={linkTo(planRunPath(ownRun.id))}
       />
     ) : migration.planRun != null &&
       runError != null &&

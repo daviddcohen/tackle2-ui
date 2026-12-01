@@ -179,6 +179,52 @@ describe("PlanRunsTable", () => {
     expect(cells(bodyRows()[0])[2]).toBe("RunningStage 2 of 3: Migrate");
   });
 
+  it("names the stage that is starting", () => {
+    renderTable({
+      runs: [
+        run({
+          id: "2",
+          status: "Running",
+          completedAt: undefined,
+          stageRuns: [
+            { ...stage(1, "Prepare proposal", "Pending"), starting: true },
+            stage(2, "Migrate", "Pending"),
+          ],
+        }),
+      ],
+    });
+    expect(cells(bodyRows()[0])[2]).toBe(
+      "RunningStage 1 of 2: Prepare proposal"
+    );
+  });
+
+  it("says why a run waits to start or is held, before its stage", () => {
+    renderTable({
+      runs: [
+        run({
+          id: "2",
+          status: "Running",
+          completedAt: undefined,
+          heldReason: 'AgentWorkflow "java-ee" is not Ready',
+          stageRuns: [stage(1, "Prepare proposal", "Running")],
+        }),
+        run({
+          id: "1",
+          status: "Pending",
+          startedAt: "",
+          completedAt: undefined,
+          waitingReason: 'Waiting for sandbox pod "run-1" to run',
+          stageRuns: [stage(1, "Prepare proposal", "Pending")],
+        }),
+      ],
+    });
+    // A run not started yet lists first.
+    expect(bodyRows().map((row) => cells(row)[2])).toEqual([
+      'PendingWaiting to start: Waiting for sandbox pod "run-1" to run',
+      'RunningOn hold: AgentWorkflow "java-ee" is not Ready',
+    ]);
+  });
+
   it("adds no stage line to a failed run", () => {
     renderTable({
       runs: [

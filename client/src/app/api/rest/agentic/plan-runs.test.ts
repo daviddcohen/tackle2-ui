@@ -8,7 +8,12 @@ import { withCapabilities } from "@app/test-config/capabilities";
 import { hubReply, serveHub, writesOf } from "./__fixtures__/hub-server";
 import { getPlanRunAgentRuns } from "./agent-run-observability";
 import type { Translate } from "./application-migrations";
-import { approveStageRun, getPlanRunById, getPlanRuns } from "./plan-runs";
+import {
+  approveStageRun,
+  deletePlanRun,
+  getPlanRunById,
+  getPlanRuns,
+} from "./plan-runs";
 
 const HUB = "/hub/agentic";
 
@@ -160,6 +165,33 @@ describe("Plan runs on the Hub", () => {
     withCapabilities({ stageApproval: false });
     serveHub(routes);
     expect((await getPlanRunById("r")).status).toBe("Running");
+  });
+
+  it("deletes every workflow run of a plan run that has not started", async () => {
+    const requests = serveHub(routes);
+    await expect(deletePlanRun("r", t)).resolves.toBeUndefined();
+    expect(writesOf(requests)).toEqual([
+      `DELETE ${HUB}/workflowruns/r-1`,
+      `DELETE ${HUB}/workflowruns/r-2`,
+    ]);
+  });
+
+  it("deletes no plan run once one of its runs has started", async () => {
+    const [first, second] = runs;
+    const requests = serveHub({
+      ...routes,
+      [`GET ${HUB}/workflowruns`]: [
+        first,
+        {
+          ...second,
+          status: { ...second.status, startTime: "2026-11-02T09:01:00Z" },
+        },
+      ],
+    });
+    await expect(deletePlanRun("r", t)).rejects.toThrow(
+      "agentic.planRun.deleteStarted"
+    );
+    expect(writesOf(requests)).toEqual([]);
   });
 
   it("approves the stage on each workflow run of the batch that awaits it", async () => {
