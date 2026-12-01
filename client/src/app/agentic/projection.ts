@@ -412,8 +412,8 @@ export function stageRunDurationSeconds(
  * Seconds a plan run has taken: from start to completion, or to
  * now while it is running. A run awaiting approval stops where its awaiting
  * stage stopped, so the wait for a decision does not count. Undefined while
- * Pending (a pending run's `startedAt` is not a start; see
- * `docs/agentic-handoff.md` section 8), for a finished run without a completion time and
+ * Pending (a pending run's `startedAt` falls back to its creation time, so
+ * it is not a start), for a finished run without a completion time and
  * for an awaiting run whose stage does not say since when it waits. `PlanRun` carries no
  * duration field; this is the one place it is derived.
  */

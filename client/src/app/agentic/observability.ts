@@ -15,8 +15,12 @@
  * incrementally by byte offset, like the endpoint of the `agentic-observability`
  * Hub branch (not in upstream Konveyor) that `konveyor/agentic-controller`
  * issue 341 proposes upstream.
- * `docs/agentic-handoff.md` section 8 maps every field to its source, and
- * section 3 says which backend piece each one waits on.
+ * The adapters (`adapters/agent-runs.ts`, `adapters/transcript.ts`) and
+ * `api/rest/agentic/agent-run-observability.ts` map each field from its
+ * source. Logs and the transcript come from
+ * proposed routes, called only while their capability is on
+ * (`agentRunLogs`, `agentRunTranscript` in `capabilities.ts`, which name
+ * the backend piece each waits on).
  */
 import { isTerminalRunPhase } from "./projection";
 import {

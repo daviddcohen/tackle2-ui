@@ -768,9 +768,10 @@ export type ApplicationPreflightStatus = "ready" | "blocked" | "reviewRequired";
 /**
  * The status of a run, a stage run or an agent run: the controller phase, or
  * `AwaitingApproval` while a stage waits for a decision. The controller has
- * no such phase (a pending approval is an ACP permission request on the
- * running stage, see `docs/agentic-handoff.md` section 6A), so it is a domain status
- * the adapters derive; read it through `isAwaitingDecision`.
+ * no such phase (on today's backend a pending approval is an ACP permission
+ * request on the running stage; see `stageApproval` and `liveApprovals` in
+ * `capabilities.ts`), so it is a domain status the adapters derive; read it
+ * through `isAwaitingDecision`.
  */
 export type RunStatus = AgentRunPhase | "AwaitingApproval";
 

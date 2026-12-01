@@ -8,18 +8,6 @@ tackle2-ui is the web-based user interface for [Konveyor](https://konveyor.io), 
 
 Key capabilities include application inventory management, assessment questionnaires, static code analysis, migration wave planning, dependency tracking, and issue/insight visualization.
 
-## Agentic migration UI (this fork)
-
-This fork adds the agentic migration UI on top of tackle2-ui. It runs against a real Hub, and has an optional mock mode for development without one:
-
-```sh
-MOCK=stub AUTH_REQUIRED=false npm run start:dev
-```
-
-Choose the mock data set by opening any page with `?mockWorld=<scenario>` (for example `configured`, `running`, `actionRequired`, `failed`, `completed`, or `loading` and `apiError`) and, for runs, `&mockStage=<n>`; the mock keeps the choice for the browser tab and removes the parameters from the URL. Choose the role (No Auth, Admin, Architect, Migrator, Project Manager) in the masquerade panel in the masthead. The agentic UI is gated by `AGENTIC_ENABLED`, which the dev server turns on when `MOCK` stubs the agentic endpoints; it is off otherwise, and always off by default in a production image.
-
-Against a real Hub, run with `MOCK` unset and `AGENTIC_ENABLED=true`; [docs/agentic-handoff.md](docs/agentic-handoff.md) says what works there and what waits on the backend. The Playwright specs run with `npm run test:e2e:mock`.
-
 # Build and Test Status
 
 | branch       | last merge CI                                                                                                                                                                                                                                      | last merge image build                                                                                                                                                                                                                                                         | nightly CI                                                                                                                                                                                                                                   |
@@ -78,6 +66,17 @@ http://localhost:9000
 The agentic migration UI is off unless `MOCK` stubs the agentic endpoints (for example
 `MOCK=stub AUTH_REQUIRED=false npm run start:dev`) or `AGENTIC_ENABLED=true` is set (see
 [Understanding the local development environment](#understanding-the-local-development-environment)).
+Against a real Hub, run with `MOCK` unset and `AGENTIC_ENABLED=true`.
+
+### Run the agentic migration UI with mock data
+
+The dev server has an optional mock mode for working on the agentic migration UI without a Hub:
+
+```sh
+MOCK=stub AUTH_REQUIRED=false npm run start:dev
+```
+
+Choose the mock data set by opening any page with `?mockWorld=<scenario>` (for example `configured`, `running`, `actionRequired`, `failed`, `completed`, or `loading` and `apiError`) and, for runs, `&mockStage=<n>`; the mock keeps the choice for the browser tab and removes the parameters from the URL. Choose the role (No Auth, Admin, Architect, Migrator, Project Manager) in the masquerade panel in the masthead. The mock is not part of a production build. The Playwright specs of the agentic UI run against it with `npm run test:e2e:mock` (see [docs/tests.md](docs/tests.md)).
 
 ## Konveyor environment setup
 
@@ -132,11 +131,10 @@ The React and Patternfly based UI is composed of web pages served by an http ser
     Providers, once `capabilities.providers` is on), and the agentic parts of the inventory,
     application detail and archetypes. Those pages call the Hub's agentic routes
     (`/hub/agentic/*`); a feature the Hub does not serve yet stays hidden until its capability
-    is switched on (`client/src/app/agentic/capabilities.ts`).
-    [docs/agentic-handoff.md](docs/agentic-handoff.md) says what works on today's Hub and what
-    waits on the backend.
-  - `AGENTIC_STEER_ENABLED` &rarr; upstream's switch for steering a live run from its chat panel.
-    This branch has no chat panel, so the flag is reserved and has no effect.
+    is switched on (`client/src/app/agentic/capabilities.ts`, where each capability names the
+    backend piece it waits on).
+  - `AGENTIC_STEER_ENABLED` &rarr; reserved, with no effect. It switched steering a live run from
+    the chat panel of the dev-preview agentic console, which the agentic migration UI does not have.
 
   An explicit value always wins. Otherwise `AGENTIC_ENABLED` is `true` only on the dev server
   when `MOCK` stubs the agentic endpoints (`client/config/rspack.dev.mts`), and

@@ -45,10 +45,6 @@ tackle2-ui/
 
 For data flow (API layer, query hooks, table controls), see [ARCHITECTURE.md](ARCHITECTURE.md#data-flow). For component conventions (selects, filters, access control), see [docs/development.md](docs/development.md#component-conventions). For testing patterns and priorities, see [docs/tests.md](docs/tests.md). Environment variable types are defined in `common/src/env-types.ts`; for dev setup, see [README.md](README.md).
 
-## Product context
-
-This branch adds the agentic migration UI: a configuration plane (agents, skills, models, plans) and an execution plane (plan runs). It replaces upstream's dev-preview agentic console from tackle2-ui PR #3546 and runs against a real Hub's agentic routes when `AGENTIC_ENABLED=true`. Features the Hub does not serve yet stay off (`client/src/app/agentic/capabilities.ts`). An optional mock mode for development without a Hub serves the agentic API with MSW (`MOCK=stub`, development builds only). The backend is [konveyor/agentic-controller](https://github.com/konveyor/agentic-controller); what works on today's Hub and what waits on the backend is in [docs/agentic-handoff.md](docs/agentic-handoff.md).
-
 ## Review Guidelines
 
 When reviewing or generating code changes, verify:
