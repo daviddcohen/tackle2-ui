@@ -205,30 +205,17 @@ export const runDialogTable = (runDialog: Locator) =>
   runDialog.getByRole("grid", { name: "Applications", exact: true });
 
 /**
- * A row of that table, by application name (the name cell can also hold a
- * "Shared repository" label).
- */
-export const runDialogRow = (runDialog: Locator, application: string) =>
-  runDialogTable(runDialog)
-    .getByRole("row")
-    .filter({
-      has: runDialog.page().getByRole("gridcell", {
-        name: new RegExp(`^${escapeRegExp(application)}( Shared repository)?$`),
-      }),
-    });
-
-/**
  * The menu in an application's row that chooses its migration plan. Its
- * text is the plan, or "Choose a plan".
+ * text is the plan, or "Assign a plan".
  */
 export const rowPlanMenu = (runDialog: Locator, application: string) =>
-  runDialogRow(runDialog, application).getByRole("button", {
+  runDialog.getByRole("button", {
     name: new RegExp(`^Migration plan for ${escapeRegExp(application)}: `),
   });
 
-/** "Choose migration plan": the menu above the table, for the ticked rows. */
+/** "Assign migration plan": the menu above the table, for the ticked rows. */
 export const tickedPlanMenu = (runDialog: Locator) =>
-  runDialog.getByRole("button", { name: "Choose migration plan", exact: true });
+  runDialog.getByRole("button", { name: "Assign migration plan", exact: true });
 
 /** A plan in an open plan menu, which may say more under its name. */
 const planOption = (page: Page, plan: string) =>

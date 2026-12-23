@@ -5,6 +5,7 @@ import {
   ActionListGroup,
   ActionListItem,
   Button,
+  ButtonVariant,
   HelperText,
   HelperTextItem,
   WizardFooterWrapper,
@@ -12,6 +13,8 @@ import {
 } from "@patternfly/react-core";
 import accessibility from "@patternfly/react-styles/css/utilities/Accessibility/accessibility";
 import flex from "@patternfly/react-styles/css/utilities/Flex/flex";
+
+import { ConfirmDialog } from "@app/components/ConfirmDialog";
 
 import { APPLICATIONS_STEP_ID, NEXT_WAITS_ID } from "./run-dialog-elements";
 
@@ -80,9 +83,10 @@ export const NextStepFooter: React.FC<
     describedBy?: string;
     /** What Next waits on. */
     waitsText?: string;
-    statusText?: string;
+    /** In place of going to the next step. */
+    onNext?: () => void;
   }
-> = ({ canContinue, describedBy, waitsText, statusText, ...footer }) => {
+> = ({ canContinue, describedBy, waitsText, onNext, ...footer }) => {
   const { t } = useTranslation();
   const { goToNextStep } = useWizardContext();
   return (
@@ -91,7 +95,7 @@ export const NextStepFooter: React.FC<
       action={
         <Button
           variant="primary"
-          onClick={goToNextStep}
+          onClick={onNext ?? goToNextStep}
           isAriaDisabled={!canContinue || footer.isStarting}
           aria-describedby={describedBy}
         >
@@ -101,13 +105,58 @@ export const NextStepFooter: React.FC<
     >
       {/* Always there, so a change in the line is announced. */}
       <HelperText isLiveRegion>
-        {waitsText != null ? (
+        {waitsText != null && (
           <HelperTextItem id={NEXT_WAITS_ID}>{waitsText}</HelperTextItem>
-        ) : statusText != null ? (
-          <HelperTextItem>{statusText}</HelperTextItem>
-        ) : null}
+        )}
       </HelperText>
     </StepFooter>
+  );
+};
+
+/** Step 1's footer. With applications left without a plan, Next asks first. */
+export const ApplicationsStepFooter: React.FC<
+  React.ComponentProps<typeof NextStepFooter> & {
+    withoutPlanCount: number;
+    runCount: number;
+    onGoBack: () => void;
+  }
+> = ({ withoutPlanCount, runCount, onGoBack, ...footer }) => {
+  const { t } = useTranslation();
+  const { goToNextStep } = useWizardContext();
+  const [isAsking, setAsking] = React.useState(false);
+  const title = t("agentic.runWizard.withoutPlanTitle", {
+    count: withoutPlanCount,
+  });
+  const goBack = () => {
+    setAsking(false);
+    onGoBack();
+  };
+  return (
+    <>
+      <NextStepFooter
+        {...footer}
+        hasBack={false}
+        onNext={withoutPlanCount > 0 ? () => setAsking(true) : undefined}
+      />
+      <ConfirmDialog
+        isOpen={isAsking}
+        aria-label={title}
+        title={title}
+        titleIconVariant="warning"
+        message={t("agentic.runWizard.withoutPlanBody")}
+        confirmBtnLabel={t("agentic.runWizard.continueWith", {
+          count: runCount,
+        })}
+        confirmBtnVariant={ButtonVariant.primary}
+        cancelBtnLabel={t("agentic.runWizard.goBack")}
+        onConfirm={() => {
+          setAsking(false);
+          goToNextStep();
+        }}
+        onCancel={goBack}
+        onClose={goBack}
+      />
+    </>
   );
 };
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { PopperOptions, Toolbar, ToolbarContent } from "@patternfly/react-core";
+import { Toolbar, ToolbarContent } from "@patternfly/react-core";
 
 import {
   FilterCategory,
@@ -18,11 +18,9 @@ const KINDS = [
 const FilteredPage = ({
   initialValues = {},
   kinds = KINDS,
-  popperProps,
 }: {
   initialValues?: IFilterValues<string>;
   kinds?: typeof KINDS;
-  popperProps?: PopperOptions;
 }) => {
   const [filterValues, setFilterValues] = useState(initialValues);
   const categories: FilterCategory<unknown, string>[] = [
@@ -46,7 +44,6 @@ const FilteredPage = ({
           filterCategories={categories}
           filterValues={filterValues}
           setFilterValues={setFilterValues}
-          popperProps={popperProps}
         />
       </ToolbarContent>
     </Toolbar>
@@ -77,28 +74,5 @@ describe("FilterToolbar", () => {
     expect(chips()).toBeNull();
     rerender(<FilteredPage initialValues={initialValues} />);
     expect(chips()).toHaveTextContent("Alpha");
-  });
-
-  it("opens every menu where appendTo says", async () => {
-    render(
-      <>
-        <div data-testid="host" />
-        <FilteredPage
-          popperProps={{ appendTo: () => screen.getByTestId("host") }}
-        />
-      </>
-    );
-    const host = screen.getByTestId("host");
-    await userEvent.click(screen.getByRole("combobox"));
-    expect(host).toContainElement(await screen.findByRole("menu"));
-    await userEvent.keyboard("{Escape}");
-
-    await userEvent.click(screen.getAllByRole("button", { name: "Kind" })[0]);
-    const status = await screen.findByRole("menuitem", { name: "Status" });
-    expect(host).toContainElement(status);
-    await userEvent.click(status);
-
-    await click("Select");
-    expect(host).toContainElement(await screen.findByRole("listbox"));
   });
 });

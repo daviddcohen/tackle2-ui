@@ -8,12 +8,12 @@ import { runAgainOptions } from "./run-migration-plan-dialog";
 import {
   DialogPage,
   dialog,
-  filterBy,
   openDialog,
   ownViews,
   planRef,
   rowNames,
   serve,
+  toggleFilter,
   waitForRows,
 } from "./run-migration-plan-modal.helpers";
 
@@ -45,9 +45,8 @@ describe("useRunMigrationPlanDialog", () => {
     );
     openDialog();
     await waitForRows();
-    await filterBy("Name");
-    await userEvent.keyboard("Claims{Enter}");
-    await waitFor(() => expect(rowNames()).toHaveLength(2));
+    await toggleFilter("Archetype", "Java EE");
+    expect(rowNames()).toHaveLength(3);
     await userEvent.click(
       within(dialog()).getByRole("button", { name: "Cancel" })
     );

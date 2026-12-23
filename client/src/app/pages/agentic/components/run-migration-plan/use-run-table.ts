@@ -1,26 +1,29 @@
+import * as React from "react";
 import { uniqBy } from "lodash-es";
 import { useTranslation } from "react-i18next";
 
-import { FilterCategory, FilterType } from "@app/components/FilterToolbar";
+import {
+  FilterType,
+  IMultiselectFilterCategory,
+} from "@app/components/FilterToolbar";
 import { useLocalTableControls } from "@app/hooks/table-controls";
 import { universalComparator } from "@app/utils/utils";
 
-import { runRowPresentation } from "./run-row-status";
-import { RUN_ROW_STATUSES, RunRow, runRowStatuses } from "./run-rows";
+import { RunRow, runRowPlace } from "./run-rows";
 
-type RunColumn = "name" | "archetypes" | "migrationPlan" | "status";
+/** "place" is no column: in that order, no header shows as sorted. */
+type RunColumn = "name" | "archetypes" | "migrationPlan" | "place";
 
 /** The rows with a plan first, then those without, then those blocked. */
 const planSortValue = ({ status, plan }: RunRow) =>
   status === "blocked" ? "2" : plan != null ? `0 ${plan.name}` : "1";
 
-const INITIAL_SORT = { columnKey: "status", direction: "asc" } as const;
+const INITIAL_SORT = { columnKey: "place", direction: "asc" } as const;
 
 /** The table controls of the Run migration plan wizard's applications. */
 export const useRunTable = ({
   rows,
-  isPlanPerRow,
-  sortRankOf,
+  isShown,
   showsCheckboxes,
   showsArchetypes,
   showsMigrationPlan,
@@ -28,9 +31,7 @@ export const useRunTable = ({
   opensOnPlanRows,
 }: {
   rows: RunRow[];
-  isPlanPerRow: boolean;
-  /** A row's place in the order the table opens in. */
-  sortRankOf: (row: RunRow) => number;
+  isShown: boolean;
   showsCheckboxes: boolean;
   showsArchetypes: boolean;
   showsMigrationPlan: boolean;
@@ -46,7 +47,6 @@ export const useRunTable = ({
     ...(showsMigrationPlan
       ? { migrationPlan: t("agentic.entity.migrationPlan") }
       : {}),
-    status: t("terms.status"),
     // Only the columns shown: the table counts its columns from these.
   } as Record<RunColumn, string>;
 
@@ -56,50 +56,19 @@ export const useRunTable = ({
   )
     .sort((a, b) => universalComparator(a.name, b.name))
     .map(({ id, name }) => ({ value: String(id), label: name }));
-  // Only the statuses some row has.
-  const presentStatuses = new Set(rows.flatMap(runRowStatuses));
-  const statusOptions = RUN_ROW_STATUSES.filter((value) =>
-    presentStatuses.has(value)
-  ).map((value) => ({
-    value,
-    label: t(runRowPresentation(value, isPlanPerRow).labelKey),
-  }));
 
-  const filterByText = (what: string) =>
-    `${t("actions.filterBy", { what: what.toLowerCase() })}...`;
-  // One width, with or without values chosen, keeps the toolbar's pagination
-  // on its first line at 1440.
   const multiselect = {
     type: FilterType.multiselect,
     logicOperator: "OR",
-    widths: { default: "13rem" },
   } as const;
-  const filterCategories: FilterCategory<RunRow, string>[] = [
-    {
-      ...multiselect,
-      categoryKey: "archetype",
-      title: t("terms.archetype"),
-      placeholderText: filterByText(t("terms.archetype")),
-      selectOptions: archetypeOptions,
-      matcher: (value: string, row: RunRow) =>
-        row.archetypes.some(({ id }) => String(id) === value),
-    },
-    {
-      ...multiselect,
-      categoryKey: "status",
-      title: t("terms.status"),
-      placeholderText: filterByText(t("terms.status")),
-      selectOptions: statusOptions,
-      matcher: (value: string, row: RunRow) =>
-        runRowStatuses(row).some((status) => status === value),
-    },
+  /** The toolbar has a checkbox select for each. */
+  const filterCategories: IMultiselectFilterCategory<RunRow, string>[] = [
     ...(hasPlanFilter
       ? [
           {
             ...multiselect,
             categoryKey: "targetProfile",
             title: t("agentic.runWizard.targetProfile"),
-            placeholderText: filterByText(t("agentic.runWizard.targetProfile")),
             selectOptions: [
               { value: "uses", label: t("agentic.runWizard.usesThisPlan") },
               { value: "none", label: t("terms.none") },
@@ -110,15 +79,23 @@ export const useRunTable = ({
           },
         ]
       : []),
-    {
-      categoryKey: "name",
-      title: t("terms.name"),
-      type: FilterType.search,
-      placeholderText: filterByText(t("terms.name")),
-      getItemValue: (row) => row.name,
-    },
+    ...(archetypeOptions.length > 0
+      ? [
+          {
+            ...multiselect,
+            categoryKey: "archetype",
+            title: t("terms.archetype"),
+            selectOptions: archetypeOptions,
+            matcher: (value: string, row: RunRow) =>
+              row.archetypes.some(({ id }) => String(id) === value),
+          },
+        ]
+      : []),
   ];
 
+  // Each row's place when the table was last put in order, so that a row stays
+  // where it is while the user chooses its plan or types the branch.
+  const [places, setPlaces] = React.useState<ReadonlyMap<number, number>>();
   const tableControls = useLocalTableControls({
     tableName: "run-migration-plan-applications",
     variant: "compact",
@@ -132,26 +109,48 @@ export const useRunTable = ({
     isSelectionEnabled: showsCheckboxes,
     initialItemsPerPage: 10,
     // Then by name: rows come in name order and the sort keeps it.
-    sortableColumns: ["name", "migrationPlan", "status"],
+    sortableColumns: ["name", "migrationPlan"],
     initialSort: INITIAL_SORT,
     getSortValues: (row) => ({
       name: row.name,
       migrationPlan: planSortValue(row),
-      status: sortRankOf(row),
+      place: places?.get(row.id) ?? runRowPlace(row),
     }),
     ...(opensOnPlanRows
       ? { initialFilterValues: { targetProfile: ["uses"] } }
       : {}),
     filterCategories,
   });
-  const isFiltered = Object.values(tableControls.filterState.filterValues).some(
+  const { filterState, sortState, paginationState } = tableControls;
+  if (isShown && places == null) {
+    setPlaces(new Map(rows.map((row) => [row.id, runRowPlace(row)])));
+  }
+  const isFiltered = Object.values(filterState.filterValues).some(
     (values) => values != null && values.length > 0
   );
+  /**
+   * Puts the table in order again, by the plans the rows have now. Going to
+   * another page must not: rows without a plan would move up to a page the user
+   * has left.
+   */
+  const putInOrder = () => setPlaces(undefined);
+  /** Filters the rows, from the first page. */
+  const setFilterValues: typeof filterState.setFilterValues = (values) => {
+    filterState.setFilterValues(values);
+    paginationState.setPageNumber(1);
+    putInOrder();
+  };
   /** Every row, in the order the table opens in, from the first page. */
   const showFromTop = () => {
-    tableControls.filterState.setFilterValues({});
-    tableControls.sortState.setActiveSort(INITIAL_SORT);
-    tableControls.paginationState.setPageNumber(1);
+    setFilterValues({});
+    sortState.setActiveSort(INITIAL_SORT);
   };
-  return { tableControls, isFiltered, showFromTop };
+  return {
+    tableControls,
+    filterCategories,
+    setFilterValues,
+    isFiltered,
+    putInOrder,
+    showFromTop,
+  };
 };

@@ -20,7 +20,6 @@ import {
   expandPlan,
   expectNextDisabled,
   expectRunEnabled,
-  filterBy,
   includeBox,
   inventory,
   ledger,
@@ -43,6 +42,7 @@ import {
   targetProfileField,
   toReview,
   toSkills,
+  toggleFilter,
   waitForRows,
 } from "./run-migration-plan-modal.helpers";
 
@@ -143,8 +143,7 @@ describe("RunMigrationPlanModal, the start", () => {
     await waitForRows();
     await choosePlan("Claims Adjuster", liftPlan.name);
     // What did not start shows whatever the filters were.
-    await filterBy("Name");
-    await userEvent.keyboard("Billing{Enter}");
+    await toggleFilter("Archetype", "COBOL");
     await toSkills();
     await expandPlan(liftPlan.name);
     await userEvent.click(targetProfileField());
@@ -253,6 +252,23 @@ describe("RunMigrationPlanModal, the start", () => {
     expect(rowNames()).toEqual(["Billing", "Claims Adjuster"]);
   });
 
+  it("lists the refused applications first when nothing started", async () => {
+    serve({ migrations: ownViews, start: quota });
+    renderDialog(inventory);
+    await waitForRows();
+    await choosePlan("Ledger", springPlan.name);
+    await startRuns();
+    await within(dialog()).findByText("2 applications were not started");
+    expect(rowNames()).toEqual([
+      "Billing",
+      "Ledger",
+      "Claims Adjuster",
+      "Claims Intake",
+      "Orders",
+      "Archive",
+    ]);
+  });
+
   it("still lists an application that is left out of the retry", async () => {
     let refused = [1, 4, 6];
     serve({
@@ -319,7 +335,7 @@ describe("RunMigrationPlanModal, the start", () => {
 
     // The refusal was of the plan before; the other plan leaves nothing out.
     await choosePlan("Claims Intake", liftPlan.name);
-    expect(statusOf("Claims Intake")).toBe("Ready to start");
+    expect(statusOf("Claims Intake")).toBeUndefined();
     await startRuns();
     await within(dialog()).findByText("1 application was not started");
     isRefused = false;

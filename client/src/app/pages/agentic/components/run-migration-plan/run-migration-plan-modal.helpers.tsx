@@ -87,23 +87,36 @@ export const claimsIntake: Ref = { id: 3, name: "Claims Intake" };
 export const claimsAdjuster: Ref = { id: 4, name: "Claims Adjuster" };
 export const ledger: Ref = { id: 6, name: "Ledger" };
 
+const javaEe = { id: 1, name: "Java EE" };
+const legacyJava = { id: 3, name: "Legacy Java" };
+
 /**
  * The inventory: one blocked application, one with a run in progress, two
  * on one repository (two spellings of its URL) and two alone.
  */
 export const inventory = [
-  { ...billing, repository: git("https://git.example.com/billing") },
+  {
+    ...billing,
+    repository: git("https://git.example.com/billing"),
+    archetypes: [javaEe],
+  },
   { id: 2, name: "Archive" },
   {
     ...claimsIntake,
     repository: git("https://git.example.com/claims-platform.git"),
+    archetypes: [javaEe],
   },
   {
     ...claimsAdjuster,
     repository: git("https://Git.Example.com/Claims-Platform/"),
+    archetypes: [javaEe, legacyJava],
   },
   { id: 5, name: "Orders", repository: git("https://git.example.com/orders") },
-  { ...ledger, repository: git("https://git.example.com/ledger") },
+  {
+    ...ledger,
+    repository: git("https://git.example.com/ledger"),
+    archetypes: [{ id: 5, name: "COBOL" }],
+  },
 ].map((application) => ({ ...application, identities: linked }));
 
 /** A run of Orders that has not ended, on its own branch. */
@@ -143,7 +156,6 @@ export const planSkills: SkillsByStage = {
   everyStage: [],
 };
 
-const javaEe = { id: 1, name: "Java EE" };
 export const quarkus: ApplicationMigrationPath = {
   archetype: javaEe,
   targetProfile: { id: 11, name: "Quarkus 3.x" },
@@ -155,7 +167,7 @@ const openJdk: ApplicationMigrationPath = {
   plan: liftRef,
 };
 const java8: ApplicationMigrationPath = {
-  archetype: { id: 3, name: "Legacy Java" },
+  archetype: legacyJava,
   targetProfile: { id: 32, name: "Java 8" },
   plan: liftRef,
 };
@@ -287,20 +299,22 @@ export const expectNextDisabled = () =>
   expect(nextButton()).toHaveAttribute("aria-disabled", "true");
 export const expectRunEnabled = () =>
   expect(runButton()).not.toHaveAttribute("aria-disabled");
-/** What step 1 says beside Next: what it waits on, or how many will run. */
+/** What step 1 says beside Next: what it waits on. */
 export const footerLines = () =>
   [
     ...dialog().querySelectorAll(
       ".pf-v6-c-wizard__footer .pf-v6-c-helper-text__item"
     ),
   ].map((item) => item.textContent ?? "");
-const statusCell = (name: string) =>
-  rowNamed(name).querySelector('td[data-label="Status"]') as HTMLElement;
-/** What a row's Status says, its reason left in its popover. */
-export const statusOf = (name: string) => statusCell(name).textContent ?? "";
-/** A row's reason: its status opens it in a popover. */
+/** The label beside a row's name that says its status, if it has one. */
+const statusLabel = (name: string) =>
+  [...rowNamed(name).querySelectorAll<HTMLElement>(".pf-v6-c-label")].find(
+    ({ textContent }) => textContent !== "Shared repository"
+  );
+export const statusOf = (name: string) => statusLabel(name)?.textContent;
+/** A row's reason: the label of its status opens it in a popover. */
 export const reasonOf = async (name: string) => {
-  const trigger = within(statusCell(name)).getByRole("button");
+  const trigger = within(statusLabel(name)!).getByRole("button");
   await userEvent.click(trigger);
   const popover = await screen.findByRole("dialog", {
     name: `Status of ${name}`,
@@ -339,8 +353,8 @@ export const expandPlan = async (planName: string) => {
   }
 };
 export const rowNames = () =>
-  [...table().querySelectorAll('td[data-label="Application"]')].map((cell) =>
-    (cell.textContent ?? "").replace("Shared repository", "").trim()
+  [...table().querySelectorAll('td[data-label="Application"] > div')].map(
+    ({ firstChild }) => firstChild?.textContent
   );
 
 export const waitForRows = () =>
@@ -356,10 +370,20 @@ export const selectAll = async (item: string) => {
   await userEvent.click(screen.getByRole("menuitem", { name: item }));
 };
 
-/** Next, once it is available: step 2, "Skills". */
+/** What Next asks while applications have no plan. */
+export const planQuestion = () =>
+  screen.queryByRole("dialog", { name: /no migration plan$/ });
+
+/** Next, once it is available, and past its question: step 2, "Skills". */
 export const toSkills = async () => {
   await waitFor(expectNextEnabled);
   await userEvent.click(nextButton());
+  const question = planQuestion();
+  if (question != null) {
+    await userEvent.click(
+      within(question).getByRole("button", { name: /^Continue with/ })
+    );
+  }
   await within(dialog()).findByRole("button", { name: "Back" });
 };
 
@@ -382,18 +406,14 @@ export const startRuns = async () => {
   await runFromSkills();
 };
 
-/** Shows the filter of `category` and puts the focus in it. */
-export const filterBy = async (category: "Name" | "Status") => {
-  // The filter category toggle comes before the archetype filter's own.
-  await userEvent.click(
-    within(dialog()).getAllByRole("button", { name: "Archetype" })[0]
-  );
-  await userEvent.click(screen.getByRole("menuitem", { name: category }));
-  await userEvent.click(
-    within(dialog()).getByPlaceholderText(
-      `Filter by ${category.toLowerCase()}...`
-    )
-  );
+/** Ticks or clears `option` in a filter of the table, and closes its menu. */
+export const toggleFilter = async (filter: string, option: string) => {
+  const toggle = within(dialog()).getByRole("button", {
+    name: new RegExp(`^${filter}`),
+  });
+  await userEvent.click(toggle);
+  await userEvent.click(await screen.findByRole("checkbox", { name: option }));
+  await userEvent.click(toggle);
 };
 
 /** The box of the skill every stage gets, of `planName` where several show. */

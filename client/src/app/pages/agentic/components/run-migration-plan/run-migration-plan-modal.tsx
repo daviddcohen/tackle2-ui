@@ -14,6 +14,7 @@ import {
   WizardHeader,
   WizardStep,
 } from "@patternfly/react-core";
+import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
 import { EntityRef } from "@app/agentic";
 import { capabilities } from "@app/agentic/capabilities";
@@ -35,7 +36,11 @@ import {
 import { RunReviewStep } from "./run-review-step";
 import { RunAgainRun } from "./run-row-plans";
 import { RunSkillsStep } from "./run-skills-step";
-import { NextStepFooter, RunStepFooter } from "./run-step-footers";
+import {
+  ApplicationsStepFooter,
+  NextStepFooter,
+  RunStepFooter,
+} from "./run-step-footers";
 import { useRunCandidates } from "./use-run-candidates";
 import { useRunMigrationPlan } from "./use-run-migration-plan";
 import { OnStartRuns } from "./use-start-migrations";
@@ -105,8 +110,8 @@ export const RunMigrationPlanModal: React.FC<{
     hasOwnPlans,
     isShown,
     isLocked,
-    rows,
     runningRows,
+    withoutPlanCount,
     rerunPlanNames,
     blockerText,
   } = state;
@@ -116,7 +121,7 @@ export const RunMigrationPlanModal: React.FC<{
     !isShown || !state.isNoneRunning || blockerText != null
       ? undefined
       : hasOwnPlans
-        ? t("agentic.runWizard.choosePlanToRun")
+        ? t("agentic.runWizard.assignPlanToRun")
         : t("agentic.runWizard.selectApplications");
   // What the later steps wait for: a plan can stop being runnable meanwhile.
   const laterWaitsText = blockerText ?? waitsText;
@@ -144,21 +149,14 @@ export const RunMigrationPlanModal: React.FC<{
       {...layerEscape}
       isOpen
       variant="large"
-      // At PatternFly's large (70rem) a row wraps, and ten rows no longer
-      // fit the screen.
-      width="85rem"
-      position="top"
-      // PatternFly's xl spacer from 75rem would take the room ten rows need
-      // at 1440x900.
-      positionOffset="var(--pf-t--global--spacer--sm)"
       focusTrapId={RUN_DIALOG_ID}
       aria-labelledby={TITLE_ID}
     >
-      {/* As tall as its content rather than PatternFly's fixed height: a long
-          list needs no scrolling box, a short one leaves no empty space. */}
       <Wizard
-        height="auto"
         onClose={footer.onClose}
+        onStepChange={state.putInOrder}
+        // The step list opens only what Next has reached: Next asks first.
+        isVisitRequired={withoutPlanCount > 0}
         header={
           <WizardHeader
             titleId={TITLE_ID}
@@ -173,20 +171,14 @@ export const RunMigrationPlanModal: React.FC<{
           name={t("agentic.runWizard.stepApplications")}
           isDisabled={isStarting}
           footer={
-            <NextStepFooter
+            <ApplicationsStepFooter
               {...footer}
-              hasBack={false}
               canContinue={canContinue}
               describedBy={nextDescribedBy.join(" ") || undefined}
               waitsText={waitsText}
-              statusText={
-                isShown && hasOwnPlans && !isLocked && rows.length > 1
-                  ? t("agentic.runWizard.havePlan", {
-                      count: runningRows.length,
-                      total: rows.length,
-                    })
-                  : undefined
-              }
+              withoutPlanCount={withoutPlanCount}
+              runCount={runningRows.length}
+              onGoBack={state.showFromTop}
             />
           }
         >
@@ -213,10 +205,12 @@ export const RunMigrationPlanModal: React.FC<{
                   titleHeadingLevel="h2"
                 />
               )}
-              {/* Only Next and Run move on: Enter in the table's filter must not. */}
-              <Form onSubmit={(event) => event.preventDefault()}>
-                {/* One grid, so its gutter (not the form's wider gap) spaces
-                    the fields and the table, and ten rows fit. */}
+              {/* Only Next and Run move on: Enter in the target branch must not. */}
+              <Form
+                className={spacing.mbMd}
+                isHorizontal={hasOwnPlans}
+                onSubmit={(event) => event.preventDefault()}
+              >
                 <Grid hasGutter>
                   {!hasOwnPlans && (
                     <GridItem lg={6}>
@@ -244,11 +238,12 @@ export const RunMigrationPlanModal: React.FC<{
                       </FormGroup>
                     </GridItem>
                   )}
-                  <GridItem lg={6}>
+                  <GridItem lg={hasOwnPlans ? undefined : 6}>
                     {isLocked ? (
                       <FormGroup
                         label={t("agentic.execution.targetBranch")}
                         role="group"
+                        hasNoPaddingTop
                       >
                         <Content component="p">{state.targetBranch}</Content>
                       </FormGroup>
@@ -262,11 +257,9 @@ export const RunMigrationPlanModal: React.FC<{
                       />
                     )}
                   </GridItem>
-                  <GridItem>
-                    <RunApplicationsTable state={state} />
-                  </GridItem>
                 </Grid>
               </Form>
+              <RunApplicationsTable state={state} />
             </>
           )}
         </WizardStep>

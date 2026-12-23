@@ -5,11 +5,9 @@ import {
   DropdownItem,
   DropdownList,
   MenuToggle,
-  PopperOptions,
   SelectOptionProps,
   ToolbarContext,
   ToolbarItem,
-  ToolbarItemProps,
   ToolbarToggleGroup,
   ToolbarToggleGroupProps,
 } from "@patternfly/react-core";
@@ -74,11 +72,6 @@ export interface IMultiselectFilterCategory<
   /** How to connect multiple selected options together. Defaults to "AND". */
   logicOperator?: "AND" | "OR";
   maxMenuHeight?: string;
-  /**
-   * The width of the select. A fixed one keeps the toolbar still when values
-   * are chosen.
-   */
-  widths?: ToolbarItemProps["widths"];
 }
 
 export interface ISelectFilterCategory<
@@ -127,11 +120,6 @@ export interface IFilterToolbarProps<TItem, TFilterCategoryKey extends string> {
   showFiltersSideBySide?: boolean;
   isDisabled?: boolean;
   breakpoint?: ToolbarToggleGroupProps["breakpoint"];
-  /**
-   * For a toolbar in a modal: its menus have to open inside the modal's focus
-   * trap.
-   */
-  popperProps?: PopperOptions;
 }
 
 export const FilterToolbar = <TItem, TFilterCategoryKey extends string>({
@@ -142,7 +130,6 @@ export const FilterToolbar = <TItem, TFilterCategoryKey extends string>({
   showFiltersSideBySide = false,
   isDisabled = false,
   breakpoint = "2xl",
-  popperProps,
 }: IFilterToolbarProps<TItem, TFilterCategoryKey>): JSX.Element | null => {
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [currentFilterCategoryKey, setCurrentFilterCategoryKey] = useState(
@@ -244,7 +231,6 @@ export const FilterToolbar = <TItem, TFilterCategoryKey extends string>({
                 </MenuToggle>
               )}
               isOpen={isCategoryDropdownOpen}
-              popperProps={popperProps}
             >
               {renderDropdownItems()}
             </Dropdown>
@@ -262,7 +248,6 @@ export const FilterToolbar = <TItem, TFilterCategoryKey extends string>({
               currentFilterCategory?.categoryKey === category.categoryKey
             }
             isDisabled={isDisabled}
-            popperProps={popperProps}
           />
         ))}
       </ToolbarToggleGroup>

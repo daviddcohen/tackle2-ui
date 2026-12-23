@@ -56,58 +56,36 @@ export interface RunRow {
 export const takesPlan = ({ status, isPlanBlocked }: RunRow) =>
   status !== "blocked" || isPlanBlocked === true;
 
+/** A row that only needs a plan to run. */
+export const lacksPlan = ({ status, plan }: RunRow) =>
+  status !== "blocked" && plan == null;
+
 /**
- * What a row's Status column says and the Status filter matches, in the
- * table's order: the rows the user can act on come first.
+ * A row's place in the table: those the last start left out, those that need a
+ * plan, the others that can run, and those blocked.
  */
-export const RUN_ROW_STATUSES = [
-  "notStarted",
-  "ready",
-  "reviewRequired",
-  "migrated",
-  "inProgress",
-  "notConfigured",
-  "blocked",
-] as const;
-
-export type RunRowDisplay = (typeof RUN_ROW_STATUSES)[number];
-
-/** Every status that holds for a row, the one its Status column says first. */
-export const runRowStatuses = (row: RunRow): RunRowDisplay[] => {
-  if (row.status === "blocked") {
-    return row.notStartedReason != null
-      ? ["notStarted", "blocked"]
-      : ["blocked"];
-  }
-  const holds: [RunRowDisplay, boolean][] = [
-    ["notStarted", row.notStartedReason != null],
-    ["inProgress", row.inProgressRun != null],
-    ["reviewRequired", row.reviewReason != null],
-    ["migrated", row.isMigrated === true],
-    ["notConfigured", row.isNotConfigured === true],
-  ];
-  const statuses = holds.flatMap(([status, isHeld]) =>
-    isHeld ? [status] : []
-  );
-  return statuses.length > 0 ? statuses : ["ready"];
+export const runRowPlace = (row: RunRow) => {
+  if (row.notStartedReason != null) return 0;
+  if (row.status === "blocked") return 3;
+  return lacksPlan(row) ? 1 : 2;
 };
 
-/** What a row's Status column says. */
-export const runRowDisplay = (row: RunRow): RunRowDisplay =>
-  runRowStatuses(row)[0];
+/** What the label beside a row's name says. */
+export type RunRowDisplay =
+  | "notStarted"
+  | "blocked"
+  | "inProgress"
+  | "reviewRequired"
+  | "migrated"
+  | "notConfigured";
 
-/**
- * A row's place in the table, by its status. Of the rows that can start, one
- * that needs a choice between several plans comes first.
- */
-export const runRowSortRank = (row: RunRow): number => {
-  const status = runRowDisplay(row);
-  const rank = RUN_ROW_STATUSES.indexOf(status);
-  return status === "ready" &&
-    row.plan == null &&
-    (row.possiblePlans ?? []).length > 0
-    ? rank - 0.5
-    : rank;
+export const runRowDisplay = (row: RunRow): RunRowDisplay | undefined => {
+  if (row.notStartedReason != null) return "notStarted";
+  if (row.status === "blocked") return "blocked";
+  if (row.inProgressRun != null) return "inProgress";
+  if (row.reviewReason != null) return "reviewRequired";
+  if (row.isMigrated) return "migrated";
+  return row.isNotConfigured ? "notConfigured" : undefined;
 };
 
 /** A row that can start, but only by the user's own decision. */
