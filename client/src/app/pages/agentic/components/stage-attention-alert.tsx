@@ -570,7 +570,7 @@ const LiveApprovalStageAlert: React.FC<{
   const asksQuestions = stageRun.asksQuestions === true;
   return (
     <Alert
-      variant={asksQuestions ? "warning" : "info"}
+      variant="warning"
       isInline
       isLiveRegion
       component="h2"
