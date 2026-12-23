@@ -125,8 +125,8 @@ describe("PlanWizard Skills step", () => {
     const { user, save } = await editSkills(
       planWith([], ["Migrate", "Validate"])
     );
-    const table = await screen.findByRole("grid", { name: "Skills by stage" });
-    expect(await within(table).findByText("Stage 1: Migrate")).toBeVisible();
+    expect(await screen.findByText("Stage 1: Migrate")).toBeVisible();
+    const table = screen.getByRole("grid", { name: "Skills by stage" });
     expect(within(table).getByText("Stage 2: Validate")).toBeVisible();
     expect(
       within(table).getAllByRole("row", { name: /Jakarta namespaces/ })[0]

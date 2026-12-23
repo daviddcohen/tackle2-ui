@@ -52,7 +52,6 @@ jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
 );
 jest.mock("react-router", () => jest.requireActual("react-router"));
-jest.setTimeout(30000);
 
 const chooseAPlan = "Choose a plan";
 const openJdk17 = {

@@ -53,8 +53,9 @@ describe("StageRunDetail", () => {
     useRun(awaiting);
     useAgentRuns([agentRunOf("1", { phase: "Succeeded" })]);
     renderStage("1");
-    await screen.findByRole("heading", { level: 1 });
-    expect(fact("Pod")).toHaveTextContent(`${RUN_NAME}-stage-1-x7k2p`);
+    await waitFor(() =>
+      expect(fact("Pod")).toHaveTextContent(`${RUN_NAME}-stage-1-x7k2p`)
+    );
     expect(
       screen.getAllByRole("term").map((term) => term.textContent?.trim())
     ).toEqual([

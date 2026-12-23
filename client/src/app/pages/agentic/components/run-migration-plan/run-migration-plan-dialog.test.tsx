@@ -26,7 +26,6 @@ jest.mock("@app/auth", () => ({
   ...jest.requireActual("@app/auth"),
   useHasSomeScopes: () => mockCanRun,
 }));
-jest.setTimeout(30000);
 
 describe("useRunMigrationPlanDialog", () => {
   afterEach(() => {

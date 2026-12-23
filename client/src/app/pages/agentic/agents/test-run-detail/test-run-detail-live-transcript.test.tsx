@@ -60,11 +60,8 @@ describe("TestRunDetail without recorded transcripts", () => {
         </Routes>
       </MemoryRouter>
     );
-    // The first render is slow on a busy machine.
-    await waitFor(
-      () =>
-        expect(FakeWebSocket.sockets[0]?.sent[0]?.method).toBe("initialize"),
-      { timeout: 3000 }
+    await waitFor(() =>
+      expect(FakeWebSocket.sockets[0]?.sent[0]?.method).toBe("initialize")
     );
     act(() =>
       recordedRunUpdates.forEach((frame) =>

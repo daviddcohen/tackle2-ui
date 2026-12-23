@@ -11,7 +11,7 @@ import Applications from "@app/pages/applications";
 import TargetProfilesPage from "@app/pages/archetypes/target-profiles-page";
 import { recordProposedRequests } from "@app/test-config/agentic-stubs";
 import { withoutCapabilities } from "@app/test-config/capabilities";
-import { render, screen, waitFor } from "@app/test-config/test-utils";
+import { render, screen } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import AgentDetail from "./agents/agent-detail/agent-detail";
@@ -134,20 +134,12 @@ describe("Pages with every capability off", () => {
         </BrowserRouter>
       );
 
-      // The inventory is a large page: on a busy machine it takes over a second.
-      const atMost = { timeout: 5000 };
-      expect(
-        (await screen.findAllByText(content, {}, atMost))[0]
-      ).toBeInTheDocument();
-      await waitFor(
-        () => expect(screen.getByText("Settled")).toBeInTheDocument(),
-        atMost
-      );
+      expect((await screen.findAllByText(content))[0]).toBeInTheDocument();
+      expect(await screen.findByText("Settled")).toBeInTheDocument();
       proposed.stop();
       expect(proposed.sent).toEqual([]);
       // Nor is a part of the page missing for a read the Hub refused.
       expect(screen.queryByText("agentic.fetchError.tryAgain")).toBeNull();
-    },
-    15000
+    }
   );
 });

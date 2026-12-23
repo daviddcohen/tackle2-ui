@@ -315,6 +315,7 @@ describe("PlanRunDetail", () => {
     renderPage(CUSTOMERS_RUN);
     await user.click(await screen.findByRole("tab", { name: "Skills" }));
     expect(probe.location().search).toBe("?tab=skills");
+    await screen.findByText("Quarkus migration");
     const table = screen.getByRole("grid", { name: "Skills by stage" });
     const row = (name: string) =>
       within(table).getByText(name).closest("tr") as HTMLElement;
@@ -588,7 +589,7 @@ describe("PlanRunDetail", () => {
     ).toBeVisible();
     // The stage's own reason, not the run's.
     expect(
-      screen.getByText("Error: Unable to resolve dependency tree.")
+      await screen.findByText("Error: Unable to resolve dependency tree.")
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "Review stage" })).toHaveAttribute(
       "href",
@@ -613,12 +614,11 @@ describe("PlanRunDetail", () => {
       http.get("/hub/identities", () => HttpResponse.json([]))
     );
     renderPage(CLAIMS_RUN);
-    await waitFor(
-      () =>
-        expect(
-          screen.getByRole("button", { name: "Run again" })
-        ).toHaveAttribute("aria-disabled", "true"),
-      { timeout: 5000 }
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Run again" })).toHaveAttribute(
+        "aria-disabled",
+        "true"
+      )
     );
     const runAgain = screen.getByRole("button", { name: "Run again" });
     await user.hover(runAgain);

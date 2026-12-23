@@ -505,17 +505,13 @@ describe("PlanRunsPage", () => {
     jest.useFakeTimers();
     useRuns([]);
     renderPage();
-    // Fake timers pass the default wait of 1 s before a busy machine answers.
-    const patient = { timeout: 3000 };
-    await screen.findByText("No plan runs yet", undefined, patient);
+    await screen.findByText("No plan runs yet");
     useRuns([run("spring-boot-to-quarkus-x7k2p", { status: "Succeeded" })]);
     await act(() => jest.advanceTimersByTimeAsync(31_000));
     expect(
-      await screen.findByRole(
-        "link",
-        { name: planRunLinkName("spring-boot-to-quarkus-x7k2p") },
-        patient
-      )
+      await screen.findByRole("link", {
+        name: planRunLinkName("spring-boot-to-quarkus-x7k2p"),
+      })
     ).toBeInTheDocument();
     jest.useRealTimers();
   });

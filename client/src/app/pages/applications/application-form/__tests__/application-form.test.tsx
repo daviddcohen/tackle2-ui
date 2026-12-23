@@ -93,5 +93,5 @@ describe("Component: application-form", () => {
     await waitFor(() => {
       expect(createButton).toBeEnabled();
     });
-  }, 10000);
+  });
 });
