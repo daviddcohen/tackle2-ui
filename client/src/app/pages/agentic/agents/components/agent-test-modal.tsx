@@ -60,6 +60,7 @@ import { useModalLayerEscape } from "../../components/modal-layer-escape";
 import {
   PICKER_MENU_HEIGHT,
   PICKER_MENU_POPPER,
+  inOpenModal,
 } from "../../components/picker-menu";
 import { RunModelField } from "../../components/run-model-field";
 import { useTargetBranchCheck } from "../../components/target-branch";
@@ -115,8 +116,6 @@ const defaultParams = (parameters: AgentParameter[] = []) =>
     ])
   );
 
-const inModal = () => document.getElementById(MODAL_ID) ?? document.body;
-
 const targetKey = (target: AgentTestTarget) =>
   "agent" in target ? `agent-${target.agent.id}` : `skill-${target.skill.id}`;
 
@@ -147,7 +146,7 @@ export const AgentTestModal: React.FC<AgentTestModalProps> = ({
   return (
     <Modal
       {...layerEscape}
-      id={MODAL_ID}
+      focusTrapId={MODAL_ID}
       isOpen
       onClose={onClose}
       variant="medium"
@@ -492,7 +491,7 @@ const AgentTestModalContent: React.FC<{
               }
               isFullWidth
               maxMenuHeight={PICKER_MENU_HEIGHT}
-              menuAppendTo={inModal}
+              menuAppendTo={inOpenModal}
             />
           )}
           {!hasNoModel && isNotReady && (
@@ -515,6 +514,7 @@ const AgentTestModalContent: React.FC<{
               <>
                 <TypeaheadSelect
                   toggleId="agent-test-application-select"
+                  popperProps={{ appendTo: inOpenModal }}
                   toggleAriaLabel={t("agentic.agent.testApplicationSelect")}
                   ariaLabel={t("terms.application")}
                   inputAriaLabel={t("terms.application")}

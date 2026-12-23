@@ -38,6 +38,7 @@ import {
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { useIdentityKind } from "@app/hooks/useIdentityKind";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
+import { inOpenModal } from "@app/pages/agentic/components/picker-menu";
 import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
 import { EntityStatusAlert } from "@app/pages/agentic/models/components/entity-status-alert";
 import { verificationStatusText } from "@app/pages/agentic/models/components/status-text";
@@ -398,7 +399,7 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
                   )}
                   isScrollable={false}
                   // As wide as the field, so Other's description wraps on a phone.
-                  popperProps={{ width: "trigger" }}
+                  popperProps={{ width: "trigger", appendTo: inOpenModal }}
                 />
               )}
             />
@@ -431,6 +432,7 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
               renderInput={({ field: { value, onChange } }) => (
                 <TypeaheadSelect
                   toggleId="provider-credential-select"
+                  popperProps={{ appendTo: inOpenModal }}
                   toggleAriaLabel={t("agentic.provider.credentialSelect")}
                   ariaLabel={t("agentic.provider.credential")}
                   inputAriaLabel={t("agentic.provider.credential")}
