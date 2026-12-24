@@ -3,7 +3,7 @@ import { QueryClient, QueryKey, useQueryClient } from "@tanstack/react-query";
 /** No view observes these queries, so they need a cache time of their own. */
 const RUN_CONTEXT_STALE_MS = 60_000;
 
-export interface RunContextQuery<Context> {
+interface RunContextQuery<Context> {
   queryKey: QueryKey;
   queryFn: () => Promise<Context>;
 }

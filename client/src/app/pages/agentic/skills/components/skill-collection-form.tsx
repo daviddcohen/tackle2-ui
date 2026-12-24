@@ -531,7 +531,7 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
                   options={options}
                   unavailableText={
                     skillsError != null && skills.length === 0
-                      ? t("agentic.agent.testAddedSkillsUnavailable")
+                      ? t("agentic.agent.skillsUnavailable")
                       : undefined
                   }
                   value={value}

@@ -17,7 +17,6 @@ export const isAuthRequired = ENV.AUTH_REQUIRED !== "false";
 export const uploadLimit = ENV.UI_INGRESS_PROXY_BODY_SIZE || "500m";
 export const isRWXSupported = ENV.RWX_SUPPORTED === "true";
 export const isAgenticEnabled = ENV.AGENTIC_ENABLED === "true";
-export const isAgenticSteerEnabled = ENV.AGENTIC_STEER_ENABLED === "true";
 
 export const isDevtoolsEnabled = ENV.DEVTOOLS === "on";
 
@@ -258,8 +257,6 @@ export enum TablePersistenceKeyPrefix {
   platformApplications = "pa",
   generatorCollections = "gc",
   generators = "g",
-  agentRuns = "agr",
-  agentWorkflowRuns = "awr",
   plans = "plans",
   planTargetProfiles = "ptp",
   archetypeTargetProfiles = "atp",

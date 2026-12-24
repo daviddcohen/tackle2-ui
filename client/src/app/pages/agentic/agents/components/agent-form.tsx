@@ -490,7 +490,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
                     <FormHelperText>
                       <HelperText>
                         <HelperTextItem variant="warning">
-                          {t("agentic.agent.modelNotVerifiedHelp")}
+                          {t("agentic.agent.modelNotVerified")}
                         </HelperTextItem>
                       </HelperText>
                     </FormHelperText>
@@ -513,7 +513,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
                   isDisabled={isModelOnly}
                   unavailableText={
                     skillsError != null && availableSkills.length === 0
-                      ? t("agentic.agent.testAddedSkillsUnavailable")
+                      ? t("agentic.agent.skillsUnavailable")
                       : undefined
                   }
                   value={value}

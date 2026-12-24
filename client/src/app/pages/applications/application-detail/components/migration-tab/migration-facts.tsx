@@ -10,12 +10,13 @@ import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
 import { MigrationStatus } from "@app/pages/agentic/components/agentic-status";
 import {
   DetailFacts,
+  DetailFactsProps,
   LinkLabels,
 } from "@app/pages/agentic/components/detail-section";
 import { archetypePath } from "@app/pages/archetypes/paths";
 import { universalComparator } from "@app/utils/utils";
 
-import { Fact } from "./types";
+type Fact = DetailFactsProps["facts"][number];
 
 export const MigrationFacts: React.FC<{
   migration: ApplicationMigrationView;
