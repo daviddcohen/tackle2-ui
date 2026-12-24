@@ -210,8 +210,8 @@ export class PlanRun {
       })
       .click();
 
-    // Step 1, Plan and applications. The menu opens on the plans the
-    // application's target profiles lead to, or on every plan.
+    // Step 1, Migration plan. The menu opens on the plans the application's
+    // target profiles lead to, or on every plan.
     cy.get(runPlanDialog).find(runPlanSelect, { timeout: 60_000 }).click();
     cy.get(runPlanDialog).find(runPlanOption).should("exist");
     cy.get(runPlanDialog).then(($dialog) => {

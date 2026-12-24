@@ -1,5 +1,5 @@
 /** Layout a user would notice, at common desktop widths. */
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import {
   dataRows,
@@ -11,6 +11,7 @@ import {
   main,
   mainHeading,
   rowByText,
+  runDialogNext,
   runDialogTable,
   spaNavigate,
   test,
@@ -75,6 +76,11 @@ test("a run's name keeps its room next to a long status", async ({ page }) => {
 test.describe("at 1440 px", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  const overflow = (dialog: Locator) =>
+    dialog
+      .locator(".pf-v6-c-wizard__main")
+      .evaluate((body) => body.scrollHeight - body.clientHeight);
+
   test("the run dialog shows ten applications without scrolling", async ({
     page,
   }) => {
@@ -94,11 +100,7 @@ test.describe("at 1440 px", () => {
     await page.getByRole("button", { name: "Application actions" }).click();
     await page.getByRole("menuitem", { name: "Run migration plan" }).click();
     const dialog = page.getByRole("dialog", { name: "Run migration plan" });
-    const overflow = () =>
-      dialog
-        .locator(".pf-v6-c-wizard__main")
-        .evaluate((body) => body.scrollHeight - body.clientHeight);
-    await expect.poll(overflow).toBeLessThanOrEqual(0);
+    await expect.poll(() => overflow(dialog)).toBeLessThanOrEqual(0);
     await goToRunApplications(dialog);
     await expect(runDialogTable(dialog).locator("tbody tr")).toHaveCount(10);
     await expect(
@@ -110,14 +112,37 @@ test.describe("at 1440 px", () => {
         'td[data-label="Application"] [tabindex="0"]'
       )
     ).toHaveCount(1);
-    await expect.poll(overflow).toBeLessThanOrEqual(0);
+    await expect.poll(() => overflow(dialog)).toBeLessThanOrEqual(0);
     await page.setViewportSize({ width: 1440, height: 780 });
-    await expect.poll(overflow).toBeLessThanOrEqual(0);
+    await expect.poll(() => overflow(dialog)).toBeLessThanOrEqual(0);
     await dialog.getByRole("button", { name: "Archetype" }).click();
     await page
       .getByRole("checkbox", { name: "Legacy Java Application" })
       .check();
     await page.keyboard.press("Escape");
-    await expect.poll(overflow).toBeLessThanOrEqual(0);
+    await expect.poll(() => overflow(dialog)).toBeLessThanOrEqual(0);
+  });
+
+  test("so does the run dialog of a plan's page", async ({ page }) => {
+    await gotoWorld(page, "/migration-plans/java-ee-to-quarkus", {
+      scenario: "scale",
+      stage: 3,
+    });
+    await page.getByRole("button", { name: "Actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Run migration plan" }).click();
+    const dialog = page.getByRole("dialog", { name: "Run migration plan" });
+    const fits = async () => {
+      for (const height of [900, 780]) {
+        await page.setViewportSize({ width: 1440, height });
+        await expect.poll(() => overflow(dialog)).toBeLessThanOrEqual(0);
+      }
+    };
+    await expect(
+      dialog.getByRole("textbox", { name: /Target branch/ })
+    ).toBeVisible();
+    await fits();
+    await runDialogNext(dialog).click();
+    await expect(runDialogTable(dialog).locator("tbody tr")).toHaveCount(10);
+    await fits();
   });
 });

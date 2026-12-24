@@ -360,6 +360,17 @@ export const rowNames = () =>
 export const waitForRows = () =>
   screen.findByRole("grid", { name: "Applications" });
 
+/** The first step's plan for one application. */
+export const planSelect = () =>
+  within(dialog()).getByRole("button", { name: /^Migration plan: / });
+export const waitForPlanSelect = () =>
+  within(dialog()).findByRole("button", { name: /^Migration plan: / });
+/** Selects it among the plans the menu opens on. */
+export const selectPlan = async (planName: string) => {
+  await userEvent.click(await waitForPlanSelect());
+  await pickOption(planName);
+};
+
 /** A choice of the first step, which several applications open on. */
 export const planRadio = (name: "Assign plans" | "Assign one plan") =>
   within(dialog()).findByRole("radio", { name: new RegExp(`^${name}`) });
@@ -377,6 +388,12 @@ export const choosePlanForAll = async (planName: string) => {
 /** From the first step to the applications, each with its own plan. */
 export const toApplications = async () => {
   await userEvent.click(await planRadio("Assign plans"));
+  await userEvent.click(nextButton());
+  return waitForRows();
+};
+/** The same where the plan is given: from a plan's page and on run again. */
+export const toGivenApplications = async () => {
+  await waitFor(expectNextEnabled);
   await userEvent.click(nextButton());
   return waitForRows();
 };

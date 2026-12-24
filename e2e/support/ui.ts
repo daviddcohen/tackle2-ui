@@ -226,16 +226,11 @@ const planOption = (page: Page, plan: string) =>
   });
 
 /**
- * Chooses `plan` in an application's row. A plan its target profiles do
- * not lead to is under "Show all plans".
+ * Chooses `plan` in `menu`. A plan the target profiles do not lead to is under
+ * "Show all plans".
  */
-export const chooseRowPlan = async (
-  runDialog: Locator,
-  application: string,
-  plan: string
-) => {
-  const page = runDialog.page();
-  const menu = rowPlanMenu(runDialog, application);
+const choosePlanIn = async (menu: Locator, plan: string) => {
+  const page = menu.page();
   await menu.click();
   await expect(page.getByRole("option").first()).toBeVisible();
   const option = planOption(page, plan);
@@ -244,6 +239,20 @@ export const chooseRowPlan = async (
   await option.click();
   await expect(menu).toHaveText(plan);
 };
+
+/** Chooses `plan` in an application's row. */
+export const chooseRowPlan = (
+  runDialog: Locator,
+  application: string,
+  plan: string
+) => choosePlanIn(rowPlanMenu(runDialog, application), plan);
+
+/** Selects `plan` on the first step for one application. */
+export const selectPlan = (runDialog: Locator, plan: string) =>
+  choosePlanIn(
+    runDialog.getByRole("button", { name: /^Migration plan: / }),
+    plan
+  );
 
 /** Picks `plan` for all applications, on the first step. */
 export const choosePlanForAll = async (runDialog: Locator, plan: string) => {
@@ -268,10 +277,7 @@ export const runDialogRun = (runDialog: Locator) =>
   runDialog.getByRole("button", { name: "Run", exact: true });
 
 /** The wizard's steps, in its navigation. */
-const runWizardStep = (
-  runDialog: Locator,
-  step: "Plan and applications" | "Skills" | "Review"
-) =>
+const runWizardStep = (runDialog: Locator, step: "Skills" | "Review") =>
   runDialog
     .getByRole("navigation", { name: "Wizard steps" })
     .getByRole("button", { name: step, exact: true });

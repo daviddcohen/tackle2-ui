@@ -20,12 +20,14 @@ import {
   dialog,
   expandPlan,
   expectNextDisabled,
+  expectNextEnabled,
   expectRunEnabled,
   footerLines,
   includeBox,
   inventory,
   ledger,
   liftPlan,
+  nextButton,
   ordersRun,
   ownViews,
   pickOption,
@@ -37,12 +39,14 @@ import {
   rowNames,
   runButton,
   runFromSkills,
+  selectPlan,
   serve,
   springPlan,
   startRuns,
   statusOf,
   targetProfileField,
   toApplications,
+  toGivenApplications,
   toReview,
   toSkills,
   toggleFilter,
@@ -97,9 +101,10 @@ describe("RunMigrationPlanModal, the start", () => {
     const { location, notifications } = renderDialog(inventory, {
       plan: planRef,
     });
-    await waitForRows();
+    await waitFor(expectNextEnabled);
     await userEvent.clear(branchField());
     await userEvent.type(branchField(), "konveyor/quarkus");
+    await toGivenApplications();
     await toSkills();
     await toReview();
     await waitFor(expectRunEnabled);
@@ -194,7 +199,7 @@ describe("RunMigrationPlanModal, the start", () => {
   it("never starts a run again that exists although the Hub gave no answer", async () => {
     const { starts, recover } = serveUnanswered();
     renderDialog([billing, ledger], { plan: planRef });
-    await waitForRows();
+    await toGivenApplications();
     await startRuns();
 
     await within(dialog()).findByText("1 application was not started");
@@ -216,7 +221,7 @@ describe("RunMigrationPlanModal, the start", () => {
   it("says that all runs started when those without an answer are found", async () => {
     serveUnanswered();
     renderDialog([billing], { plan: planRef });
-    await waitForRows();
+    await toGivenApplications();
     await startRuns();
     await within(dialog()).findByText("All runs started");
     expect(within(dialog()).queryByText(/not started/)).toBeNull();
@@ -241,7 +246,7 @@ describe("RunMigrationPlanModal, the start", () => {
         applicationId === starting ? { name: `run-${applicationId}` } : quota(),
     });
     const { refetch } = renderDialog(inventory, { plan: planRef });
-    await waitForRows();
+    await toGivenApplications();
     server.use(
       http.get(
         hub`/applications/1`,
@@ -292,7 +297,7 @@ describe("RunMigrationPlanModal, the start", () => {
           : { name: `run-${applicationId}` },
     });
     renderDialog(inventory, { plan: planRef });
-    await waitForRows();
+    await toGivenApplications();
     await startRuns();
     await within(dialog()).findByText("3 applications were not started");
     await userEvent.click(checkboxOf("Billing"));
@@ -302,6 +307,27 @@ describe("RunMigrationPlanModal, the start", () => {
     expect(rowNames()).toEqual(["Billing", "Claims Adjuster"]);
     expect(statusOf("Billing")).toBe("Not started");
     expect(checkboxOf("Billing")).not.toBeChecked();
+  });
+
+  it("goes back to the applications not started when the plan was deleted since", async () => {
+    serve({
+      start: ({ applicationId }) =>
+        applicationId === ledger.id
+          ? quota()
+          : { name: `run-${applicationId}` },
+    });
+    const { refetch } = renderDialog([billing, ledger], { plan: planRef });
+    await toGivenApplications();
+    await startRuns();
+    await within(dialog()).findByText("1 application was not started");
+    await toSkills();
+    stubAgentic(server, { plans: [] });
+    await refetch();
+    await within(dialog()).findByText("Java EE to Quarkus no longer exists");
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: "Back" })
+    );
+    expect(rowNames()).toEqual(["Ledger"]);
   });
 
   it("starts the others when a plan was deleted during Review", async () => {
@@ -335,8 +361,7 @@ describe("RunMigrationPlanModal, the start", () => {
       start: () => (isRefused ? quota() : { name: "run" }),
     });
     renderDialog([claimsIntake]);
-    await waitForRows();
-    await choosePlan("Claims Intake", plan.name);
+    await selectPlan(plan.name);
     await toSkills();
     await userEvent.click(await includeBox());
     await runFromSkills();
@@ -345,10 +370,14 @@ describe("RunMigrationPlanModal, the start", () => {
     expect(
       within(dialog()).queryByRole("button", { name: "View started runs" })
     ).toBeNull();
-    expect(branchField()).toBeEnabled();
-
     // The refusal was of the plan before; the other plan leaves nothing out.
-    await choosePlan("Claims Intake", liftPlan.name);
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: "Back" })
+    );
+    expect(branchField()).toBeEnabled();
+    await selectPlan(liftPlan.name);
+    await userEvent.click(nextButton());
+    await waitForRows();
     expect(statusOf("Claims Intake")).toBeUndefined();
     await startRuns();
     await within(dialog()).findByText("1 application was not started");

@@ -32,6 +32,7 @@ import {
   plan,
   planMenu,
   planQuestion,
+  planSelect,
   planSkills,
   quarkus,
   reasonOf,
@@ -40,6 +41,7 @@ import {
   rowNames,
   runFromSkills,
   selectAll,
+  selectPlan,
   serve,
   servePlansUnlisted,
   springPlan,
@@ -50,7 +52,7 @@ import {
   toApplications,
   toSkills,
   toggleFilter,
-  waitForRows,
+  waitForPlanSelect,
   waitForStep,
 } from "./run-migration-plan-modal.helpers";
 
@@ -261,10 +263,8 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
       ],
     });
     renderDialog([claimsAdjuster]);
-    await waitForRows();
-    await waitFor(() =>
-      expect(planMenu("Claims Adjuster")).toHaveTextContent(liftPlan.name)
-    );
+    await waitForPlanSelect();
+    await waitFor(() => expect(planSelect()).toHaveTextContent(liftPlan.name));
     await toSkills();
     expect(targetProfileField()).toHaveTextContent("Java 8");
     await userEvent.click(targetProfileField());
@@ -280,16 +280,9 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
   it("runs a not configured application on any plan, with no target profile", async () => {
     const starts = serve({ migrations: ownViews });
     renderDialog([ledger]);
-    await waitForRows();
-    await waitFor(() => expect(statusOf("Ledger")).toBe("Not configured"));
-    expect(await reasonOf("Ledger")).toBe(
-      "None of its target profiles uses a migration plan."
-    );
-    expect(footerLines()).toEqual([
-      "Assign a migration plan to at least one application.",
-    ]);
+    await waitForPlanSelect();
     expectNextDisabled();
-    await choosePlan("Ledger", springPlan.name);
+    await selectPlan(springPlan.name);
     await startRuns();
     await waitFor(() => expect(starts).toHaveLength(1));
     expect(starts[0]).toMatchObject({
@@ -302,10 +295,7 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     serve({ migrations: ownViews });
     servePlansUnlisted();
     renderDialog([billing]);
-    await waitForRows();
-    // Its target profile uses a plan, so it is not "Not configured".
-    expect(statusOf("Billing")).toBeUndefined();
-    await userEvent.click(planMenu("Billing"));
+    await userEvent.click(await waitForPlanSelect());
     const options = await screen.findAllByRole("option");
     expect(options.map(({ textContent }) => textContent)).toEqual([
       "No migration plans yet",
@@ -314,6 +304,10 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
 
   it("gives the ticked applications a plan", async () => {
     await openWizard();
+    expect(statusOf("Ledger")).toBe("Not configured");
+    expect(await reasonOf("Ledger")).toBe(
+      "None of its target profiles uses a migration plan."
+    );
     // Neither the run in progress nor the blocked row.
     await selectAll("Select all (4 items)");
     expect(checkboxOf("Orders")).not.toBeChecked();
@@ -397,21 +391,20 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
   it("names the branch for the application's plan, until the user edits it", async () => {
     serve({ migrations: ownViews });
     renderDialog([claimsIntake]);
-    await waitForRows();
-    await choosePlan("Claims Intake", plan.name);
+    await selectPlan(plan.name);
     await waitFor(() =>
       expect(branchValue()).toMatch(
         /^konveyor\/java-ee-to-quarkus-\d{8}-\d{6}$/
       )
     );
     const stamp = branchValue().slice(-15);
-    await choosePlan("Claims Intake", liftPlan.name);
+    await selectPlan(liftPlan.name);
     await waitFor(() =>
       expect(branchValue()).toBe(`konveyor/java-lift-and-shift-${stamp}`)
     );
     await userEvent.type(branchField(), "-x");
-    await choosePlan("Claims Intake", plan.name);
-    expect(planMenu("Claims Intake")).toHaveTextContent(plan.name);
+    await selectPlan(plan.name);
+    expect(planSelect()).toHaveTextContent(plan.name);
     expect(branchValue()).toBe(`konveyor/java-lift-and-shift-${stamp}-x`);
   });
 

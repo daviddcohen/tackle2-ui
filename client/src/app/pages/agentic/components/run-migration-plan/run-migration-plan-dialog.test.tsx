@@ -13,8 +13,8 @@ import {
   planRef,
   rowNames,
   serve,
+  toGivenApplications,
   toggleFilter,
-  waitForRows,
 } from "./run-migration-plan-modal.helpers";
 
 jest.mock("react-i18next", () =>
@@ -44,7 +44,7 @@ describe("useRunMigrationPlanDialog", () => {
       </BrowserRouter>
     );
     openDialog();
-    await waitForRows();
+    await toGivenApplications();
     await toggleFilter("Archetype", "Java EE");
     expect(rowNames()).toHaveLength(3);
     await userEvent.click(

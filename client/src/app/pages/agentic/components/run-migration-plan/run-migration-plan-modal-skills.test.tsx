@@ -24,9 +24,9 @@ import {
   runFromSkills,
   serve,
   toApplications,
+  toGivenApplications,
   toReview,
   toSkills,
-  waitForRows,
 } from "./run-migration-plan-modal.helpers";
 
 jest.mock("react-i18next", () =>
@@ -49,10 +49,11 @@ describe("RunMigrationPlanModal, skills and review", () => {
   it("runs what was ticked, typed and cleared, also after Back and Next", async () => {
     const starts = serve();
     renderDialog([billing, ledger], { plan: planRef });
-    await waitForRows();
-    await userEvent.click(checkboxOf("Ledger"));
+    await waitFor(expectNextEnabled);
     await userEvent.clear(branchField());
     await userEvent.type(branchField(), "konveyor/mine");
+    await toGivenApplications();
+    await userEvent.click(checkboxOf("Ledger"));
     await toSkills();
     await userEvent.click(await includeBox());
     await userEvent.click(
@@ -75,7 +76,7 @@ describe("RunMigrationPlanModal, skills and review", () => {
       planSkillsResolve: () => agenticError(400, "resolver down"),
     });
     renderDialog([billing], { plan: planRef });
-    await waitForRows();
+    await toGivenApplications();
     await toSkills();
     await within(dialog()).findByText(/Skills could not be loaded/);
     await toReview();
@@ -103,7 +104,7 @@ describe("RunMigrationPlanModal, skills and review", () => {
       }),
     });
     renderDialog([billing], { plan: planRef });
-    await waitForRows();
+    await toGivenApplications();
     await toSkills();
     await within(dialog()).findByText("No skills inherited");
     expectNextEnabled();

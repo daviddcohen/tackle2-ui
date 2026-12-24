@@ -1959,7 +1959,6 @@
       "excludedForRun": "Excluded for this run"
     },
     "runWizard": {
-      "stepApplications": "Plan and applications",
       "stepSkills": "Skills",
       "migrationPlanFor": "Migration plan for {{application}}",
       "assignPlan": "Assign a plan",
