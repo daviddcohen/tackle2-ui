@@ -18,6 +18,7 @@ import {
 } from "./applications";
 import { useFetchArchetypeById, useFetchArchetypes } from "./archetypes";
 import { isNotFoundError } from "./retry";
+import { useDeleteReviewMutation } from "./reviews";
 
 describe("application by id query", () => {
   it("reports a missing application after one request", async () => {
@@ -302,6 +303,45 @@ describe("application writes", () => {
         () => new HttpResponse(null, { status: 204 })
       )
     );
+  });
+
+  it("shows on the application's page what was saved, without waiting for a poll", async () => {
+    let saved = { ...application, review: { id: 3, name: "" } } as Application;
+    server.use(
+      http.get("*/applications/1", () => HttpResponse.json(saved)),
+      http.put("*/applications/1", async ({ request }) => {
+        saved = (await request.json()) as Application;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.delete("*/reviews/3", () => {
+        saved = { ...saved, review: undefined };
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const { result } = renderHook(() => ({
+      shown: useFetchApplicationById(1, false).application,
+      edit: useUpdateApplicationMutation(jest.fn(), jest.fn()),
+      bulkEdit: useBulkPatchApplicationsMutation(jest.fn(), jest.fn()),
+      discardReview: useDeleteReviewMutation(),
+    }));
+    await waitFor(() => expect(result.current.shown).toEqual(saved));
+
+    act(() => result.current.edit.mutate({ ...saved, name: "Renamed" }));
+    await waitFor(() => expect(result.current.shown?.name).toBe("Renamed"));
+
+    const identities = [{ id: 5, name: "Git", role: "source" as const }];
+    act(() =>
+      result.current.bulkEdit.mutate({
+        applications: [saved],
+        patch: (app) => ({ ...app, identities }),
+      })
+    );
+    await waitFor(() =>
+      expect(result.current.shown?.identities).toEqual(identities)
+    );
+
+    act(() => result.current.discardReview.mutate({ id: 3, name: "Renamed" }));
+    await waitFor(() => expect(result.current.shown?.review).toBeUndefined());
   });
 
   it("refreshes the migration views and the plans after an edit", async () => {

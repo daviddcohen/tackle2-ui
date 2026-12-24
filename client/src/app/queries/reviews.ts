@@ -11,7 +11,7 @@ import {
   updateReview,
 } from "@app/api/rest";
 
-import { ApplicationsQueryKey } from "./applications";
+import { ApplicationQueryKey, ApplicationsQueryKey } from "./applications";
 import { ARCHETYPES_QUERY_KEY } from "./archetypes";
 
 const reviewQueryKey = "review";
@@ -90,6 +90,7 @@ export const useDeleteReviewMutation = (
       queryClient.invalidateQueries({ queryKey: [reviewsQueryKey] });
       queryClient.invalidateQueries({ queryKey: [reviewQueryKey, args.id] });
       queryClient.invalidateQueries({ queryKey: [ApplicationsQueryKey] });
+      queryClient.invalidateQueries({ queryKey: [ApplicationQueryKey] });
       queryClient.invalidateQueries({ queryKey: [ARCHETYPES_QUERY_KEY] });
     },
     onError,
