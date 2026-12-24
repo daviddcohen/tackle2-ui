@@ -202,7 +202,7 @@ interface StageWithUnverifiedModel {
 
 /**
  * Leaves out a stage whose agent is not in `agents`, as its model is not known,
- * and one whose agent has no model, as `runBlocker` says it.
+ * and one whose agent has no model, since `runBlocker` already reports it.
  */
 export const getStagesWithUnverifiedModel = (
   plan: MigrationPlan,
