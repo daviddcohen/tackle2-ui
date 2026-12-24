@@ -33,13 +33,14 @@ test("the type of a model provider can be chosen with the keyboard", async ({
     .getByRole("button", { name: "Create model provider" })
     .click();
   const type = dialog(page).getByRole("button", { name: /^Provider type: / });
+  await expect(type).toHaveText("Anthropic");
   await type.press("Enter");
-  await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("option").first()).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  const second = page.getByRole("option").nth(1);
-  await expect(second).toBeFocused();
-  const name = await second.innerText();
+  for (let press = 0; press < 3; press++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(
+    page.getByRole("option", { name: "Azure OpenAI" })
+  ).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(type).toHaveText(name);
+  await expect(type).toHaveText("Azure OpenAI");
 });
