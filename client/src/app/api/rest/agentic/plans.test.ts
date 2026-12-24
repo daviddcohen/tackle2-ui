@@ -92,7 +92,7 @@ const request = {
 describe("Plans on the Hub", () => {
   it("lists managed workflows with the names and counts of what they use", async () => {
     const requests = serveHub(routes);
-    const [plan] = await getMigrationPlans(String, { runCounts: true });
+    const [plan] = await getMigrationPlans({ runCounts: true });
     expect(plan).toMatchObject({
       id: "to-quarkus",
       name: "To Quarkus",
@@ -116,19 +116,10 @@ describe("Plans on the Hub", () => {
     ).toBe("?filter=managed:true");
   });
 
-  it("offers models for a stage agent that the Agents list leaves out", async () => {
-    const requests = serveHub({
-      ...routes,
-      [`GET ${HUB}/gateways`]: [
-        {
-          metadata: { name: "claude" },
-          spec: { provider: "anthropic", model: "claude" },
-          status: { conditions: [{ type: "Ready", status: "True" }] },
-        },
-      ],
-    });
-    const [plan] = await getMigrationPlans(String);
-    expect(plan.runModels).toMatchObject([{ id: "claude" }]);
+  it("notices that a stage agent the Agents list leaves out has no model", async () => {
+    const requests = serveHub(routes);
+    const [plan] = await getMigrationPlans();
+    expect(plan.runBlocker).toMatchObject({ kind: "noModel" });
     expect(
       requests
         .filter(({ path }) => path === `${HUB}/agents`)
@@ -138,7 +129,7 @@ describe("Plans on the Hub", () => {
 
   it("does not count runs that could not be read as none", async () => {
     serveHub({ ...routes, [`GET ${HUB}/workflowruns`]: hubReply(500) });
-    const [plan] = await getMigrationPlans(String, { runCounts: true });
+    const [plan] = await getMigrationPlans({ runCounts: true });
     expect(plan.name).toBe("To Quarkus");
     expect(plan.runCount).toBeUndefined();
   });

@@ -1,7 +1,6 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Content,
   FormGroup,
   MenuToggle,
   Select,
@@ -11,40 +10,22 @@ import {
 
 import { EntityId, ModelProjection } from "@app/agentic";
 
-/** The model a run names. Text once it is fixed (run again, a retry). */
+/** The model a test run names. */
 export const RunModelField: React.FC<{
   id: string;
   options: ModelProjection[];
   value?: ModelProjection;
-  isFixed?: boolean;
-  isFullWidth?: boolean;
   maxMenuHeight: string;
   /** Inside the dialog: a pick outside it would end its focus trap. */
   menuAppendTo: () => HTMLElement;
   onSelect: (modelId: EntityId) => void;
-}> = ({
-  id,
-  options,
-  value,
-  isFixed = false,
-  isFullWidth = false,
-  maxMenuHeight,
-  menuAppendTo,
-  onSelect,
-}) => {
+}> = ({ id, options, value, maxMenuHeight, menuAppendTo, onSelect }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = React.useState(false);
   const label = t("terms.model");
   const nameOf = ({ name, provider }: ModelProjection) =>
     t("agentic.agent.modelOption", { model: name, provider: provider.name });
   const text = value != null ? nameOf(value) : t("agentic.agent.selectModel");
-  if (isFixed) {
-    return (
-      <FormGroup label={label} role="group">
-        <Content component="p">{text}</Content>
-      </FormGroup>
-    );
-  }
   return (
     <FormGroup label={label} fieldId={id} isRequired>
       <Select
@@ -71,7 +52,7 @@ export const RunModelField: React.FC<{
             })}
             onClick={() => setIsOpen(!isOpen)}
             isExpanded={isOpen}
-            isFullWidth={isFullWidth}
+            isFullWidth
             isPlaceholder={value == null}
           >
             {text}

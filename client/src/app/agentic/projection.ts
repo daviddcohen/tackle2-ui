@@ -161,52 +161,37 @@ export const agentModels = (agent: AgentModels): EntityRef[] =>
   agentHasNoModel(agent) ? [] : [agent.model, ...(agent.otherModels ?? [])];
 
 /**
- * The models a run of these agents can name, as one model serves them all.
- * Undefined when each agent has exactly one: the run then names none.
+ * The models a run of the agent can name. Undefined when the agent has exactly
+ * one: the run then names none.
  */
 export const getRunModels = (
-  agents: AgentModels[],
+  agent: AgentModels,
   models: ModelProjection[]
 ): ModelProjection[] | undefined => {
-  const allowed = agents.map(agentModels);
-  if (allowed.every(({ length }) => length === 1)) return undefined;
+  const own = agentModels(agent);
+  if (own.length === 1) return undefined;
   return models
     .filter(
       (model) =>
         isUsableModel(model) &&
-        allowed.every(
-          (own) => own.length === 0 || own.some(({ id }) => id === model.id)
-        )
+        (own.length === 0 || own.some(({ id }) => id === model.id))
     )
     .sort((a, b) => a.name.localeCompare(b.name));
 };
 
 /**
- * The model in use: the chosen one, else the only one or the default. Null
- * asks for one, and so does a chosen one that is no longer an option.
+ * The model in use: the chosen one, else the only one or the default. None when
+ * the chosen one is no longer an option.
  */
 export const toRunModel = (
   options: ModelProjection[] = [],
-  chosen?: EntityId | null
+  chosen?: EntityId
 ): ModelProjection | undefined =>
   chosen !== undefined
     ? options.find(({ id }) => id === chosen)
     : options.length === 1
       ? options[0]
       : options.find(({ isOrganizationDefault }) => isOrganizationDefault);
-
-/** `getRunModels` of the plan's agents as they are now. */
-const planRunModels = (
-  { stages }: MigrationPlan,
-  agents: Agent[],
-  models: ModelProjection[]
-) =>
-  getRunModels(
-    stages.flatMap(
-      ({ agent }) => agents.find(({ id }) => id === agent.id) ?? []
-    ),
-    models
-  );
 
 interface StageWithUnverifiedModel {
   stage: PlanStage;
@@ -216,22 +201,20 @@ interface StageWithUnverifiedModel {
 }
 
 /**
- * None when a run has to name a model. Leaves out a stage whose agent is not in
- * `agents`, as its model is not known.
+ * Leaves out a stage whose agent is not in `agents`, as its model is not known,
+ * and one whose agent has no model, as `runBlocker` says it.
  */
 export const getStagesWithUnverifiedModel = (
   plan: MigrationPlan,
   agents: Agent[],
   models: ModelProjection[]
-): StageWithUnverifiedModel[] => {
-  if (planRunModels(plan, agents, models) != null) return [];
-  return planStagesInOrder(plan).flatMap((stage) => {
+): StageWithUnverifiedModel[] =>
+  planStagesInOrder(plan).flatMap((stage) => {
     const agent = agents.find((candidate) => candidate.id === stage.agent.id);
-    if (agent == null) return [];
+    if (agent == null || agentHasNoModel(agent)) return [];
     const model = models.find((candidate) => candidate.id === agent.model.id);
     return isUsableModel(model) ? [] : [{ stage, agent, model }];
   });
-};
 
 /** The label and the detail of a check are texts under its `id`. */
 const check = (
@@ -255,6 +238,34 @@ const notEvaluated = (id: string): ConfigurationCheck => ({
   detailKey: "agentic.plan.configurationCheck.notEvaluated",
 });
 
+/** What a stage agent lacks, which fails every run of the plan. */
+const stageAgentRunChecks = ({ runBlocker }: MigrationPlan) => {
+  switch (runBlocker?.kind) {
+    case "noModel":
+      return [
+        check("stageAgentRuns", "issue", "noModel", {
+          agent: runBlocker.agent.name,
+        }),
+      ];
+    case "severalModels":
+      return [
+        check("stageAgentRuns", "issue", "severalModels", {
+          agent: runBlocker.agent.name,
+          models: runBlocker.models.join(", "),
+        }),
+      ];
+    case "missingParameter":
+      return [
+        check("stageAgentRuns", "issue", "missingParameter", {
+          agent: runBlocker.agent.name,
+          parameter: runBlocker.parameter,
+        }),
+      ];
+    default:
+      return [];
+  }
+};
+
 /**
  * Pass `undefined` for `agents` or `models` while they are not read: their
  * checks then say so instead of reporting an issue. That no target profile uses
@@ -266,9 +277,6 @@ export const getPlanConfigurationChecks = (
   models: ModelProjection[] | undefined
 ): ConfigurationCheck[] => {
   const stageCount = plan.stages.length;
-  const { runBlocker } = plan;
-  // Not `plan.runModels`: the plan is read less often than the models.
-  const runModels = agents && models && planRunModels(plan, agents, models);
   const unverified =
     agents &&
     models &&
@@ -277,17 +285,7 @@ export const getPlanConfigurationChecks = (
     stageCount > 0
       ? check("stages", "passed", "assigned", { count: stageCount })
       : check("stages", "issue", "empty"),
-    ...(runModels?.length === 0
-      ? [check("agentModels", "issue", "noUsable")]
-      : []),
-    ...(runBlocker?.kind === "missingParameter"
-      ? [
-          check("stageAgentRuns", "issue", "missingParameter", {
-            agent: runBlocker.agent.name,
-            parameter: runBlocker.parameter,
-          }),
-        ]
-      : []),
+    ...stageAgentRunChecks(plan),
     unverified == null
       ? notEvaluated("models")
       : unverified > 0

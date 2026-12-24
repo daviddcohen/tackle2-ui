@@ -10,7 +10,6 @@ import {
   ApplicationMigrationView,
   EntityRef,
   MigrationPlan,
-  ModelProjection,
   PlanRun,
   SkillsByStage,
 } from "@app/agentic";
@@ -41,17 +40,6 @@ import {
 
 /** What the Run migration plan dialog's tests share: data, dialog, steps. */
 
-export const model = (
-  name: string,
-  verificationStatus: ModelProjection["verificationStatus"] = "verified"
-): ModelProjection => ({
-  id: name.toLowerCase(),
-  name,
-  provider: { id: "p", name: "Acme" },
-  model: name,
-  verificationStatus,
-  isOrganizationDefault: false,
-});
 export const migrator: Agent = {
   id: "migrator",
   name: "Migrator",

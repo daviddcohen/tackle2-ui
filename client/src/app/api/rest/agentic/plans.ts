@@ -17,7 +17,6 @@ import { capabilities } from "../../../agentic/capabilities";
 import type { ProposedWorkflow } from "../../agentic/proposed";
 import * as hub from "../agent-runs";
 
-import type { Translate } from "./application-migrations";
 import { asSaved } from "./as-saved";
 import {
   agentNames,
@@ -29,7 +28,6 @@ import {
   skillNames,
 } from "./execution-common";
 import { joinedList, readAllAgents } from "./lists";
-import { getModels } from "./models";
 
 const byName = <T extends { metadata: { name?: string } }>(
   items: readonly T[]
@@ -49,29 +47,25 @@ const excludesSkills = (workflows: readonly ProposedWorkflow[]) =>
  */
 const planContext = async (
   workflows: Promise<readonly ProposedWorkflow[]>,
-  t: Translate,
   { runs: withRuns }: { runs: boolean }
 ): Promise<PlanContext> => {
-  const [runs, migrationPaths, names, agents, models, skills] =
-    await Promise.all([
-      withRuns ? joinedList(readWorkflowRuns) : undefined,
-      capabilities.targetProfilePlans
-        ? joinedList(readMigrationPaths)
-        : undefined,
-      agentNames(readAllAgents),
-      joinedList(readAllAgents),
-      joinedList(() => getModels(t)),
-      workflows.then(
-        (read) => (excludesSkills(read) ? skillNames() : undefined),
-        () => undefined
-      ),
-    ]);
+  const [runs, migrationPaths, names, agents, skills] = await Promise.all([
+    withRuns ? joinedList(readWorkflowRuns) : undefined,
+    capabilities.targetProfilePlans
+      ? joinedList(readMigrationPaths)
+      : undefined,
+    agentNames(readAllAgents),
+    joinedList(readAllAgents),
+    workflows.then(
+      (read) => (excludesSkills(read) ? skillNames() : undefined),
+      () => undefined
+    ),
+  ]);
   return {
     runs,
     migrationPaths,
     agentNames: names,
     agents: agents && byName(agents),
-    models,
     skillNames: skills,
   };
 };
@@ -81,17 +75,16 @@ const planContext = async (
  * `unlisted` adds the plans applied with kubectl or GitOps, to look up a plan
  * that is already named.
  */
-export const getMigrationPlans = async (
-  t: Translate,
-  {
-    runCounts = false,
-    unlisted = false,
-  }: { runCounts?: boolean; unlisted?: boolean } = {}
-): Promise<MigrationPlan[]> => {
+export const getMigrationPlans = async ({
+  runCounts = false,
+  unlisted = false,
+}: { runCounts?: boolean; unlisted?: boolean } = {}): Promise<
+  MigrationPlan[]
+> => {
   const workflows = (unlisted ? readAllWorkflows : readWorkflows)();
   const [read, context] = await Promise.all([
     workflows,
-    planContext(workflows, t, { runs: runCounts }),
+    planContext(workflows, { runs: runCounts }),
   ]);
   return read.map((workflow) => toMigrationPlan(workflow, context));
 };
@@ -104,15 +97,13 @@ export const getPlanAgentUses = async (): Promise<PlanAgentUse[]> =>
   (await readAllWorkflows()).map(toPlanAgentUse);
 
 export const getMigrationPlanById = async (
-  planId: EntityId,
-  t: Translate
+  planId: EntityId
 ): Promise<MigrationPlan> => {
   const read = hub.getWorkflow(planId);
   const [workflow, context] = await Promise.all([
     read,
     planContext(
       read.then((one) => [one]),
-      t,
       { runs: false }
     ),
   ]);

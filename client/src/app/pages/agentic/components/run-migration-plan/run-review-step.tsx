@@ -90,17 +90,10 @@ const NameLabels: React.FC<{
 /** Each plan the start covers; a row opens to its applications and skills. */
 const RunPlansTable: React.FC<{
   sections: RunMigrationPlanState["skills"]["sections"];
-  modelChoiceOf: RunMigrationPlanState["modelChoiceOf"];
-}> = ({ sections, modelChoiceOf }) => {
+}> = ({ sections }) => {
   const { t } = useTranslation();
-  // Open at first: the only plan, and any whose runs name a model.
   const [expandedIds, setExpandedIds] = React.useState<readonly EntityId[]>(
-    () =>
-      sections
-        .filter(
-          ({ plan }) => sections.length === 1 || modelChoiceOf(plan) != null
-        )
-        .map(({ plan }) => plan.id)
+    () => (sections.length === 1 ? [sections[0].plan.id] : [])
   );
   const columns = {
     plan: t("agentic.entity.migrationPlan"),
@@ -119,7 +112,6 @@ const RunPlansTable: React.FC<{
       </Thead>
       {sections.map(({ plan, rows, shown, isLoading }, index) => {
         const isExpanded = expandedIds.includes(plan.id);
-        const modelChoice = modelChoiceOf(plan);
         const rowIndex = expandRowRanges.runDialogReview + index;
         const planSkills =
           shown != null ? includedSkills(shown, rows.length) : undefined;
@@ -161,21 +153,6 @@ const RunPlansTable: React.FC<{
               <Td colSpan={3}>
                 <ExpandableRowContent>
                   <DescriptionList isCompact>
-                    {modelChoice != null && (
-                      <DescriptionListGroup>
-                        <DescriptionListTerm>
-                          {t("terms.model")}
-                        </DescriptionListTerm>
-                        <DescriptionListDescription>
-                          {modelChoice.value != null
-                            ? t("agentic.agent.modelOption", {
-                                model: modelChoice.value.name,
-                                provider: modelChoice.value.provider.name,
-                              })
-                            : t("agentic.agent.selectModel")}
-                        </DescriptionListDescription>
-                      </DescriptionListGroup>
-                    )}
                     <DescriptionListGroup>
                       <DescriptionListTerm>
                         {columns.applications}
@@ -316,7 +293,7 @@ const NotRunningSection: React.FC<{
 
 /** Step 3 of the Run migration plan wizard, "Review": what Run starts. */
 export const RunReviewStep: React.FC<{ state: RunMigrationPlanState }> = ({
-  state: { skills, targetBranch, notRunningRows, modelChoiceOf },
+  state: { skills, targetBranch, notRunningRows },
 }) => {
   const { t } = useTranslation();
   const { onShown } = skills;
@@ -336,10 +313,7 @@ export const RunReviewStep: React.FC<{ state: RunMigrationPlanState }> = ({
         </DescriptionList>
       </StackItem>
       <StackItem>
-        <RunPlansTable
-          sections={skills.sections}
-          modelChoiceOf={modelChoiceOf}
-        />
+        <RunPlansTable sections={skills.sections} />
       </StackItem>
       {notRunningRows.length > 0 && (
         <StackItem>

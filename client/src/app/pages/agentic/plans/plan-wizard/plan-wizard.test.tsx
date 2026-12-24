@@ -388,8 +388,7 @@ describe("PlanWizard", () => {
       )
     ).toBeInTheDocument();
     expect(await pick("Bare agent")).toContain("Model: None · No skills");
-    // A run of the plan names one of the models that can be used.
-    expect(screen.queryByText(/has no model/)).toBeNull();
+    expect(screen.getByText("Bare agent has no model")).toBeInTheDocument();
   });
 
   it("keeps the agent of a saved stage that is no longer listed", async () => {

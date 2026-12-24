@@ -257,7 +257,7 @@ const AgentTestModalContent: React.FC<{
     agentId: string;
     modelId: string;
   }>();
-  const runModels = agent != null ? getRunModels([agent], models) : undefined;
+  const runModels = agent != null ? getRunModels(agent, models) : undefined;
   const runModel = toRunModel(
     runModels,
     chosenModel?.agentId === agent?.id ? chosenModel?.modelId : undefined
@@ -272,7 +272,7 @@ const AgentTestModalContent: React.FC<{
   const noModelHelp =
     modelsError != null && models.length === 0 ? (
       t("agentic.agent.modelsUnavailable")
-    ) : hasUsableModel && canManageAgents && !agent?.operatorManaged ? (
+    ) : hasUsableModel && canManageAgents ? (
       t("agentic.agent.testNoModelHelp")
     ) : !hasUsableModel && canViewModels ? (
       <>
@@ -489,7 +489,6 @@ const AgentTestModalContent: React.FC<{
               onSelect={(modelId) =>
                 setChosenModel({ agentId: agent.id, modelId })
               }
-              isFullWidth
               maxMenuHeight={PICKER_MENU_HEIGHT}
               menuAppendTo={inOpenModal}
             />

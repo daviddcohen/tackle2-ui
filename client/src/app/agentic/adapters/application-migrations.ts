@@ -19,7 +19,6 @@ import {
   ApplicationMigrationMap,
   ApplicationMigrationView,
   ApplicationPreflightStatus,
-  ModelProjection,
   PlanRunBlocker,
 } from "../types";
 
@@ -61,7 +60,6 @@ export interface MigrationComposition {
   workflows?: ReadonlyMap<string, ProposedWorkflow>;
   /** Keyed by the name of the resource. */
   agents?: ReadonlyMap<string, Crd.AgentResource>;
-  models?: ModelProjection[];
   stageApproval?: boolean;
   reasons: PreflightReasons;
 }
@@ -90,7 +88,6 @@ const composeOne = (
     identities,
     workflows,
     agents,
-    models,
     stageApproval = false,
     reasons,
   } = composition;
@@ -112,7 +109,7 @@ const composeOne = (
       application && applicationRunBlocker(application, identities);
     if (applicationBlocker != null) return reasons(applicationBlocker);
     const workflow = workflows?.get(defaultPath?.workflow ?? "");
-    const blocker = workflow && toPlanRunBlocker(workflow, agents, models);
+    const blocker = workflow && toPlanRunBlocker(workflow, agents);
     return blocker && reasons(blocker);
   })();
 

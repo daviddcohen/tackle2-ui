@@ -5,7 +5,6 @@ import {
   ExpandableSection,
   Flex,
   FlexItem,
-  Form,
   Stack,
   StackItem,
 } from "@patternfly/react-core";
@@ -19,10 +18,8 @@ import {
   expandRowRanges,
 } from "@app/pages/agentic/components/expand-row-ranges";
 import { LoadErrorAlert } from "@app/pages/agentic/components/load-error-alert";
-import { RunModelField } from "@app/pages/agentic/components/run-model-field";
 import { StageSkillsTable } from "@app/pages/agentic/components/stage-skills-table";
 
-import { MENU_HEIGHT, inRunDialog } from "./run-dialog-elements";
 import {
   RunTargetProfileField,
   hasUnchosenTargetProfile,
@@ -48,7 +45,6 @@ const PlanSkillsSection: React.FC<{
   const { skills } = state;
   const id = `${SECTION_ID}-${index}`;
   const headingId = `${id}-heading`;
-  const modelChoice = state.modelChoiceOf(section.plan);
   const body = section.isError ? (
     <LoadErrorAlert
       title={t("agentic.plan.skillsLoadFailed")}
@@ -122,19 +118,6 @@ const PlanSkillsSection: React.FC<{
       }
     >
       <Stack hasGutter>
-        {modelChoice != null && (
-          <Form onSubmit={(event) => event.preventDefault()}>
-            <RunModelField
-              {...modelChoice}
-              id={`${id}-model`}
-              maxMenuHeight={MENU_HEIGHT}
-              menuAppendTo={inRunDialog}
-              onSelect={(modelId) =>
-                state.chooseModel(section.plan.id, modelId)
-              }
-            />
-          </Form>
-        )}
         <RunTargetProfileField
           id={`${id}-target-profile`}
           rows={section.rows}
@@ -150,9 +133,9 @@ const PlanSkillsSection: React.FC<{
 };
 
 /**
- * Step 2 of the Run migration plan wizard, "Skills": for each plan, the model
- * and target profile where there is a choice, and the skills its stages get,
- * with a box where a run can leave one out.
+ * Step 2 of the Run migration plan wizard, "Skills": for each plan, the target
+ * profile where there is a choice, and the skills its stages get, with a box
+ * where a run can leave one out.
  */
 export const RunSkillsStep: React.FC<{ state: RunMigrationPlanState }> = ({
   state,
@@ -161,16 +144,12 @@ export const RunSkillsStep: React.FC<{ state: RunMigrationPlanState }> = ({
   const { skills } = state;
   const { onShown, lastChange } = skills;
   React.useEffect(() => onShown(), [onShown]);
-  // Open at first: the first plan, and any with a model or target profile to
-  // choose.
+  // Open at first: the first plan, and any with a target profile to choose.
   const [expandedIds, setExpandedIds] = React.useState<readonly EntityId[]>(
     () =>
       skills.sections
         .filter(
-          ({ plan, rows }, index) =>
-            index === 0 ||
-            hasUnchosenTargetProfile(rows) ||
-            state.isModelUnchosen(plan)
+          ({ rows }, index) => index === 0 || hasUnchosenTargetProfile(rows)
         )
         .map(({ plan }) => plan.id)
   );

@@ -19,8 +19,8 @@ export interface RunMigrationPlanOpenOptions {
 
 /**
  * What run again opens with: each application's latest run in `runs`. It runs
- * on the same plan, model and target profile. The dialog leaves out, for every
- * run of a plan, each skill that any of the plan's runs here left out.
+ * on the same plan and target profile. The dialog leaves out, for every run of
+ * a plan, each skill that any of the plan's runs here left out.
  */
 export const runAgainOptions = (
   runs: readonly PlanRun[]
@@ -29,11 +29,10 @@ export const runAgainOptions = (
   // In order, so an application's latest run is the one that stays.
   const inOrder = [...runs].sort(compareRunCreation);
   inOrder.forEach((run) => {
-    const { application, plan, modelId, targetProfile, excludedSkills } = run;
+    const { application, plan, targetProfile, excludedSkills } = run;
     if (application == null) return;
     rerun.set(application.id, {
       plan,
-      modelId,
       ...(targetProfile !== undefined
         ? {
             targetProfile:
