@@ -265,12 +265,14 @@ describe("MigrationPlansPage", () => {
     expect(writes.delete).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(writes.delete).toEqual(["2"]));
-    expect(
-      screen.getByRole("button", {
-        name: "Create migration plan",
-        hidden: true,
-      })
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", {
+          name: "Create migration plan",
+          hidden: true,
+        })
+      ).toHaveFocus()
+    );
   });
 
   it.each<[string, Partial<MigrationPlan>, string]>([

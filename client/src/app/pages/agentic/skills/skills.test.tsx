@@ -451,9 +451,11 @@ describe("SkillsPage", () => {
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(writes.delete).toEqual([row.id]));
-    expect(
-      screen.getByRole("button", { name: row.create, hidden: true })
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: row.create, hidden: true })
+      ).toHaveFocus()
+    );
   });
 
   it("imports a skill file into Create skill, which is empty again after Cancel", async () => {

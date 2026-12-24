@@ -424,14 +424,16 @@ describe("PlanRunDetail", () => {
       await user.click(
         within(dialog).getByRole("button", { name: "Cancel run" })
       );
-      await waitFor(() => expect(writes.cancel).toEqual([CUSTOMERS_RUN]));
-      expect(writes.delete).toEqual([]);
-      expect(notifications.pushNotification).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "Cancel requested for 1 plan run",
-          variant: "success",
-        })
+      await waitFor(() =>
+        expect(notifications.pushNotification).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Cancel requested for 1 plan run",
+            variant: "success",
+          })
+        )
       );
+      expect(writes.cancel).toEqual([CUSTOMERS_RUN]);
+      expect(writes.delete).toEqual([]);
       expect(probe.location().pathname).toBe(`/plan-runs/${CUSTOMERS_RUN}`);
       // Focus moves to the status line, and is still there once the
       // dialog is gone.
