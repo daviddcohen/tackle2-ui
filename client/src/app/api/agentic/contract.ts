@@ -566,10 +566,6 @@ export interface Gateway {
 
 // ---------------------------------------------------------- AgentWorkflow
 
-export const STAGE_NAME_PATTERN = /^[a-z]([a-z0-9-]*[a-z0-9])?$/;
-
-// ---------------------------------------------------------- AgentWorkflow
-
 export interface AgentWorkflowStage {
   name: string;
   agentRef: string;

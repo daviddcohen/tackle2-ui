@@ -264,9 +264,11 @@ export const MigrationSidebar = ({
             groupId="migration-agentic"
             isExpanded
           >
-            <NavItem isActive={isNavItemActive(pathname, DevPaths.workflows)}>
-              <NavLink to={DevPaths.workflows}>
-                {t("sidebar.workflows")}
+            <NavItem
+              isActive={isNavItemActive(pathname, DevPaths.migrationPlans)}
+            >
+              <NavLink to={DevPaths.migrationPlans}>
+                {t("sidebar.plans")}
               </NavLink>
             </NavItem>
             <NavItem
