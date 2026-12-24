@@ -23,13 +23,6 @@ jest.mock("react-router", () => jest.requireActual("react-router"));
 jest.mock("@monaco-editor/react", () =>
   jest.requireActual("@app/test-config/fake-monaco-editor")
 );
-// react-markdown is ESM only; the transcript passes it messages verbatim.
-jest.mock("react-markdown", () => ({
-  __esModule: true,
-  default: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="markdown">{children}</div>
-  ),
-}));
 jest.mock("@patternfly/react-log-viewer", () =>
   jest.requireActual("@app/test-config/fake-log-viewer")
 );

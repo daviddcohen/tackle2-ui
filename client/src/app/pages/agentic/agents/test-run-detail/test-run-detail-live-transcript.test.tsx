@@ -19,13 +19,6 @@ jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
 );
 jest.mock("react-router", () => jest.requireActual("react-router"));
-// react-markdown is ESM only; the transcript passes it messages verbatim.
-jest.mock("react-markdown", () => ({
-  __esModule: true,
-  default: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="markdown">{children}</div>
-  ),
-}));
 
 jest.mock("@app/auth", () => ({
   ...jest.requireActual("@app/auth"),

@@ -32,7 +32,14 @@ describe("isAgenticRbacError", () => {
   });
 
   it("ignores forbidden responses that are not about konveyor.io", () => {
-    expect(isAgenticRbacError(axiosError(403, "forbidden"))).toBe(false);
+    expect(
+      isAgenticRbacError(
+        axiosError(403, {
+          error:
+            'deployments.apps is forbidden: User "system:serviceaccount:konveyor-tackle:tackle-hub" cannot list resource "deployments" in API group "apps" in the namespace "konveyor-tackle"',
+        })
+      )
+    ).toBe(false);
   });
 
   it("ignores a refused quota, which also says forbidden", () => {

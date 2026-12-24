@@ -42,12 +42,12 @@ import {
   toSkillRequestOf,
 } from "@mocks/stub-new-work/agentic/crd/inverse";
 
-import { KINDS } from "./config-reads";
 import {
   type ConfigKind,
   type ConfigWriteGroup,
   type HubObject,
   currentGraph,
+  recording,
 } from "./fixture-graph";
 import {
   AgenticError,
@@ -62,8 +62,6 @@ type Outcome =
   | { kind: "ok"; body?: unknown }
   | { kind: "error"; error: AgenticError }
   | { kind: "unexpected"; name: string };
-
-const recording = (group: string) => currentGraph().recorded.get(group);
 
 /** Logs a decoded payload under the group's operation. */
 export const log = (group: string, op: string, payload: unknown) => {
@@ -365,5 +363,3 @@ export const recordConfigWrites = (
   currentGraph().recorded.set(group, { expected, log });
   return log;
 };
-
-export { KINDS };

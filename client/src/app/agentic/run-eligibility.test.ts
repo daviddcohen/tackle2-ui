@@ -65,12 +65,13 @@ describe("targetBranchBlocker", () => {
     expect(targetBranchBlocker(linked, branch)?.kind).toBe("branchInvalid");
   });
 
-  it.each([defaultTargetBranch(), "feature/a-b_c.d", "ünïcode"])(
-    "takes %j",
-    (branch) => {
-      expect(targetBranchBlocker(linked, branch)).toBeUndefined();
-    }
-  );
+  it.each(["feature/a-b_c.d", "ünïcode"])("takes %j", (branch) => {
+    expect(targetBranchBlocker(linked, branch)).toBeUndefined();
+  });
+
+  it("takes the default target branch", () => {
+    expect(targetBranchBlocker(linked, defaultTargetBranch())).toBeUndefined();
+  });
 });
 
 describe("runStartCheck", () => {

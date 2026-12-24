@@ -27,6 +27,7 @@ import {
   toMigrationPlanRequestOf,
   toWorkflowRunStartOf,
 } from "@mocks/stub-new-work/agentic/crd/execution-inverse";
+import { GENERATED_NAME_ALPHABET } from "@mocks/stub-new-work/agentic/crd/generated-names";
 
 import { answer, bodyOf, log, noContent, respond } from "./config-writes";
 import { currentGraph, recording } from "./fixture-graph";
@@ -155,9 +156,6 @@ const testRunStart = () =>
       })
     );
   });
-
-/** The characters the API server adds to a `generateName` prefix. */
-const GENERATED_NAME_ALPHABET = "bcdfghjklmnpqrstvwxz2456789";
 
 /**
  * The name the Hub gives a run created with `generateName`: the prefix and
