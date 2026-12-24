@@ -188,8 +188,8 @@ export const RunStepFooter: React.FC<
       action={
         <Button
           variant="primary"
-          // By index: with one plan for all that step is hidden until now, and
-          // `goToStepById` would not go to it.
+          // By index: the step can be hidden when Run is pressed, and
+          // `goToStepById` would then not go to it.
           onClick={() =>
             onRun(() => goToStepByIndex(getStep(APPLICATIONS_STEP_ID).index))
           }
