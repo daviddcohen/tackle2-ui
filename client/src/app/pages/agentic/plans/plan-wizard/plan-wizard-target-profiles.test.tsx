@@ -292,6 +292,7 @@ describe("PlanWizard target profiles", () => {
       screen.getByRole("textbox", { name: "Stage name" }),
       "Validate"
     );
+    await waitFor(() => expect(button(/^Agent/)).toBeEnabled());
     await wizard.user.click(button(/^Agent/));
     await wizard.user.click(
       await screen.findByRole("option", { name: /Code Migrator/ })

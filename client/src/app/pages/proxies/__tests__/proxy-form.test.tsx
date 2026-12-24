@@ -75,6 +75,7 @@ describe("Component: proxy-form", () => {
       name: /HTTP proxy credentials/i,
     });
     expect(selectToggle).toHaveTextContent("Select...");
+    await waitFor(() => expect(selectToggle).toBeEnabled());
     fireEvent.click(selectToggle);
 
     const httpOption = await screen.findByText("proxy-cred");
@@ -148,6 +149,7 @@ describe("Component: proxy-form", () => {
       name: /HTTPS proxy credentials/i,
     });
     expect(selectToggle).toHaveTextContent("Select...");
+    await waitFor(() => expect(selectToggle).toBeEnabled());
     fireEvent.click(selectToggle);
 
     const httpsOption = await screen.findByText("proxy-cred");

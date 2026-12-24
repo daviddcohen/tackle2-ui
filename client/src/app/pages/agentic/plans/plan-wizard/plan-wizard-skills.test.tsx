@@ -200,6 +200,7 @@ describe("PlanWizard Skills step", () => {
       screen.getByRole("textbox", { name: "Stage name" }),
       "Plan"
     );
+    await waitFor(() => expect(button(/^Agent/)).toBeEnabled());
     await user.click(button(/^Agent/));
     await user.click(await screen.findByRole("option", { name: /Planner/ }));
 

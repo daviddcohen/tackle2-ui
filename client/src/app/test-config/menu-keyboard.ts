@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 
 /**
@@ -13,7 +13,12 @@ export const chooseFromMenu = async (
 ) => {
   toggle.focus();
   await user.keyboard("{Enter}");
-  const target = await screen.findByRole("menuitem", { name: item });
+  // An item can wait for what the page still reads.
+  const target = await waitFor(() => {
+    const found = screen.getByRole("menuitem", { name: item });
+    expect(found).not.toHaveAttribute("aria-disabled", "true");
+    return found;
+  });
   const itemCount = screen.getAllByRole("menuitem").length;
   for (
     let step = 0;
