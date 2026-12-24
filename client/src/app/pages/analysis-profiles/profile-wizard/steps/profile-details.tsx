@@ -32,6 +32,7 @@ const useProfileDetailsSchema = ({
   return yup.object().shape({
     name: yup
       .string()
+      .trim()
       .required()
       .min(3, t("validation.minLength", { length: 3 }))
       .test(

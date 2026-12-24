@@ -437,11 +437,11 @@ export const CustomTargetForm: React.FC<CustomTargetFormProps> = ({
         name="providerType"
         label="Provider"
         fieldId="provider-type-select"
-        renderInput={({ field: { value, name, onChange } }) => (
+        renderInput={({ field: { value, onChange } }) => (
           <SimpleSelect
             toggleId="provider-type-select-toggle"
             toggleAriaLabel="Provider type select dropdown toggle"
-            ariaLabel={name}
+            ariaLabel="Provider"
             value={value ?? undefined}
             options={providerListOptions}
             onSelect={onChange}
@@ -584,11 +584,11 @@ export const CustomTargetForm: React.FC<CustomTargetFormProps> = ({
             label="Repository type"
             fieldId="repo-type-select"
             isRequired
-            renderInput={({ field: { value, name, onChange } }) => (
+            renderInput={({ field: { value, onChange } }) => (
               <SimpleSelect
                 toggleId="repo-type-select-toggle"
                 toggleAriaLabel="Repository type select dropdown toggle"
-                ariaLabel={name}
+                ariaLabel="Repository type"
                 value={value ?? undefined}
                 options={repositoryTypeOptions}
                 onSelect={(selection) => {

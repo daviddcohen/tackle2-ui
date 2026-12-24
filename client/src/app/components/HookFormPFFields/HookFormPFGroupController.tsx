@@ -77,7 +77,8 @@ export const HookFormPFGroupController = <
           {renderInput({ field, fieldState, formState })}
           {helperText || shouldDisplayError ? (
             <FormHelperText id={`${fieldId}-helper`}>
-              <HelperText>
+              {/* Live only for an error: hints are not read out. */}
+              <HelperText isLiveRegion={!!shouldDisplayError}>
                 <HelperTextItem
                   data-ouia-component-id={helperTextTestId}
                   variant={shouldDisplayError ? "error" : "default"}

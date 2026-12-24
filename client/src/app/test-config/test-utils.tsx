@@ -89,6 +89,15 @@ export * from "@testing-library/react";
 export { customRender as render };
 export { customRenderHook as renderHook };
 
+/**
+ * Matches the accessible name of a plan run's link in the run tables,
+ * which keep the name's last word with its suffix in a span: jsdom gives
+ * elements no inline display, so its name has a space where a browser's
+ * has none.
+ */
+export const planRunLinkName = (runName: string) => (accessibleName: string) =>
+  accessibleName.replace(/\s/g, "") === runName;
+
 export const createMockAssessment = (
   overrides: Partial<Assessment> = {}
 ): Assessment => {

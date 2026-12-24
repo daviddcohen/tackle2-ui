@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Dropdown,
   DropdownItem,
   DropdownList,
+  DropdownProps,
   MenuToggle,
   MenuToggleCheckbox,
   ToolbarItem,
@@ -21,6 +22,8 @@ export interface IToolbarBulkSelectorProps {
   onSelectCurrentPage: () => void;
   onSelectAllFiltered?: () => void;
   onSelectAll?: () => void;
+  toggleId?: string;
+  popperProps?: DropdownProps["popperProps"];
 }
 
 /**
@@ -40,17 +43,27 @@ export const ToolbarBulkSelector = ({
   onSelectCurrentPage,
   onSelectAllFiltered,
   onSelectAll,
+  toggleId,
+  popperProps,
 }: IToolbarBulkSelectorProps): JSX.Element | null => {
   const { t } = useTranslation();
 
   const [isOpen, setIsOpen] = useState(false);
+  const ownToggleId = useId();
+  const buttonId = toggleId ?? ownToggleId;
 
+  // The Dropdown's own `shouldFocusToggleOnSelect` focuses the container of a
+  // split toggle, which cannot take focus.
   const handleClose = (handler: () => void) => () => {
     handler();
     setIsOpen(false);
+    document.getElementById(buttonId)?.focus();
   };
 
   const isChecked = useMemo(() => {
+    if (page === 0) {
+      return false;
+    }
     if (areAllSelected && totalItems > 0) {
       return true;
     }
@@ -58,7 +71,7 @@ export const ToolbarBulkSelector = ({
       return false;
     }
     return null;
-  }, [areAllSelected, totalItems, selected]);
+  }, [page, areAllSelected, totalItems, selected]);
 
   const dropdownItems = [
     <DropdownItem
@@ -104,8 +117,11 @@ export const ToolbarBulkSelector = ({
       <Dropdown
         isOpen={isOpen}
         onOpenChange={(flag) => setIsOpen(flag)}
+        popperProps={popperProps}
         toggle={(toggleRef) => (
           <MenuToggle
+            id={buttonId}
+            aria-label={t("actions.selectionOptions")}
             isDisabled={totalItems === 0}
             ref={toggleRef}
             onClick={() => setIsOpen(!isOpen)}
@@ -114,6 +130,9 @@ export const ToolbarBulkSelector = ({
                 id="bulk-selected-items-checkbox"
                 key="bulk-select-checkbox"
                 aria-label={t("actions.selectPage", { count: page })}
+                // A page without rows to select still offers Select none and
+                // the other pages.
+                isDisabled={page === 0}
                 onChange={(checked) => {
                   if (checked) {
                     onSelectCurrentPage();

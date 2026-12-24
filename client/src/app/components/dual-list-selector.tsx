@@ -1,4 +1,4 @@
-import { FC, useState } from "react";
+import { CSSProperties, FC, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Button,
@@ -36,6 +36,7 @@ export interface DualListSelectorProps {
   allOptions: string[];
   allOptionsTitle: string;
   chosenOptionsTitle: string;
+  style?: CSSProperties;
 }
 
 export const DualListSelector: FC<DualListSelectorProps> = ({
@@ -44,6 +45,7 @@ export const DualListSelector: FC<DualListSelectorProps> = ({
   allOptions,
   allOptionsTitle,
   chosenOptionsTitle,
+  style,
 }) => {
   const { t } = useTranslation();
 
@@ -97,7 +99,8 @@ export const DualListSelector: FC<DualListSelectorProps> = ({
   ).length;
 
   return (
-    <PFDualListSelector>
+    // PatternFly passes `style` on, but does not declare it.
+    <PFDualListSelector {...{ style }}>
       <DualListSelectorPane
         title={allOptionsTitle}
         status={t("message.selectedOptions", {

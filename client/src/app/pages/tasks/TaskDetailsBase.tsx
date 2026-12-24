@@ -3,12 +3,13 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { PageSection } from "@patternfly/react-core";
 
+import { DEFAULT_REFETCH_INTERVAL } from "@app/Constants";
 import { PageHeader, PageHeaderProps } from "@app/components/PageHeader";
 import {
   DocumentId,
   SimpleDocumentViewer,
 } from "@app/components/simple-document-viewer";
-import { useFetchTaskByID } from "@app/queries/tasks";
+import { isTaskTerminal, useFetchTaskByID } from "@app/queries/tasks";
 import "@app/components/simple-document-viewer/SimpleDocumentViewer.css";
 
 export const TaskDetailsBase: FC<{
@@ -40,7 +41,14 @@ export const TaskDetailsBase: FC<{
           search: documentId === "MERGED_VIEW" ? "?merged=true" : undefined,
         });
 
-  const { task } = useFetchTaskByID(taskId);
+  // Poll the task (state, attachment list) and the shown document while the
+  // task can still change. Polling stops at a terminal state or on an error.
+  const {
+    task,
+    fetchError,
+    refetch: refetchTask,
+  } = useFetchTaskByID(taskId, DEFAULT_REFETCH_INTERVAL);
+  const isLive = task != null && fetchError == null && !isTaskTerminal(task);
 
   const taskName: string = task?.name ?? t("terms.unknown");
   const attachmentName = task?.attached?.find(
@@ -81,12 +89,12 @@ export const TaskDetailsBase: FC<{
           className="simple-task-viewer-container"
         >
           <SimpleDocumentViewer
-            // force re-creating viewer via keys
-            key={`${task?.id}/${task?.attached?.length}`}
             taskId={task ? taskId : undefined}
             documentId={resolvedAttachmentId || resolvedLogMode}
             attachments={task?.attached ?? []}
             onDocumentChange={onDocumentChange}
+            refetchInterval={isLive ? DEFAULT_REFETCH_INTERVAL : false}
+            onRefresh={refetchTask}
             height="full"
           />
         </div>

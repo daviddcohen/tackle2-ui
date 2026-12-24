@@ -77,6 +77,7 @@ const useAdvancedOptionsSchema = ({
       then: (schema) =>
         showSaveAsProfile
           ? schema
+              .trim()
               .required()
               .test(
                 "unique-name",

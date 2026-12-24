@@ -1,4 +1,4 @@
-import { AxiosError } from "axios";
+import { AxiosError, AxiosHeaders } from "axios";
 
 import { Paths } from "@app/Paths";
 
@@ -6,14 +6,17 @@ import {
   collapseSpacesAndCompare,
   extractFirstSha,
   formatPath,
+  formatTableDate,
   getAxiosErrorMessage,
   getToolbarChipKey,
   getValidatedFromError,
   getValidatedFromErrors,
+  hasUrlUserInfo,
   intersection,
   isValidGitUrl,
   isValidStandardUrl,
   isValidSvnUrl,
+  isWebUrl,
 } from "./utils";
 
 describe("utils", () => {
@@ -31,6 +34,31 @@ describe("utils", () => {
 
     const errorMessage = getAxiosErrorMessage(mockAxiosError);
     expect(errorMessage).toBe(errorMsg);
+  });
+
+  it.each([
+    ["the server's text", "Name is in use", "Name is in use"],
+    [
+      "the axios message for a gateway's HTML page",
+      "<html><body><h1>503 Service Unavailable</h1></body></html>",
+      "Request failed with status code 503",
+    ],
+  ])("getAxiosErrorMessage: should pick %s", (_what, data, expected) => {
+    const error = new AxiosError(
+      "Request failed with status code 503",
+      AxiosError.ERR_BAD_RESPONSE,
+      undefined,
+      undefined,
+      {
+        status: 503,
+        statusText: "Service Unavailable",
+        data,
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+      }
+    );
+
+    expect(getAxiosErrorMessage(error)).toBe(expected);
   });
 
   it("getValidatedFromError: given value should return 'error'", () => {
@@ -258,6 +286,23 @@ describe("URL validation tests", () => {
     expect(isValidStandardUrl(url)).toBe(true);
     expect(isValidStandardUrl(url)).toBe(true);
   });
+
+  it("only a web address may be a link", () => {
+    expect(isWebUrl("https://github.com/konveyor/tackle2-ui")).toBe(true);
+    expect(isWebUrl("http://gitea:3000/org/repo")).toBe(true);
+    expect(isWebUrl("javascript:alert(1)")).toBe(false);
+    expect(isWebUrl("javascript://github.com/%0aalert(1)")).toBe(false);
+    expect(isWebUrl("data:text/html,x")).toBe(false);
+    expect(isWebUrl("/commit/4f2a9c1")).toBe(false);
+  });
+
+  it("finds the user name or password in a URL", () => {
+    expect(hasUrlUserInfo("https://user:token@host.xz/v1")).toBe(true);
+    expect(hasUrlUserInfo("https://token@host.xz/v1")).toBe(true);
+    // A browser reads this as the same URL.
+    expect(hasUrlUserInfo("https:\\\\user:token@host.xz")).toBe(true);
+    expect(hasUrlUserInfo("https://host.xz/@org/repo?user=a@b.c")).toBe(false);
+  });
 });
 
 describe("formatPath function", () => {
@@ -478,5 +523,13 @@ describe("intersection", () => {
         eqTest
       )
     ).toEqual(["Banana", "Cherry"]);
+  });
+});
+
+describe("formatTableDate", () => {
+  it("formats a timestamp as YYYY-MM-DD HH:mm in local time", () => {
+    expect(formatTableDate(new Date(2026, 0, 2, 13, 4, 42))).toBe(
+      "2026-01-02 13:04"
+    );
   });
 });

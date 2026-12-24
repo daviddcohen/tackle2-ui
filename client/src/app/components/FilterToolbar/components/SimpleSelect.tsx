@@ -1,14 +1,16 @@
-import { FC, Ref, useState } from "react";
+import { FC, useRef, useState } from "react";
 import {
   MenuToggle,
-  MenuToggleElement,
   MenuToggleProps,
+  PopperOptions,
   Select,
   SelectList,
   SelectOption,
 } from "@patternfly/react-core";
 
 import { FilterSelectOptionProps } from "../FilterToolbar";
+
+import { claimEscapeForOpenMenu } from "./selectUtils";
 
 interface SimpleSelectProps {
   isScrollable?: boolean;
@@ -22,6 +24,7 @@ interface SimpleSelectProps {
   toggleId: string;
   toggleAriaLabel?: string;
   toggleStatus?: MenuToggleProps["status"];
+  popperProps?: PopperOptions;
 }
 
 const SimpleSelect: FC<SimpleSelectProps> = ({
@@ -36,10 +39,18 @@ const SimpleSelect: FC<SimpleSelectProps> = ({
   toggleId,
   toggleAriaLabel,
   toggleStatus,
+  popperProps,
 }) => {
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const onEscapeKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (claimEscapeForOpenMenu(event, isFilterDropdownOpen)) {
+      setIsFilterDropdownOpen(false);
+      toggleRef.current?.focus();
+    }
+  };
 
-  const toggle = (toggleRef: Ref<MenuToggleElement>) => {
+  const renderToggle = () => {
     const selectedOption = options.find(
       (option) => option.value === selectedValue
     );
@@ -56,6 +67,7 @@ const SimpleSelect: FC<SimpleSelectProps> = ({
         onClick={() => {
           setIsFilterDropdownOpen(!isFilterDropdownOpen);
         }}
+        onKeyDownCapture={onEscapeKeyDown}
         isExpanded={isFilterDropdownOpen}
         isDisabled={isDisabled || options.length === 0}
         isFullWidth={isFullWidth}
@@ -69,8 +81,7 @@ const SimpleSelect: FC<SimpleSelectProps> = ({
     <Select
       ouiaId={`${toggleId}-select`}
       isScrollable={isScrollable}
-      aria-label={ariaLabel ?? toggleAriaLabel}
-      toggle={toggle}
+      toggle={{ toggleNode: renderToggle(), toggleRef }}
       onOpenChange={(isOpen) => setIsFilterDropdownOpen(isOpen)}
       selected={selectedValue}
       onSelect={(_, value) => {
@@ -79,8 +90,13 @@ const SimpleSelect: FC<SimpleSelectProps> = ({
       }}
       isOpen={isFilterDropdownOpen}
       shouldFocusToggleOnSelect
+      popperProps={popperProps}
     >
-      <SelectList id={`${toggleId}-listbox`}>
+      <SelectList
+        id={`${toggleId}-listbox`}
+        aria-label={ariaLabel}
+        onKeyDownCapture={onEscapeKeyDown}
+      >
         {options.map(({ label, value, optionProps }) => (
           <SelectOption
             {...optionProps}

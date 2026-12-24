@@ -69,4 +69,24 @@ describe("BreadCrumbPath", () => {
     fireEvent.click(button);
     expect(secondBreadcrumbSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("Marks the last crumb as the current page, not a link", () => {
+    render(
+      <Router>
+        <BreadCrumbPath
+          breadcrumbs={[
+            { title: "first", path: "/first" },
+            { title: "current", path: "/current" },
+          ]}
+        />
+      </Router>
+    );
+
+    const current = screen.getByText("current");
+    expect(current).toHaveAttribute("aria-current", "page");
+    expect(
+      screen.queryByRole("link", { name: "current" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "first" })).toBeInTheDocument();
+  });
 });

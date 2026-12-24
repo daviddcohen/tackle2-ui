@@ -166,14 +166,14 @@ export const TagCategoryForm: React.FC<TagCategoryFormProps> = ({
         label={t("terms.color")}
         fieldId="color"
         isRequired
-        renderInput={({ field: { value, name, onChange } }) => (
+        renderInput={({ field: { value, onChange } }) => (
           <SimpleSelect
             placeholderText={t("composed.selectOne", {
               what: t("terms.color").toLowerCase(),
             })}
             toggleId="type-select-toggle"
             toggleAriaLabel="Type select dropdown toggle"
-            ariaLabel={name}
+            ariaLabel={t("terms.color")}
             value={value?.toUpperCase() ?? undefined}
             options={colorOptions}
             onSelect={onChange}

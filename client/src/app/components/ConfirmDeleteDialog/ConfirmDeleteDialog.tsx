@@ -62,11 +62,15 @@ const ConfirmDeleteDialog: FC<ConfirmDeleteDialogProps> = ({
     }
   };
 
+  // PatternFly fades a closed Modal out, and by then the page has cleared what
+  // the text names: render nothing instead.
+  if (!isOpen) return null;
+
   return (
     <Modal
       id="confirm-delete-dialog"
       variant="small"
-      isOpen={isOpen}
+      isOpen
       onClose={handleClose}
       aria-label="Confirm delete dialog"
     >

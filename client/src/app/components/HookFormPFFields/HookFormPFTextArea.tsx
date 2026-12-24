@@ -37,7 +37,9 @@ export const HookFormPFTextArea = <
           ref={ref}
           name={name}
           id={fieldId}
-          aria-describedby={helperText ? `${fieldId}-helper` : undefined}
+          aria-describedby={
+            helperText || error ? `${fieldId}-helper` : undefined
+          }
           isRequired={isRequired}
           onChange={onChange}
           onBlur={onBlur}

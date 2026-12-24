@@ -1,4 +1,5 @@
 import { AxiosError } from "axios";
+import dayjs from "dayjs";
 import gitUrlParse from "git-url-parse";
 import { MenuToggleProps, ToolbarLabel } from "@patternfly/react-core";
 
@@ -15,7 +16,8 @@ export const getAxiosErrorMessage = (axiosError: AxiosError) => {
   if (axiosError.response?.data) {
     const data = axiosError.response.data;
 
-    if (typeof data === "string") {
+    // An HTML page from a proxy is not a message to show.
+    if (typeof data === "string" && !data.trimStart().startsWith("<")) {
       return data;
     }
 
@@ -67,6 +69,10 @@ export const formatDate = (value: Date, includeTime = true) => {
 
   return value.toLocaleDateString("en", options);
 };
+
+/** For table cells; elsewhere use `formatDate`. */
+export const formatTableDate = (value: Date) =>
+  dayjs(value).format("YYYY-MM-DD HH:mm");
 
 export const duplicateFieldCheck = <T>(
   fieldKey: keyof T,
@@ -157,6 +163,18 @@ const svnUrlRegex =
   /^svn:\/\/([a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*?(?:\.[a-zA-Z]{2,}?)|\d{1,3}(?:\.\d{1,3}){3})(?::\d*)?(?:\/.*)?$/;
 
 export const isValidStandardUrl = (url: string) => standardUrlRegex.test(url);
+
+export const isWebUrl = (url: string) => /^https?:\/\//i.test(url);
+
+/** Everybody who can read the object would see a token in its URL. */
+export const hasUrlUserInfo = (url: string) => {
+  try {
+    const { username, password } = new URL(url);
+    return username !== "" || password !== "";
+  } catch {
+    return false;
+  }
+};
 
 export const isValidGitUrl = (url: string): boolean => {
   try {
@@ -297,3 +315,8 @@ export function wrapAsEvent(value: unknown, name: string = "wrapped-as-event") {
 export function isNotEmptyString(value: string | undefined | null): boolean {
   return value !== undefined && value !== null && value.trim() !== "";
 }
+
+export const isSameSet = (a: string[], b: string[]): boolean => {
+  const setB = new Set(b);
+  return new Set(a).size === setB.size && a.every((id) => setB.has(id));
+};

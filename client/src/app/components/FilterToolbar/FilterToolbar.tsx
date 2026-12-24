@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useContext, useEffect, useReducer, useState } from "react";
 import {
   Dropdown,
   DropdownGroup,
   DropdownItem,
   DropdownList,
   MenuToggle,
+  PopperOptions,
   SelectOptionProps,
+  ToolbarContext,
   ToolbarItem,
+  ToolbarItemProps,
   ToolbarToggleGroup,
   ToolbarToggleGroupProps,
 } from "@patternfly/react-core";
@@ -30,6 +33,8 @@ export interface FilterSelectOptionProps {
   label?: string;
   chipLabel?: string;
   groupLabel?: string;
+  /** More text to search the option by. It is not shown. */
+  matchText?: string;
 }
 
 interface IBasicFilterCategory<
@@ -68,6 +73,12 @@ export interface IMultiselectFilterCategory<
   placeholderText?: string;
   /** How to connect multiple selected options together. Defaults to "AND". */
   logicOperator?: "AND" | "OR";
+  maxMenuHeight?: string;
+  /**
+   * The width of the select. A fixed one keeps the toolbar still when values
+   * are chosen.
+   */
+  widths?: ToolbarItemProps["widths"];
 }
 
 export interface ISelectFilterCategory<
@@ -116,6 +127,11 @@ export interface IFilterToolbarProps<TItem, TFilterCategoryKey extends string> {
   showFiltersSideBySide?: boolean;
   isDisabled?: boolean;
   breakpoint?: ToolbarToggleGroupProps["breakpoint"];
+  /**
+   * For a toolbar in a modal: its menus have to open inside the modal's focus
+   * trap.
+   */
+  popperProps?: PopperOptions;
 }
 
 export const FilterToolbar = <TItem, TFilterCategoryKey extends string>({
@@ -126,11 +142,19 @@ export const FilterToolbar = <TItem, TFilterCategoryKey extends string>({
   showFiltersSideBySide = false,
   isDisabled = false,
   breakpoint = "2xl",
+  popperProps,
 }: IFilterToolbarProps<TItem, TFilterCategoryKey>): JSX.Element | null => {
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const [currentFilterCategoryKey, setCurrentFilterCategoryKey] = useState(
     filterCategories[0].categoryKey
   );
+
+  // PatternFly shows the container for the chips only once it has counted one,
+  // so the first chip needs one more render.
+  const { numberOfFilters } = useContext(ToolbarContext);
+  const hasChips = numberOfFilters > 0;
+  const [, renderAgain] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => renderAgain(), [hasChips]);
 
   const onCategorySelect = (
     category: FilterCategory<TItem, TFilterCategoryKey>
@@ -180,15 +204,19 @@ export const FilterToolbar = <TItem, TFilterCategoryKey extends string>({
         </DropdownGroup>
       ));
     } else {
-      return filterCategories.map((category) => (
-        <DropdownItem
-          id={`filter-category-${category.categoryKey}`}
-          key={category.categoryKey}
-          onClick={() => onCategorySelect(category)}
-        >
-          {category.title}
-        </DropdownItem>
-      ));
+      return (
+        <DropdownList>
+          {filterCategories.map((category) => (
+            <DropdownItem
+              id={`filter-category-${category.categoryKey}`}
+              key={category.categoryKey}
+              onClick={() => onCategorySelect(category)}
+            >
+              {category.title}
+            </DropdownItem>
+          ))}
+        </DropdownList>
+      );
     }
   };
 
@@ -216,6 +244,7 @@ export const FilterToolbar = <TItem, TFilterCategoryKey extends string>({
                 </MenuToggle>
               )}
               isOpen={isCategoryDropdownOpen}
+              popperProps={popperProps}
             >
               {renderDropdownItems()}
             </Dropdown>
@@ -233,6 +262,7 @@ export const FilterToolbar = <TItem, TFilterCategoryKey extends string>({
               currentFilterCategory?.categoryKey === category.categoryKey
             }
             isDisabled={isDisabled}
+            popperProps={popperProps}
           />
         ))}
       </ToolbarToggleGroup>

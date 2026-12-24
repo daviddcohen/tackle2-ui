@@ -246,11 +246,11 @@ export const CustomRules: React.FC<CustomRulesProps> = ({
               label="Repository type"
               fieldId="repo-type-select"
               isRequired
-              renderInput={({ field: { value, name, onChange } }) => (
+              renderInput={({ field: { value, onChange } }) => (
                 <SimpleSelect
                   toggleId="repo-type-select-toggle"
                   toggleAriaLabel="Repository type select dropdown toggle"
-                  ariaLabel={name}
+                  ariaLabel="Repository type"
                   value={value ?? undefined}
                   options={repositoryTypeOptions}
                   onSelect={(selection) => {

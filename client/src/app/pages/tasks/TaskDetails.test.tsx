@@ -1,5 +1,6 @@
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw/http";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router";
 
 import { Paths } from "@app/Paths";
 import { render, screen } from "@app/test-config/test-utils";
@@ -8,10 +9,9 @@ import { server } from "@mocks/server";
 import { TaskDetails } from "./TaskDetails";
 
 jest.mock("react-router", () => jest.requireActual("react-router"));
-jest.mock("@patternfly/react-code-editor", () => ({
-  CodeEditor: () => null,
-  Language: { yaml: "yaml", json: "json", plaintext: "plaintext" },
-}));
+jest.mock("@monaco-editor/react", () =>
+  jest.requireActual("@app/test-config/fake-monaco-editor")
+);
 
 const renderDetails = (path: string) =>
   render(
@@ -96,5 +96,68 @@ describe("Task detail route params", () => {
     if (path.includes("/attachments/")) {
       expect(screen.getByText("terms.attachments")).toBeInTheDocument();
     }
+  });
+});
+
+// Drive the real browser history so the test can read the resulting URL.
+const renderAt = (path: string) => {
+  window.history.pushState({}, "", path);
+  return render(
+    <BrowserRouter>
+      <Routes>
+        <Route
+          path={Paths.applicationsTaskDetailsAttachment}
+          element={<TaskDetails />}
+        />
+        <Route path={Paths.applicationsTaskDetails} element={<TaskDetails />} />
+        <Route path={Paths.taskDetailsAttachment} element={<TaskDetails />} />
+        <Route path={Paths.taskDetails} element={<TaskDetails />} />
+      </Routes>
+    </BrowserRouter>
+  );
+};
+
+const selectAttachment = async () => {
+  const user = userEvent.setup();
+  await screen.findByText("state: Succeeded");
+  await user.click(screen.getByRole("button", { name: "Attachment toggle" }));
+  await user.click(await screen.findByRole("option", { name: "report.txt" }));
+};
+
+describe("Task detail attachment links", () => {
+  beforeEach(() => {
+    server.use(
+      http.get("/hub/tasks/42", ({ request }) =>
+        request.headers.get("Accept")?.includes("yaml")
+          ? HttpResponse.text("state: Succeeded")
+          : HttpResponse.json({
+              id: 42,
+              name: "analysis",
+              state: "Succeeded",
+              attached: [{ id: 7, name: "report.txt" }],
+            })
+      ),
+      http.get("/hub/applications/5", () =>
+        HttpResponse.json({ id: 5, name: "app" })
+      ),
+      http.get("/hub/files/7", () => HttpResponse.text("report"))
+    );
+  });
+
+  it("keeps the application in the path of an application's task", async () => {
+    renderAt("/applications/5/tasks/42");
+    await selectAttachment();
+
+    expect(window.location.pathname).toBe(
+      "/applications/5/tasks/42/attachments/7"
+    );
+    expect(await screen.findByText("report")).toBeInTheDocument();
+  });
+
+  it("links to the task manager path for a task opened from the task manager", async () => {
+    renderAt("/tasks/42");
+    await selectAttachment();
+
+    expect(window.location.pathname).toBe("/tasks/42/attachments/7");
   });
 });
