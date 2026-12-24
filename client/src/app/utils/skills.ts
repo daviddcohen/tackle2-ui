@@ -9,7 +9,10 @@
 import * as yaml from "js-yaml";
 
 import type { Condition, SkillCardSpec } from "@app/api/agentic/contract";
-import { SKILL_RESOLVABLE_CONDITION } from "@app/api/agentic/contract";
+import {
+  RESOURCE_NAME_PATTERN,
+  SKILL_RESOLVABLE_CONDITION,
+} from "@app/api/agentic/contract";
 
 // ------------------------------------------------------------- conditions
 
@@ -325,6 +328,13 @@ export function parseSkillFrontmatter(md: string): ParsedSkillMarkdown {
   };
 }
 
+/** The resource name a new inline skill takes from its frontmatter, if it is a valid one. */
+export function frontmatterResourceName(md: string): string | undefined {
+  const parsed = parseSkillFrontmatter(md);
+  const name = parsed.ok ? parsed.frontmatter.name : undefined;
+  return name != null && RESOURCE_NAME_PATTERN.test(name) ? name : undefined;
+}
+
 /** Markdown without its YAML header; content with no (or unclosed) header is returned unchanged. */
 export function skillBody(md: string): string {
   const split = splitFrontmatter(md);
@@ -476,4 +486,23 @@ export function ownedFrontmatterBody(
     body !== "" &&
     splitFrontmatter(body).kind === "noFrontmatter";
   return isOwned ? body : undefined;
+}
+
+/**
+ * Adds the frontmatter the controller requires to content that has none. The
+ * values are quoted, so that YAML never reads one as a number or a boolean.
+ */
+export function withSkillFrontmatter(
+  md: string,
+  frontmatter: { name: string; description: string }
+): string {
+  if (splitFrontmatter(md).kind !== "noFrontmatter") return md;
+  return [
+    FENCE,
+    `name: ${JSON.stringify(frontmatter.name.trim())}`,
+    `description: ${JSON.stringify(frontmatter.description.trim())}`,
+    FENCE,
+    "",
+    md,
+  ].join("\n");
 }

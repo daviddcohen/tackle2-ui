@@ -1,12 +1,17 @@
 import axios from "axios";
 
 import {
+  createAgent,
   createAgentRun,
+  createGateway,
   createWorkflowRun,
+  deleteGateway,
   getAgent,
   getAgents,
+  getSkillCards,
   getWorkflow,
   getWorkflows,
+  updateGateway,
 } from "./agent-runs";
 
 jest.mock("axios");
@@ -83,6 +88,41 @@ describe("agentic run request serialization", () => {
   });
 });
 
+describe("Gateway writes", () => {
+  const spec = {
+    provider: "anthropic",
+    endpoint: "https://api.anthropic.com",
+    credentialRef: { secretName: "anthropic-credentials", key: "api-key" },
+    model: { name: "claude-sonnet-4-6", contextWindow: 200000 },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockedAxios.post.mockResolvedValue({ data: { metadata: {}, spec } });
+    mockedAxios.put.mockResolvedValue({ data: "" });
+    mockedAxios.delete.mockResolvedValue({ data: "" });
+  });
+
+  it("creates, replaces and deletes a Gateway by resource name", async () => {
+    await createGateway("claude", spec);
+    expect(mockedAxios.post).toHaveBeenCalledWith("/hub/agentic/gateways", {
+      metadata: { name: "claude" },
+      spec,
+    });
+
+    await expect(updateGateway("claude", spec)).resolves.toBeUndefined();
+    expect(mockedAxios.put).toHaveBeenCalledWith(
+      "/hub/agentic/gateways/claude",
+      { metadata: { name: "claude" }, spec }
+    );
+
+    await expect(deleteGateway("a b")).resolves.toBeUndefined();
+    expect(mockedAxios.delete).toHaveBeenCalledWith(
+      "/hub/agentic/gateways/a%20b"
+    );
+  });
+});
+
 describe("agentic catalog list requests", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -119,5 +159,28 @@ describe("agentic catalog list requests", () => {
       2,
       "/hub/agentic/workflows/my-workflow"
     );
+  });
+
+  it("sends no filter where the Hub takes none", async () => {
+    await getSkillCards();
+    expect(mockedAxios.get).toHaveBeenCalledWith("/hub/agentic/skills");
+  });
+});
+
+describe("create metadata", () => {
+  it("sends the annotations a create is given", async () => {
+    jest.clearAllMocks();
+    mockedAxios.post.mockResolvedValue({ data: { metadata: {}, spec: {} } });
+    const metadata = {
+      name: "code-migrator",
+      annotations: { "konveyor.io/display-name": "Code Migrator" },
+    };
+    await createAgent(metadata, {
+      image: "quay.io/konveyor/agent-java:latest",
+    });
+    expect(mockedAxios.post).toHaveBeenCalledWith("/hub/agentic/agents", {
+      metadata,
+      spec: { image: "quay.io/konveyor/agent-java:latest" },
+    });
   });
 });

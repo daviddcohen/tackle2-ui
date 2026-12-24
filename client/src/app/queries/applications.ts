@@ -23,7 +23,10 @@ import {
   updateApplication,
 } from "@app/api/rest";
 
+import { invalidateAgentic } from "./agentic/keys";
 import { assessmentsByItemIdQueryKey } from "./assessments";
+import { useFirstLoadState } from "./polling";
+import { pollUnlessNotFound, useRetryUnlessNotFound } from "./retry";
 
 const ApplicationDependencyQueryKey = "applicationdependencies";
 export const ApplicationsQueryKey = "applications";
@@ -35,10 +38,18 @@ interface DownloadOptions {
 
 export const useFetchApplications = (
   refetchInterval:
-    number | false | (() => number | false) = DEFAULT_REFETCH_INTERVAL
+    number | false | (() => number | false) = DEFAULT_REFETCH_INTERVAL,
+  enabled: boolean = true
 ) => {
   const queryClient = useQueryClient();
-  const { isLoading, isSuccess, error, refetch, data } = useQuery({
+  const {
+    isSuccess,
+    refetch,
+    data,
+    isLoading: isQueryLoading,
+    error: queryError,
+    errorUpdatedAt,
+  } = useQuery({
     queryKey: [ApplicationsQueryKey],
     queryFn: getApplications,
     onSuccess: () => {
@@ -48,6 +59,12 @@ export const useFetchApplications = (
     },
     onError: (error: AxiosError) => console.log(error),
     refetchInterval,
+    enabled,
+  });
+  const { isLoading, error } = useFirstLoadState({
+    isLoading: isQueryLoading,
+    error: queryError,
+    errorUpdatedAt,
   });
   return {
     data: data || [],
@@ -65,13 +82,27 @@ export const useFetchApplicationById = (
   id?: number | string,
   refetchInterval: number | false = DEFAULT_REFETCH_INTERVAL
 ) => {
-  const { data, isLoading, isSuccess, error } = useQuery({
+  const retry = useRetryUnlessNotFound();
+  const {
+    data,
+    isSuccess,
+    isLoading: isQueryLoading,
+    error: queryError,
+    errorUpdatedAt,
+  } = useQuery({
     queryKey: [ApplicationQueryKey, id],
     queryFn: () =>
       id === undefined ? Promise.resolve(undefined) : getApplicationById(id),
     onError: (error: AxiosError) => console.log("error, ", error),
     enabled: id !== undefined,
-    refetchInterval,
+    refetchInterval: (_data, query) =>
+      pollUnlessNotFound(query, refetchInterval),
+    retry,
+  });
+  const { isLoading, error } = useFirstLoadState({
+    isLoading: isQueryLoading,
+    error: queryError,
+    errorUpdatedAt,
   });
 
   return {
@@ -116,6 +147,7 @@ export const useUpdateApplicationMutation = (
     mutationFn: updateApplication,
     onSuccess: (_res, payload) => {
       queryClient.invalidateQueries({ queryKey: [ApplicationsQueryKey] });
+      void invalidateAgentic(queryClient);
       onSuccess(payload);
     },
     onError: onError,
@@ -175,6 +207,7 @@ export const useBulkPatchApplicationsMutation = (
       await queryClient.invalidateQueries({
         queryKey: [ApplicationsQueryKey],
       });
+      void invalidateAgentic(queryClient);
 
       onSuccess(results);
     },
@@ -191,6 +224,7 @@ export const useCreateApplicationMutation = (
     mutationFn: createApplication,
     onSuccess: (application: Application, payload: New<Application>) => {
       queryClient.invalidateQueries({ queryKey: [ApplicationsQueryKey] });
+      void invalidateAgentic(queryClient);
       onSuccess(application, payload);
     },
     onError: onError,
@@ -207,6 +241,7 @@ export const useBulkDeleteApplicationMutation = (
     onSuccess: (res, vars) => {
       onSuccess(vars.ids.length);
       queryClient.invalidateQueries({ queryKey: [ApplicationsQueryKey] });
+      void invalidateAgentic(queryClient);
     },
     onError: onError,
   });

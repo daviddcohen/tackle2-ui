@@ -260,4 +260,9 @@ export enum TablePersistenceKeyPrefix {
   generators = "g",
   agentRuns = "agr",
   agentWorkflowRuns = "awr",
+  plans = "plans",
+  planTargetProfiles = "ptp",
+  archetypeTargetProfiles = "atp",
+  applicationTargetProfiles = "aptp",
+  applicationSkills = "aps",
 }
