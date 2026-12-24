@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom";
 import { HttpResponse, http } from "msw/http";
 
+import { withCapabilities } from "@app/test-config/capabilities";
 import {
   fireEvent,
   render,
@@ -10,6 +11,14 @@ import {
 import { server } from "@mocks/server";
 
 import { IdentityForm } from "..";
+
+const mockAgentic = { enabled: true };
+jest.mock("@app/Constants", () => ({
+  ...jest.requireActual("@app/Constants"),
+  get isAgenticEnabled() {
+    return mockAgentic.enabled;
+  },
+}));
 
 describe("Component: identity-form", () => {
   beforeEach(() =>
@@ -343,5 +352,122 @@ describe("Component: identity-form", () => {
 
     expect(proxyPasswordInput).toHaveValue("");
     expect(createButton).toBeDisabled();
+  });
+
+  // Model provider credentials the Hub does not define yet (`providers`).
+  describe("model provider kinds", () => {
+    afterEach(() => {
+      mockAgentic.enabled = true;
+    });
+
+    const openTypes = async () => {
+      fireEvent.click(
+        await screen.findByLabelText("Type select dropdown toggle")
+      );
+    };
+
+    /** The identities the form creates. */
+    const recordCreates = () => {
+      const created: unknown[] = [];
+      server.use(
+        http.post("http://localhost/hub/identities", async ({ request }) => {
+          const body = (await request.json()) as object;
+          created.push(body);
+          return HttpResponse.json({ id: 99, ...body }, { status: 201 });
+        })
+      );
+      return created;
+    };
+
+    it.each([
+      ["providers off", () => withCapabilities({ providers: false })],
+      ["the agentic UI off", () => (mockAgentic.enabled = false)],
+    ])("offers neither kind with %s", async (_what, turnOff) => {
+      turnOff();
+      render(<IdentityForm onClose={mockChangeValue} />);
+      await openTypes();
+      expect(
+        await screen.findByText("identityKind.bearer")
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(
+          "agentic.provider.credentialKinds.gcp-service-account"
+        )
+      ).toBeNull();
+      expect(
+        screen.queryByText("agentic.provider.credentialKinds.aws-access-key")
+      ).toBeNull();
+    });
+
+    it("creates a Google Cloud service account from its key file", async () => {
+      const created = recordCreates();
+      const onClose = jest.fn();
+      render(<IdentityForm onClose={onClose} />);
+      fireEvent.change(await screen.findByLabelText("Name *"), {
+        target: { value: "Vertex AI key" },
+      });
+      await openTypes();
+      fireEvent.click(
+        await screen.findByText(
+          "agentic.provider.credentialKinds.gcp-service-account"
+        )
+      );
+      const keyUpload = await screen.findByLabelText(
+        "agentic.provider.credentialFields.serviceAccountKey *"
+      );
+      const submit = screen.getByRole("button", { name: /submit/i });
+      await waitFor(() => expect(submit).toBeDisabled());
+      fireEvent.change(keyUpload, {
+        target: { value: '{"type": "service_account"}' },
+      });
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
+      await waitFor(() => expect(created).toHaveLength(1));
+      expect(created[0]).toMatchObject({
+        kind: "gcp-service-account",
+        name: "Vertex AI key",
+        key: '{"type": "service_account"}',
+        user: "",
+        password: "",
+      });
+    });
+
+    it("creates an AWS access key from its ID and secret", async () => {
+      const created = recordCreates();
+      render(<IdentityForm onClose={mockChangeValue} />);
+      fireEvent.change(await screen.findByLabelText("Name *"), {
+        target: { value: "Bedrock key" },
+      });
+      await openTypes();
+      fireEvent.click(
+        await screen.findByText(
+          "agentic.provider.credentialKinds.aws-access-key"
+        )
+      );
+      const submit = screen.getByRole("button", { name: /submit/i });
+      fireEvent.change(
+        await screen.findByLabelText(
+          "agentic.provider.credentialFields.accessKeyId *"
+        ),
+        { target: { value: "AKIAEXAMPLE" } }
+      );
+      await waitFor(() => expect(submit).toBeDisabled());
+      fireEvent.change(
+        screen.getByLabelText(
+          "agentic.provider.credentialFields.secretAccessKey *"
+        ),
+        { target: { value: "secret" } }
+      );
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
+      await waitFor(() => expect(created).toHaveLength(1));
+      expect(created[0]).toMatchObject({
+        kind: "aws-access-key",
+        name: "Bedrock key",
+        user: "AKIAEXAMPLE",
+        password: "secret",
+        key: "",
+      });
+    });
   });
 });

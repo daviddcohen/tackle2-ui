@@ -11,6 +11,14 @@ import {
   Form,
 } from "@patternfly/react-core";
 
+import { isAgenticEnabled } from "@app/Constants";
+import { capabilities } from "@app/agentic/capabilities";
+import {
+  AWS_ACCESS_KEY_KIND,
+  GCP_SERVICE_ACCOUNT_KIND,
+  PROPOSED_IDENTITY_KINDS,
+  ProposedIdentityKind,
+} from "@app/api/agentic/proposed";
 import { Identity, IdentityKind, IdentityKinds, New } from "@app/api/models";
 import SimpleSelect from "@app/components/FilterToolbar/components/SimpleSelect";
 import {
@@ -27,6 +35,7 @@ import {
 import { duplicateNameCheck, getAxiosErrorMessage } from "@app/utils/utils";
 
 import { KindBearerTokenForm } from "./kind-bearer-token-form";
+import { KindKeyFileForm } from "./kind-key-file-form";
 import { KindMavenSettingsFileForm } from "./kind-maven-settings-file-form";
 import { KindSimpleUsernamePasswordForm } from "./kind-simple-username-password-form";
 import { KindSourceForm } from "./kind-source-form";
@@ -35,10 +44,13 @@ import "./identity-form.css";
 
 type UserCredentials = "userpass" | "source";
 
+/** A Hub kind, or a model provider kind the Hub does not define yet. */
+type FormKind = IdentityKind | ProposedIdentityKind;
+
 interface IdentityFormValues {
   name: string;
   description: string;
-  kind: IdentityKind;
+  kind: FormKind;
   default: boolean;
 
   settings: string;
@@ -119,7 +131,8 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
 
   const onSubmit = async ({ kind, ...formValues }: IdentityFormValues) => {
     const payload: New<Identity> = {
-      kind: kind,
+      // A proposed kind is sent as it is, for a Hub that defines it.
+      kind: kind as IdentityKind,
       default: formValues.default,
       name: formValues.name.trim(),
       description: formValues.description.trim(),
@@ -171,9 +184,22 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
       });
     }
 
+    if (kind === GCP_SERVICE_ACCOUNT_KIND) {
+      Object.assign(payload, {
+        key: formValues.key.trim(),
+      });
+    }
+
+    if (kind === AWS_ACCESS_KEY_KIND) {
+      Object.assign(payload, {
+        user: formValues.user.trim(),
+        password: formValues.password.trim(),
+      });
+    }
+
     try {
       // Unset the existing default if necessary
-      const existingDefault = defaultIdentities?.[kind];
+      const existingDefault = defaultIdentities?.[kind as IdentityKind];
       if (
         payload.default &&
         existingDefault &&
@@ -216,8 +242,13 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
         .defined()
         .max(250, t("validation.maxLength", { length: 250 })),
       kind: yup
-        .mixed<IdentityKind>()
-        .oneOf([...IdentityKinds])
+        .mixed<FormKind>()
+        .oneOf([
+          ...IdentityKinds,
+          ...(isAgenticEnabled && capabilities.providers
+            ? PROPOSED_IDENTITY_KINDS
+            : []),
+        ])
         .required(),
       default: yup.bool().defined(),
 
@@ -268,6 +299,13 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
               .required(t("validation.required"))
               .min(3, t("validation.minLength", { length: 3 }))
               .max(120, t("validation.maxLength", { length: 120 })),
+        })
+        .when("kind", {
+          is: (kind: FormKind) => kind === AWS_ACCESS_KEY_KIND,
+          then: (schema) =>
+            schema
+              .required(t("validation.required"))
+              .max(120, t("validation.maxLength", { length: 120 })),
         }),
       password: yup
         .string()
@@ -294,6 +332,10 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
             schema
               .required(t("validation.required"))
               .min(3, t("validation.minLength", { length: 3 })),
+        })
+        .when("kind", {
+          is: (kind: FormKind) => kind === AWS_ACCESS_KEY_KIND,
+          then: (schema) => schema.required(t("validation.required")),
         }),
 
       key: yup
@@ -307,6 +349,10 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
         })
         .when("kind", {
           is: (kind: IdentityKind) => kind === "bearer",
+          then: (schema) => schema.required(t("validation.required")),
+        })
+        .when("kind", {
+          is: (kind: FormKind) => kind === GCP_SERVICE_ACCOUNT_KIND,
           then: (schema) => schema.required(t("validation.required")),
         }),
       keyFilename: yup.string().defined(),
@@ -374,11 +420,11 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
           label="Type"
           fieldId="type-select"
           isRequired
-          renderInput={({ field: { value, name, onChange } }) => (
+          renderInput={({ field: { value, onChange } }) => (
             <SimpleSelect
               toggleId="type-select-toggle"
               toggleAriaLabel="Type select dropdown toggle"
-              ariaLabel={name}
+              ariaLabel="Type"
               value={value ?? undefined}
               options={kindFilterOptions}
               onSelect={(selection) => {
@@ -422,6 +468,23 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
 
         {values?.kind === "bearer" && (
           <KindBearerTokenForm identity={identity} />
+        )}
+
+        {values?.kind === GCP_SERVICE_ACCOUNT_KIND && (
+          <KindKeyFileForm
+            identity={identity}
+            label={t("agentic.provider.credentialFields.serviceAccountKey")}
+          />
+        )}
+
+        {values?.kind === AWS_ACCESS_KEY_KIND && (
+          <KindSimpleUsernamePasswordForm
+            identity={identity}
+            usernameLabel={t("agentic.provider.credentialFields.accessKeyId")}
+            passwordLabel={t(
+              "agentic.provider.credentialFields.secretAccessKey"
+            )}
+          />
         )}
 
         <ActionGroup>

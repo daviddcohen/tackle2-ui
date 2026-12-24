@@ -52,11 +52,11 @@ export const KindSourceForm: React.FC<{
         label="User credentials"
         isRequired
         fieldId="user-credentials-select"
-        renderInput={({ field: { value, name, onChange } }) => (
+        renderInput={({ field: { value, onChange } }) => (
           <SimpleSelect
             toggleId="user-credentials-select-toggle"
             toggleAriaLabel="User credentials select dropdown toggle"
-            ariaLabel={name}
+            ariaLabel="User credentials"
             value={value ?? undefined}
             options={USER_CREDENTIALS_OPTIONS}
             onSelect={(selection) => {
