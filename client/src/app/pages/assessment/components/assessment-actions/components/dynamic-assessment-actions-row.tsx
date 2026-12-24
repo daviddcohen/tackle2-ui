@@ -218,6 +218,7 @@ const DynamicAssessmentActionsRow: FunctionComponent<
             icon={<TrashIcon />}
             type="button"
             variant="plain"
+            isDisabled={isDeleting}
             onClick={() => {
               deleteAssessment({
                 assessmentId: assessment.id,

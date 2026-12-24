@@ -1,8 +1,16 @@
 import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw/http";
 import { MemoryRouter } from "react-router";
 
 import { AssessmentWithSectionOrder } from "@app/api/models";
-import { render, screen } from "@app/test-config/test-utils";
+import { NotificationsContext } from "@app/components/NotificationsContext";
+import {
+  createMockNotifications,
+  render,
+  screen,
+  waitFor,
+} from "@app/test-config/test-utils";
+import { server } from "@mocks/server";
 
 import { AssessmentWizard } from "../assessment-wizard";
 
@@ -42,6 +50,23 @@ const completeAssessment: AssessmentWithSectionOrder = {
       ],
     },
   ],
+};
+
+const startedAssessment: AssessmentWithSectionOrder = {
+  ...completeAssessment,
+  status: "started",
+  sections: completeAssessment.sections.map((section) => ({
+    ...section,
+    questions: [
+      ...section.questions,
+      {
+        text: "Question 2",
+        order: 2,
+        sectionOrder: 1,
+        answers: [{ order: 1, text: "No", risk: "red", selected: false }],
+      },
+    ],
+  })),
 };
 
 describe("AssessmentWizard", () => {
@@ -86,4 +111,68 @@ describe("AssessmentWizard", () => {
     expect(save).toBeDisabled();
     expect(saveAndReview).toBeDisabled();
   });
+
+  it.each([
+    ["actions.save", completeAssessment, "Failed to save."],
+    ["actions.saveAndReview", completeAssessment, "Failed to save."],
+    ["actions.saveAsDraft", startedAssessment, "Failed to save as a draft."],
+  ])(
+    "keeps the answers when %s fails, and closes once it succeeds",
+    async (action, assessment, failure) => {
+      const user = userEvent.setup();
+      const onClose = jest.fn();
+      const notifications = createMockNotifications();
+      server.use(
+        http.put(
+          "/hub/assessments/1",
+          () => new HttpResponse(null, { status: 500 })
+        ),
+        http.get("/hub/applications/1", () =>
+          HttpResponse.json({ id: 1, name: "app" })
+        )
+      );
+      render(
+        <NotificationsContext.Provider value={notifications}>
+          <MemoryRouter>
+            <AssessmentWizard assessment={assessment} onClose={onClose} />
+          </MemoryRouter>
+        </NotificationsContext.Provider>
+      );
+      await user.click(
+        await screen.findByRole("button", { name: "actions.next" })
+      );
+      const comments = await screen.findByRole("textbox", { name: "comments" });
+      await user.type(comments, ", changed");
+      // Leaving the field validates the form, which disables the button meanwhile.
+      await user.tab();
+      const button = screen.getByRole("button", { name: action });
+      await waitFor(() => expect(button).toBeEnabled());
+      await user.click(button);
+
+      await waitFor(() =>
+        expect(notifications.pushNotification).toHaveBeenCalledWith(
+          expect.objectContaining({ title: failure, variant: "danger" })
+        )
+      );
+      expect(notifications.pushNotification).toHaveBeenCalledTimes(1);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(comments).toHaveValue("initial note, changed");
+
+      const saved = jest.fn();
+      server.use(
+        http.put("/hub/assessments/1", async ({ request }) => {
+          saved(await request.json());
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+      await waitFor(() => expect(button).toBeEnabled());
+      await user.dblClick(button);
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(saved).toHaveBeenCalledTimes(1);
+      expect(saved.mock.calls[0][0].sections[0].comment).toBe(
+        "initial note, changed"
+      );
+    }
+  );
 });

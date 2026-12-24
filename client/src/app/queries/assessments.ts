@@ -23,8 +23,8 @@ import {
   updateAssessment,
 } from "@app/api/rest";
 
-import { ApplicationsQueryKey } from "./applications";
-import { ARCHETYPE_QUERY_KEY } from "./archetypes";
+import { ApplicationQueryKey, ApplicationsQueryKey } from "./applications";
+import { ARCHETYPES_QUERY_KEY, ARCHETYPE_QUERY_KEY } from "./archetypes";
 import { QuestionnairesQueryKey } from "./questionnaires";
 
 export const assessmentsQueryKey = "assessments";
@@ -134,39 +134,38 @@ export const useDeleteAssessmentMutation = (
       applicationId?: number;
       archetypeName?: string;
       archetypeId?: number;
-    }) => {
-      const deletedAssessment = deleteAssessment(args.assessmentId);
-
-      queryClient.invalidateQueries({
-        queryKey: [assessmentQueryKey, args?.assessmentId],
-      });
-
-      const isArchetype = !!args.archetypeId;
-
-      queryClient.invalidateQueries({
-        queryKey: [assessmentsByItemIdQueryKey, args?.archetypeId, isArchetype],
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: [
-          assessmentsByItemIdQueryKey,
-          args?.applicationId,
-          isArchetype,
-        ],
-      });
-
-      queryClient.invalidateQueries({ queryKey: [ApplicationsQueryKey] });
-      queryClient.invalidateQueries({ queryKey: [assessmentsQueryKey] });
-      queryClient.invalidateQueries({
-        queryKey: [ARCHETYPE_QUERY_KEY, args?.archetypeId],
-      });
-
-      return deletedAssessment;
-    },
+    }) => deleteAssessment(args.assessmentId),
     onSuccess: (_, args) => {
       onSuccess?.(args?.applicationName || args?.archetypeName || "Unknown");
     },
     onError: onError,
+    // After an error too: the assessment may be gone all the same.
+    onSettled: (_data, _error, args) => {
+      const isArchetype = args.archetypeId != null;
+
+      queryClient.invalidateQueries({
+        queryKey: [assessmentQueryKey, args.assessmentId],
+      });
+      queryClient.invalidateQueries({ queryKey: [ApplicationsQueryKey] });
+      queryClient.invalidateQueries({ queryKey: [ApplicationQueryKey] });
+      queryClient.invalidateQueries({ queryKey: [assessmentsQueryKey] });
+      if (isArchetype) {
+        queryClient.invalidateQueries({ queryKey: [ARCHETYPES_QUERY_KEY] });
+        queryClient.invalidateQueries({
+          queryKey: [ARCHETYPE_QUERY_KEY, String(args.archetypeId)],
+        });
+      }
+
+      // Returned, so that the delete is not done until the assessments are read
+      // again: until then the page still offers the deleted one.
+      return queryClient.invalidateQueries({
+        queryKey: [
+          assessmentsByItemIdQueryKey,
+          isArchetype ? args.archetypeId : args.applicationId,
+          isArchetype,
+        ],
+      });
+    },
   });
 };
 

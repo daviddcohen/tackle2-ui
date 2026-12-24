@@ -37,11 +37,15 @@ const ReviewPage: React.FC = () => {
   >();
   const isArchetype = useIsArchetype();
 
-  const { archetype } = useFetchArchetypeById(archetypeId);
-  const { application } = useFetchApplicationById(applicationId);
+  const { archetype, fetchError: archetypeError } =
+    useFetchArchetypeById(archetypeId);
+  const { application, fetchError: applicationError } =
+    useFetchApplicationById(applicationId);
+  const item = isArchetype ? archetype : application;
+  const itemError = isArchetype ? archetypeError : applicationError;
 
   const { review, fetchError, isFetching } = useFetchReviewById(
-    isArchetype ? archetype?.review?.id : application?.review?.id
+    item?.review?.id
   );
   const breadcrumbs = [
     ...(isArchetype
@@ -63,7 +67,7 @@ const ReviewPage: React.FC = () => {
     },
   ];
 
-  if (fetchError) {
+  if ((fetchError && !review) || (itemError && !item)) {
     return (
       <>
         <PageSection hasBodyWrapper={false}>
@@ -101,7 +105,10 @@ const ReviewPage: React.FC = () => {
       <PageSection hasBodyWrapper={false}>
         <Card>
           <CardBody>
-            <ConditionalRender when={isFetching} then={<AppPlaceholder />}>
+            <ConditionalRender
+              when={isFetching || !item}
+              then={<AppPlaceholder />}
+            >
               <Grid hasGutter>
                 <GridItem md={5}>
                   <div className="pf-v6-c-form">
