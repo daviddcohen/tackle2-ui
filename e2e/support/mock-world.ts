@@ -2,8 +2,9 @@
  * The mock world and the signed-in role of a test.
  *
  * The world (which seeded data set the mock serves) is chosen only in the mock
- * layer: `client/src/mocks/stub-new-work/agentic/mock-world.ts` reads it from
- * sessionStorage once per page load. The role is the masquerade preset the
+ * layer: `client/src/mocks/stub-new-work/agentic/mock-world.ts` reads the
+ * scenario and stage from sessionStorage once per page load, and the `loading`
+ * and `apiError` flags on every request. The role is the masquerade preset the
  * app's development auth reads from localStorage. `gotoWorld` writes both
  * before any page script runs, then opens the page, so every spec states its
  * world and role and never depends on what an earlier page left behind.
