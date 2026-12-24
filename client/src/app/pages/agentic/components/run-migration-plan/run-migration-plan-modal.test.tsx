@@ -175,9 +175,14 @@ describe("RunMigrationPlanModal, the applications", () => {
       "This branch name is too long. Enter a shorter one."
     );
     expectNextDisabled();
-    // The applications' source branch; the shared rows push to their own.
+    // The source branch of the ticked Billing and Ledger; the shared rows push
+    // to their own.
     await type("main");
-    await waitFor(() => expect(statusOf("Billing")).toBe("Blocked"));
+    await within(dialog()).findByText(
+      "This is the source branch of 2 of the applications, Billing among them. Enter another branch."
+    );
+    expectNextDisabled();
+    expect(statusOf("Billing")).toBe("Blocked");
     expect(await reasonOf("Billing")).toBe(
       "Source branch is the target branch"
     );
