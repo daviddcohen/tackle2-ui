@@ -177,6 +177,30 @@ export default defineConfig([
   },
 
   {
+    name: "project/workspace/client <Trans> rules",
+    files: ["client/src/**/*.tsx"],
+    // The About text takes the brand name, which the build sets.
+    ignores: ["client/src/app/layout/AppAboutModal/AppAboutModal.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXOpeningElement[name.name='Trans']:has(> JSXAttribute[name.name='components']):has(> JSXAttribute[name.name=/^(values|tOptions|defaults)$/])",
+          message:
+            "<Trans> parses its string as markup after values are filled in, so a value can pass for a tag of `components` and set its props. Give text from outside as a prop of the element in `components` (TransLink, TransText), under a self-closing tag in the string.",
+        },
+        {
+          selector:
+            "JSXOpeningElement[name.name='Trans'] > JSXAttribute[name.name='components'] JSXElement[children.length>0]",
+          message:
+            "<Trans> mounts an element of `components` that has children anew on every render. Give its text as a prop (TransLink, TransText).",
+        },
+      ],
+    },
+  },
+
+  {
     name: "project/workspace/client jest overrides",
     files: ["client/**/*.{test,spec}.{js,jsx,ts,tsx}"],
     languageOptions: {

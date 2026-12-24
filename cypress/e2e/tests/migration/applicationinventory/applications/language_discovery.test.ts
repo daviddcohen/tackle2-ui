@@ -22,7 +22,7 @@ import {
   deleteApplicationTableRows,
   deleteByList,
   getRandomApplicationData,
-  sidedrawerTab,
+  openApplicationTab,
 } from "../../../../../utils/utils";
 import { Credentials } from "../../../../models/administration/credentials/credentials";
 import { CredentialsMaven } from "../../../../models/administration/credentials/credentialsMaven";
@@ -60,7 +60,7 @@ describe(
         );
         application.create();
         applicationList.push(application);
-        sidedrawerTab(data.name, "Tags");
+        openApplicationTab(data.name, "Tags");
         cy.contains("No tags available", { timeout: 60 * SEC }).should(
           "not.exist"
         );

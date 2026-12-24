@@ -15,63 +15,63 @@ limitations under the License.
 */
 /// <reference types="cypress" />
 
+import { getRandomWord } from "../../../../utils/data_utils";
 import { login } from "../../../../utils/utils";
-import { AgentRun } from "../../../models/migration/agentic/agent-run";
+import { PlanRun } from "../../../models/migration/agentic/plan-run";
 
 /**
- * Drive the agentic console the way a user does: pick an agent and an
- * application, submit, and wait for the run to finish.
+ * Drive the agentic UI the way a user does: run a migration plan on an
+ * application, and wait for the run to finish.
  *
- * This checks the SHIPPED agent by default. Those agents declare no gateways,
- * which is intentional - Agent.spec.gateways is an allowlist and an empty list
- * constrains nothing - so the run has to name a gateway itself. A console that
- * offers no way to do that posts a run which fails validation immediately with
- * InvalidGateway; tackle2-ui#3605 fixed that by offering every Gateway when
- * the Agent declares none.
+ * This runs a shipped agent as it comes. The shipped agents declare no
+ * gateways, which is intentional - Agent.spec.gateways is an allowlist and an
+ * empty list constrains nothing - and a run with no gateway fails validation
+ * immediately with InvalidGateway, so the dialog asks for a model.
  *
  * Requires a Ready Gateway on the cluster and a Hub application whose
- * repository the harness can clone. Override with Cypress env vars:
- * agenticAgent, agenticApplication, agenticGateway, agenticInstructions.
+ * repository the harness can clone and push to. Override with Cypress env vars:
+ * agenticAgent (one with no gateway), agenticApplication, agenticModel (its
+ * name in the dialog), agenticInstructions.
  */
 describe(["@agentic"], "Agentic run from the console", () => {
-  before("Login", function () {
+  const plan = `e2e-plan-${getRandomWord(8).toLowerCase()}`;
+
+  before("Login and create a migration plan", function () {
     login();
+    cy.visit("/");
+    PlanRun.createPlan(plan, {
+      agent: Cypress.env("agenticAgent"),
+      instructions: Cypress.env("agenticInstructions"),
+    });
   });
 
-  it("starts an agent run that reaches Succeeded", function () {
-    AgentRun.create({
-      agent: Cypress.env("agenticAgent"),
+  it("starts a plan run that reaches Succeeded", function () {
+    PlanRun.create({
+      plan,
       application: Cypress.env("agenticApplication"),
-      gateway: Cypress.env("agenticGateway"),
-      instructions: Cypress.env("agenticInstructions"),
+      model: Cypress.env("agenticModel"),
     }).then((created) => {
-      // Logged on the passing path too: if the console ever stops offering a
-      // Gateway the run could still succeed, and nothing else would record
-      // that the field had gone.
-      cy.log(
-        `run ${created.runName}, target branch ${created.targetBranch}, ` +
-          `gateway field offered: ${created.gatewayOffered}`
-      );
+      cy.log(`run ${created.runName}, target branch ${created.targetBranch}`);
 
-      AgentRun.waitForTerminalPhase(created.runName).then(
-        ({ phase, row, timedOut }) => {
-          const explanation = created.gatewayOffered
-            ? ""
-            : " No Gateway field was offered, so the run carried no " +
-              "spec.gateway (see tackle2-ui#3605).";
+      PlanRun.waitForEnd(created).then(({ status, row, timedOut }) => {
+        PlanRun.conditions(created.runName).then((conditions) => {
           const ran = timedOut
             ? "was still running when the test stopped waiting"
             : "did not succeed";
 
-          // Assert the phase cell, while reporting the whole row, so the
-          // failure carries the reason without the reason being able to
-          // satisfy the assertion.
+          // Assert the status cell, while reporting the whole row and the
+          // run's conditions, so the failure carries the reason without the
+          // reason being able to satisfy the assertion.
           expect(
-            phase,
-            `run ${created.runName} ${ran}. Row: ${row}.${explanation}`
+            status,
+            `run ${created.runName} ${ran}. Row: ${row}. Conditions: ${conditions}`
           ).to.equal("Succeeded");
-        }
-      );
+        });
+      });
     });
+  });
+
+  after("Delete the migration plan", function () {
+    PlanRun.deletePlan(plan);
   });
 });

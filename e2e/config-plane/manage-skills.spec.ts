@@ -1,6 +1,6 @@
 /**
- * Manage skills on an archetype and a target profile: what is saved shows
- * there and on the skill, and focus stays in place.
+ * Manage skills on an archetype, a target profile and an application: what
+ * is saved shows there and on the skill, and focus stays in place.
  */
 import type { Page } from "@playwright/test";
 
@@ -118,4 +118,41 @@ test("a skill added to a target profile shows in its row and on the skill", asyn
       rowByText(page, "Quarkus 3.x").getByRole("link", { name })
     ).toBeVisible();
   await expectAttachedTo(page, "Quarkus 3.x (Java EE Application)");
+});
+
+test("an application's Skills tab and its row action edit the same skills", async ({
+  page,
+}) => {
+  await gotoWorld(page, "/applications/1?tab=skills");
+  await main(page)
+    .getByRole("button", { name: "Manage skills for Customer Management" })
+    .click();
+  await removeSkill(page, "Corporate coding standards");
+  await pickSkill(page, NEW_SKILL);
+  await save(page);
+  await expect(main(page).getByRole("link", { name: NEW_SKILL })).toBeVisible();
+
+  await spaNavigate(page, "/applications");
+  await openRowActions(page, "Customer Management");
+  await menuItem(page).click();
+  await expect(
+    manageDialog(page).getByRole("button", { name: /^Remove / })
+  ).toHaveAccessibleName(`Remove ${NEW_SKILL}`);
+});
+
+test("a migrator sees the skills and no Manage skills", async ({ page }) => {
+  await gotoWorld(page, "/archetypes", { role: "migrator" });
+  const skills = await openSkillsFact(page, "Java EE Application");
+  await expect(
+    skills.getByRole("link", { name: "Platform security baseline" })
+  ).toBeVisible();
+  await expect(skills.getByRole("button", { name: /^Manage/ })).toHaveCount(0);
+
+  await spaNavigate(page, "/applications/1?tab=skills");
+  await expect(
+    main(page).getByRole("link", { name: "Corporate coding standards" }).first()
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole("button", { name: /^Manage skills/ })
+  ).toHaveCount(0);
 });

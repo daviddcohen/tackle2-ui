@@ -1,8 +1,8 @@
 # Agentic run parameters and supervision
 
-The agentic console builds its run forms from parameter declarations on
-`Agent` and `AgentWorkflow` resources. Resource authors define the fields in
-YAML; users supply their values in the UI when they create a run.
+`Agent` and `AgentWorkflow` resources can declare parameters. The UI asks for
+the values of an Agent's parameters when a user tests the agent. A migration
+plan run from the UI uses the defaults.
 
 ## Define Agent parameters
 
@@ -63,19 +63,24 @@ spec:
       instructions: Migrate $(agent.component) for $(workflow.release_name).
 ```
 
-The workflow run form shows two sections:
+A migration plan in the UI is an `AgentWorkflow`. The **Run migration plan**
+dialog asks for no parameter values. For each parameter that a run needs, set
+`default` and leave out `required`: the API refuses a parameter that has both.
 
-- **Workflow parameters** contains declarations from the `AgentWorkflow`.
-- **Stage Agent parameters** contains declarations from the referenced Agents
-  and identifies the stages that use each value.
+- A plan cannot be run from the UI while a stage Agent has a required
+  parameter, such as `component` above.
+- The controller does not check `required` on workflow parameters. Without a
+  value, `$(workflow.release_name)` is empty in the guide, but a stage fails
+  when its instructions or its Agent's prompt use it.
 
-The controller filters Agent values per stage. A parameter does not need to be
-declared by every stage Agent.
+To set other values, create the `AgentWorkflowRun` outside the UI, with the
+values in `spec.params`. The controller filters Agent values per stage. A
+parameter does not need to be declared by every stage Agent.
 
 ## Runtime delivery
 
-The controller validates required values, applies defaults, coerces numbers and
-booleans to their JSON types, and mounts the resolved result at
+The controller validates required Agent values, applies defaults, coerces
+numbers and booleans to their JSON types, and mounts the resolved result at
 `/run/konveyor/params.json` in the Sandbox:
 
 ```json
@@ -114,8 +119,8 @@ not have a top-level execution mode.
 ## Compatibility and troubleshooting
 
 The controller CRDs, Hub, and UI must all support the same agentic API fields.
-If a declaration is visible with `kubectl` but absent from the UI, inspect the
-corresponding Hub `/hub/agentic` response. An older Hub may deserialize the
+If an Agent parameter is visible with `kubectl` but absent from the UI, inspect
+the corresponding Hub `/hub/agentic` response. An older Hub may deserialize the
 resource with an older API type and omit fields before the UI receives it.
 
-The console also requires `AGENTIC_ENABLED=true` in the UI deployment.
+The agentic pages also require `AGENTIC_ENABLED=true` in the UI deployment.

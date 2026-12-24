@@ -25,7 +25,7 @@ import {
   getRandomApplicationData,
   limitPodsByQuota,
   login,
-  sidedrawerTab,
+  openApplicationTab,
   validateNumberPresence,
   validatePagination,
   validateSortBy,
@@ -292,7 +292,7 @@ describe(
         "tech-discovery",
         "analyzer",
       ];
-      sidedrawerTab(applicationsList[0].name, "Tasks");
+      openApplicationTab(applicationsList[0].name, "Tasks");
 
       cy.get("[data-label='Task Kind']").should((tasks) => {
         const foundTasksList = tasks.toArray().map((task) => task.innerText);

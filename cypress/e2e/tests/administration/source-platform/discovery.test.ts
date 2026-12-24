@@ -21,7 +21,7 @@ import {
   deleteApplicationTableRows,
   exists,
   login,
-  sidedrawerTab,
+  openApplicationTab,
 } from "../../../../utils/utils";
 import { CredentialsSourceControlUsername } from "../../../models/administration/credentials/credentialsSourceControlUsername";
 import { SourcePlatform } from "../../../models/administration/source-platform/source-platform";
@@ -78,7 +78,7 @@ describe(["@tier1", "cf"], "Cloud Foundry discovery", () => {
     exists(CFApp);
 
     // Verify discovery manifest is generated for the CF app
-    sidedrawerTab(CFApp, "Platform");
+    openApplicationTab(CFApp, "Platform");
     cy.contains("Application discovery manifest")
       .parents(".drawer-tab-content__section")
       .find('[class*="code-editor__code"]')

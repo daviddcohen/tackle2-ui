@@ -89,9 +89,19 @@ export const packaging = "input[name=packaging]";
 export const createEntitiesCheckbox = "#create-entities-checkbox";
 
 //Fields related to application details page
+/** An application's page: /applications/<id>. */
+export const applicationPagePath = /\/applications\/(\d+)$/;
+
+/** An application's name in the inventory by its id, or any: a link to its page. */
+export const applicationLink = (id?: string) =>
+  `td[data-label="Name"] a[href${id != null ? `="/applications/${id}"` : '^="/applications/"'}]`;
+
 export const appDetailsView = {
+  /** The application's name, or a part of it, in the inventory: a link to its page. */
+  nameLink: (name: string) => `td[data-label="Name"] a[aria-label*="${name}"]`,
+  /** The open tab's content. */
+  tabPanel: "[id^='application-detail-tab-panel-']:not([hidden])",
   applicationTag: "span.pf-v6-c-label__content",
-  closeDetailsPage: "button[aria-label='Close drawer panel']",
   tagFilter: filterToggleInput(categorySource),
   tagCategory: "div[class='pf-v6-c-content'] > h4",
   tagCategoryFilter: filterToggleInput(categoryTagCategory),

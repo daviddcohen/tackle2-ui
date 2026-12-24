@@ -1,5 +1,5 @@
 /** Keyboard: a clickable row leaves Enter to the menu and the links inside it. */
-import { expect, gotoWorld, rowActions, test } from "../support";
+import { expect, gotoWorld, mainHeading, rowActions, test } from "../support";
 
 test("Enter opens a row's menu, or the drawer on the row itself", async ({
   page,
@@ -18,4 +18,13 @@ test("Enter opens a row's menu, or the drawer on the row itself", async ({
   await row.focus();
   await page.keyboard.press("Enter");
   await expect(drawer).toBeVisible();
+});
+
+test("Enter on a link inside a row follows the link", async ({ page }) => {
+  await gotoWorld(page, "/applications");
+  await page
+    .getByRole("link", { name: "Customer Management", exact: true })
+    .focus();
+  await page.keyboard.press("Enter");
+  await expect(mainHeading(page)).toHaveText("Customer Management");
 });

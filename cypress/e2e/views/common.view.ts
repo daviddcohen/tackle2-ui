@@ -40,6 +40,7 @@ export const firstPageButton = "button[aria-label='Go to first page']";
 export const pageNumInput = "input[aria-label='Current page']";
 export const optionMenu = "div.perspective";
 export const modal = "[id^=pf-modal-part-]";
+export const breadcrumbLink = ".pf-v6-c-breadcrumb a";
 export const navLink = ".pf-v6-c-nav__link";
 export const closeSuccessNotification =
   "button[aria-label^='Close Success alert:']";
@@ -74,7 +75,7 @@ export const modalConfirm = "#modal-confirm";
 // target both OverflowActionMenu and ActionsColumn
 export const kebabToggleButton =
   "[data-ouia-component-id='row-actions'], button[aria-label='Kebab toggle']";
-// Application/Archetype side drawer
+// Archetype side drawer, and the same fields on the application page
 export enum sideDrawer {
   risk = "h4.pf-v6-c-title.pf-m-md",
   labelContent = "span.pf-v6-c-label__content",

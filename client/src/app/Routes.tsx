@@ -1,6 +1,6 @@
 import { type ComponentType, Suspense, lazy } from "react";
 import { ErrorBoundary } from "react-error-boundary";
-import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import {
   AdminPathValues,
@@ -117,21 +117,13 @@ const SkillCollectionDetail = lazy(
   () =>
     import("./pages/agentic/skills/skill-collection-detail/skill-collection-detail")
 );
+const ApplicationDetail = lazy(
+  () => import("./pages/applications/application-detail/application-detail")
+);
 const ModelsPage = lazy(() => import("./pages/agentic/models/models"));
 const ProvidersPage = lazy(
   () => import("./pages/administration/providers/providers")
 );
-
-/** No details page yet: a link to an application opens its drawer in the inventory. */
-const ApplicationDetail = () => {
-  const { applicationId } = useParams();
-  return (
-    <Navigate
-      to={`${Paths.applications}/?activeItem=${applicationId}`}
-      replace
-    />
-  );
-};
 
 export interface IRoute<T extends string = string> {
   path: T | `${T}/*`;

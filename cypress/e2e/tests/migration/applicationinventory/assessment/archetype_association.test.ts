@@ -105,7 +105,7 @@ describe(
         .should("have.length", 1);
 
       for (let i = 0; i < applicationList.length; i++) {
-        // Assert that associated archetypes are listed on app drawer after application gets associated with archetype(s)
+        // Assert that associated archetypes are listed on the application page after application gets associated with archetype(s)
         applicationList[i].verifyArchetypeList(
           [archetype.name],
           "Associated archetypes"
@@ -160,7 +160,7 @@ describe(
       application2.verifyStatus("review", "Completed");
       application2.verifyInheritanceStatus("review");
 
-      // Validate 'Reviews' field on app drawer after review inheritance
+      // Validate 'Reviews' field on the application page after review inheritance
       application2.validateInheritedReviewFields(archetypeNames);
       application2.verifyArchetypeList(archetypeNames, "Archetypes reviewed");
 
