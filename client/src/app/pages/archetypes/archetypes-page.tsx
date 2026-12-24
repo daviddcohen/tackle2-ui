@@ -17,10 +17,10 @@ import {
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { CubesIcon, PencilAltIcon, PlayIcon } from "@patternfly/react-icons";
+import { CubesIcon, PencilAltIcon } from "@patternfly/react-icons";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
-import { TablePersistenceKeyPrefix, isAgenticEnabled } from "@app/Constants";
+import { TablePersistenceKeyPrefix } from "@app/Constants";
 import { Paths } from "@app/Paths";
 import { Archetype } from "@app/api/models";
 import { useHasSomeScopes } from "@app/auth";
@@ -29,7 +29,6 @@ import { ConditionalRender } from "@app/components/ConditionalRender";
 import { ConfirmDialog } from "@app/components/ConfirmDialog";
 import { FilterToolbar, FilterType } from "@app/components/FilterToolbar";
 import { IconedStatus } from "@app/components/Icons";
-import { NotificationsContext } from "@app/components/NotificationsContext";
 import { SimplePagination } from "@app/components/SimplePagination";
 import {
   ConditionalTableBody,
@@ -41,10 +40,13 @@ import {
   deserializeFilterUrlParams,
   useLocalTableControls,
 } from "@app/hooks/table-controls";
-import { workflowRunsPath } from "@app/pages/workflow-runs/runs-page-links";
+import {
+  ManageSkillsModal,
+  ManageSkillsTarget,
+  useCanManageSkills,
+} from "@app/pages/agentic/components/manage-skills-modal";
 import { useFetchArchetypes } from "@app/queries/archetypes";
 import {
-  agenticWorkflowRunsCreateScopes,
   archetypesWriteScopes,
   assessmentWriteScopes,
   reviewsWriteScopes,
@@ -52,27 +54,21 @@ import {
 import { addSeparatorForOverflow } from "@app/utils/grouping";
 import { formatPath } from "@app/utils/utils";
 
-import { ArchetypeAgentRunModal } from "./components/archetype-agent-run-modal";
 import ArchetypeDetailDrawer from "./components/archetype-detail-drawer";
 import { ArchetypeForm } from "./components/archetype-form";
 import ArchetypeMaintainersColumn from "./components/archetype-maintainers-column";
 import ArchetypeTagsColumn from "./components/archetype-tags-column";
 import LinkToArchetypeApplications from "./components/link-to-archetype-applications";
+import LinkToArchetypeTargetProfiles from "./components/link-to-archetype-target-profiles";
 import { useArchetypeMutations } from "./hooks/useArchetypeMutations";
 
 const Archetypes: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { pushNotification } = React.useContext(NotificationsContext);
 
   const [openCreateArchetype, setOpenCreateArchetype] =
     useState<boolean>(false);
-
-  // Archetype-scoped agentic workflow run (client-side fan-out over members).
-  const [runForArchetype, setRunForArchetype] = useState<Archetype | null>(
-    null
-  );
 
   const [archetypeToEdit, setArchetypeToEdit] = useState<Archetype | null>(
     null
@@ -108,6 +104,7 @@ const Archetypes: React.FC = () => {
     idProperty: "id",
     dataNameProperty: "name",
     items: archetypes,
+    activeItemItems: archetypes,
     isLoading: isFetching,
     hasActionsColumn: true,
 
@@ -117,7 +114,7 @@ const Archetypes: React.FC = () => {
       tags: t("terms.tags"),
       maintainers: t("terms.maintainers"),
       applications: t("terms.applications"),
-      profiles: t("terms.profiles"),
+      profiles: t("terms.targetProfiles"),
       assessment: t("terms.assessment"),
       review: t("terms.review"),
     },
@@ -243,8 +240,9 @@ const Archetypes: React.FC = () => {
   const archetypeWriteAccess = useHasSomeScopes(archetypesWriteScopes);
   const assessmentWriteAccess = useHasSomeScopes(assessmentWriteScopes);
   const reviewsWriteAccess = useHasSomeScopes(reviewsWriteScopes);
-  const agentWorkflowRunAccess = useHasSomeScopes(
-    agenticWorkflowRunsCreateScopes
+  const canManageSkills = useCanManageSkills();
+  const [skillsTarget, setSkillsTarget] = useState<ManageSkillsTarget | null>(
+    null
   );
 
   const clearFilters = () => {
@@ -314,7 +312,10 @@ const Archetypes: React.FC = () => {
                     <Th {...getThProps({ columnKey: "tags" })} />
                     <Th {...getThProps({ columnKey: "maintainers" })} />
                     <Th {...getThProps({ columnKey: "applications" })} />
-                    <Th {...getThProps({ columnKey: "profiles" })} />
+                    <Th
+                      {...getThProps({ columnKey: "profiles" })}
+                      modifier="wrap"
+                    />
                     <Th
                       {...getThProps({ columnKey: "assessment" })}
                       width={10}
@@ -369,9 +370,9 @@ const Archetypes: React.FC = () => {
                           <LinkToArchetypeApplications archetype={archetype} />
                         </Td>
                         <Td {...getTdProps({ columnKey: "profiles" })}>
-                          <Content component="p">
-                            {archetype.profiles?.length || 0}
-                          </Content>
+                          <LinkToArchetypeTargetProfiles
+                            archetype={archetype}
+                          />
                         </Td>
                         <Td
                           width={15}
@@ -403,12 +404,14 @@ const Archetypes: React.FC = () => {
                           {(archetypeWriteAccess ||
                             assessmentWriteAccess ||
                             reviewsWriteAccess ||
+                            canManageSkills ||
                             (archetype?.assessments?.length &&
                               assessmentWriteAccess) ||
                             (archetype?.review && reviewsWriteAccess)) && (
                             <OverflowActionMenu
                               toggleId="row-actions"
                               toggleAriaLabel={t("actions.rowActions")}
+                              shouldFocusToggleOnSelect
                               items={addSeparatorForOverflow(
                                 (index, isShared) => ({
                                   isSeparator: true,
@@ -434,19 +437,6 @@ const Archetypes: React.FC = () => {
                                     },
                                   ],
                                   [
-                                    // Offered only where an agentic backend is
-                                    // configured and the user can create runs —
-                                    // mirrors the Applications table gating.
-                                    isAgenticEnabled &&
-                                      agentWorkflowRunAccess && {
-                                        title: t("agentic.archetypeRun.action"),
-                                        itemKey: "run-agent-workflow",
-                                        icon: <PlayIcon />,
-                                        onClick: () =>
-                                          setRunForArchetype(archetype),
-                                      },
-                                  ],
-                                  [
                                     archetypeWriteAccess && {
                                       title: t("actions.manageTargetProfiles"),
                                       itemKey: "manageTargetProfiles",
@@ -466,6 +456,18 @@ const Archetypes: React.FC = () => {
                                           );
                                         }
                                       },
+                                    },
+                                    canManageSkills && {
+                                      title: t(
+                                        "agentic.skill.manageSkills.title"
+                                      ),
+                                      itemKey: "manageSkills",
+                                      onClick: () =>
+                                        setSkillsTarget({
+                                          scope: "archetype",
+                                          id: archetype.id,
+                                          name: archetype.name,
+                                        }),
                                     },
                                     archetypeWriteAccess && {
                                       title: t("actions.duplicate"),
@@ -532,7 +534,15 @@ const Archetypes: React.FC = () => {
       <ArchetypeDetailDrawer
         archetype={activeItem}
         onCloseClick={clearActiveItem}
+        onManageSkills={setSkillsTarget}
       />
+
+      {canManageSkills && (
+        <ManageSkillsModal
+          target={skillsTarget}
+          onClose={() => setSkillsTarget(null)}
+        />
+      )}
 
       {/* Create modal */}
       <Modal
@@ -564,35 +574,6 @@ const Archetypes: React.FC = () => {
           />
         </ModalBody>
       </Modal>
-
-      {runForArchetype && (
-        <ArchetypeAgentRunModal
-          archetype={runForArchetype}
-          onClose={() => setRunForArchetype(null)}
-          onStarted={({ workflowRef, success, failure }) => {
-            setRunForArchetype(null);
-            // Mirror the Applications bulk landing: go to the runs page filtered
-            // to what was just launched; the run objects may not be readable
-            // immediately so a detail push can 404.
-            const launchedRunsPath = workflowRunsPath({
-              application: success.map(({ application }) => application.name),
-              workflow: [workflowRef],
-            });
-            if (success.length > 0) navigate(launchedRunsPath);
-            pushNotification({
-              title:
-                failure.length === 0
-                  ? t("agentic.bulkRun.started", { count: success.length })
-                  : t("agentic.bulkRun.startedWithFailures", {
-                      succeeded: success.length,
-                      total: success.length + failure.length,
-                      failed: failure.length,
-                    }),
-              variant: failure.length === 0 ? "success" : "warning",
-            });
-          }}
-        />
-      )}
 
       {/* Duplicate modal */}
       <Modal

@@ -71,14 +71,14 @@ describe(
       targetProfile.create(archetype.name);
       checkSuccessAlert(
         successAlertMessage,
-        `Success alert:Target profile was successfully created.`,
+        `Success alert:Target profile ${targetProfile.name} created`,
         true
       );
 
       targetProfile.delete();
       checkSuccessAlert(
         successAlertMessage,
-        `Success alert:Target profile was successfully deleted.`,
+        `Success alert:Target profile ${targetProfile.name} deleted`,
         true
       );
     });

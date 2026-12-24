@@ -2,227 +2,279 @@ import * as React from "react";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import * as yup from "yup";
 import {
-  ActionGroup,
-  Button,
+  Alert,
   Form,
   Modal,
   ModalBody,
   ModalHeader,
-  Spinner,
 } from "@patternfly/react-core";
 
-import type {
-  AnalysisProfile,
-  Archetype,
-  Generator,
-  TargetProfile,
-} from "@app/api/models";
+import type { Archetype, Generator, TargetProfile } from "@app/api/models";
 import { FilterSelectOptionProps } from "@app/components/FilterToolbar/FilterToolbar";
-import TypeaheadSelect from "@app/components/FilterToolbar/components/TypeaheadSelect";
-import {
-  HookFormPFGroupController,
-  HookFormPFTextInput,
-} from "@app/components/HookFormPFFields";
+import { NotificationsContext } from "@app/components/NotificationsContext";
+import { FormModalFooter } from "@app/components/form-modal-footer";
+import { OptionsModalLoading } from "@app/components/options-modal";
+import { useFocusOnMount } from "@app/hooks/useFocusOnMount";
 import { useFetchGenerators } from "@app/queries/generators";
-import { refsToItems, toRef, toRefs } from "@app/utils/model-utils";
-import { duplicateNameCheck } from "@app/utils/utils";
+import { toRef, toRefs } from "@app/utils/model-utils";
 
-import { DualListSelector } from "../../../components/dual-list-selector";
 import { useAnalysisProfileOptions } from "../hooks/useAnalysisProfileOptions";
+import { useTargetProfileMutation } from "../hooks/useArchetypeMutations";
 
-interface TargetProfileFormValues {
-  name: string;
-  generators: Generator[];
-  analysisProfile: AnalysisProfile | null;
-}
+import {
+  NAME_FIELD_ID,
+  TargetProfileAnalysisProfileField,
+  TargetProfileFormValues,
+  TargetProfileGeneratorsField,
+  TargetProfileNameField,
+  useTargetProfileSchema,
+} from "./target-profile-fields";
 
-interface TargetProfileFormProps {
-  isOpen: boolean;
-  onCancel: () => void;
-  onSave: (profile: TargetProfile) => void;
+const FORM_ID = "target-profile-form";
+const TITLE_ID = "target-profile-modal-title";
+const FIRST_FIELD = `#${NAME_FIELD_ID}`;
+
+interface TargetProfileModalProps {
   archetype: Archetype;
-  profile?: TargetProfile | null;
+  onClose: () => void;
 }
 
-interface TargetProfileFormPropsInner extends TargetProfileFormProps {
-  generators: Generator[];
-  analysisProfileOptions: FilterSelectOptionProps[];
-  findProfileById: (id: number | undefined) => AnalysisProfile | undefined;
-}
-
-const TargetProfileForm: React.FC<TargetProfileFormProps> = (props) => {
-  const { generators, isLoading: isGeneratorsLoading } = useFetchGenerators();
+export const CreateTargetProfileModal: React.FC<TargetProfileModalProps> = ({
+  archetype,
+  onClose,
+}) => {
+  const { t } = useTranslation();
+  const { pushNotification } = React.useContext(NotificationsContext);
+  const {
+    generators,
+    isLoading: isGeneratorsLoading,
+    fetchError: generatorsError,
+  } = useFetchGenerators();
   const {
     analysisProfileOptions,
     findProfileById,
     isFetching: isAnalysisProfilesLoading,
+    fetchError: analysisProfilesError,
   } = useAnalysisProfileOptions();
+  const { createTargetProfile, isPending } = useTargetProfileMutation();
+  const submitLabel = t("actions.create");
 
-  if (isGeneratorsLoading || isAnalysisProfilesLoading) {
-    return <Spinner aria-label="Loading generators and analysis profiles" />;
-  }
-
+  const isLoading = isGeneratorsLoading || isAnalysisProfilesLoading;
   return (
-    <TargetProfileFormInner
-      {...props}
-      generators={generators}
-      analysisProfileOptions={analysisProfileOptions}
-      findProfileById={findProfileById}
-    />
+    <Modal
+      variant="medium"
+      isOpen
+      onClose={() => {
+        if (!isPending) onClose();
+      }}
+      aria-labelledby={TITLE_ID}
+      id="target-profile-modal"
+      elementToFocus={isLoading ? undefined : FIRST_FIELD}
+    >
+      <ModalHeader
+        labelId={TITLE_ID}
+        title={t("dialog.title.createTargetProfile")}
+      />
+      {isLoading ? (
+        <OptionsModalLoading submitLabel={submitLabel} onCancel={onClose} />
+      ) : (
+        <CreateTargetProfileForm
+          archetype={archetype}
+          generators={generators}
+          isGeneratorsError={generators.length === 0 && generatorsError != null}
+          analysisProfileOptions={analysisProfileOptions}
+          isAnalysisProfilesError={
+            analysisProfileOptions.length === 0 && analysisProfilesError != null
+          }
+          findProfileById={findProfileById}
+          isSaving={isPending}
+          submitLabel={submitLabel}
+          onSave={(values) =>
+            createTargetProfile(
+              archetype,
+              {
+                name: values.name,
+                generators: toRefs(values.generators),
+                analysisProfile: toRef(values.analysisProfile ?? undefined),
+              },
+              () => {
+                pushNotification({
+                  title: t("toastr.success.targetProfileCreatedNamed", {
+                    profile: values.name,
+                  }),
+                  variant: "success",
+                });
+                onClose();
+              }
+            )
+          }
+          onCancel={onClose}
+        />
+      )}
+    </Modal>
   );
 };
 
-const TargetProfileFormInner: React.FC<TargetProfileFormPropsInner> = ({
-  isOpen,
-  onCancel,
-  onSave,
+const CreateTargetProfileForm: React.FC<{
+  archetype: Archetype;
+  generators: Generator[];
+  isGeneratorsError: boolean;
+  analysisProfileOptions: FilterSelectOptionProps[];
+  isAnalysisProfilesError: boolean;
+  findProfileById: React.ComponentProps<
+    typeof TargetProfileAnalysisProfileField
+  >["findProfileById"];
+  isSaving: boolean;
+  submitLabel: string;
+  onSave: (values: TargetProfileFormValues) => void;
+  onCancel: () => void;
+}> = ({
   archetype,
-  profile = null,
   generators,
+  isGeneratorsError,
   analysisProfileOptions,
+  isAnalysisProfilesError,
   findProfileById,
+  isSaving,
+  submitLabel,
+  onSave,
+  onCancel,
 }) => {
   const { t } = useTranslation();
-
-  const validationSchema = yup.object().shape({
-    name: yup
-      .string()
-      .trim()
-      .required(t("validation.required"))
-      .min(3, t("validation.minLength", { length: 3 }))
-      .max(120, t("validation.maxLength", { length: 120 }))
-      .test(
-        "unique-name",
-        t("validation.duplicateTargetProfileName"),
-        (value) =>
-          duplicateNameCheck(archetype.profiles ?? [], profile, value ?? "")
-      ),
-    generators: yup
-      .array()
-      .of(yup.object({ id: yup.number(), name: yup.string() })),
-    analysisProfile: yup
-      .object()
-      .shape({ id: yup.number(), name: yup.string() })
-      .nullable(),
-  });
-
   const {
     handleSubmit,
     control,
     formState: { isValid },
   } = useForm<TargetProfileFormValues>({
-    defaultValues: {
-      name: profile?.name ?? "",
-      generators: refsToItems(generators, profile?.generators),
-      analysisProfile: findProfileById(profile?.analysisProfile?.id) ?? null,
-    },
-    resolver: yupResolver(validationSchema),
+    defaultValues: { name: "", generators: [], analysisProfile: null },
+    resolver: yupResolver(useTargetProfileSchema(archetype, null)),
     mode: "all",
   });
-
-  const submitToOnSave = (values: TargetProfileFormValues) => {
-    if (!generators) return;
-
-    const newProfile: TargetProfile = {
-      id: profile?.id ?? 0,
-      name: values.name,
-      generators: toRefs(values.generators),
-      analysisProfile: toRef(values.analysisProfile ?? undefined),
-    };
-
-    onSave(newProfile);
-  };
+  const focusFirstField = useFocusOnMount(FIRST_FIELD);
 
   return (
-    <Modal
-      variant="medium"
-      isOpen={isOpen}
-      onClose={onCancel}
-      onEscapePress={onCancel}
-    >
-      <ModalHeader
-        title={
-          profile
-            ? t("dialog.title.updateTargetProfile")
-            : t("dialog.title.newTargetProfile")
-        }
-      />
+    <>
       <ModalBody>
-        <Form onSubmit={handleSubmit(submitToOnSave)}>
-          <HookFormPFTextInput
-            control={control}
-            name="name"
-            label={t("terms.name")}
-            fieldId="target-profile-name"
-            isRequired
-          />
-
-          <HookFormPFGroupController
-            control={control}
-            name="generators"
-            label={t("terms.generators")}
-            fieldId="target-profile-generators"
-            renderInput={({ field: { value: chosenGenerators, onChange } }) => (
-              <DualListSelector
-                allOptions={generators.map(({ name }) => name)}
-                chosenOptions={chosenGenerators?.map(({ name }) => name) ?? []}
-                onChange={(newGenerators) =>
-                  onChange(
-                    generators.filter((g) => newGenerators.includes(g.name))
-                  )
-                }
-                allOptionsTitle={t("message.generatorsAvailable")}
-                chosenOptionsTitle={t("message.generatorsChosen")}
-              />
-            )}
-          />
-
-          <HookFormPFGroupController
-            control={control}
-            name="analysisProfile"
-            label={t("terms.analysisProfile")}
-            fieldId="target-profile-analysis-profile"
-            renderInput={({ field: { value, onChange } }) => (
-              <TypeaheadSelect
-                toggleId="analysis-profile-select-toggle"
-                placeholderText={t("composed.selectOne", {
-                  what: t("terms.analysisProfile").toLowerCase(),
-                })}
-                toggleAriaLabel="Analysis profile select"
-                ariaLabel="Select analysis profile"
-                value={value ? value?.id.toString() : undefined}
-                options={analysisProfileOptions}
-                onSelect={(selectedId) =>
-                  onChange(
-                    selectedId
-                      ? (findProfileById(Number(selectedId)) ?? null)
-                      : null
-                  )
-                }
-              />
-            )}
-          />
-
-          <ActionGroup>
-            <Button
-              type="button"
-              id="submit"
-              variant="primary"
-              isDisabled={!isValid}
-              onClick={handleSubmit(submitToOnSave)}
+        <Form
+          ref={focusFirstField}
+          id={FORM_ID}
+          onSubmit={handleSubmit((values) => {
+            if (!isSaving) onSave(values);
+          })}
+        >
+          <TargetProfileNameField control={control} />
+          {isGeneratorsError ? (
+            <Alert
+              component="h2"
+              variant="danger"
+              isInline
+              isPlain
+              title={t("message.generatorsLoadFailed")}
             >
-              {profile ? t("actions.save") : t("actions.create")}
-            </Button>
-            <Button variant="link" onClick={onCancel}>
-              {t("actions.cancel")}
-            </Button>
-          </ActionGroup>
+              {t("message.tryAgainLater")}
+            </Alert>
+          ) : (
+            <TargetProfileGeneratorsField
+              control={control}
+              generators={generators}
+            />
+          )}
+          {isAnalysisProfilesError ? (
+            <Alert
+              component="h2"
+              variant="danger"
+              isInline
+              isPlain
+              title={t("message.analysisProfilesLoadFailed")}
+            >
+              {t("message.tryAgainLater")}
+            </Alert>
+          ) : (
+            <TargetProfileAnalysisProfileField
+              control={control}
+              options={analysisProfileOptions}
+              findProfileById={findProfileById}
+            />
+          )}
         </Form>
       </ModalBody>
-    </Modal>
+      <FormModalFooter
+        formId={FORM_ID}
+        submitLabel={submitLabel}
+        canSubmit={isValid}
+        isSaving={isSaving}
+        onCancel={onCancel}
+      />
+    </>
   );
 };
 
-export default TargetProfileForm;
+export const EditTargetProfileModal: React.FC<
+  TargetProfileModalProps & { profile: TargetProfile }
+> = ({ archetype, profile, onClose }) => {
+  const { t } = useTranslation();
+  const { pushNotification } = React.useContext(NotificationsContext);
+  const { updateTargetProfile, isPending } = useTargetProfileMutation();
+  const {
+    handleSubmit,
+    control,
+    formState: { isValid, isDirty },
+  } = useForm<TargetProfileFormValues>({
+    defaultValues: { name: profile.name },
+    resolver: yupResolver(useTargetProfileSchema(archetype, profile)),
+    mode: "all",
+  });
+  const canSubmit = isValid && isDirty;
+
+  return (
+    <Modal
+      variant="small"
+      isOpen
+      onClose={() => {
+        if (!isPending) onClose();
+      }}
+      aria-labelledby={TITLE_ID}
+      id="target-profile-modal"
+      elementToFocus={FIRST_FIELD}
+    >
+      <ModalHeader
+        labelId={TITLE_ID}
+        title={t("dialog.title.renameTargetProfile")}
+      />
+      <ModalBody>
+        <Form
+          id={FORM_ID}
+          onSubmit={handleSubmit(({ name }) => {
+            if (!canSubmit || isPending) return;
+            updateTargetProfile(
+              archetype,
+              profile,
+              { name },
+              {
+                onSuccess: () => {
+                  pushNotification({
+                    title: t("toastr.success.targetProfileRenamed", {
+                      profile: name,
+                    }),
+                    variant: "success",
+                  });
+                  onClose();
+                },
+                onGone: onClose,
+              }
+            );
+          })}
+        >
+          <TargetProfileNameField control={control} />
+        </Form>
+      </ModalBody>
+      <FormModalFooter
+        formId={FORM_ID}
+        canSubmit={canSubmit}
+        isSaving={isPending}
+        onCancel={onClose}
+      />
+    </Modal>
+  );
+};

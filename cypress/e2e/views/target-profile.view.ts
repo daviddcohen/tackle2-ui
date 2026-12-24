@@ -18,3 +18,5 @@ export const generatorListItem = "span.pf-v6-c-dual-list-selector__item-text";
 export const analysisProfileToggle =
   "[data-ouia-component-id='analysis-profile-select-toggle']";
 export const targetProfileName = "#target-profile-name";
+export const submitTargetProfile =
+  "button[type='submit'][form='target-profile-form']";

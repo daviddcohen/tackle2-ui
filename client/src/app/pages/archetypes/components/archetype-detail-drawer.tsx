@@ -18,6 +18,8 @@ import {
   NoEntitySelected,
 } from "@app/components/detail-drawer";
 import { ReviewFields } from "@app/components/detail-drawer/review-fields";
+import { useUrlParams } from "@app/hooks/useUrlParams";
+import { ManageSkillsTarget } from "@app/pages/agentic/components/manage-skills-modal";
 
 import { TabDetailsContent } from "./tab-details-content";
 import { TabTargetProfiles } from "./tab-target-profiles";
@@ -25,8 +27,10 @@ import { TabTargetProfiles } from "./tab-target-profiles";
 interface IArchetypeDetailDrawerProps {
   onCloseClick: () => void;
   archetype: Archetype | null;
+  onManageSkills: (target: ManageSkillsTarget) => void;
 }
 
+/** The URL stores the number of the open tab. */
 enum TabKey {
   Details = 0,
   TargetProfiles,
@@ -36,11 +40,25 @@ enum TabKey {
 const ArchetypeDetailDrawer: React.FC<IArchetypeDetailDrawerProps> = ({
   onCloseClick,
   archetype,
+  onManageSkills,
 }) => {
   const { t } = useTranslation();
-  const [activeTabKey, setActiveTabKey] = React.useState<TabKey>(
-    TabKey.Details
-  );
+  // The first tab is left out of the URL, so a closed drawer adds nothing to
+  // it.
+  const [activeTabKey, setActiveTabKey] = useUrlParams<TabKey, "ar", "tab">({
+    persistenceKeyPrefix: "ar",
+    keys: ["tab"],
+    defaultValue: TabKey.Details,
+    serialize: (tab) => ({ tab: tab === TabKey.Details ? null : String(tab) }),
+    deserialize: ({ tab }) => {
+      const value = Number(tab);
+      return [TabKey.Details, TabKey.TargetProfiles, TabKey.Reviews].includes(
+        value
+      )
+        ? value
+        : TabKey.Details;
+    },
+  });
 
   return (
     <PageDrawerContent
@@ -53,7 +71,7 @@ const ArchetypeDetailDrawer: React.FC<IArchetypeDetailDrawerProps> = ({
             {t("titles.archetypeDrawer")}
           </Content>
           <Title headingLevel="h2" size="lg" className={spacing.mtXs}>
-            {archetype ? archetype.name : "No archetype selected"}
+            {archetype ? archetype.name : t("message.noArchetypeSelected")}
           </Title>
         </Content>
       }
@@ -68,7 +86,10 @@ const ArchetypeDetailDrawer: React.FC<IArchetypeDetailDrawerProps> = ({
               eventKey={TabKey.Details}
               title={<TabTitleText>{t("terms.details")}</TabTitleText>}
             >
-              <TabDetailsContent archetype={archetype} />
+              <TabDetailsContent
+                archetype={archetype}
+                onManageSkills={onManageSkills}
+              />
             </Tab>
             <Tab
               eventKey={TabKey.TargetProfiles}
