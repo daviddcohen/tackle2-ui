@@ -24,7 +24,7 @@ When `AGENTIC_ENABLED` is `true`, the UI also renders the agentic migration UI (
 
 ## Monorepo Structure
 
-The project is an npm workspaces monorepo with four packages:
+The project is an npm workspaces monorepo with four packages, plus the Playwright tests in `e2e/`:
 
 | Workspace  | Package                | Purpose                                                                                                       |
 | ---------- | ---------------------- | ------------------------------------------------------------------------------------------------------------- |
