@@ -8,6 +8,7 @@ import {
   Label,
   LabelGroup,
 } from "@patternfly/react-core";
+import accessibility from "@patternfly/react-styles/css/utilities/Accessibility/accessibility";
 import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
@@ -211,6 +212,19 @@ export const AgentDetailsTab: React.FC<AgentDetailsTabProps> = ({
                   <Td dataLabel={t("terms.name")}>
                     <span className={textStyles.fontFamilyMonospace}>
                       {parameter.name}
+                      {parameter.required && (
+                        <>
+                          <span
+                            className={textStyles.textColorStatusDanger}
+                            aria-hidden="true"
+                          >
+                            &nbsp;*
+                          </span>
+                          <span className={accessibility.screenReader}>
+                            {` (${t("agentic.agent.parameterRequired")})`}
+                          </span>
+                        </>
+                      )}
                     </span>
                   </Td>
                   <Td dataLabel={t("agentic.agent.parameterType")}>
