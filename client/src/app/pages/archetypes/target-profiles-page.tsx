@@ -185,7 +185,7 @@ const TargetProfilesPage: React.FC = () => {
   });
   const {
     currentPageItems,
-    filterState: { filterValues, setFilterValues },
+    filterState: { filterValues },
     paginationState: { itemsPerPage, setPageNumber },
     propHelpers: {
       toolbarProps,
@@ -195,40 +195,33 @@ const TargetProfilesPage: React.FC = () => {
     },
   } = tableControls;
 
-  // A link to a profile shows its page and focuses its row, once. A filter that
-  // hides the row is cleared.
+  // A link to a profile shows its page and focuses its row, once. A filter in
+  // the URL is the user's own, after a reload or Back, and stays.
+  const isFiltered = Object.values(filterValues).some((v) => v?.length);
   const selectedId = selectedProfile?.id;
   const isSelectedShown = currentPageItems.some(
     (profile) => profile.id === selectedId
   );
-  const pagedTo = React.useRef<number>();
+  const followed = React.useRef<number>();
   React.useEffect(() => {
-    if (selectedId == null || pagedTo.current === selectedId) return;
-    pagedTo.current = selectedId;
-    if (isSelectedShown) return;
-    const index = profiles.findIndex((profile) => profile.id === selectedId);
-    if (Object.values(filterValues).some((values) => values?.length)) {
-      setFilterValues({});
+    if (selectedId == null || followed.current === selectedId) return;
+    if (!isSelectedShown && !isFiltered) {
+      const index = profiles.findIndex((profile) => profile.id === selectedId);
+      setPageNumber(Math.floor(index / itemsPerPage) + 1);
+      return;
     }
-    setPageNumber(Math.floor(index / itemsPerPage) + 1);
-  }, [
-    selectedId,
-    isSelectedShown,
-    profiles,
-    filterValues,
-    setFilterValues,
-    itemsPerPage,
-    setPageNumber,
-  ]);
-  const focusedOn = React.useRef<number>();
-  React.useEffect(() => {
-    if (selectedId == null || !isSelectedShown) return;
-    if (focusedOn.current === selectedId) return;
-    focusedOn.current = selectedId;
+    followed.current = selectedId;
     const row = document.getElementById(`target-profile-${selectedId}`);
     row?.scrollIntoView?.({ block: "center" });
     row?.focus({ preventScroll: true });
-  }, [selectedId, isSelectedShown]);
+  }, [
+    selectedId,
+    isSelectedShown,
+    isFiltered,
+    profiles,
+    itemsPerPage,
+    setPageNumber,
+  ]);
   const { deleteTargetProfile } = useArchetypeMutations();
 
   if (!archetype && fetchError != null) {

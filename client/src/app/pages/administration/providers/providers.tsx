@@ -187,7 +187,12 @@ const ProvidersPage: React.FC = () => {
               onRetry={() => void refetch()}
             />
           )}
-          <Toolbar {...toolbarProps}>
+          <Toolbar
+            {...toolbarProps}
+            numberOfFiltersText={(count) =>
+              t("agentic.common.filtersApplied", { count })
+            }
+          >
             <ToolbarContent>
               <FilterToolbar {...filterToolbarProps} breakpoint="lg" />
               {canManageProviders && (

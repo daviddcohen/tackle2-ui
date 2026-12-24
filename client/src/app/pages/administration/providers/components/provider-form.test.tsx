@@ -173,7 +173,8 @@ describe("ProviderForm", () => {
 
   it("refuses a taken name, and an endpoint that is no URL or holds a password", async () => {
     renderForm(null);
-    await userEvent.type(nameInput(), "Anthropic Production");
+    // The same resource name as the provider "Anthropic Production".
+    await userEvent.type(nameInput(), "anthropic-production");
     await userEvent.type(endpointInput(), "not a url");
     await userEvent.tab();
     expect(

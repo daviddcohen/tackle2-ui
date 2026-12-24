@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw/http";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes } from "react-router";
 
 import { DevPaths } from "@app/Paths";
 import { MigrationPlan, Skill } from "@app/agentic";
@@ -142,10 +142,12 @@ beforeEach(() => {
   );
 });
 
-const renderPage = (hash = "") => {
-  const entry = `/archetypes/1/target-profiles${hash}`;
-  // The table's URL state writes from the document's location.
-  window.history.replaceState(null, "", entry);
+const renderPage = (searchAndHash = "") => {
+  window.history.replaceState(
+    null,
+    "",
+    `/archetypes/1/target-profiles${searchAndHash}`
+  );
   const notifications = createMockNotifications();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -153,14 +155,14 @@ const renderPage = (hash = "") => {
   render(
     <QueryClientProvider client={queryClient}>
       <NotificationsContext.Provider value={notifications}>
-        <MemoryRouter initialEntries={[entry]}>
+        <BrowserRouter>
           <Routes>
             <Route
               path={DevPaths.archetypeTargetProfiles}
               element={<TargetProfilesPage />}
             />
           </Routes>
-        </MemoryRouter>
+        </BrowserRouter>
       </NotificationsContext.Provider>
     </QueryClientProvider>
   );
@@ -388,6 +390,20 @@ describe("TargetProfilesPage", () => {
     );
     expect(await row("Profile 3")).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Profile 12" })).toBeNull();
+  });
+
+  it("keeps the user's filter when a page opened by a link is reloaded", async () => {
+    const filter = encodeURIComponent(JSON.stringify({ name: ["Lift"] }));
+    renderPage(`?atp:filters=${filter}#target-profile-11`);
+    expect(await row("Lift and shift")).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "Quarkus 3.x" })).toBeNull();
+
+    // Without the filter the profile shows, and the user stays where they are.
+    const filterInput = screen.getByRole("searchbox", { name: "Name filter" });
+    await userEvent.clear(filterInput);
+    await userEvent.type(filterInput, "{Enter}");
+    expect(await row("Quarkus 3.x")).toBeInTheDocument();
+    expect(filterInput).toHaveFocus();
   });
 });
 

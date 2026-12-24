@@ -40,6 +40,7 @@ import { useIdentityKind } from "@app/hooks/useIdentityKind";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import { inOpenModal } from "@app/pages/agentic/components/picker-menu";
 import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
+import { isTakenName } from "@app/pages/agentic/components/taken-name";
 import { EntityStatusAlert } from "@app/pages/agentic/models/components/entity-status-alert";
 import { verificationStatusText } from "@app/pages/agentic/models/components/status-text";
 import {
@@ -48,11 +49,7 @@ import {
   useUpdateProviderMutation,
 } from "@app/queries/agentic";
 import { useFetchIdentities } from "@app/queries/identities";
-import {
-  duplicateNameCheck,
-  getAxiosErrorMessage,
-  hasUrlUserInfo,
-} from "@app/utils/utils";
+import { getAxiosErrorMessage, hasUrlUserInfo } from "@app/utils/utils";
 
 /** The types whose endpoint gives the region. */
 const REGIONAL_TYPES: readonly string[] = ["gcp_vertex_ai", "aws_bedrock"];
@@ -157,11 +154,8 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
         "duplicate-name",
         t("agentic.provider.validation.nameDuplicate"),
         (value) =>
-          duplicateNameCheck(
-            [...providers, ...takenNames.map((name) => ({ name }))],
-            provider,
-            value ?? ""
-          )
+          value === provider?.name ||
+          !isTakenName(value, providers, provider?.id, takenNames)
       ),
     description: string()
       .trim()
