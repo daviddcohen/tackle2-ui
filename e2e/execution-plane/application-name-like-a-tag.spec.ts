@@ -1,4 +1,4 @@
-/** The stage run detail page. */
+/** An application whose name is written like a tag, on the stage run page. */
 import {
   bootMockApi,
   expect,
@@ -9,7 +9,7 @@ import {
   test,
 } from "../support";
 
-test.describe("Stage run detail", () => {
+test.describe("An application name like a tag", () => {
   test("an application's name is text in its link, whatever it holds", async ({
     page,
   }) => {
