@@ -64,6 +64,11 @@ const model: ModelProjection = {
 const notReady = { ready: false, message: 'Gateway "model" is not Ready' };
 const ready = { ready: true };
 
+const useIsModelVerified = () => {
+  const [read] = useFetchModels().models;
+  return read && read.verificationStatus === "verified";
+};
+
 /** The fixtures before and after the object is ready, and what a page reads. */
 const cases: [
   string,
@@ -106,10 +111,19 @@ const cases: [
         { ...model, verificationStatus: isReady() ? "verified" : "pending" },
       ],
     }),
-    () => {
-      const [read] = useFetchModels().models;
-      return read && read.verificationStatus === "verified";
-    },
+    useIsModelVerified,
+  ],
+  [
+    "an unreachable model",
+    (isReady) => ({
+      models: () => [
+        {
+          ...model,
+          verificationStatus: isReady() ? "verified" : "unreachable",
+        },
+      ],
+    }),
+    useIsModelVerified,
   ],
   [
     "a collection whose image is being read",
