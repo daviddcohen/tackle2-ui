@@ -6,6 +6,7 @@ import { FieldPath, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { array, lazy, object, string } from "yup";
 import {
+  Alert,
   Button,
   ButtonVariant,
   Form,
@@ -150,8 +151,11 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
     agent?.skillCollections ?? []
   );
 
+  // The operator reverts changes to its own agents, but leaves the model alone.
+  const isModelOnly = agent?.operatorManaged === true;
   // A rename changes the display name only, which needs `entityDescriptions`.
-  const isNameLocked = agent != null && !capabilities.entityDescriptions;
+  const isNameLocked =
+    isModelOnly || (agent != null && !capabilities.entityDescriptions);
   const newNameSchema = string()
     .trim()
     .required(t("agentic.agent.validation.nameRequired"))
@@ -180,7 +184,9 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
     description: string()
       .trim()
       .max(500, ({ max }) => t("agentic.common.descriptionMaximum", { max })),
-    model: string().required(t("agentic.agent.validation.modelRequired")),
+    model: isModelOnly
+      ? string().defined()
+      : string().required(t("agentic.agent.validation.modelRequired")),
     skills: array().of(string().required()).defined(),
     skillCollections: array().of(string().required()).defined(),
     // Every $(agent.<name>) the prompt uses must be a declared parameter.
@@ -399,6 +405,14 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
     <>
       <ModalBody>
         <Form id="agent-form" onSubmit={handleSubmit(onSubmit)}>
+          {isModelOnly && (
+            <Alert
+              isInline
+              variant="info"
+              component="h2"
+              title={t("agentic.agent.managedByKonveyor")}
+            />
+          )}
           <FormSection
             title={t("agentic.agent.sectionGeneral")}
             titleElement="h2"
@@ -422,6 +436,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
                 fieldId="agent-description"
                 rows={2}
                 resizeOrientation="vertical"
+                isDisabled={isModelOnly}
               />
             )}
           </FormSection>
@@ -434,7 +449,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
               name="model"
               label={t("terms.model")}
               fieldId="agent-gateways"
-              isRequired
+              isRequired={!isModelOnly}
               renderInput={({ field: { value, onChange } }) => (
                 <>
                   <TypeaheadSelect
@@ -495,6 +510,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
                   label={t("agentic.agent.skills")}
                   placeholder={t("agentic.agent.selectSkills")}
                   options={skillOptions}
+                  isDisabled={isModelOnly}
                   unavailableText={
                     skillsError != null && availableSkills.length === 0
                       ? t("agentic.agent.testAddedSkillsUnavailable")
@@ -522,6 +538,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
                   label={t("agentic.agent.skillCollections")}
                   placeholder={t("agentic.agent.selectSkillCollections")}
                   options={skillCollectionOptions}
+                  isDisabled={isModelOnly}
                   unavailableText={
                     skillCollectionsError != null &&
                     availableSkillCollections.length === 0
@@ -551,6 +568,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
               helperText={t("agentic.agent.personaPromptHelp")}
               rows={5}
               resizeOrientation="vertical"
+              isDisabled={isModelOnly}
             />
             {capabilities.agentCapabilities && (
               <HookFormPFTextArea
@@ -561,12 +579,14 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
                 helperText={t("agentic.agent.capabilitiesHelp")}
                 rows={3}
                 resizeOrientation="vertical"
+                isDisabled={isModelOnly}
               />
             )}
           </FormSection>
           <AgentParametersField
             control={control}
             isInitiallyExpanded={(agent?.parameters.length ?? 0) > 0}
+            isDisabled={isModelOnly}
           />
         </Form>
       </ModalBody>

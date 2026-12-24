@@ -204,6 +204,7 @@ export interface Agent {
   capabilities: string[];
   parameters: AgentParameter[];
   readiness?: Readiness;
+  /** Installed by the operator: only its model can be changed. */
   operatorManaged?: boolean;
   createTime?: string;
   updateTime?: string;

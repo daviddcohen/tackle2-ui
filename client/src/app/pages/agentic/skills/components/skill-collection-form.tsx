@@ -561,7 +561,7 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
                   optionProps: operatorManaged
                     ? {
                         isAriaDisabled: true,
-                        description: t("agentic.common.managedByKonveyor"),
+                        description: t("agentic.agent.managedByKonveyor"),
                       }
                     : undefined,
                 }))}

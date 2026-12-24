@@ -182,6 +182,18 @@ describe("Agents on the Hub", () => {
       });
     });
 
+    it("writes no gateway once the Model is emptied", async () => {
+      const requests = serveHub({
+        ...changedRoutes,
+        [`GET ${HUB}/agents/migration-agent`]: {
+          metadata: { name: "migration-agent" },
+          spec: { ...changedSpec, gateways: [{ ref: "claude" }] },
+        },
+      });
+      await updateAgent({ ...unchanged, model: { id: "" } });
+      expect(requests.at(-1)?.body).toMatchObject({ spec: { gateways: [] } });
+    });
+
     it("writes the Model the user chose, and keeps the further gateways", async () => {
       const requests = serveHub(changedRoutes);
       await updateAgent({ ...unchanged, model: { id: "gcp-vertex-ai" } });

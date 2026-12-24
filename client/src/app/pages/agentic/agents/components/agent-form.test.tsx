@@ -464,5 +464,31 @@ describe("AgentForm", () => {
       ).toBeInTheDocument();
       expect(saveButton()).toBeDisabled();
     });
+
+    it("is all that can change on an agent Konveyor manages, and can be emptied", async () => {
+      const updates = recordUpdates();
+      const java = { name: "java", type: "string" as const, description: "" };
+      renderForm({ ...agent, parameters: [java], operatorManaged: true });
+      await waitFor(() =>
+        expect(modelInput()).toHaveValue("agentic.agent.modelOption")
+      );
+      const enabled = [
+        ...screen.getAllByRole("textbox"),
+        ...screen.getAllByRole("checkbox"),
+        ...screen.getAllByRole("combobox"),
+        addParameter(),
+        screen.getByRole("button", { name: "agentic.agent.removeParameter" }),
+      ].filter((control) => !control.hasAttribute("disabled"));
+      expect(enabled).toEqual([modelInput()]);
+
+      await userEvent.clear(modelInput());
+      await userEvent.tab();
+      await press(saveButton());
+      await waitFor(() => expect(updates).toHaveLength(1));
+      expect(updates[0]).toMatchObject({
+        model: { id: "" },
+        prompt: "Migrate the application.",
+      });
+    });
   });
 });
