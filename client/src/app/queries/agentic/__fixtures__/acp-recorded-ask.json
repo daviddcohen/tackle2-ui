@@ -1,0 +1,409 @@
+[
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "entries": [
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "branch": "ask-check",
+                "repo": "github.com/spring-projects/spring-petclinic",
+                "rung": "prep"
+              }
+            },
+            "content": "Prepare workspace: github.com/spring-projects/spring-petclinic on branch ask-check",
+            "priority": "medium",
+            "status": "completed"
+          },
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "maxTurns": 8,
+                "model": "gpt-4o",
+                "rung": "task",
+                "stage": 1,
+                "stageCount": 1,
+                "turnsUsed": 0
+              }
+            },
+            "content": "Stage 1 of 1 \u2014 agent is working (gpt-4o, up to 8 turns)",
+            "priority": "medium",
+            "status": "in_progress"
+          },
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "branch": "ask-check",
+                "pushes": 0,
+                "rung": "push"
+              }
+            },
+            "content": "Push results to branch ask-check",
+            "priority": "medium",
+            "status": "pending"
+          }
+        ],
+        "sessionUpdate": "plan"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "sessionUpdate": "tool_call",
+        "toolCallId": "call_ask",
+        "title": "ask user: ask user",
+        "rawInput": {
+          "question": "Should I go on?"
+        },
+        "_meta": {
+          "goose": {
+            "toolCall": {
+              "toolName": "ask_user__ask_user",
+              "extensionName": "ask_user"
+            },
+            "created": 1796781676,
+            "messageId": "chatcmpl-1796781676281",
+            "inference": {
+              "provider": "openai",
+              "requestedModel": "gpt-4o"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "entries": [
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "branch": "ask-check",
+                "repo": "github.com/spring-projects/spring-petclinic",
+                "rung": "prep"
+              }
+            },
+            "content": "Prepare workspace: github.com/spring-projects/spring-petclinic on branch ask-check",
+            "priority": "medium",
+            "status": "completed"
+          },
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "maxTurns": 8,
+                "model": "gpt-4o",
+                "rung": "task",
+                "stage": 1,
+                "stageCount": 1,
+                "turnsUsed": 1
+              }
+            },
+            "content": "Stage 1 of 1 \u2014 agent is working (gpt-4o, turn 1 of 8)",
+            "priority": "medium",
+            "status": "in_progress"
+          },
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "branch": "ask-check",
+                "pushes": 0,
+                "rung": "push"
+              }
+            },
+            "content": "Push results to branch ask-check",
+            "priority": "medium",
+            "status": "pending"
+          }
+        ],
+        "sessionUpdate": "plan"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "_goose/unstable/session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "sessionUpdate": "usage_update",
+        "used": 15,
+        "contextLimit": 128000,
+        "accumulatedInputTokens": 10,
+        "accumulatedOutputTokens": 5,
+        "accumulatedCost": 7.5e-5
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "sessionUpdate": "usage_update",
+        "used": 15,
+        "size": 128000,
+        "cost": {
+          "amount": 7.5e-5,
+          "currency": "USD"
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "_goose/unstable/session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "sessionUpdate": "message_usage",
+        "messageId": "chatcmpl-1796781676281",
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 5,
+          "totalTokens": 15,
+          "cost": 7.5e-5,
+          "costSource": "estimated",
+          "elapsedMs": 2275,
+          "timeToFirstTokenMs": 2275,
+          "isCompaction": false
+        }
+      }
+    }
+  },
+  {
+    "id": "kask-1",
+    "jsonrpc": "2.0",
+    "method": "elicitation/create",
+    "params": {
+      "mode": "form",
+      "sessionId": "20261209_1",
+      "requestedSchema": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string",
+            "title": "Answer",
+            "description": "Should I go on?"
+          }
+        },
+        "required": ["answer"]
+      },
+      "message": "Should I go on?",
+      "_meta": {
+        "goose": {
+          "created": 1796781676,
+          "messageId": "msg_94aea89e-4173-4b06-b050-ca558460d6b2",
+          "elicitationRequester": "ask_user"
+        }
+      }
+    }
+  },
+  {
+    "id": "kask-1",
+    "jsonrpc": "2.0",
+    "result": {
+      "action": "cancel"
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "sessionUpdate": "session_info_update",
+        "_meta": {
+          "goose": {
+            "activeRunId": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "_goose/unstable/session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "sessionUpdate": "usage_update",
+        "used": 15,
+        "contextLimit": 128000,
+        "accumulatedInputTokens": 10,
+        "accumulatedOutputTokens": 5,
+        "accumulatedCost": 7.5e-5
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "sessionUpdate": "usage_update",
+        "used": 15,
+        "size": 128000,
+        "cost": {
+          "amount": 7.5e-5,
+          "currency": "USD"
+        }
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "entries": [
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "branch": "ask-check",
+                "repo": "github.com/spring-projects/spring-petclinic",
+                "rung": "prep"
+              }
+            },
+            "content": "Prepare workspace: github.com/spring-projects/spring-petclinic on branch ask-check",
+            "priority": "medium",
+            "status": "completed"
+          },
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "maxTurns": 8,
+                "model": "gpt-4o",
+                "rung": "task",
+                "stage": 1,
+                "stageCount": 1,
+                "turnsUsed": 1
+              }
+            },
+            "content": "Stage 1 of 1 \u2014 agent is working (gpt-4o, turn 1 of 8)",
+            "priority": "medium",
+            "status": "completed"
+          },
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "branch": "ask-check",
+                "pushes": 0,
+                "rung": "push"
+              }
+            },
+            "content": "Push results to branch ask-check",
+            "priority": "medium",
+            "status": "in_progress"
+          }
+        ],
+        "sessionUpdate": "plan"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "kind": "execute",
+        "sessionUpdate": "tool_call",
+        "status": "in_progress",
+        "title": "git push to branch ask-check (final)",
+        "toolCallId": "harness-push-1"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "sessionUpdate": "tool_call_update",
+        "status": "completed",
+        "toolCallId": "harness-push-1"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "entries": [
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "branch": "ask-check",
+                "repo": "github.com/spring-projects/spring-petclinic",
+                "rung": "prep"
+              }
+            },
+            "content": "Prepare workspace: github.com/spring-projects/spring-petclinic on branch ask-check",
+            "priority": "medium",
+            "status": "completed"
+          },
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "maxTurns": 8,
+                "model": "gpt-4o",
+                "rung": "task",
+                "stage": 1,
+                "stageCount": 1,
+                "turnsUsed": 1
+              }
+            },
+            "content": "Stage 1 of 1 \u2014 agent is working (gpt-4o, turn 1 of 8)",
+            "priority": "medium",
+            "status": "completed"
+          },
+          {
+            "_meta": {
+              "konveyor.io/plan": {
+                "branch": "ask-check",
+                "commits": 0,
+                "pushes": 0,
+                "rung": "push"
+              }
+            },
+            "content": "No changes to push to branch ask-check",
+            "priority": "medium",
+            "status": "completed"
+          }
+        ],
+        "sessionUpdate": "plan"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "_goose/unstable/session/update",
+    "params": {
+      "sessionId": "20261209_1",
+      "update": {
+        "sessionUpdate": "status_message",
+        "status": {
+          "message": "run stopped \u2014 an ask_user question went unanswered (no human to decide); no commits to push",
+          "type": "notice"
+        }
+      }
+    }
+  }
+]
