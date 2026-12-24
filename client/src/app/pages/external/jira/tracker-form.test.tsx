@@ -13,6 +13,14 @@ import { server } from "@mocks/server";
 import { TrackerForm } from "./tracker-form";
 
 describe("TrackerForm", () => {
+  const tracker = {
+    id: 1,
+    name: "Team Jira",
+    url: "https://jira.example.com",
+    kind: "jira-cloud",
+    identity: { id: 2, name: "Jira token" },
+  } as Tracker;
+
   it("rejects the name of another instance, also with spaces around it", async () => {
     server.use(
       http.get("/hub/trackers", () =>
@@ -33,13 +41,6 @@ describe("TrackerForm", () => {
   });
 
   it("stays open with the Hub's error when a save fails, and closes when it works", async () => {
-    const tracker = {
-      id: 1,
-      name: "Team Jira",
-      url: "https://jira.example.com",
-      kind: "jira-cloud",
-      identity: { id: 2, name: "Jira token" },
-    } as Tracker;
     let isRefused = true;
     server.use(
       http.get("/hub/trackers", () => HttpResponse.json([tracker])),
@@ -73,5 +74,39 @@ describe("TrackerForm", () => {
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("does not call onClose when the save is answered after the form is gone", async () => {
+    const answers: (() => void)[] = [];
+    server.use(
+      http.get("/hub/trackers", () => HttpResponse.json([tracker])),
+      http.get("/hub/identities", () => HttpResponse.json([])),
+      http.put("/hub/trackers/1", async () => {
+        await new Promise<void>((resolve) => answers.push(resolve));
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const onClose = jest.fn();
+    const addUpdatingTrackerId = jest.fn();
+    const { unmount } = render(
+      <TrackerForm
+        tracker={tracker}
+        onClose={onClose}
+        addUpdatingTrackerId={addUpdatingTrackerId}
+      />
+    );
+    await userEvent.type(
+      screen.getByRole("textbox", { name: /Instance name/ }),
+      " 2"
+    );
+    const save = screen.getByRole("button", { name: "submit" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(answers).toHaveLength(1));
+
+    unmount();
+    answers[0]();
+    await waitFor(() => expect(addUpdatingTrackerId).toHaveBeenCalledWith(1));
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
