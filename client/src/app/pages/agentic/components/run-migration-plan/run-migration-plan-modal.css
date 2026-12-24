@@ -1,0 +1,7 @@
+/* PatternFly's sticky toolbar covers the row or header that the keyboard moves
+   to. This keeps it clear, and can go when PatternFly does so itself. 8rem: a
+   toolbar of two lines. Only with the focus in the table: always on, every Tab
+   in the toolbar would scroll the rows. */
+.run-applications-step:has(table :focus-visible) {
+  scroll-padding-block-start: 8rem;
+}
