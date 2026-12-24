@@ -16,6 +16,7 @@ import {
 test("a stage opened from an agent sits under its plan run", async ({
   page,
 }) => {
+  // Agent 9, Java Code Migrator, has run a stage in the mock's plan runs.
   await gotoWorld(page, "/agents/9?tab=runs");
   await main(page).locator('a[href*="/stages/"]').first().click();
   await expect(page).toHaveURL(/\/plan-runs\/[^/]+\/stages\//);

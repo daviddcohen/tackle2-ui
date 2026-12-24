@@ -31,16 +31,26 @@ beforeAll(() =>
 /** The tags the English strings hold a name in or beside. */
 const TAGS = ["nameLink", "profileLink", "agentLink", "profile", "archetype"];
 
-/** Names a user can save, among them ones that try to pass for a tag. */
+/**
+ * Names a user can save, one of each kind. A line reads only its own tag as
+ * markup, so the names that try to pass for a tag hold every tag.
+ */
 const NAMES = [
-  "R&D <core>",
-  "Fish &amp; Chips {{name}}",
-  ...TAGS.flatMap((tag) => [
-    `</${tag}><${tag} to="javascript:alert(1)">Payroll`,
-    `</${tag}><${tag} to="https://example.com/login">Payroll`,
-    `<${tag} style="color:red">Payroll</${tag}>`,
-    `<${tag}/>`,
-  ]),
+  ["characters of markup", "R&D <core>"],
+  [
+    "an entity and placeholders",
+    "Fish &amp; Chips {{name}} {{profile}} {{archetype}} {{agent}}",
+  ],
+  [
+    "tags that close a link and open another",
+    TAGS.map((tag) => `</${tag}><${tag} to="https://example.com">Payroll`).join(
+      ""
+    ),
+  ],
+  [
+    "whole tags with an attribute",
+    TAGS.map((tag) => `<${tag} style="color:red">Payroll</${tag}>`).join(""),
+  ],
 ];
 
 interface Surface {
@@ -170,7 +180,7 @@ const SURFACES: Record<string, Surface> = {
 };
 
 describe.each(Object.entries(SURFACES))("%s", (_, surface) => {
-  it.each(NAMES)("stays text and leaves the links alone: %s", (name) => {
+  it.each(NAMES)("stays text and leaves the links alone: %s", (_, name) => {
     const { container } = render(
       <MemoryRouter>{surface.ui(name)}</MemoryRouter>
     );

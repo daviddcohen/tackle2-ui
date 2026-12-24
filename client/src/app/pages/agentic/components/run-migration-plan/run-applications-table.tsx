@@ -87,8 +87,8 @@ export const RunApplicationsTable: React.FC<{
     showsArchetypes,
     showsMigrationPlan,
   } = state;
-  // One application: its row is the whole choice, nothing to filter or
-  // page. From a plan's page the filter it opens on can hide the others.
+  // One row leaves nothing to filter or page, except from a plan's page: there
+  // the table can open on a filter that hides even that row.
   const showsToolbar = pagePlan != null || rows.length > 1;
   const {
     currentPageItems,

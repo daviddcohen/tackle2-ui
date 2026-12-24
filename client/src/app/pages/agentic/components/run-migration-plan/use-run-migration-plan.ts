@@ -264,7 +264,8 @@ export const useRunMigrationPlan = ({
   const showsArchetypes = !capabilities.targetProfilePlans;
   const hasPlanFilter = pagePlan != null && capabilities.targetProfilePlans;
   const choosesPlans = hasOwnPlans && !isOnePlan && !isLocked;
-  // The plan of one application is chosen in its row: no ticks.
+  // Where each application has its own plan, ticks only serve to give several
+  // of them the same one.
   const showsCheckboxes = !hasOwnPlans || (choosesPlans && rows.length > 1);
   const {
     tableControls,
@@ -290,8 +291,10 @@ export const useRunMigrationPlan = ({
     picksPlans: hasOwnPlans,
   });
   const { tickedRows, actedOnRows } = selection;
-  // Those that would run on another branch. Refused in the field, or they would
-  // drop out of the start with no word before Review.
+  // Rows blocked because their run would push to their source branch. The field
+  // refuses that branch, or those that could otherwise run would drop out of
+  // the start. Where the plans are given, rows without a tick are left out.
+  // Otherwise all are in, also those without a plan.
   const onSourceBranch = rows.filter(
     (row) => row.isOnSourceBranch && (hasOwnPlans || selection.keepsTick(row))
   );

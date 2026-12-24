@@ -75,7 +75,8 @@ describe("useDeleteAssessmentMutation", () => {
   });
 
   it("shows what the Hub has after an error too", async () => {
-    // A gateway that gave up waiting answers so.
+    // A gateway that times out answers 504, and the Hub may still have
+    // deleted it.
     const { result, answer, answerReads } = await setUp(504);
     answerReads();
     answer();

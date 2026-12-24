@@ -433,9 +433,9 @@ describe("MigrationTab with a run", () => {
     });
     const section = await latestRun();
     expect(
-      await within(section).findByText(
-        "Migrate's requests are denied while its page is closed"
-      )
+      await within(section).findByRole("heading", {
+        name: "Warning alert: Migrate's requests are denied while its page is closed",
+      })
     ).toBeVisible();
     expectLink(section, "View stage", `/plan-runs/${RUN}/stages/s1`);
   });

@@ -13,7 +13,8 @@ const StatusAlert: React.FC<{ row: RunRow }> = ({ row }) => {
   const display = runRowDisplay(row);
   // The target branch field says itself that the branch is the source branch.
   if (display == null || row.isOnSourceBranch) return null;
-  // "Blocked" and "Not configured" have grey labels: only the first stops a run.
+  // "Blocked" and "Not configured" have grey labels. "Not configured" is no
+  // warning: the application only needs a plan.
   const { labelKey, status = display === "blocked" ? "warning" : "info" } =
     runRowPresentation(display, true);
   return (

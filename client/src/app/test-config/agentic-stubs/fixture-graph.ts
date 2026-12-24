@@ -123,7 +123,7 @@ interface Graph {
   server?: SetupServer;
 }
 
-export interface Recording {
+interface Recording {
   expected: Record<string, unknown>;
   log: Record<string, unknown[]>;
 }

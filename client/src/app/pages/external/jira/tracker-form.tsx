@@ -84,7 +84,6 @@ export const TrackerForm: React.FC<TrackerFormProps> = ({
     });
 
     addUpdatingTrackerId(tracker.id);
-    onClose();
   };
 
   const onUpdateTrackerSuccess = (tracker: Tracker) => {
@@ -96,7 +95,6 @@ export const TrackerForm: React.FC<TrackerFormProps> = ({
     });
 
     addUpdatingTrackerId(tracker.id);
-    onClose();
   };
 
   const onCreateUpdatetrackerError = (error: AxiosError) => {
@@ -134,9 +132,9 @@ export const TrackerForm: React.FC<TrackerFormProps> = ({
       insecure: formValues.insecure,
     };
     if (tracker) {
-      updateTracker({ id: tracker.id, ...payload });
+      updateTracker({ id: tracker.id, ...payload }, { onSuccess: onClose });
     } else {
-      createTracker(payload);
+      createTracker(payload, { onSuccess: onClose });
     }
   };
 

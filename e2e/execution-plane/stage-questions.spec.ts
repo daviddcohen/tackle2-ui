@@ -41,6 +41,7 @@ test("a phone shows the whole command of a request, also in the confirm", async 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // Makes the mock's agent ask to run a shell command. By default it asks nothing.
   await page.addInitScript(() =>
     window.sessionStorage.setItem(
       "konveyor.mock.agentic.session-ask",

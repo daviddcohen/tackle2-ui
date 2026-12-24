@@ -388,6 +388,7 @@ export const choosePlanForAll = async (planName: string) => {
 /** From the first step to the applications, each with its own plan. */
 export const toApplications = async () => {
   await userEvent.click(await planRadio("Assign plans"));
+  await waitFor(expectNextEnabled);
   await userEvent.click(nextButton());
   return waitForRows();
 };

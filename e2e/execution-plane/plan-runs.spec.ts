@@ -4,8 +4,11 @@ import {
   expectNoBrokenText,
   gotoPlanRun,
   main,
+  planRunRow,
+  planRunRows,
   readPlanRun,
   test,
+  toast,
 } from "../support";
 
 test.describe("Cancel run", () => {
@@ -53,10 +56,18 @@ test.describe("Cancel run", () => {
     await expect(
       page.getByRole("menuitem", { name: "Cancel run" })
     ).toHaveCount(0);
-    await expect(
-      page.getByRole("menuitem", { name: "Delete" })
-    ).not.toHaveAttribute("aria-disabled", "true");
     await expectNoBrokenText(main(page));
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await expect(
+      dialog.getByRole("heading", { name: /Delete plan run\?/ })
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: "Delete" }).click();
+
+    await expect(page).toHaveURL(({ pathname }) => pathname === "/plan-runs");
+    await expect(toast(page, "1 plan run deleted")).toBeVisible();
+    // Another run's row shows that the list has loaded.
+    await expect(planRunRows(page).first()).toBeVisible();
+    await expect(planRunRow(page, name)).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
 });

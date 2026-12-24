@@ -8,7 +8,7 @@ import {
 } from "@app/components/action-props";
 
 export type TargetProfileRowAction =
-  | "edit"
+  | "rename"
   | "generators"
   | "analysisProfile"
   | "migrationPlan"
@@ -45,7 +45,7 @@ export const targetProfileRowActions = ({
       ? [
           {
             title: t("actions.rename"),
-            onClick: () => open("edit", profile),
+            onClick: () => open("rename", profile),
           },
           {
             title: t("actions.manageGenerators"),

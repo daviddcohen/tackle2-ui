@@ -119,4 +119,9 @@ describe("formatDuration", () => {
     expect(formatDuration(2 * 3600 + 15 * 60 + 30)).toBe("2h 15m");
     expect(formatDuration(24 * 3600 - 1)).toBe("23h 59m");
   });
+
+  it("rolls hours up into days from one day on", () => {
+    expect(formatDuration(24 * 3600)).toBe("1d");
+    expect(formatDuration(75 * 3600)).toBe("3d 3h");
+  });
 });
