@@ -216,6 +216,7 @@ const DynamicAssessmentActionsRow: FunctionComponent<
         <Td isActionCell className="actions-col">
           <Button
             icon={<TrashIcon />}
+            aria-label={t("actions.delete")}
             type="button"
             variant="plain"
             isDisabled={isDeleting}

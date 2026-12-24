@@ -35,8 +35,7 @@ const assessment = {
   sections: [],
 } as unknown as Assessment;
 
-/** The bin has no name. */
-const bin = () => screen.getByRole("button", { name: "" });
+const bin = () => screen.getByRole("button", { name: "actions.delete" });
 
 describe("The bin of an assessment", () => {
   it("cannot be pressed again while the Hub deletes the assessment", async () => {
