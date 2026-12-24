@@ -12,12 +12,26 @@ export const BreadCrumbPath: React.FC<BreadCrumbPathProps> = ({
   return (
     <Breadcrumb>
       {breadcrumbs.map((crumb, i, { length }) => {
+        if (i === length - 1) {
+          // PatternFly's markup for the current page sets `aria-current` and
+          // wraps a long title.
+          return (
+            <BreadcrumbItem
+              key={i}
+              isActive
+              render={({ className, ariaCurrent }) => (
+                <span className={className} aria-current={ariaCurrent}>
+                  {crumb.title}
+                </span>
+              )}
+            />
+          );
+        }
+
         if (!crumb.path) {
           // the item is not a link
           return <BreadcrumbItem key={i}>{crumb.title}</BreadcrumbItem>;
         }
-
-        const isLast = i === length - 1;
 
         const link =
           typeof crumb.path === "string" ? (
@@ -30,11 +44,7 @@ export const BreadCrumbPath: React.FC<BreadCrumbPathProps> = ({
             </Button>
           );
 
-        return (
-          <BreadcrumbItem key={i} isActive={isLast}>
-            {isLast ? crumb.title : link}
-          </BreadcrumbItem>
-        );
+        return <BreadcrumbItem key={i}>{link}</BreadcrumbItem>;
       })}
     </Breadcrumb>
   );

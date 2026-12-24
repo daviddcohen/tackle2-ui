@@ -117,4 +117,25 @@ describe("ConfirmDialog", () => {
     });
     expect(closeButton).not.toBeDisabled();
   });
+
+  it("is gone at once when it closes, not shown with the text the page clears", () => {
+    const dialog = (isOpen: boolean, title: string) => (
+      <ConfirmDialog
+        isOpen={isOpen}
+        title={title}
+        message="Are you sure you want to do this?"
+        confirmBtnLabel="Yes"
+        cancelBtnLabel="Cancel"
+        confirmBtnVariant={ButtonVariant.danger}
+        onClose={jest.fn}
+        onConfirm={jest.fn}
+      />
+    );
+    const { rerender } = render(dialog(true, 'Delete "Order Service"?'));
+    const opened = screen.getByRole("dialog");
+
+    rerender(dialog(false, 'Delete "false"?'));
+    expect(opened).not.toBeInTheDocument();
+    expect(screen.queryByText('Delete "false"?')).toBeNull();
+  });
 });

@@ -24,6 +24,7 @@ export const MultiselectFilterControl = <TItem,>({
   setFilterValue,
   showToolbarItem,
   isDisabled = false,
+  popperProps,
 }: IMultiselectFilterControlProps<TItem>): JSX.Element | null => {
   const idPrefix = `filter-control-${category.categoryKey}-group`;
   const defaultGroup = category.title;
@@ -104,6 +105,7 @@ export const MultiselectFilterControl = <TItem,>({
           categoryName={{ name: firstGroup, key: withGroupPrefix(firstGroup) }}
           key={withGroupPrefix(firstGroup)}
           showToolbarItem={showToolbarItem}
+          widths={category.widths}
         >
           <MultiSelect
             aria-label={category.title}
@@ -118,6 +120,8 @@ export const MultiselectFilterControl = <TItem,>({
             showSelectedInToggle={false}
             closeMenuOnSelect={false}
             options={category.selectOptions}
+            maxMenuHeight={category.maxMenuHeight}
+            popperProps={popperProps}
             onClear={() => setFilterValue(undefined)}
           />
         </ToolbarFilter>

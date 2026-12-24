@@ -51,11 +51,11 @@ export const GeneratorFormRepository: React.FC = () => {
         label={t("terms.repositoryType")}
         fieldId="repository-type-select"
         isRequired
-        renderInput={({ field: { value, name, onChange } }) => (
+        renderInput={({ field: { value, onChange } }) => (
           <SimpleSelect
             toggleId="repo-type-toggle"
             toggleAriaLabel="Type select dropdown toggle"
-            ariaLabel={name}
+            ariaLabel={t("terms.repositoryType")}
             value={value ?? undefined}
             options={REPOSITORY_KIND_OPTIONS}
             onSelect={(selection) => {

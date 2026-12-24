@@ -8,6 +8,7 @@ import {
   MenuToggle,
   MenuToggleElement,
   MenuToggleProps,
+  PopperOptions,
   Select,
   SelectList,
   SelectOption,
@@ -16,10 +17,12 @@ import {
   TextInputGroupUtilities,
 } from "@patternfly/react-core";
 import { TimesIcon } from "@patternfly/react-icons";
+import labelStyles from "@patternfly/react-styles/css/components/Label/label";
 
 import { FilterSelectOptionProps } from "../FilterToolbar";
 
 import {
+  claimEscapeForOpenMenu,
   getDisplayValue,
   getDisplayValueForChip,
   getStableIndex,
@@ -27,6 +30,17 @@ import {
   toDisplayValue,
 } from "./selectUtils";
 import { useFocusHandlers } from "./useFocusHandlers";
+
+/**
+ * A chip shows most values whole and still fits a field on a phone, with room
+ * for a count badge.
+ */
+const CHIP_TEXT_MAX_WIDTH = "min(40ch, calc(50vw - 3rem))";
+
+/** True for a click on the chips' "N more". */
+const isOnChipOverflow = ({ target }: React.SyntheticEvent) =>
+  target instanceof Element &&
+  target.closest(`.${labelStyles.modifiers.overflow}`) != null;
 
 export interface MultiSelectProps {
   isScrollable?: boolean;
@@ -46,11 +60,30 @@ export interface MultiSelectProps {
   toggleId: string;
   toggleAriaLabel?: string;
   toggleStatus?: MenuToggleProps["status"];
+  /** The name of the input. PatternFly's default is "Type to filter". */
+  inputAriaLabel?: string;
+  inputAriaDescribedBy?: string;
+  isRequired?: boolean;
+  popperProps?: PopperOptions;
   hasCheckbox?: boolean;
   hasBadge?: boolean;
   showSelectedInToggle?: boolean;
   closeMenuOnSelect?: boolean;
   hasChips?: boolean;
+  maxMenuHeight?: string;
+  /**
+   * Lets the user add a value that is not in the list; the function gives the
+   * text of that last option. Enter picks the typed text. Tab and clicking away
+   * do too when it is an option or matches none. Escape drops it.
+   */
+  createOptionLabel?: (input: string) => string;
+  /** Values that cannot be removed. `onClear` has to keep them itself. */
+  lockedValues?: string[];
+  /**
+   * Up to this many values, "N more" unfolds the chips; with more it opens the
+   * menu instead.
+   */
+  maxExpandedChips?: number;
 }
 
 export const MultiSelect: FC<MultiSelectProps> = ({
@@ -66,11 +99,19 @@ export const MultiSelect: FC<MultiSelectProps> = ({
   toggleId,
   toggleAriaLabel,
   toggleStatus,
+  inputAriaLabel,
+  inputAriaDescribedBy,
+  isRequired = false,
+  popperProps,
   hasCheckbox,
   hasBadge,
   showSelectedInToggle,
   closeMenuOnSelect,
   hasChips = false,
+  maxMenuHeight,
+  createOptionLabel,
+  lockedValues,
+  maxExpandedChips,
   onClear,
 }: MultiSelectProps): JSX.Element | null => {
   const { t } = useTranslation();
@@ -80,32 +121,67 @@ export const MultiSelect: FC<MultiSelectProps> = ({
   const selectedDisplayValue = showSelectedInToggle
     ? getDisplayValue(values?.[0] ?? "", options)
     : "";
-  const [inputValue, setInputValue] = useState<string>(
-    showSelectedInToggle ? selectedDisplayValue : ""
-  );
+  // Undefined while the user is not typing, so the label of a selected value
+  // shows once its option has loaded.
+  const [typedValue, setTypedValue] = useState<string>();
+  const inputValue =
+    typedValue ?? (showSelectedInToggle ? selectedDisplayValue : "");
 
   // extend "empty" search state: show all options if a value is selected
   const showAllOptions =
     showSelectedInToggle &&
     (!inputValue || inputValue === selectedDisplayValue);
 
+  const typedText = typedValue?.trim() ?? "";
+  const createOption: FilterSelectOptionProps | undefined =
+    createOptionLabel != null &&
+    typedText !== "" &&
+    !options.some(
+      (option) =>
+        option.value === typedText || toDisplayValue(option) === typedText
+    )
+      ? { value: typedText, label: createOptionLabel(typedText) }
+      : undefined;
+  const allOptions = createOption ? [...options, createOption] : options;
+
   const filteredOptions = options?.filter(
     (opt) =>
       showAllOptions ||
-      [toDisplayValue(opt), opt.groupLabel]
+      [toDisplayValue(opt), opt.groupLabel, opt.matchText]
         .filter(Boolean)
         .map((it) => it.toLocaleLowerCase())
         .some((it) => it.includes(inputValue?.trim().toLowerCase() ?? ""))
   );
+  if (createOption) filteredOptions.push(createOption);
+  // What leaving the field picks.
+  const commitOnLeave =
+    createOptionLabel == null || typedText === ""
+      ? undefined
+      : createOption != null
+        ? filteredOptions.length === 1
+          ? createOption
+          : undefined
+        : options.find(
+            (option) =>
+              option.value === typedText || toDisplayValue(option) === typedText
+          );
+
+  const isLocked = (value: string) => lockedValues?.includes(value) ?? false;
+  // A disabled field has no menu to open, so its chips unfold.
+  const areChipsKeptFolded =
+    !isDisabled &&
+    maxExpandedChips != null &&
+    (values?.length ?? 0) > maxExpandedChips;
+  const hasRemovableValue = values?.some((value) => !isLocked(value)) ?? false;
 
   const onSelect = (value: string | undefined) => {
-    if (!value || value === noResultsId(toggleId)) {
+    if (!value || value === noResultsId(toggleId) || isLocked(value)) {
       return;
     }
 
     onSelectCallback(value);
     if (showSelectedInToggle) {
-      setInputValue(getDisplayValue(value, options));
+      setTypedValue(undefined);
     }
     if (closeMenuOnSelect) {
       closeMenu();
@@ -120,7 +196,7 @@ export const MultiSelect: FC<MultiSelectProps> = ({
 
   const setInputToSelected = () => {
     if (showSelectedInToggle) {
-      setInputValue(selectedDisplayValue);
+      setTypedValue(undefined);
     }
   };
 
@@ -132,7 +208,7 @@ export const MultiSelect: FC<MultiSelectProps> = ({
     moveFocusedItemIndex,
   } = useFocusHandlers({
     filteredOptions,
-    options,
+    options: allOptions,
     idPrefix: toggleId,
   });
 
@@ -141,6 +217,8 @@ export const MultiSelect: FC<MultiSelectProps> = ({
   ) => {
     switch (event.key) {
       case "Enter":
+        // On a chip's button, Enter clicks the button.
+        if (event.target instanceof HTMLButtonElement) return;
         event.preventDefault();
         if (
           isFilterDropdownOpen &&
@@ -148,6 +226,10 @@ export const MultiSelect: FC<MultiSelectProps> = ({
           !focusedItem.optionProps?.isAriaDisabled
         ) {
           onSelect(focusedItem.value);
+        } else if (commitOnLeave) {
+          onSelect(commitOnLeave.value);
+        } else if (createOption) {
+          onSelect(createOption.value);
         } else if (!isFilterDropdownOpen) {
           setIsFilterDropdownOpen(true);
           moveFocusedItemIndex("ArrowDown");
@@ -178,13 +260,26 @@ export const MultiSelect: FC<MultiSelectProps> = ({
 
     setIsFilterDropdownOpen(false);
     resetActiveAndFocusedItem();
+    if (event.key === "Tab") {
+      if (commitOnLeave) onSelect(commitOnLeave.value);
+      else if (createOptionLabel != null) setInputToSelected();
+    } else if (createOptionLabel != null) {
+      setInputToSelected();
+    }
+  };
+
+  const onMenuKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (claimEscapeForOpenMenu(event, isFilterDropdownOpen)) {
+      closeMenu();
+      setInputToSelected();
+    }
   };
 
   const onClearButtonClick = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
     onClear();
-    setInputValue("");
+    setTypedValue(undefined);
     resetActiveAndFocusedItem();
     textInputRef?.current?.focus();
   };
@@ -193,7 +288,7 @@ export const MultiSelect: FC<MultiSelectProps> = ({
     _event: React.FormEvent<HTMLInputElement>,
     newInputValue: string
   ) => {
-    setInputValue(newInputValue);
+    setTypedValue(newInputValue);
     if (!isFilterDropdownOpen) {
       setIsFilterDropdownOpen(true);
     }
@@ -201,6 +296,7 @@ export const MultiSelect: FC<MultiSelectProps> = ({
 
     if (
       showSelectedInToggle &&
+      createOptionLabel == null &&
       newInputValue?.trim() !== selectedDisplayValue?.trim()
     ) {
       onSelectCallback(undefined);
@@ -224,10 +320,11 @@ export const MultiSelect: FC<MultiSelectProps> = ({
       isDisabled={isDisabled}
       isFullWidth={isFullWidth}
     >
-      <TextInputGroup isPlain>
+      <TextInputGroup isPlain isDisabled={isDisabled}>
         <TextInputGroupMain
           value={inputValue}
-          onClick={() => {
+          onClick={(event) => {
+            if (maxExpandedChips != null && isOnChipOverflow(event)) return;
             setIsFilterDropdownOpen(true);
           }}
           onChange={onTextInputChange}
@@ -236,6 +333,19 @@ export const MultiSelect: FC<MultiSelectProps> = ({
             onOpenChangeKeyDown(isFilterDropdownOpen, event)
           }
           inputId={`${toggleId}-input`}
+          {...(inputAriaLabel != null && { "aria-label": inputAriaLabel })}
+          inputProps={
+            inputAriaDescribedBy == null && !isRequired && !hasCheckbox
+              ? undefined
+              : {
+                  // PatternFly says "listbox" by default.
+                  ...(hasCheckbox && { "aria-haspopup": "menu" }),
+                  ...(inputAriaDescribedBy != null && {
+                    "aria-describedby": inputAriaDescribedBy,
+                  }),
+                  ...(isRequired && { "aria-required": true }),
+                }
+          }
           autoComplete="off"
           innerRef={textInputRef}
           placeholder={placeholderText}
@@ -246,13 +356,37 @@ export const MultiSelect: FC<MultiSelectProps> = ({
         >
           {hasChips && (
             <LabelGroup
+              // Folds the chips again when they become too many to show.
+              key={areChipsKeptFolded ? "folded" : "expandable"}
               aria-label="Current selections"
+              expandedText={t("terms.showLess")}
               data-ouia-component-id={`${toggleId}-chip-group`}
+              onClickCapture={
+                areChipsKeptFolded
+                  ? (event) => {
+                      if (!isOnChipOverflow(event)) return;
+                      event.stopPropagation();
+                      setIsFilterDropdownOpen(true);
+                      textInputRef?.current?.focus();
+                    }
+                  : undefined
+              }
             >
               {values?.map((value) => (
                 <Label
                   variant="outline"
                   key={value}
+                  // A long chip does not wrap and would push the chips out of
+                  // the field on the left. The label shows the full text in a
+                  // tooltip.
+                  textMaxWidth={CHIP_TEXT_MAX_WIDTH}
+                  closeBtnAriaLabel={
+                    isLocked(value)
+                      ? undefined
+                      : t("terms.removeSelection", {
+                          name: getDisplayValue(value, options),
+                        })
+                  }
                   /**
                    * for testing purposes, we cannot rely on text inside the chip as
                    * it can be truncated
@@ -261,10 +395,17 @@ export const MultiSelect: FC<MultiSelectProps> = ({
                    * aria-label is not used at the chip level
                    * as a workaround, we use a span with the aria-label
                    */
-                  onClose={(ev) => {
-                    ev.stopPropagation();
-                    onSelect(value);
-                  }}
+                  onClose={
+                    isLocked(value)
+                      ? undefined
+                      : (ev) => {
+                          ev.stopPropagation();
+                          onSelect(value);
+                          // The focused button is removed with its chip.
+                          textInputRef?.current?.focus();
+                        }
+                  }
+                  closeBtnProps={{ isDisabled }}
                 >
                   <span aria-label={getDisplayValue(value, options)}>
                     {getDisplayValueForChip(value, options)}
@@ -276,11 +417,12 @@ export const MultiSelect: FC<MultiSelectProps> = ({
         </TextInputGroupMain>
 
         <TextInputGroupUtilities>
-          {(!!inputValue || !!values?.length) && (
+          {(!!inputValue || hasRemovableValue) && (
             <Button
               icon={<TimesIcon aria-hidden />}
               variant="plain"
               onClick={onClearButtonClick}
+              isDisabled={isDisabled}
               ouiaId={`${toggleId}-clear-button`}
               aria-label={t("actions.clearInputValue")}
             />
@@ -303,6 +445,8 @@ export const MultiSelect: FC<MultiSelectProps> = ({
   return (
     <Select
       isScrollable={isScrollable}
+      maxMenuHeight={maxMenuHeight}
+      popperProps={popperProps}
       aria-label={ariaLabel || htmlAriaLabel}
       toggle={toggle}
       selected={values}
@@ -311,20 +455,27 @@ export const MultiSelect: FC<MultiSelectProps> = ({
           return;
         }
         closeMenu();
-        setInputToSelected();
+        if (commitOnLeave) onSelect(commitOnLeave.value);
+        else setInputToSelected();
       }}
       onSelect={(_, selection) => onSelect(selection as string)}
       isOpen={isFilterDropdownOpen}
       variant="typeahead"
+      // Options with checkboxes are menu items, which a listbox cannot hold.
+      role={hasCheckbox ? "menu" : undefined}
     >
-      <SelectList id={`${toggleId}-listbox`}>
+      <SelectList
+        id={`${toggleId}-listbox`}
+        // Focus can be on an option while the menu is open.
+        onKeyDownCapture={onMenuKeyDown}
+      >
         {filteredOptions.map(
           ({ groupLabel, label, value, optionProps = {} }, index) => (
             <SelectOption
               {...optionProps}
               {...(!optionProps.isDisabled && { hasCheckbox })}
               key={value}
-              id={`${toggleId}-${getStableIndex(value, options)}`}
+              id={`${toggleId}-${getStableIndex(value, allOptions)}`}
               value={value}
               isFocused={focusedItemIndex === index}
               isSelected={values?.includes(value)}

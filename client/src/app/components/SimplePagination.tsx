@@ -4,6 +4,7 @@ import {
   PaginationProps,
   PaginationVariant,
 } from "@patternfly/react-core";
+import { css } from "@patternfly/react-styles";
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
 export interface SimplePaginationProps {
@@ -15,6 +16,12 @@ export interface SimplePaginationProps {
   isCompact?: boolean;
   noMargin?: boolean;
   idPrefix?: string;
+  /** Keeps ids unique on a page with more than one pagination. */
+  widgetId?: string;
+  className?: string;
+  menuAppendTo?: PaginationProps["menuAppendTo"];
+  /** Names each pagination on a page with more than one. */
+  paginationAriaLabel?: string;
 }
 
 export const SimplePagination: React.FC<SimplePaginationProps> = ({
@@ -23,6 +30,10 @@ export const SimplePagination: React.FC<SimplePaginationProps> = ({
   isCompact = false,
   noMargin = false,
   idPrefix = "",
+  widgetId = "pagination-id",
+  className,
+  menuAppendTo,
+  paginationAriaLabel,
 }) => {
   return (
     <Pagination
@@ -30,10 +41,17 @@ export const SimplePagination: React.FC<SimplePaginationProps> = ({
         isTop ? "top" : "bottom"
       }`}
       variant={isTop ? PaginationVariant.top : PaginationVariant.bottom}
-      className={isTop || noMargin ? "" : spacing.mtMd}
+      className={css(!isTop && !noMargin && spacing.mtMd, className)}
       isCompact={isCompact}
       {...paginationProps}
-      widgetId="pagination-id"
+      widgetId={widgetId}
+      menuAppendTo={menuAppendTo}
+      // PatternFly replaces all of its default titles with these.
+      titles={
+        paginationAriaLabel != null
+          ? { items: "", page: "", pages: "", paginationAriaLabel }
+          : undefined
+      }
     />
   );
 };

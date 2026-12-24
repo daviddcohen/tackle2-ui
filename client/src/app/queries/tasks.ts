@@ -27,6 +27,8 @@ import {
 } from "@app/api/rest";
 import { universalComparator } from "@app/utils/utils";
 
+import { pollUnlessErrored } from "./polling";
+
 export const TaskStates = {
   Canceled: ["Canceled"],
   Created: ["Created"],
@@ -225,17 +227,22 @@ export const useFetchTaskByIdAndFormat = ({
   format = "json",
   merged = false,
   enabled = true,
+  refetchInterval = false,
 }: {
   taskId?: number;
   format?: "json" | "yaml";
   merged?: boolean;
   enabled?: boolean;
+  /** Poll the document, paused while the query is errored. Off by default. */
+  refetchInterval?: number | false;
 }) => {
   const { isLoading, error, data, refetch } = useQuery({
     queryKey: [TaskByIDQueryKey, taskId, format, merged],
     queryFn: () =>
       taskId ? getTaskByIdAndFormat(taskId, format, merged) : undefined,
     enabled,
+    refetchInterval: (_data, query) =>
+      pollUnlessErrored(query, refetchInterval),
   });
 
   return {
@@ -249,14 +256,19 @@ export const useFetchTaskByIdAndFormat = ({
 export const useFetchTaskAttachmentById = ({
   attachmentId,
   enabled = true,
+  refetchInterval = false,
 }: {
   attachmentId?: number;
   enabled?: boolean;
+  /** Poll the attachment, paused while the query is errored. Off by default. */
+  refetchInterval?: number | false;
 }) => {
   const { isLoading, error, data, refetch } = useQuery({
     queryKey: [TaskAttachmentByIDQueryKey, attachmentId],
     queryFn: () => (attachmentId ? getTextFileById(attachmentId) : undefined),
     enabled,
+    refetchInterval: (_data, query) =>
+      pollUnlessErrored(query, refetchInterval),
   });
 
   return {
@@ -267,6 +279,14 @@ export const useFetchTaskAttachmentById = ({
   };
 };
 
+/** True when the task can no longer change (it succeeded, failed or was canceled). */
+export const isTaskTerminal = (task: Pick<Task<object>, "state">) =>
+  TaskStates.Terminal.includes(task.state ?? "");
+
+/**
+ * Fetch one task. With a `refetchInterval`, the task is polled until it reaches
+ * a terminal state; polling pauses while the query is errored.
+ */
 export const useFetchTaskByID = (
   taskId?: number,
   refetchInterval: number | false = false
@@ -277,7 +297,10 @@ export const useFetchTaskByID = (
     select: (task: Task<object> | null) =>
       !task ? null : calculateSyntheticTaskState(task),
     enabled: !!taskId,
-    refetchInterval,
+    refetchInterval: (task, query) =>
+      task != null && isTaskTerminal(task)
+        ? false
+        : pollUnlessErrored(query, refetchInterval),
   });
 
   return {

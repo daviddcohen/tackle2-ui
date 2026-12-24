@@ -89,11 +89,11 @@ export const RepositoryFields = <TFormValues extends FieldValues>({
         fieldId={fieldIds.type || `${prefix}-type-select`}
         aria-label={`${prefix} repository type`}
         isRequired={isTypeRequired}
-        renderInput={({ field: { value, name, onChange } }) => (
+        renderInput={({ field: { value, onChange } }) => (
           <SimpleSelect
             toggleId={toggleIds.type || `${prefix}-repo-type-toggle`}
             toggleAriaLabel="Type select dropdown toggle"
-            ariaLabel={name}
+            ariaLabel={labels.type}
             value={value ?? undefined}
             options={kindOptions}
             onSelect={(selection) => {

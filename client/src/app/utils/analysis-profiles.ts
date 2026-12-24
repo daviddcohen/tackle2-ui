@@ -98,7 +98,7 @@ export const buildAnalysisProfile = (
   );
 
   const newProfile: New<AnalysisProfile> = {
-    name: input.name,
+    name: input.name.trim(),
     description: input.description ?? "",
 
     mode: {

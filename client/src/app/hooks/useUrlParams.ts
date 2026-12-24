@@ -62,6 +62,7 @@ export const useUrlParams = <
   type TPrefixedURLParamKey = TURLParamKey | `${TKeyPrefix}:${TURLParamKey}`;
 
   const navigate = useNavigate();
+  const location = useLocation();
 
   const withPrefix = (key: TURLParamKey): TPrefixedURLParamKey =>
     persistenceKeyPrefix ? `${persistenceKeyPrefix}:${key}` : key;
@@ -83,6 +84,7 @@ export const useUrlParams = <
     // In case setParams is called multiple times synchronously from the same rendered instance,
     // we use document.location here as the current params so these calls never overwrite each other.
     // This also retains any unrelated params that might be present and allows newParams to be a partial update.
+    // The hash is carried over.
     const { pathname, search } = document.location;
     const existingSearchParams = new URLSearchParams(search);
     // We prefix the params object here so the serialize function doesn't have to care about the keyPrefix.
@@ -90,6 +92,7 @@ export const useUrlParams = <
     navigate(
       {
         pathname,
+        hash: location.hash,
         search: trimAndStringifyUrlParams({
           existingSearchParams,
           newPrefixedSerializedParams,
@@ -100,7 +103,7 @@ export const useUrlParams = <
   };
 
   // We use useLocation here so we are re-rendering when the params change.
-  const urlParams = new URLSearchParams(useLocation().search);
+  const urlParams = new URLSearchParams(location.search);
   // We un-prefix the params object here so the deserialize function doesn't have to care about the keyPrefix.
 
   let allParamsEmpty = true;
@@ -118,7 +121,10 @@ export const useUrlParams = <
   }
 
   useEffect(() => {
-    if (allParamsEmpty) setParams(defaultValue);
+    // Without keys there is nothing to write: usePersistentState calls this
+    // hook with none for state kept elsewhere (React state, storage), and
+    // writing would replace the page's URL with document.location's.
+    if (allParamsEmpty && keys.length > 0) setParams(defaultValue);
     // Leaving this rule enabled results in a cascade of unnecessary useCallbacks:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allParamsEmpty]);

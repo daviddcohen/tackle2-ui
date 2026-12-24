@@ -110,6 +110,7 @@ export const migrationRoutes: IRoute<DevPathValues>[] = [
   { path: Paths.applicationsImportsDetails, comp: ImportDetails },
   { path: Paths.applicationsAnalysisDetails, comp: AnalysisDetails },
   { path: Paths.applicationsTaskDetails, comp: TaskDetails },
+  { path: Paths.applicationsTaskDetailsAttachment, comp: TaskDetails },
   { path: Paths.applicationsAnalysisDetailsAttachment, comp: AnalysisDetails },
   { path: Paths.applicationsImports, comp: ManageImports },
   { path: Paths.archetypeReview, comp: Review },

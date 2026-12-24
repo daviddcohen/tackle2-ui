@@ -52,21 +52,28 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   "aria-label": ariaLabel,
 }) => {
   const { t } = useTranslation();
+
+  // PatternFly fades a closed dialog out, when the page may already have
+  // cleared the names in its text.
+  if (!isOpen) return null;
+
   return (
     <Modal
       id="confirm-dialog"
       variant="small"
-      isOpen={isOpen}
+      isOpen
       onClose={onClose}
       aria-label={ariaLabel || t("dialog.title.confirmDialog")}
     >
       <ModalHeader title={title} titleIconVariant={titleIconVariant} />
-      <ModalBody>
-        {alertMessage ? (
-          <Alert variant="warning" isInline title={alertMessage} />
-        ) : null}
-        {message}
-      </ModalBody>
+      {(message != null || alertMessage) && (
+        <ModalBody>
+          {alertMessage ? (
+            <Alert variant="warning" isInline title={alertMessage} />
+          ) : null}
+          {message}
+        </ModalBody>
+      )}
       <ModalFooter>
         <Button
           id="confirm-dialog-button"

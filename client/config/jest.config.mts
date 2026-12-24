@@ -1,3 +1,6 @@
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
+
 import type { JestConfigWithTsJest } from "ts-jest";
 
 // For a detailed explanation regarding each configuration property, visit:
@@ -22,9 +25,19 @@ const config: JestConfigWithTsJest = {
     "@patternfly/react-icons": "<rootDir>/__mocks__/named-components-stub.js",
     "@patternfly/react-icons/dist/esm/icons/":
       "<rootDir>/__mocks__/fileMock.js",
+    // deep imports of PF internals (ControlledFormFieldGroupExpandable): use the CommonJS build
+    "^@patternfly/react-core/dist/esm/(.*)$":
+      "@patternfly/react-core/dist/js/$1",
 
     // other mocks
+    "^react-i18next-actual$": dirname(
+      createRequire(import.meta.url).resolve("react-i18next/package.json")
+    ),
     "react-i18next": "<rootDir>/__mocks__/react-i18next.js",
+    "^react-router$": "<rootDir>/__mocks__/react-router.js",
+    "^react-router-actual$": dirname(
+      createRequire(import.meta.url).resolve("react-router/package.json")
+    ),
 
     // match the paths in tsconfig.json
     "^@app/(.*)": "<rootDir>/src/app/$1",
@@ -33,6 +46,14 @@ const config: JestConfigWithTsJest = {
 
   // A list of paths to directories that Jest should use to search for files
   roots: ["<rootDir>/src"],
+
+  // MSW answers through Node sockets, which need process.nextTick: a test on
+  // fake timers leaves it real, so its requests are still answered
+  fakeTimers: { doNotFake: ["nextTick"] },
+
+  // MSW 3 leaves the native handle of each mocked socket open, which keeps the
+  // test file's window in memory: replace a worker that has grown past this
+  workerIdleMemoryLimit: "1GB",
 
   // The test environment that will be used for testing
   testEnvironment: "jest-fixed-jsdom",
@@ -46,7 +67,8 @@ const config: JestConfigWithTsJest = {
     "^.+\\.[cm]?[jt]sx?$": "<rootDir>/config/esm-transformer.cjs",
   },
   transformIgnorePatterns: [
-    "node_modules/(?!(react-error-boundary|lodash-es|msw|@mswjs|@msw|@open-draft|until-async|rettime|outvariant|headers-polyfill|is-node-process|cookie|tough-cookie)/)", // process esm only modules
+    // process esm only modules (unist-util-*: PatternFly Chatbot's Message)
+    "node_modules/(?!(react-error-boundary|lodash-es|unist-util-[a-z-]+|msw|@mswjs|@msw|@open-draft|until-async|rettime|outvariant|headers-polyfill|is-node-process|cookie|tough-cookie)/)",
   ],
 
   // Code to set up the testing framework before each test file in the suite is executed

@@ -80,10 +80,16 @@ const TaskDetailsContent = ({
       detailsPath={detailsPath}
       formatTitle={(taskName) => `Task details for task ${taskId}, ${taskName}`}
       formatAttachmentPath={(attachmentId) =>
-        formatPath(Paths.taskDetailsAttachment, {
-          taskId,
-          attachmentId,
-        })
+        isFromApplication
+          ? formatPath(Paths.applicationsTaskDetailsAttachment, {
+              applicationId,
+              taskId,
+              attachmentId,
+            })
+          : formatPath(Paths.taskDetailsAttachment, {
+              taskId,
+              attachmentId,
+            })
       }
       taskId={taskId}
       attachmentId={attachmentId}

@@ -37,6 +37,11 @@ export interface OverflowActionMenuProps {
   toggleAriaLabel: string;
   items: OverflowActionMenuItemProps[];
   breakpoint?: OverflowMenuProps["breakpoint"];
+  /**
+   * Focus returns to the menu's toggle before the action runs, so a dialog that
+   * the action opens can return it there.
+   */
+  shouldFocusToggleOnSelect?: boolean;
 }
 
 /**
@@ -56,6 +61,7 @@ export const OverflowActionMenu: FC<OverflowActionMenuProps> = ({
   toggleAriaLabel,
   items,
   breakpoint = "lg",
+  shouldFocusToggleOnSelect,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const onToggle = () => {
@@ -63,7 +69,16 @@ export const OverflowActionMenu: FC<OverflowActionMenuProps> = ({
   };
   const isPersistent = items.some((item) => item.isPersistent);
   const dropdownItems = items.map(
-    ({ itemKey, title, isSeparator, isShared, ...rest }) =>
+    ({
+      itemKey,
+      title,
+      isSeparator,
+      isShared,
+      // Not for the dropdown item, which would pass it on to the DOM.
+      useOnlyIconWhenShared: _useOnlyIconWhenShared,
+      isPersistent: _isPersistent,
+      ...rest
+    }) =>
       isSeparator ? (
         <OverflowMenuDivider key={itemKey} isShared={isShared} />
       ) : (
@@ -86,45 +101,50 @@ export const OverflowActionMenu: FC<OverflowActionMenuProps> = ({
 
   return (
     <OverflowMenu breakpoint={breakpoint}>
-      <OverflowMenuContent isPersistent={isPersistent}>
-        <OverflowMenuGroup groupType="button" isPersistent={isPersistent}>
-          {sharedItems.map(
-            ({
-              itemKey,
-              title,
-              tooltipProps,
-              useOnlyIconWhenShared,
-              isPersistent,
-              ...rest
-            }) => (
-              <OverflowMenuItem key={itemKey} isPersistent={isPersistent}>
-                <ConditionalTooltip
-                  isTooltipEnabled={!!tooltipProps?.content}
-                  content={tooltipProps?.content}
-                >
-                  <Button
-                    onClick={rest.onClick}
-                    variant={rest.variant}
-                    aria-label={rest["aria-label"]}
-                    isAriaDisabled={rest.isAriaDisabled}
-                    isDisabled={rest.isDisabled}
-                    icon={rest.icon}
-                    ouiaId={rest.ouiaId}
-                    isDanger={rest.isDanger}
+      {/* An empty group would still push the menu's toggle below the text of
+          the row. */}
+      {sharedItems.length > 0 && (
+        <OverflowMenuContent isPersistent={isPersistent}>
+          <OverflowMenuGroup groupType="button" isPersistent={isPersistent}>
+            {sharedItems.map(
+              ({
+                itemKey,
+                title,
+                tooltipProps,
+                useOnlyIconWhenShared,
+                isPersistent,
+                ...rest
+              }) => (
+                <OverflowMenuItem key={itemKey} isPersistent={isPersistent}>
+                  <ConditionalTooltip
+                    isTooltipEnabled={!!tooltipProps?.content}
+                    content={tooltipProps?.content}
                   >
-                    {useOnlyIconWhenShared ? null : title}
-                  </Button>
-                </ConditionalTooltip>
-              </OverflowMenuItem>
-            )
-          )}
-        </OverflowMenuGroup>
-      </OverflowMenuContent>
+                    <Button
+                      onClick={rest.onClick}
+                      variant={rest.variant}
+                      aria-label={rest["aria-label"]}
+                      isAriaDisabled={rest.isAriaDisabled}
+                      isDisabled={rest.isDisabled}
+                      icon={rest.icon}
+                      ouiaId={rest.ouiaId}
+                      isDanger={rest.isDanger}
+                    >
+                      {useOnlyIconWhenShared ? null : title}
+                    </Button>
+                  </ConditionalTooltip>
+                </OverflowMenuItem>
+              )
+            )}
+          </OverflowMenuGroup>
+        </OverflowMenuContent>
+      )}
       <OverflowMenuControl
         hasAdditionalOptions={items.length - sharedItems.length > 0}
       >
         <Dropdown
           onSelect={onToggle}
+          shouldFocusToggleOnSelect={shouldFocusToggleOnSelect}
           popperProps={{ position: "right" }}
           toggle={(toggleRef) => (
             <MenuToggle

@@ -27,9 +27,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 }) => {
   return (
     <Stack hasGutter>
-      <StackItem>
-        {breadcrumbs.length > 0 && <BreadCrumbPath breadcrumbs={breadcrumbs} />}
-      </StackItem>
+      {breadcrumbs.length > 0 && (
+        <StackItem>
+          <BreadCrumbPath breadcrumbs={breadcrumbs} />
+        </StackItem>
+      )}
       <StackItem>
         <Split>
           <SplitItem isFilled>
