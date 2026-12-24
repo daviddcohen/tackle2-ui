@@ -25,7 +25,6 @@ import {
   dialog,
   expectNextDisabled,
   expectNextEnabled,
-  filterBy,
   footerLines,
   includeBox,
   inventory,
@@ -47,6 +46,7 @@ import {
   table,
   toReview,
   toSkills,
+  toggleFilter,
   waitForRows,
 } from "./run-migration-plan-modal.helpers";
 
@@ -123,26 +123,11 @@ describe("RunMigrationPlanModal, the applications", () => {
       "Select the applications to run."
     );
 
-    await filterBy("Status");
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: "Run in progress" })
-    );
-    await userEvent.click(screen.getByRole("checkbox", { name: "Blocked" }));
-    await waitFor(() => expect(rowNames()).toEqual(["Orders", "Archive"]));
-    await selectAll("Select all filtered (1 item)");
-    expect(checkboxOf("Orders")).toBeChecked();
-    expect(within(dialog()).getByText("1 selected")).toBeInTheDocument();
-  });
-
-  it("says no results when the filters leave no row", async () => {
-    serve();
-    renderDialog(inventory, { plan: planRef });
-    await waitForRows();
-    await filterBy("Name");
-    await userEvent.keyboard("no such application{Enter}");
-    expect(
-      await within(table()).findByText("No results found")
-    ).toBeInTheDocument();
+    await toggleFilter("Archetype", "Java EE");
+    expect(rowNames()).toEqual(["Billing", "Claims Adjuster", "Claims Intake"]);
+    await selectAll("Select all filtered (3 items)");
+    expect(checkboxOf("Claims Intake")).toBeChecked();
+    expect(within(dialog()).getByText("3 selected")).toBeInTheDocument();
   });
 
   it("says that an application on a shared repository pushes to its own branch", async () => {
@@ -195,14 +180,14 @@ describe("RunMigrationPlanModal, the applications", () => {
     expect(await reasonOf("Billing")).toBe(
       "Source branch is the target branch"
     );
-    expect(statusOf("Claims Intake")).toBe("Ready to start");
+    expect(statusOf("Claims Intake")).toBeUndefined();
     // The branch of Orders' run in progress.
     await type("konveyor/earlier");
     await waitFor(() => expect(statusOf("Orders")).toBe("Blocked"));
     expect(await reasonOf("Orders")).toBe(
       "Branch in use by java-ee-to-quarkus-x7k2p"
     );
-    expect(statusOf("Billing")).toBe("Ready to start");
+    expect(statusOf("Billing")).toBeUndefined();
   });
 
   it("keeps what the user typed and ticked when the lists are read again", async () => {
@@ -226,6 +211,16 @@ describe("RunMigrationPlanModal, the applications", () => {
     await openBulkMenu();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: "Archetype" })
+    );
+    await userEvent.click(screen.getByRole("checkbox", { name: "Java EE" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "COBOL" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(
+      within(dialog()).getByRole("button", { name: "Archetype 2" })
+    ).toHaveFocus();
     await userEvent.click(planMenu("Claims Intake"));
     await screen.findByRole("option", { name: plan.name });
     await userEvent.keyboard("{Escape}");
@@ -300,9 +295,9 @@ describe("RunMigrationPlanModal, from a plan's page", () => {
     await waitFor(() => expect(checkboxOf("Billing")).toBeChecked());
     expect(rowNames()).toEqual([
       "Billing",
+      "Claims Adjuster",
       "Claims Intake",
       "Ledger",
-      "Claims Adjuster",
       "Orders",
     ]);
     expect(checkboxOf("Claims Intake")).toBeChecked();
@@ -310,10 +305,22 @@ describe("RunMigrationPlanModal, from a plan's page", () => {
     expect(checkboxOf("Ledger")).not.toBeChecked();
     expect(checkboxOf("Claims Adjuster")).not.toBeChecked();
     expect(branchValue()).toMatch(/^konveyor\/java-ee-to-quarkus-\d{8}-\d{6}$/);
+    await toggleFilter("Target profile", "Uses this plan");
+    expect(rowNames()).toHaveLength(6);
+  });
+
+  it("opens empty when no target profile uses the plan, with a way to clear the filter", async () => {
+    serve();
+    renderDialog(undefined, { plan: planRef });
+    await waitForRows();
+    expect(within(table()).getByText("No results found")).toBeInTheDocument();
     await userEvent.click(
-      within(dialog()).getAllByRole("button", { name: "Clear all filters" })[0]
+      within(table()).getByRole("button", { name: "Clear all filters" })
     );
-    await waitFor(() => expect(rowNames()).toHaveLength(6));
+    expect(rowNames()).toHaveLength(6);
+    expect(
+      within(dialog()).getByRole("button", { name: "Selection options" })
+    ).toHaveFocus();
   });
 
   it("ticks nothing where the Hub serves no target profiles", async () => {
@@ -321,7 +328,7 @@ describe("RunMigrationPlanModal, from a plan's page", () => {
     serve();
     renderDialog(undefined, { plan: planRef });
     await waitForRows();
-    expect(statusOf("Billing")).toBe("Ready to start");
+    expect(statusOf("Billing")).toBeUndefined();
     expect(checkboxOf("Billing")).not.toBeChecked();
     expectNextDisabled();
   });

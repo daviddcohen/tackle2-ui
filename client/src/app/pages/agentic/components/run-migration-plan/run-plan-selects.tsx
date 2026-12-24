@@ -51,7 +51,7 @@ export const RowPlanSelect: React.FC<{
     <MigrationPlanSelect
       id={`run-migration-plan-plan-${row.id}`}
       label={t("agentic.runWizard.migrationPlanFor", { application: row.name })}
-      placeholder={t("agentic.runWizard.choosePlan")}
+      placeholder={t("agentic.runWizard.assignPlan")}
       possible={possible.map((plan) => toOption(plan))}
       all={allOptions(possible)}
       showAllText={t("agentic.runWizard.showAllPlans")}
@@ -59,8 +59,8 @@ export const RowPlanSelect: React.FC<{
       isInRow
       onSelect={(planId) => {
         state.choosePlan(row, planId);
-        // Sorted or filtered by what changed, the row can leave the page,
-        // and the focus with it.
+        // Sorted by migration plan, the row can leave the page, and the focus
+        // with it.
         window.requestAnimationFrame(() => {
           if (document.activeElement === document.body) {
             document.getElementById(BULK_TOGGLE_ID)?.focus();
@@ -72,7 +72,7 @@ export const RowPlanSelect: React.FC<{
 };
 
 /**
- * "Choose migration plan" for the ticked rows: each plan goes to those it is
+ * "Assign migration plan" for the ticked rows: each plan goes to those it is
  * possible for, or one plan to all. With one row ticked, that row's own menu.
  */
 export const TickedPlanSelect: React.FC<{ state: RunMigrationPlanState }> = ({
@@ -88,7 +88,7 @@ export const TickedPlanSelect: React.FC<{ state: RunMigrationPlanState }> = ({
   const { toOption, allOptions } = planOptions(plans, t);
   const total = actedOnRows.length;
   const onlyRow = total === 1 ? actedOnRows[0] : undefined;
-  const label = t("agentic.runWizard.chooseMigrationPlan");
+  const label = t("agentic.runWizard.assignMigrationPlan");
   const possible =
     onlyRow != null
       ? (onlyRow.possiblePlans ?? []).map((plan) => toOption(plan))

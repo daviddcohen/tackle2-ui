@@ -19,7 +19,6 @@ export const SelectFilterControl = <TItem, TFilterCategoryKey extends string>({
   showToolbarItem,
   isDisabled = false,
   isScrollable = false,
-  popperProps,
 }: ISelectFilterControlProps<
   TItem,
   TFilterCategoryKey
@@ -71,7 +70,6 @@ export const SelectFilterControl = <TItem, TFilterCategoryKey extends string>({
         placeholderText="Any"
         toggleId={`filter-for-${category.categoryKey}`}
         toggleAriaLabel="Select"
-        popperProps={popperProps}
       />
     </ToolbarFilter>
   );

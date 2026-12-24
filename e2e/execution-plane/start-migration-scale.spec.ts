@@ -4,16 +4,17 @@ import type { Page } from "@playwright/test";
 import {
   APPLICATION_LABEL,
   START_LABEL,
+  chooseRowPlan,
   chooseTickedPlan,
   dialog,
   expect,
   goToRunReview,
-  goToRunSkills,
   gotoWorld,
   main,
   planRunRows,
   readPlans,
   recordWorkflowRunCreates,
+  runDialogNext,
   runDialogTable,
   runReviewTable,
   startRuns,
@@ -92,6 +93,42 @@ test.describe("Start migration at scale", () => {
     await expect(planRunRows(page)).toHaveCount(10);
   });
 
+  test("giving an application on the first page a plan leaves the second page as it was", async ({
+    page,
+  }) => {
+    const runDialog = await openWithEveryApplication(page);
+    const names = runDialogTable(runDialog).locator(
+      'td[data-label="Application"]'
+    );
+    const goTo = (which: "next" | "previous") =>
+      runDialog.getByRole("button", { name: `Go to ${which} page` }).click();
+    await goTo("next");
+    const second = await names.allTextContents();
+    await goTo("previous");
+    await chooseRowPlan(
+      runDialog,
+      "Account Statements Case Manager",
+      LIFT_AND_SHIFT
+    );
+    await goTo("next");
+    await expect(names).toHaveText(second);
+  });
+
+  test("a filter shows its rows from the first page", async ({ page }) => {
+    const runDialog = await openWithEveryApplication(page);
+    await runDialog.getByRole("button", { name: "Go to next page" }).click();
+    const range = runDialog
+      .locator(".pf-v6-c-pagination")
+      .first()
+      .getByRole("button", { name: / of / });
+    await expect(range).toHaveText(/^11 - 20 of /);
+    await runDialog.getByRole("button", { name: "Archetype" }).click();
+    await page
+      .getByRole("checkbox", { name: "Legacy Java Application" })
+      .check();
+    await expect(range).toHaveText(/^1 - 10 of /);
+  });
+
   test("in a low window the last option of each plan and target profile list is in view", async ({
     page,
   }) => {
@@ -109,7 +146,7 @@ test.describe("Start migration at scale", () => {
 
     await tickedPlanMenu(runDialog).click();
     await expectEndInView();
-    await page.getByRole("option", { name: /^Use one plan for all/ }).click();
+    await page.getByRole("option", { name: /^Assign one plan to all/ }).click();
     await expectEndInView();
     await page.keyboard.press("Escape");
 
@@ -121,8 +158,12 @@ test.describe("Start migration at scale", () => {
     await expectEndInView();
     await page.keyboard.press("Escape");
 
+    // Others are left without a plan: Next asks first.
     await chooseTickedPlan(runDialog, LIFT_AND_SHIFT);
-    await goToRunSkills(runDialog);
+    await runDialogNext(runDialog).click();
+    await dialog(page, /have no migration plan$/)
+      .getByRole("button", { name: /^Continue with/ })
+      .click();
     await targetProfileMenu(runDialog, LIFT_AND_SHIFT).click();
     await expectEndInView();
   });

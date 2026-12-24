@@ -1,15 +1,13 @@
 import * as React from "react";
 import { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { Button, Icon, Popover } from "@patternfly/react-core";
+import { Label, Popover } from "@patternfly/react-core";
 import {
   CheckCircleIcon,
   ExclamationCircleIcon,
   InProgressIcon,
 } from "@patternfly/react-icons";
-import textStyles from "@patternfly/react-styles/css/utilities/Text/text";
 
-import { IconWithLabel } from "@app/components/Icons/IconWithLabel";
 import {
   StatusPresentation,
   statusPresentation,
@@ -51,8 +49,6 @@ export const runRowPresentation = (
       return migration.notConfigured;
     case "blocked":
       return migration.preflightBlocked;
-    default:
-      return migration.preflightReady;
   }
 };
 
@@ -81,42 +77,44 @@ export const runRowReason = (row: RunRow, t: TFunction): string | undefined => {
   }
 };
 
-/** A row's status on one line; where there is a reason, the term opens it. */
-export const RunRowStatus: React.FC<{
+/**
+ * What there is to know about a row, as a label beside its name. Where there is
+ * a reason, the label opens it.
+ */
+export const RunRowLabel: React.FC<{
   row: RunRow;
   isPlanPerRow: boolean;
 }> = ({ row, isPlanPerRow }) => {
   const { t } = useTranslation();
-  const shown = runRowPresentation(runRowDisplay(row), isPlanPerRow);
-  const StatusIcon = shown.icon;
-  const term = t(shown.labelKey);
+  const display = runRowDisplay(row);
+  if (display == null) return null;
+  const {
+    labelKey,
+    status,
+    icon: StatusIcon,
+  } = runRowPresentation(display, isPlanPerRow);
   const reason = runRowReason(row, t);
-  return (
-    <IconWithLabel
-      icon={
-        <Icon status={shown.status}>
-          <StatusIcon />
-        </Icon>
-      }
-      label={
-        reason != null && reason !== "" ? (
-          <Popover
-            aria-label={t("agentic.runWizard.statusOf", {
-              application: row.name,
-            })}
-            bodyContent={reason}
-            appendTo={inRunDialog}
-          >
-            {/* An inline link wraps by default: the term stays on its
-                row's one line, as a plain term does. */}
-            <Button variant="link" isInline className={textStyles.textNowrap}>
-              {term}
-            </Button>
-          </Popover>
-        ) : (
-          term
-        )
-      }
-    />
+  const label = (
+    <Label
+      isCompact
+      variant="outline"
+      status={status}
+      icon={<StatusIcon />}
+      // With onClick it is a button, which the keyboard reaches.
+      onClick={reason ? () => {} : undefined}
+    >
+      {t(labelKey)}
+    </Label>
+  );
+  return reason ? (
+    <Popover
+      aria-label={t("agentic.runWizard.statusOf", { application: row.name })}
+      bodyContent={reason}
+      appendTo={inRunDialog}
+    >
+      {label}
+    </Popover>
+  ) : (
+    label
   );
 };

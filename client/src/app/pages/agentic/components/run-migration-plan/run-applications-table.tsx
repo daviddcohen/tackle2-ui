@@ -1,21 +1,26 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Button,
   Checkbox,
+  Content,
+  Flex,
+  FlexItem,
   Label,
   Popover,
   Toolbar,
   ToolbarContent,
   ToolbarItem,
   Tooltip,
+  Truncate,
 } from "@patternfly/react-core";
 import tableStyles from "@patternfly/react-styles/css/components/Table/table";
+import accessibility from "@patternfly/react-styles/css/utilities/Accessibility/accessibility";
 import display from "@patternfly/react-styles/css/utilities/Display/display";
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
-import { FilterToolbar } from "@app/components/FilterToolbar";
 import { NoDataEmptyState } from "@app/components/NoDataEmptyState";
 import { SimplePagination } from "@app/components/SimplePagination";
 import {
@@ -24,9 +29,10 @@ import {
 } from "@app/components/TableControls";
 import { ToolbarBulkSelector } from "@app/components/ToolbarBulkSelector";
 
-import { inRunDialog } from "./run-dialog-elements";
+import { CheckboxFilter } from "./checkbox-filter";
+import { BULK_TOGGLE_ID, inRunDialog } from "./run-dialog-elements";
 import { RowPlanSelect, TickedPlanSelect } from "./run-plan-selects";
-import { RunRowStatus } from "./run-row-status";
+import { RunRowLabel } from "./run-row-status";
 import { RunRow, takesPlan } from "./run-rows";
 import { RunMigrationPlanState } from "./use-run-migration-plan";
 
@@ -70,7 +76,10 @@ export const RunApplicationsTable: React.FC<{
   const { t } = useTranslation();
   const {
     rows,
+    runningRows,
     tableControls,
+    filterCategories,
+    setFilterValues,
     selection,
     pagePlan,
     choosesPlans,
@@ -84,9 +93,9 @@ export const RunApplicationsTable: React.FC<{
   const {
     currentPageItems,
     numRenderedColumns,
+    filterState: { filterValues },
     propHelpers: {
       toolbarProps,
-      filterToolbarProps,
       paginationToolbarItemProps,
       paginationProps,
       tableProps,
@@ -116,26 +125,30 @@ export const RunApplicationsTable: React.FC<{
   );
   return (
     <>
-      {/* No bottom padding from md: the table header's own padding keeps the
-          gap, and ten rows fit at 1440x900 with the filter labels shown. */}
       {showsToolbar && (
         <Toolbar
           {...toolbarProps}
           hasNoPadding
-          // Below md the toolbar wraps, its button right on the table.
+          // Below md the toolbar wraps, its button right on the table. From md
+          // the table header's own padding keeps the gap.
           className={`${spacing.pbMd} ${spacing.pb_0OnMd}`}
-          numberOfFiltersText={(count) =>
-            t("agentic.common.filtersApplied", { count })
-          }
         >
           <ToolbarContent>
             {showsCheckboxes && (
               <ToolbarBulkSelector {...toolbarBulkSelectorProps} />
             )}
-            <FilterToolbar
-              {...filterToolbarProps}
-              popperProps={{ appendTo: inRunDialog }}
-            />
+            {filterCategories.map(({ categoryKey, title, selectOptions }) => (
+              <ToolbarItem key={categoryKey}>
+                <CheckboxFilter
+                  label={title}
+                  options={selectOptions}
+                  selected={filterValues[categoryKey] ?? []}
+                  onChange={(values) =>
+                    setFilterValues({ ...filterValues, [categoryKey]: values })
+                  }
+                />
+              </ToolbarItem>
+            ))}
             {choosesPlans && (
               <ToolbarItem>
                 <TickedPlanSelect state={state} />
@@ -147,6 +160,19 @@ export const RunApplicationsTable: React.FC<{
           </ToolbarContent>
         </Toolbar>
       )}
+      {/* The rows show it; a screen reader hears it after each choice. */}
+      {showsToolbar && choosesPlans && (
+        <Content
+          component="p"
+          aria-live="polite"
+          className={accessibility.screenReader}
+        >
+          {t("agentic.runWizard.havePlan", {
+            count: runningRows.length,
+            total: rows.length,
+          })}
+        </Content>
+      )}
       <Table {...tableProps} aria-label={t("terms.applications")}>
         <Thead>
           <Tr>
@@ -155,21 +181,17 @@ export const RunApplicationsTable: React.FC<{
               {...tableControls}
               numColumnsBeforeData={0}
             >
-              <Th width={25} {...getThProps({ columnKey: "name" })} />
+              <Th
+                // Room for the labels beside the name.
+                width={showsArchetypes ? 45 : 50}
+                {...getThProps({ columnKey: "name" })}
+              />
               {showsArchetypes && (
                 <Th width={25} {...getThProps({ columnKey: "archetypes" })} />
               )}
               {showsMigrationPlan && (
-                <Th
-                  width={40}
-                  {...getThProps({ columnKey: "migrationPlan" })}
-                />
+                <Th {...getThProps({ columnKey: "migrationPlan" })} />
               )}
-              {/* One line per row: a status never wraps. */}
-              <Th
-                modifier="fitContent"
-                {...getThProps({ columnKey: "status" })}
-              />
             </TableHeaderContentWithControls>
           </Tr>
         </Thead>
@@ -180,6 +202,18 @@ export const RunApplicationsTable: React.FC<{
               <NoDataEmptyState
                 title={t("message.noResultsFoundTitle")}
                 description={t("message.noResultsFoundBody")}
+                actions={
+                  <Button
+                    variant="link"
+                    onClick={() => {
+                      setFilterValues({});
+                      // The button goes away with the empty table.
+                      document.getElementById(BULK_TOGGLE_ID)?.focus();
+                    }}
+                  >
+                    {t("actions.clearAllFilters")}
+                  </Button>
+                }
               />
             ) : (
               <NoDataEmptyState
@@ -204,32 +238,45 @@ export const RunApplicationsTable: React.FC<{
                       />
                     </Td>
                   )}
-                  <Td
-                    modifier="breakWord"
-                    {...getTdProps({ columnKey: "name" })}
-                  >
-                    {row.name}{" "}
-                    {row.sharesRepository && (
-                      <Popover
-                        aria-label={t(
-                          "agentic.execution.startDialog.sharedRepository"
-                        )}
-                        bodyContent={t(
-                          "agentic.runWizard.sharedRepositoryTooltip"
-                        )}
-                        appendTo={inRunDialog}
-                      >
-                        {/* Clickable: a button, reached by keyboard. */}
-                        <Label isCompact color="blue" onClick={() => {}}>
-                          {t("agentic.execution.startDialog.sharedRepository")}
-                        </Label>
-                      </Popover>
-                    )}
+                  <Td {...getTdProps({ columnKey: "name" })}>
+                    <Flex
+                      columnGap={{ default: "columnGapXs" }}
+                      flexWrap={{ md: "nowrap" }}
+                    >
+                      <FlexItem>
+                        {/* As wide as its item, a name counts as cut: it
+                            would be a tab stop with a tooltip. */}
+                        <Truncate className={spacing.mrXs} content={row.name} />
+                      </FlexItem>
+                      <RunRowLabel row={row} isPlanPerRow={pagePlan == null} />
+                      {row.sharesRepository && (
+                        <Popover
+                          aria-label={t(
+                            "agentic.execution.startDialog.sharedRepository"
+                          )}
+                          bodyContent={t(
+                            "agentic.runWizard.sharedRepositoryTooltip"
+                          )}
+                          appendTo={inRunDialog}
+                        >
+                          {/* With onClick it is a button, which the keyboard reaches. */}
+                          <Label isCompact color="blue" onClick={() => {}}>
+                            {t(
+                              "agentic.execution.startDialog.sharedRepository"
+                            )}
+                          </Label>
+                        </Popover>
+                      )}
+                    </Flex>
                   </Td>
                   {showsArchetypes && (
                     <Td {...getTdProps({ columnKey: "archetypes" })}>
                       {row.archetypes.length > 0 ? (
-                        row.archetypes.map(({ name }) => name).join(", ")
+                        <Truncate
+                          content={row.archetypes
+                            .map(({ name }) => name)
+                            .join(", ")}
+                        />
                       ) : (
                         <EmptyTextMessage message={t("terms.none")} />
                       )}
@@ -237,7 +284,10 @@ export const RunApplicationsTable: React.FC<{
                   )}
                   {showsMigrationPlan && (
                     <Td
-                      modifier="breakWord"
+                      // Keeps a menu with a long plan inside its column. The
+                      // menu takes the focus, not the cell.
+                      modifier="truncate"
+                      tabIndex={-1}
                       // PatternFly's action cell padding keeps the row of a
                       // menu as tall as a row of text.
                       hasAction={isPlanChosenHere}
@@ -245,19 +295,13 @@ export const RunApplicationsTable: React.FC<{
                     >
                       {isPlanChosenHere ? (
                         <RowPlanSelect row={row} state={state} />
+                      ) : row.plan != null ? (
+                        <Truncate content={row.plan.name} />
                       ) : (
-                        (row.plan?.name ?? (
-                          <EmptyTextMessage message={t("terms.none")} />
-                        ))
+                        <EmptyTextMessage message={t("terms.none")} />
                       )}
                     </Td>
                   )}
-                  <Td
-                    modifier="nowrap"
-                    {...getTdProps({ columnKey: "status" })}
-                  >
-                    <RunRowStatus row={row} isPlanPerRow={pagePlan == null} />
-                  </Td>
                 </Tr>
               );
             })}

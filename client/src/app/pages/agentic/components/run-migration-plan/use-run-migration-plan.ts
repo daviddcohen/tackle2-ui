@@ -35,8 +35,8 @@ import {
   RunPreselect,
   RunRow,
   isPreselected,
+  lacksPlan,
   runRowDisplay,
-  runRowSortRank,
   toRunRows,
 } from "./run-rows";
 import { runTargetProfileFields } from "./run-target-profile";
@@ -119,11 +119,6 @@ export const useRunMigrationPlan = ({
   const [isChosen, setChosen] = React.useState(preselect === "none");
   const isShown = isReady && (isChosen || hasOwnPlans);
 
-  // The plans filled in on open are kept apart from the user's, because the
-  // table keeps the order it opened in.
-  const [defaultPlans, setDefaultPlans] = React.useState<
-    ReadonlyMap<number, EntityRef>
-  >(new Map());
   const [chosenPlans, setChosenPlans] = React.useState<
     ReadonlyMap<number, EntityRef>
   >(new Map());
@@ -205,30 +200,15 @@ export const useRunMigrationPlan = ({
       ? { ...planned, notStartedReason: refusal.reason }
       : planned;
   };
-  const rowsOn = (runBranch: string) =>
+  const rows =
+    heldRows ??
     toRunRows({
       ...candidates,
       applications,
-      branch: runBranch,
+      branch: isBranchValid ? branch : "",
       activeRuns,
       t,
-    });
-  const rows =
-    heldRows ??
-    rowsOn(isBranchValid ? branch : "").map((row) =>
-      toRow(row, chosenPlans.get(row.id) ?? defaultPlans.get(row.id))
-    );
-  // The order the table opens in: by the plans filled in, or refused by the
-  // last start, and whatever the branch, so a row never moves under the user's
-  // hand when a plan is chosen for it or the branch being typed blocks it.
-  const sortRanks = new Map(
-    rowsOn("").map((row) => [
-      row.id,
-      runRowSortRank(
-        toRow(row, refusals.get(row.id)?.plan ?? defaultPlans.get(row.id))
-      ),
-    ])
-  );
+    }).map((row) => toRow(row, chosenPlans.get(row.id)));
 
   // The default branch names the plan while the start is for one plan.
   const planNames = [
@@ -262,11 +242,17 @@ export const useRunMigrationPlan = ({
   const choosesPlans = hasOwnPlans && !isLocked;
   // The plan of one application is chosen in its row: no ticks.
   const showsCheckboxes = !hasOwnPlans || (choosesPlans && rows.length > 1);
-  const { tableControls, isFiltered, showFromTop } = useRunTable({
+  const {
+    tableControls,
+    filterCategories,
+    setFilterValues,
+    isFiltered,
+    putInOrder,
+    showFromTop,
+  } = useRunTable({
     rows,
+    isShown,
     showsCheckboxes,
-    isPlanPerRow: pagePlan == null,
-    sortRankOf: ({ id }) => sortRanks.get(id) ?? 0,
     showsArchetypes,
     showsMigrationPlan,
     hasPlanFilter,
@@ -285,14 +271,16 @@ export const useRunMigrationPlan = ({
     setChosen(true);
     const preselected = rows.filter((row) => isPreselected(row, preselect));
     if (hasOwnPlans) {
-      setDefaultPlans(
-        new Map(
-          preselected.flatMap((row) => {
+      setChosenPlans(
+        new Map([
+          ...preselected.flatMap((row) => {
             const own = defaultPlan(row, planContext);
             return own != null ? [[row.id, own] as const] : [];
-          })
-        )
+          }),
+          ...chosenPlans,
+        ])
       );
+      putInOrder();
     } else {
       selection.tickOnly(preselected.map(({ id }) => id));
     }
@@ -382,6 +370,8 @@ export const useRunMigrationPlan = ({
     startId,
     rows,
     runningRows,
+    /** How many applications only need a plan to run. */
+    withoutPlanCount: rows.filter(lacksPlan).length,
     /** Where each has its own plan: the applications that do not run, and why. */
     notRunningRows: hasOwnPlans
       ? rows
@@ -392,7 +382,7 @@ export const useRunMigrationPlan = ({
               id: row.id,
               name: row.name,
               reason:
-                status === "ready"
+                status == null
                   ? t("agentic.runWizard.noPlanChosen")
                   : // Its own reason names the run and what a new one does.
                     ((status !== "inProgress"
@@ -403,6 +393,10 @@ export const useRunMigrationPlan = ({
           })
       : [],
     tableControls,
+    filterCategories,
+    setFilterValues,
+    putInOrder,
+    showFromTop,
     choosesPlans,
     showsCheckboxes,
     showsArchetypes,
@@ -419,6 +413,7 @@ export const useRunMigrationPlan = ({
     choosePlanForTicked: (planId: EntityId, isForAll: boolean) => {
       const chosenFor = isForAll ? actedOnRows : rowsTaking(planId);
       choosePlan(chosenFor, planId);
+      putInOrder();
       const stillTicked = tickedRows.filter(
         (row) =>
           !actedOnRows.includes(row) ||
