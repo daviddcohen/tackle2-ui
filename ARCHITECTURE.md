@@ -32,6 +32,7 @@ The project is an npm workspaces monorepo with four packages:
 | `client/`  | `@konveyor-ui/client`  | React application. Bundled with webpack. Contains all UI components, pages, hooks, and API layer.             |
 | `server/`  | `@konveyor-ui/server`  | Express.js server. Handles static serving, HTML templating with branding, and API proxying.                   |
 | `cypress/` | `@konveyor-ui/cypress` | End-to-end test suite. Uses Cypress with page object models.                                                  |
+| `e2e/`     | none (not a workspace) | End-to-end tests of the agentic migration UI against mock data. Uses Playwright, run from the root.           |
 
 Build order: `common` (first) -> `client` + `server` (parallel) -> `cypress` (test-only).
 
@@ -79,7 +80,7 @@ The UI supports build-time branding via the `BRANDING` environment variable. The
 
 ## Agentic Console
 
-A feature-flagged section of the UI for agentic migrations with [konveyor/agentic-controller](https://github.com/konveyor/agentic-controller): the pages under `client/src/app/pages/agentic/` plus agentic parts of the inventory, application detail, archetypes and Administration (Providers, Models). The pages read and write the Hub's agentic routes (`/hub/agentic/*`); a feature that waits on a backend piece stays off behind the capability map (see below). The routes exist only on a Hub built with the agentic endpoints ([konveyor/tackle2-hub#1119](https://github.com/konveyor/tackle2-hub/pull/1119)) and need an agentic-controller in the cluster: against any other Hub the agentic pages fail to load.
+A feature-flagged section of the UI for agentic migrations with [konveyor/agentic-controller](https://github.com/konveyor/agentic-controller): the pages under `client/src/app/pages/agentic/` plus agentic parts of the inventory, application detail, archetypes and Administration (Providers, Models). The pages read and write the Hub's agentic routes (`/hub/agentic/*`); a feature that waits on a backend piece stays off behind the capability map (see below). An agent run's live session is an ACP WebSocket at `/hub/agentic/agentruns/{name}/acp`, authorized by a one-time nonce that the page asks the Hub for before each connection. The routes exist only on a Hub built with the agentic endpoints ([konveyor/tackle2-hub#1119](https://github.com/konveyor/tackle2-hub/pull/1119)) and need an agentic-controller in the cluster: against any other Hub the agentic pages fail to load.
 
 ### Feature flags
 
