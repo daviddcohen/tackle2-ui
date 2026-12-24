@@ -32,9 +32,12 @@ test("the transcript keeps to the screen, with room for a tool call's output", a
   page,
 }) => {
   // A failed test run: its tool calls open with their output.
-  await gotoWorld(page, "/agents/2/test-runs/2-test-mu86s3cgk7", {
-    scenario: "configured",
-  });
+  await gotoWorld(page, "/agents/2?tab=runs", { scenario: "configured" });
+  await main(page)
+    .getByRole("grid", { name: "Test runs" })
+    .getByRole("row", { name: /Failed/ })
+    .getByRole("link", { name: /^2-test-/ })
+    .click();
   const output = main(page)
     .getByRole("region", { name: /^Output of / })
     .first();
