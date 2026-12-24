@@ -292,8 +292,9 @@ export const useRunMigrationPlan = ({
   });
   const { tickedRows, actedOnRows } = selection;
   // Rows blocked because their run would push to their source branch. The field
-  // refuses it, or those that could otherwise run would drop out of the start.
-  // Where each application has its own plan, rows without one count too.
+  // refuses that branch, or those that could otherwise run would drop out of
+  // the start. Where the plans are given, rows without a tick are left out.
+  // Otherwise all are in, also those without a plan.
   const onSourceBranch = rows.filter(
     (row) => row.isOnSourceBranch && (hasOwnPlans || selection.keepsTick(row))
   );

@@ -303,6 +303,24 @@ describe("RunMigrationPlanModal, the first step for one application", () => {
     expectNextEnabled();
   });
 
+  it("refuses its source branch in the target branch field alone", async () => {
+    serve({ migrations: ownViews });
+    renderDialog([billing]);
+    await waitForPlanSelect();
+    await waitFor(expectNextEnabled);
+    await userEvent.clear(branchField());
+    await userEvent.type(branchField(), "main");
+    await waitFor(() =>
+      expect(branchField()).toHaveAccessibleDescription(
+        /^This is the source branch of Billing\./
+      )
+    );
+    expectNextDisabled();
+    expect(
+      within(dialog()).queryByRole("heading", { name: /alert:/ })
+    ).toBeNull();
+  });
+
   it("says that its run pushes to a branch of its own on a shared repository", async () => {
     serve({ migrations: ownViews });
     renderDialog([claimsAdjuster]);

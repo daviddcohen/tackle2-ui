@@ -53,12 +53,18 @@ const SKILLS_STEP_ID = "run-migration-plan-step-skills";
 const REVIEW_STEP_ID = "run-migration-plan-step-review";
 
 /**
- * "Run migration plan". The first step asks for the migration plan and the
- * target branch: for several applications whether one plan is for all, and only
- * otherwise Applications follows, where each gets its own. From a plan's page,
- * and on run again, the plan is given, and Applications is where those to run
- * are ticked. Skills has the target profile and skills of each plan, and Review
- * sums up what Run starts.
+ * "Run migration plan". The first step has the migration plan and the target
+ * branch:
+ * - For several applications, the user picks one plan for all, or gives each
+ *   its own in Applications, the next step.
+ * - For one application, the user picks its plan.
+ * - From a plan and on run again, the plans are given. The user ticks the
+ *   applications to run in Applications, the next step.
+ *
+ * Skills has the skills of each plan, and its target profile where an
+ * application reaches the plan by several. Review sums up what Run starts. When
+ * the Hub does not confirm every run of a start, Applications shows in every
+ * case and says what happened. Once a run started, the first step is gone.
  *
  * One Wizard from the first render, so focus stays where the Modal puts it
  * while the data is read. Mount it only while open: every opening starts from a
