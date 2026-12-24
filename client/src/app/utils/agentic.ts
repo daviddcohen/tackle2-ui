@@ -1,58 +1,9 @@
 import { AxiosError } from "axios";
 
-import type {
-  AgentResource,
-  AgentWorkflow,
-  AgentWorkflowRun,
-} from "@app/api/agentic/contract";
-import {
-  APPLICATION_LABEL,
-  MANAGED_BY_LABEL,
-  OPERATOR_DEFAULTS_MANAGER,
-  invalidTargetBranchReason,
-} from "@app/api/agentic/contract";
+import type { AgentResource, AgentWorkflow } from "@app/api/agentic/contract";
+import { invalidTargetBranchReason } from "@app/api/agentic/contract";
 import type { Application } from "@app/api/models";
 import { getAxiosErrorMessage } from "@app/utils/utils";
-
-/**
- * True for the operator's curated default content. The operator owns these
- * objects and reverts any change on its next reconcile, so the UI offers no
- * edit or delete for them — users create their own instead.
- */
-export function isOperatorManaged(resource: {
-  metadata: { labels?: Record<string, string> };
-}): boolean {
-  return (
-    resource.metadata.labels?.[MANAGED_BY_LABEL] === OPERATOR_DEFAULTS_MANAGER
-  );
-}
-
-/**
- * Spread into an edit/delete row action: disables it, with `tooltip` saying
- * why, when the operator owns `resource`.
- */
-export function operatorManagedActionProps(
-  resource: Parameters<typeof isOperatorManaged>[0],
-  tooltip: string
-): { isAriaDisabled?: boolean; tooltipProps?: { content: string } } {
-  return isOperatorManaged(resource)
-    ? { isAriaDisabled: true, tooltipProps: { content: tooltip } }
-    : {};
-}
-
-/** kubectl-style compact age: 45s, 12m, 3h, 2d. */
-export function formatAge(creationTimestamp?: string): string {
-  if (!creationTimestamp) return "-";
-  const ms = Date.now() - new Date(creationTimestamp).getTime();
-  if (ms < 0) return "0s";
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  return `${Math.floor(h / 24)}d`;
-}
 
 /** 45s, 9m 5s, 2h 15m, 2d 14h. */
 export function formatDuration(seconds?: number): string {
@@ -72,15 +23,6 @@ export function formatDuration(seconds?: number): string {
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
-/** Workflow-run status has no duration field — derive it from timestamps. */
-export function workflowRunDuration(run: AgentWorkflowRun): number | undefined {
-  const start = run.status?.startTime;
-  if (!start) return undefined;
-  const end = run.status?.completionTime;
-  const ms = (end ? Date.parse(end) : Date.now()) - Date.parse(start);
-  return ms >= 0 ? Math.round(ms / 1000) : undefined;
-}
-
 export function truncate(text: string, max: number): string {
   return text.length <= max ? text : text.slice(0, max - 1) + "…";
 }
@@ -90,26 +32,6 @@ export function truncate(text: string, max: number): string {
 /** The label value runs carry: hub application id as a string. */
 export const applicationLabelValue = (app: Application): string =>
   String(app.id);
-
-/** True when `run` belongs to `app` via the konveyor.io/application label. */
-export const runBelongsToApplication = (
-  run: { metadata: { labels?: Record<string, string> } },
-  appId: number
-): boolean => run.metadata.labels?.[APPLICATION_LABEL] === String(appId);
-
-/**
- * Display name for the application a run is labeled with: the application's
- * name, `#<id>` when the id no longer resolves in the inventory, "" when the
- * run carries no application label (pre-label runs, workflow stage runs).
- */
-export const runApplicationDisplayName = (
-  run: { metadata: { labels?: Record<string, string> } },
-  applicationsById: Map<string, Application>
-): string => {
-  const id = run.metadata.labels?.[APPLICATION_LABEL];
-  if (!id) return "";
-  return applicationsById.get(id)?.name ?? `#${id}`;
-};
 
 // ------------------------------------------------- run eligibility
 

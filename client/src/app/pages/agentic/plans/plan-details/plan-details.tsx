@@ -20,6 +20,7 @@ import {
 import { tabPanelId, useUrlTab } from "@app/hooks/useUrlTab";
 import {
   useFetchMigrationPlanById,
+  useFetchPlanRuns,
   useResolvePlanSkills,
 } from "@app/queries/agentic";
 import {
@@ -37,16 +38,23 @@ import { useLoadedAgentsAndModels } from "../components/use-loaded-agents-and-mo
 import { PlanWizard } from "../plan-wizard/plan-wizard";
 
 import { PlanDetailsTab } from "./plan-details-tab";
+import { PlanRunsTab } from "./plan-runs-tab";
 import { PlanSkillsTab } from "./plan-skills-tab";
 import { PlanTargetProfilesTab } from "./plan-target-profiles-tab";
 
-const PLAN_DETAIL_TABS = ["details", "target-profiles", "skills"] as const;
+const PLAN_DETAIL_TABS = [
+  "details",
+  "target-profiles",
+  "skills",
+  "runs",
+] as const;
 type PlanDetailTab = (typeof PLAN_DETAIL_TABS)[number];
 
 const tabTitleKeys: Record<PlanDetailTab, string> = {
   details: "agentic.planDetail.tabDetails",
   "target-profiles": "agentic.planDetail.tabTargetProfiles",
   skills: "agentic.planDetail.tabSkills",
+  runs: "agentic.planDetail.tabRuns",
 };
 
 const PANEL_PREFIX = "plan-detail";
@@ -74,11 +82,17 @@ const PlanDetailsPage: React.FC = () => {
     isDeleting,
   } = useDeletePlanDialog(() => navigate(DevPaths.migrationPlans));
   const runDialog = useRunMigrationPlanDialog();
+  // The Runs tab has a run dialog of its own, for Run again.
+  const [isRunAgainOpen, setIsRunAgainOpen] = React.useState(false);
   // A plan that was deleted elsewhere reads as not found. While a form is open
   // the page stays, because the user would lose what they typed. It also stays
   // while its own delete runs, because it then opens the list of plans.
   const migrationPlan =
-    isNotFound && !isEditOpen && runDialog.modal == null && !isDeleting
+    isNotFound &&
+    !isEditOpen &&
+    runDialog.modal == null &&
+    !isRunAgainOpen &&
+    !isDeleting
       ? undefined
       : lastPlan;
   const {
@@ -86,6 +100,12 @@ const PlanDetailsPage: React.FC = () => {
     models,
     isLoading: isLoadingConfiguration,
   } = useLoadedAgentsAndModels();
+  const {
+    planRuns,
+    isLoading: isLoadingRuns,
+    fetchError: runsFetchError,
+    refetch: refetchRuns,
+  } = useFetchPlanRuns({ planId });
   const skillsRequest = React.useMemo<ResolvePlanSkillsRequest | undefined>(
     () =>
       migrationPlan == null
@@ -209,6 +229,7 @@ const PlanDetailsPage: React.FC = () => {
             error={fetchError}
             onRetry={() => {
               void refetch();
+              if (runsFetchError != null) void refetchRuns();
             }}
           />
         </PageSection>
@@ -257,6 +278,25 @@ const PlanDetailsPage: React.FC = () => {
         activeKey={activeTab}
       >
         <PlanSkillsTab skillsQuery={skillsQuery} />
+      </DetailTabPanel>
+
+      <DetailTabPanel
+        prefix={PANEL_PREFIX}
+        eventKey="runs"
+        activeKey={activeTab}
+      >
+        <PlanRunsTab
+          planRuns={planRuns}
+          isLoading={isLoadingRuns}
+          // While runs are still listed the page's own alert is enough.
+          fetchError={
+            fetchError != null && planRuns.length > 0 ? null : runsFetchError
+          }
+          onRetry={() => void refetchRuns()}
+          runPlan={runPlan}
+          runBlockedReason={runBlockedReason}
+          onRunDialogChange={setIsRunAgainOpen}
+        />
       </DetailTabPanel>
 
       <PlanWizard

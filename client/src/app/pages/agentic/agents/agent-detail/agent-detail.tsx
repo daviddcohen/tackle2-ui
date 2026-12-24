@@ -38,8 +38,9 @@ import { AgentFormModal } from "../components/agent-form-modal";
 import { AgentTestModal } from "../components/agent-test-modal";
 
 import { AgentDetailsTab } from "./agent-details-tab";
+import { AgentRunsTab } from "./agent-runs-tab";
 
-const AGENT_DETAIL_TABS = ["details"] as const;
+const AGENT_DETAIL_TABS = ["details", "runs"] as const;
 type AgentDetailTab = (typeof AGENT_DETAIL_TABS)[number];
 const TAB_PREFIX = "agent-detail";
 
@@ -172,7 +173,10 @@ const AgentDetail: React.FC = () => {
         activeKey={activeTab}
         onSelect={setActiveTab}
         ariaLabel={t("agentic.agentDetail.tabsLabel")}
-        tabs={[{ key: "details", title: t("agentic.agentDetail.tabDetails") }]}
+        tabs={[
+          { key: "details", title: t("agentic.agentDetail.tabDetails") },
+          { key: "runs", title: t("agentic.agentDetail.tabRuns") },
+        ]}
       />
 
       <DetailTabPanel
@@ -189,6 +193,16 @@ const AgentDetail: React.FC = () => {
             plansUsingAgent={plansUsingAgent}
             isLoadingPlans={isLoadingPlans}
             plansError={hasPlans ? null : plansError}
+          />
+        </PageSection>
+      </DetailTabPanel>
+
+      <DetailTabPanel prefix={TAB_PREFIX} eventKey="runs" activeKey={activeTab}>
+        <PageSection hasBodyWrapper={false}>
+          <AgentRunsTab
+            agentId={agent.id}
+            canTestAgent={canTestAgents}
+            onStartTest={() => setIsTestOpen(true)}
           />
         </PageSection>
       </DetailTabPanel>

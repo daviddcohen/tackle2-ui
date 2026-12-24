@@ -20,7 +20,7 @@ tackle2-ui is the frontend for [Konveyor](https://konveyor.io), an application m
 
 When `AUTH_REQUIRED` is enabled, the Hub's built-in OIDC provider handles authentication. Access control is scope-based, using OAuth2 resource:verb pairs (e.g., `applications:get`). The legacy Keycloak SSO integration has been removed.
 
-When `AGENTIC_ENABLED` is `true`, the UI also renders the agentic console, which launches and observes [konveyor/agentic-controller](https://github.com/konveyor/agentic-controller) runs through the Hub's `/agentic/*` API. It is off by default and only useful against a Hub that serves that API. See [Agentic Console](#agentic-console).
+When `AGENTIC_ENABLED` is `true`, the UI also renders the agentic migration UI (configuration of Skills, Models, Agents and Plans, and plan runs started from the application inventory) for [konveyor/agentic-controller](https://github.com/konveyor/agentic-controller). It reads and writes the Hub's agentic routes; features the Hub does not serve yet are gated by a capability map. See [Agentic Console](#agentic-console).
 
 ## Monorepo Structure
 
@@ -44,7 +44,7 @@ The application uses `react-router` with three route groups gated by scopes, plu
 - **Developer perspective** (`DevPaths`) -- Analysis profiles, applications, archetypes, assessments, analysis, migration waves, issues, insights, dependencies, reports, migration targets. Accessible with standard read scopes.
 - **Administrator perspective** (`AdminPaths`) -- General settings, identities, repositories (Git/SVN/Maven), proxies, assessment/questionnaire management, Jira integration, source platforms, asset generators. Requires admin-level scopes.
 - **Universal paths** (`UniversalPaths`) -- Tasks. Accessible to all authenticated users.
-- **Agentic console** (`agenticRoutes`, paths under `DevPaths`) -- Agent runs, agents, skills, workflows, workflow runs. The list is built at module load from `AGENTIC_ENABLED` and is empty when the flag is off, so a deployment without an agentic backend gets no routes and no sidebar group rather than pages that fail on load. See [Agentic Console](#agentic-console).
+- **Agentic migration UI** (`client/src/app/Routes.tsx`, `pages/agentic/**`) -- Skills, Models, Providers, Agents, Plans, plan runs. The routes and the sidebar group exist only when `AGENTIC_ENABLED` is on. See [Agentic Console](#agentic-console).
 
 Pages are lazy-loaded with `React.lazy()` and wrapped in `ErrorBoundary` + `Suspense`.
 
@@ -58,7 +58,7 @@ Pages are lazy-loaded with `React.lazy()` and wrapped in `ErrorBoundary` + `Susp
 
 ## Data Flow
 
-Requests flow from page components through TanStack Query hooks to the Hub API. The Express server proxies `/hub`, `/oidc`, and `/kai` requests to the Hub. The `/hub` proxy is also WebSocket-capable: `server/src/index.js` upgrades connections under `/hub/agentic/` so the agentic console can hold a live ACP session per run (see [Agentic Console](#agentic-console)); other upgrade traffic, such as webpack HMR in development, is left alone.
+Requests flow from page components through TanStack Query hooks to the Hub API. The Express server proxies `/hub`, `/oidc`, and `/kai` requests to the Hub. The `/hub` proxy is also WebSocket-capable: `server/src/index.js` upgrades connections under `/hub/agentic/` so a client can hold a live ACP session per agent run (see [Agentic Console](#agentic-console)); other upgrade traffic, such as dev-server HMR, is left alone.
 
 ### API Layer
 
@@ -79,44 +79,44 @@ The UI supports build-time branding via the `BRANDING` environment variable. The
 
 ## Agentic Console
 
-A feature-flagged section of the UI for launching and watching [konveyor/agentic-controller](https://github.com/konveyor/agentic-controller) runs through the Hub: agent runs and workflow runs (lists, launch from the application inventory, a live session panel), and catalog pages for agents, skills, and workflows. It is a dev preview and is dark by default.
+A feature-flagged section of the UI for agentic migrations with [konveyor/agentic-controller](https://github.com/konveyor/agentic-controller): the pages under `client/src/app/pages/agentic/` plus agentic parts of the inventory, application detail, archetypes and Administration (Providers, Models). The pages read and write the Hub's agentic routes (`/hub/agentic/*`); a feature that waits on a backend piece stays off behind the capability map (see below). The routes exist only on a Hub built with the agentic endpoints ([konveyor/tackle2-hub#1119](https://github.com/konveyor/tackle2-hub/pull/1119)) and need an agentic-controller in the cluster: against any other Hub the agentic pages fail to load.
 
 ### Feature flags
 
-Both flags are read from the server's environment in `server/src/serverConfig.js`, serialized into `window._env` with the rest of `ClientEnv` (`common/src/env-types.ts`), and exposed to the client as `isAgenticEnabled` / `isAgenticSteerEnabled` in `client/src/app/Constants.ts`. They are evaluated once, at page load.
+Both flags are read from the server's environment in `server/src/serverConfig.js` (and `client/config/rspack.dev.mts` for the dev server), serialized into `window._env` with the rest of `ClientEnv` (`common/src/env-types.ts`), and exposed to the client as `isAgenticEnabled` / `isAgenticSteerEnabled` in `client/src/app/Constants.ts`. They are evaluated once, at page load. An explicit value always wins.
 
-| Variable                | Production default | Dev server default | Gates                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------- | ------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENTIC_ENABLED`       | `false`            | `true`             | The console itself: the `agenticRoutes` route group, the **Agentic** sidebar group, the **Run agent workflow** actions in the application inventory (bulk and per-row; shown with application write access, for applications that have a repository), and the **Workflow runs** link in the application detail drawer. Off means none of that exists -- no routes, no navigation, no requests to `/hub/agentic/*`.                       |
-| `AGENTIC_STEER_ENABLED` | `false`            | `true`             | Intervention in a live run from the chat panel: the message bar that injects free-text instructions into the agent's current turn, and **Stop the agent's turn**. Off leaves the panel read-only -- the transcript streams, and the agent's own questions (ACP permission requests and `elicitation/create` asks) stay answerable, because an unanswered ask blocks the agent's turn. No effect unless `AGENTIC_ENABLED` is also `true`. |
+| Variable                | Default                                                                                        | Gates                                                                                                                                                                                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AGENTIC_ENABLED`       | `true` on the dev server when `MOCK` stubs the `agentic` endpoints (`MOCK=stub`), else `false` | Every agentic route, the agentic sidebar group, Administration > Models (and Providers, once `capabilities.providers` is on), and the agentic parts of the inventory, application detail, archetype drawer and target profiles page. There is no flag per capability. |
+| `AGENTIC_STEER_ENABLED` | `false`                                                                                        | Reserved for steering a live run (konveyor/tackle2-hub#1116): nothing reads it.                                                                                                                                                                                       |
 
-Enabling the console is a deployment decision. Its pages talk to the Hub's `/agentic/*` API -- REST through the `/hub` proxy, plus one ACP WebSocket per live run at `/hub/agentic/agentruns/{name}/acp`, authorized by the Hub's one-time-nonce handshake -- which exists only on a Hub built with the agentic endpoints ([konveyor/tackle2-hub#1119](https://github.com/konveyor/tackle2-hub/pull/1119)) and backed by an agentic-controller in the cluster. Against any other Hub every page in the section fails on load, so leave the flag off. The server side is unconditional -- the `/hub` proxy always accepts WebSocket upgrades under `/hub/agentic/` -- the flags only shape what the browser renders and requests.
-
-Set the flags on the UI container's environment. On an operator-managed install, set them through the Tackle CR instead: the [Konveyor operator](https://github.com/konveyor/operator) exposes both as `spec.agentic_enabled` and `spec.agentic_steer_enabled` (both default `false`, [konveyor/operator#596](https://github.com/konveyor/operator/pull/596)) and renders them into the UI Deployment's environment, so an edit made directly on the Deployment is reconciled away. The dev server (`npm run start:dev`, defaults in `client/config/webpack.dev.ts`) turns both on so the console and its steering path are exercisable locally; `AGENTIC_ENABLED=false npm run start:dev` hides the console to work on the rest of the UI against a Hub without the agentic API.
+Features that wait on a backend piece are not environment flags: they are keys of the capability map `client/src/app/agentic/capabilities.ts`, static and coupled to the release. Every proposed key is off against a real Hub and in a production build, and on with `MOCK=stub` on the dev server, whose `agentic-proposed` group serves the proposed routes; while a key is off its routes are not called and its fields are not sent. The one derived key, `liveApprovals`, is the opposite of `stageApproval`: it is on against a real Hub (approvals answer the agent's permission request in the live session) and off with `MOCK=stub`. On an operator-managed install the [Konveyor operator](https://github.com/konveyor/operator) exposes both flags as `spec.agentic_enabled` and `spec.agentic_steer_enabled` (both default `false`, [konveyor/operator#596](https://github.com/konveyor/operator/pull/596)).
 
 ### Code map
 
-- `api/agentic/contract.ts` -- Browser-safe types and helpers for the `konveyor.io/v1alpha1` agent surface (`AgentRun`, `AgentResource`, `AgentWorkflow`, `AgentWorkflowRun`, `Gateway`, `SkillCard`), mirrored from the agentic-controller's `api/v1alpha1/*.go`.
-- `api/agentic/acp.ts` -- The ACP (Agent Client Protocol) session over WebSocket: JSON-RPC 2.0 frames with requests in both directions (`session/prompt`, `session/update`, `session/request_permission`, `elicitation/create`) plus goose's steer extension.
-- `api/rest/agent-runs.ts` and `queries/{agent-runs,agents,skills,workflows,workflow-runs,agentic-catalog}.ts` -- REST wrappers and TanStack Query hooks in the usual per-entity pattern.
-- `pages/{agent-runs,agents,skills,workflows,workflow-runs}/` -- The console pages. `pages/agent-runs/components/ChatPanel.tsx` is the live session panel and the only consumer of `AGENTIC_STEER_ENABLED`.
+Under `client/src/app/`:
+
+- `agentic/` -- domain types, the capability map, presentation helpers, and `adapters/` (pure mappers between the Hub's CRD resources and the domain).
+- `api/rest/agentic/` -- REST functions per group on the Hub's routes (`paths.ts` lists the served and the proposed routes), the error classifier and the fresh-read interceptor. `queries/agentic/` -- the TanStack Query hooks and the query keys.
+- The Hub contract and its client: `api/agentic/contract.ts` (`konveyor.io/v1alpha1` CRD types), `api/agentic/acp.ts` (ACP session over WebSocket), `api/rest/agent-runs.ts` (the Hub calls per resource), `utils/agentic.ts`, `utils/skills.ts`. `api/agentic/proposed.ts` holds the proposed fields and route bodies.
+- `client/src/mocks/stub-new-work/agentic/` -- the development mock: the Hub's routes with the Hub's semantics, the proposed routes, and the mock world (scenario and stage) chosen with `?mockWorld=`. It is not in production bundles; app code does not import it.
 
 ## Dependencies
 
-| Category             | Key Libraries                      |
-| -------------------- | ---------------------------------- |
-| UI framework         | React 18, PatternFly 6             |
-| Routing              | React Router 7                     |
-| Server state         | TanStack Query 4, Axios            |
-| Form state           | react-hook-form, yup               |
-| Internationalization | i18next, react-i18next             |
-| Auth                 | oidc-client-ts, react-oidc-context |
-| Code editor          | Monaco Editor                      |
-| Charts               | @patternfly/react-charts           |
-| Drag & drop          | @dnd-kit/core, @dnd-kit/sortable   |
-| Server               | Express 5, http-proxy-middleware   |
-| E2E testing          | Cypress                            |
-| Unit testing         | Jest, @testing-library/react       |
+| Category             | Key Libraries                                   |
+| -------------------- | ----------------------------------------------- |
+| UI framework         | React 18, PatternFly 6                          |
+| Routing              | React Router 7                                  |
+| Server state         | TanStack Query 4, Axios                         |
+| Form state           | react-hook-form, yup                            |
+| Internationalization | i18next, react-i18next                          |
+| Auth                 | oidc-client-ts, react-oidc-context              |
+| Code editor          | Monaco Editor                                   |
+| Charts               | @patternfly/react-charts                        |
+| Drag & drop          | @dnd-kit/core, @dnd-kit/sortable                |
+| Server               | Express 5, http-proxy-middleware                |
+| E2E testing          | Cypress; Playwright (`e2e/`, the agentic specs) |
+| Unit testing         | Jest, @testing-library/react                    |
 
 The `common` package is built first and consumed by `client` and `server`. PatternFly version is pinned across all `@patternfly/*` packages to avoid style conflicts.
 

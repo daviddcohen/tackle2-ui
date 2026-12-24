@@ -33,9 +33,9 @@ spec:
       default: "false"
 ```
 
-When a user selects `migration-agent` in **Agent runs > Create run**, the UI
-renders a required text field, a number input, and a checkbox. It validates the
-values and sends them in `AgentRun.spec.params`.
+The agent form in the UI edits the same declarations. When a user chooses
+**Test agent** for `migration-agent`, the dialog shows a required text field, a
+number input, and a checkbox, and sends the values in `AgentRun.spec.params`.
 
 ## Define Workflow parameters
 
@@ -97,19 +97,19 @@ booleans to their JSON types, and mounts the resolved result at
 
 ## Supervision mode
 
-Direct Agent runs offer two supervision modes:
+By default, tool calls are approved without user interaction. A test run from
+the UI always uses this mode; an `AgentRun` created outside the UI can set
+`spec.execution.mode` to `approve`.
 
-- **Automatic** approves tool calls without user interaction and is the
-  controller default.
-- **Approval required** pauses for a user decision before tool calls.
+**Require approval for each action** on a stage of a migration plan sets
+`spec.stages[].execution.mode` to `approve` on the `AgentWorkflow`. The stage
+then pauses for a user decision before each tool call. `AgentWorkflowRun` does
+not have a top-level execution mode.
 
-> **Warning:** after creating a run in Approval required mode, keep its details
-> page open while the run is active. The page attaches the live viewer used to
-> answer requests. If no viewer is attached, approval fails closed: the tool
-> request is denied and the agent cannot continue that action.
-
-Workflow stage supervision is defined by `spec.stages[].execution` on the
-`AgentWorkflow`; `AgentWorkflowRun` does not have a top-level execution mode.
+> **Warning:** keep the stage page open while such a stage runs. The page
+> attaches the live viewer used to answer requests. If no viewer is attached,
+> approval fails closed: the tool request is denied and the agent cannot
+> continue that action.
 
 ## Compatibility and troubleshooting
 

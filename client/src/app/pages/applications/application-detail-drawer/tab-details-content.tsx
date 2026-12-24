@@ -91,7 +91,9 @@ export const TabDetailsContent: React.FC<{
               runs page, reached pre-filtered to this application. */}
           {isAgenticEnabled && (
             <ListItem>
-              <Link to={workflowRunsPath({ application: [application.name] })}>
+              <Link
+                to={workflowRunsPath({ application: [String(application.id)] })}
+              >
                 {t("terms.workflowRuns")}
               </Link>
             </ListItem>

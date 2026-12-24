@@ -63,9 +63,21 @@ Your development server should start up and serve the locally running UI from:
 http://localhost:9000
 ```
 
-The dev server enables the agentic console by default. Against a Hub without the agentic API its
-pages fail on load; hide it with `AGENTIC_ENABLED=false npm run start:dev` (see
+The agentic migration UI is off unless `MOCK` stubs the agentic endpoints (see
+[below](#run-the-agentic-migration-ui-with-mock-data)) or `AGENTIC_ENABLED=true` is set (see
 [Understanding the local development environment](#understanding-the-local-development-environment)).
+Against a Hub that serves the agentic routes, run with `MOCK` unset and `AGENTIC_ENABLED=true`.
+Against any other Hub the agentic pages fail to load.
+
+### Run the agentic migration UI with mock data
+
+The dev server has an optional mock mode for working on the agentic migration UI without a Hub. It needs only the client, at `http://localhost:9001`:
+
+```sh
+MOCK=stub AUTH_REQUIRED=false npm run start:dev -w client
+```
+
+Choose the mock data set by opening any page with `?mockWorld=<scenario>` (for example `configured`, `running`, `actionRequired`, `failed`, `completed`, `scale`, or `loading` and `apiError`) and, for runs, `&mockStage=<n>`; the mock keeps the choice for the browser tab and removes the parameters from the URL. Choose the role (No Auth, Admin, Architect, Migrator, Project Manager) in the masquerade panel in the masthead. The mock is not part of a production build. The Playwright specs of the agentic UI run against it with `npm run test:e2e:mock` (see [docs/tests.md](docs/tests.md)).
 
 ## Konveyor environment setup
 
@@ -114,18 +126,22 @@ The React and Patternfly based UI is composed of web pages served by an http ser
     is not defined, the URL `http://localhost:9002` is used by default.
   - `/oidc` &rarr; Proxied to the Hub's built-in OIDC provider (same target as `/hub`).
 
-- The agentic console (agent runs, agents, skills, workflows) is feature-flagged and off by
-  default. The server passes two variables to the browser with the rest of the environment:
-  - `AGENTIC_ENABLED` &rarr; `true` shows the console. It needs a Hub that serves the
-    `/agentic/*` API with an agentic-controller behind it; against any other Hub leave it off.
-  - `AGENTIC_STEER_ENABLED` &rarr; `true` additionally lets you send free-text instructions to a
-    live run and stop its turn from the chat panel. Off keeps the panel read-only (the agent's
-    own questions can still be answered).
+- The agentic migration UI is feature-flagged. The server passes two variables to the browser
+  with the rest of the environment:
+  - `AGENTIC_ENABLED` &rarr; `true` shows the agentic pages, Administration &gt; Models (and
+    Providers, once `capabilities.providers` is on), and the agentic parts of the inventory,
+    application detail and archetypes. Those pages call the Hub's agentic routes
+    (`/hub/agentic/*`); a feature the Hub does not serve yet stays hidden until its capability
+    is switched on (`client/src/app/agentic/capabilities.ts`, where each capability names the
+    backend piece it waits on).
+  - `AGENTIC_STEER_ENABLED` &rarr; reserved for steering a live run, with no effect.
 
-  Both default to `false` in production and to `true` under `npm run start:dev`. See
-  [ARCHITECTURE.md](ARCHITECTURE.md#agentic-console) for what each flag gates.
+  An explicit value always wins. Otherwise `AGENTIC_ENABLED` is `true` only on the dev server
+  when `MOCK` stubs the agentic endpoints (`client/config/rspack.dev.mts`), and
+  `AGENTIC_STEER_ENABLED` is `false`. A production image ignores `MOCK`: it needs
+  `AGENTIC_ENABLED=true`, and every proposed capability stays off. See [ARCHITECTURE.md](ARCHITECTURE.md#agentic-console).
   See [Agentic run parameters and supervision](docs/agentic-run-parameters.md)
-  for parameter YAML examples, runtime delivery, and Approval mode safety.
+  for parameter YAML examples, runtime delivery, and approval safety.
 
 ### Running the UI outside the cluster
 

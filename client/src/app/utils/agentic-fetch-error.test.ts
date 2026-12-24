@@ -35,6 +35,17 @@ describe("isAgenticRbacError", () => {
     expect(isAgenticRbacError(axiosError(403, "forbidden"))).toBe(false);
   });
 
+  it("recognises the denial on one named resource", () => {
+    expect(
+      isAgenticRbacError(
+        axiosError(500, {
+          error:
+            'agents.konveyor.io "migrator" is forbidden: User "system:serviceaccount:konveyor-tackle:tackle-hub" cannot get resource "agents"',
+        })
+      )
+    ).toBe(true);
+  });
+
   it("ignores non-axios errors", () => {
     expect(isAgenticRbacError(new Error(FORBIDDEN))).toBe(false);
     expect(isAgenticRbacError(undefined)).toBe(false);
