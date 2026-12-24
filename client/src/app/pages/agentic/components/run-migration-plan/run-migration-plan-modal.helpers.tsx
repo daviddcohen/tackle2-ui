@@ -1,0 +1,426 @@
+import * as React from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw/http";
+import { MemoryRouter } from "react-router";
+
+import {
+  Agent,
+  ApplicationMigrationPath,
+  ApplicationMigrationView,
+  EntityRef,
+  MigrationPlan,
+  ModelProjection,
+  PlanRun,
+  SkillsByStage,
+} from "@app/agentic";
+import { Ref } from "@app/api/models";
+import { hub } from "@app/api/rest";
+import { NotificationsContext } from "@app/components/NotificationsContext";
+import {
+  AgenticWriteReplies,
+  recordAgenticWrites,
+  stubAgentic,
+} from "@app/test-config/agentic-stubs";
+import { createLocationProbe } from "@app/test-config/location-probe";
+import {
+  act,
+  createMockNotifications,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@app/test-config/test-utils";
+import { server } from "@mocks/server";
+
+import {
+  RunMigrationPlanOpenOptions,
+  useRunMigrationPlanDialog,
+} from "./run-migration-plan-dialog";
+
+/** What the Run migration plan dialog's tests share: data, dialog, steps. */
+
+export const model = (
+  name: string,
+  verificationStatus: ModelProjection["verificationStatus"] = "verified"
+): ModelProjection => ({
+  id: name.toLowerCase(),
+  name,
+  provider: { id: "p", name: "Acme" },
+  model: name,
+  verificationStatus,
+  isOrganizationDefault: false,
+});
+export const migrator: Agent = {
+  id: "migrator",
+  name: "Migrator",
+  description: "",
+  model: { id: "claude", name: "Claude" },
+  skills: [],
+  prompt: "",
+  capabilities: [],
+  parameters: [],
+};
+
+export const plan: MigrationPlan = {
+  id: "java-ee-to-quarkus",
+  name: "Java EE to Quarkus",
+  description: "",
+  stages: [
+    {
+      id: "s1",
+      name: "Migrate",
+      agent: { id: migrator.id, name: migrator.name },
+      instructions: "",
+      requiresApproval: false,
+      order: 1,
+    },
+  ],
+};
+export const planRef: EntityRef = { id: plan.id, name: plan.name };
+export const springPlan: MigrationPlan = {
+  ...plan,
+  id: "spring-boot-3",
+  name: "Spring Boot 3",
+};
+export const liftPlan: MigrationPlan = {
+  ...plan,
+  id: "java-lift-and-shift",
+  name: "Java lift and shift",
+};
+export const liftRef: EntityRef = { id: liftPlan.id, name: liftPlan.name };
+
+const linked = [{ id: 9, name: "Push", role: "source" }];
+const git = (url: string) => ({ kind: "git", url, branch: "main" });
+
+export const billing: Ref = { id: 1, name: "Billing" };
+export const claimsIntake: Ref = { id: 3, name: "Claims Intake" };
+export const claimsAdjuster: Ref = { id: 4, name: "Claims Adjuster" };
+export const ledger: Ref = { id: 6, name: "Ledger" };
+
+/**
+ * The inventory: one blocked application, one with a run in progress, two
+ * on one repository (two spellings of its URL) and two alone.
+ */
+export const inventory = [
+  { ...billing, repository: git("https://git.example.com/billing") },
+  { id: 2, name: "Archive" },
+  {
+    ...claimsIntake,
+    repository: git("https://git.example.com/claims-platform.git"),
+  },
+  {
+    ...claimsAdjuster,
+    repository: git("https://Git.Example.com/Claims-Platform/"),
+  },
+  { id: 5, name: "Orders", repository: git("https://git.example.com/orders") },
+  { ...ledger, repository: git("https://git.example.com/ledger") },
+].map((application) => ({ ...application, identities: linked }));
+
+/** A run of Orders that has not ended, on its own branch. */
+export const ordersRun: PlanRun = {
+  name: "java-ee-to-quarkus-x7k2p",
+  plan: planRef,
+  application: { id: 5, name: "Orders" },
+  status: "Running",
+  targetBranch: "konveyor/earlier",
+  createdAt: "2026-12-08T10:00:00Z",
+  startedAt: "2026-12-08T10:00:00Z",
+  stageRuns: [],
+};
+
+/** The plan's one stage gets one skill. */
+export const planSkills: SkillsByStage = {
+  stages: [
+    {
+      order: 1,
+      name: "Migrate",
+      agent: { id: migrator.id, name: migrator.name },
+      skills: [
+        {
+          skill: { id: "jakarta", name: "Jakarta EE namespace migration" },
+          loadPolicy: "skill",
+          from: [
+            {
+              kind: "agent",
+              agent: { id: migrator.id, name: migrator.name },
+            },
+          ],
+          excluded: false,
+        },
+      ],
+    },
+  ],
+  everyStage: [],
+};
+
+const javaEe = { id: 1, name: "Java EE" };
+export const quarkus: ApplicationMigrationPath = {
+  archetype: javaEe,
+  targetProfile: { id: 11, name: "Quarkus 3.x" },
+  plan: planRef,
+};
+const openJdk: ApplicationMigrationPath = {
+  archetype: javaEe,
+  targetProfile: { id: 12, name: "OpenJDK 21" },
+  plan: liftRef,
+};
+const java8: ApplicationMigrationPath = {
+  archetype: { id: 3, name: "Legacy Java" },
+  targetProfile: { id: 32, name: "Java 8" },
+  plan: liftRef,
+};
+
+const view = (
+  fields: Partial<ApplicationMigrationView> = {}
+): ApplicationMigrationView => ({
+  configured: true,
+  preflight: "ready",
+  intervention: "none",
+  stages: [],
+  migrationPaths: [],
+  ...fields,
+});
+
+export const ownViews: Record<number, Partial<ApplicationMigrationView>> = {
+  1: { migrationPaths: [quarkus] },
+  3: { migrationPaths: [quarkus, openJdk] },
+  4: { migrationPaths: [quarkus, openJdk, java8] },
+  5: { migrationPaths: [quarkus] },
+  6: { configured: false },
+};
+
+type StartReply = AgenticWriteReplies<"applicationMigrations">["start"];
+
+/** Serves the Hub; returns the runs it is asked to start. */
+export const serve = ({
+  start,
+  migrations = {},
+}: {
+  start?: StartReply;
+  migrations?: Record<number, Partial<ApplicationMigrationView>>;
+} = {}) => {
+  server.use(
+    http.get(hub`/applications`, () => HttpResponse.json(inventory)),
+    http.get(hub`/identities`, () => HttpResponse.json([]))
+  );
+  stubAgentic(server, {
+    plans: [plan, springPlan, liftPlan],
+    agents: [migrator],
+    planRuns: [ordersRun],
+    planSkillsResolve: () => planSkills,
+    applicationMigrations: Object.fromEntries(
+      inventory.map(({ id }) => [id, view(migrations[id])])
+    ),
+  });
+  return recordAgenticWrites(server, "applicationMigrations", {
+    start: start ?? ((payload) => ({ name: `run-${payload.applicationId}` })),
+  }).start;
+};
+
+/** Every plan was applied with kubectl: the list of plans has none of them. */
+export const servePlansUnlisted = () =>
+  server.use(
+    http.get(hub`/agentic/workflows`, ({ request }) =>
+      request.url.includes("filter=managed:true")
+        ? HttpResponse.json([])
+        : undefined
+    )
+  );
+
+/** A page that opens the dialog as the application and plan pages do. */
+export const DialogPage: React.FC<{
+  /** Undefined: every application, as from a plan's page. */
+  applications?: Ref[];
+  options?: RunMigrationPlanOpenOptions;
+}> = ({ applications, options }) => {
+  const { open, modal } = useRunMigrationPlanDialog();
+  return (
+    <>
+      {open != null && (
+        <button onClick={() => open(applications, options)}>Open</button>
+      )}
+      {modal}
+    </>
+  );
+};
+export const openDialog = () => fireEvent.click(screen.getByText("Open"));
+
+export const renderDialog = (
+  applications: Ref[] | undefined,
+  options?: RunMigrationPlanOpenOptions
+) => {
+  const { LocationProbe, location } = createLocationProbe();
+  const notifications = createMockNotifications();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <NotificationsContext.Provider value={notifications}>
+        <MemoryRouter initialEntries={["/applications"]}>
+          <DialogPage applications={applications} options={options} />
+          <LocationProbe />
+        </MemoryRouter>
+      </NotificationsContext.Provider>
+    </QueryClientProvider>
+  );
+  openDialog();
+  /** Reads everything again, as the lists' polling does. */
+  const refetch = () => act(() => queryClient.refetchQueries());
+  return { location, notifications, queryClient, refetch };
+};
+
+export const dialog = () =>
+  screen.getByRole("dialog", { name: "Run migration plan" });
+export const table = () =>
+  within(dialog()).getByRole("grid", { name: "Applications" });
+export const rowNamed = (name: string) =>
+  within(table())
+    .getAllByRole("row")
+    .find((row) => within(row).queryByText(name, { exact: true }) != null) ??
+  (() => {
+    throw new Error(`No row ${name}`);
+  })();
+export const checkboxOf = (name: string) =>
+  within(rowNamed(name)).getByRole("checkbox");
+export const branchField = () =>
+  within(dialog()).getByRole("textbox", { name: /Target branch/ });
+export const branchValue = () => (branchField() as HTMLInputElement).value;
+export const nextButton = () =>
+  within(dialog()).getByRole("button", { name: "Next" });
+export const runButton = () =>
+  within(dialog()).getByRole("button", { name: "Run" });
+/** Step 1's Next is aria-disabled, never disabled: it keeps focus and its reasons. */
+export const expectNextEnabled = () =>
+  expect(nextButton()).not.toHaveAttribute("aria-disabled", "true");
+export const expectNextDisabled = () =>
+  expect(nextButton()).toHaveAttribute("aria-disabled", "true");
+export const expectRunEnabled = () =>
+  expect(runButton()).not.toHaveAttribute("aria-disabled");
+/** What step 1 says beside Next: what it waits on, or how many will run. */
+export const footerLines = () =>
+  [
+    ...dialog().querySelectorAll(
+      ".pf-v6-c-wizard__footer .pf-v6-c-helper-text__item"
+    ),
+  ].map((item) => item.textContent ?? "");
+const statusCell = (name: string) =>
+  rowNamed(name).querySelector('td[data-label="Status"]') as HTMLElement;
+/** What a row's Status says, its reason left in its popover. */
+export const statusOf = (name: string) => statusCell(name).textContent ?? "";
+/** A row's reason: its status opens it in a popover. */
+export const reasonOf = async (name: string) => {
+  const trigger = within(statusCell(name)).getByRole("button");
+  await userEvent.click(trigger);
+  const popover = await screen.findByRole("dialog", {
+    name: `Status of ${name}`,
+  });
+  const text = popover.textContent ?? "";
+  await userEvent.click(trigger);
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: `Status of ${name}` })
+    ).toBeNull()
+  );
+  return text;
+};
+/** The menu of a row's migration plan. */
+export const planMenu = (name: string) =>
+  within(rowNamed(name)).getByRole("button", {
+    name: new RegExp(`^Migration plan for ${name}`),
+  });
+/** Picks `option` in the open menu. */
+export const pickOption = async (option: string) =>
+  userEvent.click(
+    await screen.findByRole("option", { name: new RegExp(`^${option}`) })
+  );
+/** Chooses a row's plan among those its menu opens on. */
+export const choosePlan = async (name: string, planName: string) => {
+  await userEvent.click(planMenu(name));
+  await pickOption(planName);
+};
+/** Opens a plan's section of the Skills step. */
+export const expandPlan = async (planName: string) => {
+  const toggle = within(dialog()).getByRole("button", {
+    name: new RegExp(`^${planName}`),
+  });
+  if (toggle.getAttribute("aria-expanded") !== "true") {
+    await userEvent.click(toggle);
+  }
+};
+export const rowNames = () =>
+  [...table().querySelectorAll('td[data-label="Application"]')].map((cell) =>
+    (cell.textContent ?? "").replace("Shared repository", "").trim()
+  );
+
+export const waitForRows = () =>
+  screen.findByRole("grid", { name: "Applications" });
+
+export const openBulkMenu = () =>
+  userEvent.click(
+    within(dialog()).getByRole("button", { name: "Selection options" })
+  );
+/** Picks `item` ("Select all (4 items)") in the bulk selector's menu. */
+export const selectAll = async (item: string) => {
+  await openBulkMenu();
+  await userEvent.click(screen.getByRole("menuitem", { name: item }));
+};
+
+/** Next, once it is available: step 2, "Skills". */
+export const toSkills = async () => {
+  await waitFor(expectNextEnabled);
+  await userEvent.click(nextButton());
+  await within(dialog()).findByRole("button", { name: "Back" });
+};
+
+/** Next again, from step 2: step 3, "Review". */
+export const toReview = async () => {
+  await userEvent.click(nextButton());
+  await within(dialog()).findByRole("button", { name: "Run" });
+};
+
+/** From step 2: Review, then Run. */
+export const runFromSkills = async () => {
+  await toReview();
+  await waitFor(expectRunEnabled);
+  await userEvent.click(runButton());
+};
+
+/** From step 1: every step, then Run. */
+export const startRuns = async () => {
+  await toSkills();
+  await runFromSkills();
+};
+
+/** Shows the filter of `category` and puts the focus in it. */
+export const filterBy = async (category: "Name" | "Status") => {
+  // The filter category toggle comes before the archetype filter's own.
+  await userEvent.click(
+    within(dialog()).getAllByRole("button", { name: "Archetype" })[0]
+  );
+  await userEvent.click(screen.getByRole("menuitem", { name: category }));
+  await userEvent.click(
+    within(dialog()).getByPlaceholderText(
+      `Filter by ${category.toLowerCase()}...`
+    )
+  );
+};
+
+/** The box of the skill every stage gets, of `planName` where several show. */
+export const includeBox = async (planName?: string) => {
+  const section =
+    planName != null
+      ? await within(dialog()).findByRole("grid", {
+          name: `Skills by stage, ${planName}`,
+        })
+      : dialog();
+  return within(section).findByRole("checkbox", {
+    name: "Include Jakarta EE namespace migration",
+  });
+};
+
+/** Step 2's Target profile field, while one plan shows it. */
+export const targetProfileField = () =>
+  within(dialog()).getByRole("button", { name: /^Target profile/ });

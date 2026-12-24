@@ -7,6 +7,7 @@ import {
   Agent,
   MigrationPlan,
   ModelProjection,
+  PlanRun,
   SkillsByStage,
   StageSkill,
 } from "@app/agentic";
@@ -20,7 +21,13 @@ import {
 } from "@app/test-config/agentic-stubs";
 import { withoutCapabilities } from "@app/test-config/capabilities";
 import { chooseFromMenu } from "@app/test-config/menu-keyboard";
-import { render, screen, waitFor, within } from "@app/test-config/test-utils";
+import {
+  planRunLinkName,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import PlanDetailsPage from "./plan-details";
@@ -79,6 +86,16 @@ const plan: MigrationPlan = {
   migrationPaths: [],
   runCount: 0,
 };
+
+const run = {
+  name: "java-ee-to-quarkus-x7k2p",
+  plan: { id: plan.id, name: plan.name },
+  application: { id: 1, name: "Billing" },
+  status: "Succeeded",
+  targetBranch: "konveyor/migration",
+  createdAt: "2026-11-10T10:05:00Z",
+  stageRuns: [],
+} satisfies PlanRun;
 
 const skill = (
   id: string,
@@ -356,6 +373,28 @@ describe("PlanDetailsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("offers the first run, then lists the runs, and a plan with runs cannot be deleted", async () => {
+    const user = await openPage("runs");
+    expect(await screen.findByText("No plan runs yet")).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Run migration plan" })
+    );
+    await screen.findByRole("dialog", { name: "Run migration plan" });
+    await user.keyboard("{Escape}");
+
+    stubAgentic(server, { planRuns: [run] });
+    readAgain();
+    expect(
+      await screen.findByRole("link", { name: planRunLinkName(run.name) })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("columnheader", { name: "Migration plan" })
+    ).toBeNull();
+    await user.click(actions());
+    await user.hover(screen.getByRole("menuitem", { name: "Delete" }));
+    expect(await screen.findByText("Used by 1 plan run")).toBeInTheDocument();
+  });
+
   it("does not say that there are no runs when they could not be read", async () => {
     stubAgentic(server, { planRuns: () => agenticError(403) });
     await openPage("runs");
@@ -365,6 +404,7 @@ describe("PlanDetailsPage", () => {
 
   it.each([
     ["see the plan", [], []],
+    ["run it", ["agentic.workflowruns:post"], ["Run migration plan"]],
     [
       "change it",
       ["agentic.workflows:put", "agentic.workflows:delete"],
@@ -384,13 +424,25 @@ describe("PlanDetailsPage", () => {
     ).toEqual(items);
   });
 
-  it("does not delete a plan that is used", async () => {
+  it("runs this plan from Actions, and returns focus there", async () => {
+    const user = await openPage();
+    await chooseFromMenu(user, actions(), "Run migration plan");
+    const dialog = await screen.findByRole("dialog", {
+      name: "Run migration plan",
+    });
+    expect(await within(dialog).findByText(plan.name)).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(actions()).toHaveFocus());
+  });
+
+  it("does not run a plan without stages, or delete one that is used", async () => {
     stubAgentic(server, {
       plans: [{ ...plan, stages: [], migrationPaths: [quarkus] }],
     });
     const user = await openPage();
     await user.click(actions());
     for (const [name, reason] of [
+      ["Run migration plan", "No stages"],
       ["Delete", "Used by Quarkus 3.x (Java EE Application)"],
     ]) {
       const item = screen.getByRole("menuitem", { name });

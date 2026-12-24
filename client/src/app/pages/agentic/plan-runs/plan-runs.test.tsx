@@ -459,7 +459,7 @@ describe("PlanRunsPage", () => {
     expect(table()).toHaveTextContent("Stopped at Migrate");
   });
 
-  it("offers only Delete, and reads no proposed route, with every capability off", async () => {
+  it("offers only Run again and Delete, and reads no proposed route, with every capability off", async () => {
     withoutCapabilities();
     const paths = new Set<string>();
     const record = ({ request }: { request: Request }) =>
@@ -478,7 +478,7 @@ describe("PlanRunsPage", () => {
       await openActions();
       expect(
         screen.getAllByRole("menuitem").map((item) => item.textContent)
-      ).toEqual(["Delete"]);
+      ).toEqual([expect.stringMatching(/^Run again/), "Delete"]);
     } finally {
       server.events.removeListener("request:start", record);
     }

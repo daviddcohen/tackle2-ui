@@ -1,0 +1,147 @@
+import userEvent from "@testing-library/user-event";
+
+import { agenticError, stubAgentic } from "@app/test-config/agentic-stubs";
+import { screen, waitFor, within } from "@app/test-config/test-utils";
+import { server } from "@mocks/server";
+
+import {
+  billing,
+  branchField,
+  checkboxOf,
+  choosePlan,
+  dialog,
+  expectNextEnabled,
+  expectRunEnabled,
+  includeBox,
+  inventory,
+  ledger,
+  liftPlan,
+  ownViews,
+  plan,
+  planRef,
+  planSkills,
+  renderDialog,
+  runFromSkills,
+  serve,
+  toReview,
+  toSkills,
+  waitForRows,
+} from "./run-migration-plan-modal.helpers";
+
+jest.mock("react-i18next", () =>
+  jest.requireActual("@app/test-config/english-i18n")
+);
+jest.mock("react-router", () => jest.requireActual("react-router"));
+jest.setTimeout(30000);
+
+const reviewRow = (planName: string) =>
+  within(within(dialog()).getByRole("grid", { name: "Migration plans" }))
+    .getByText(planName)
+    .closest("tr") as HTMLElement;
+/** What Review says of a plan: its name, applications and skills. */
+const reviewCells = (planName: string) =>
+  within(reviewRow(planName))
+    .getAllByRole("cell")
+    .slice(1)
+    .map((cell) => cell.textContent);
+
+describe("RunMigrationPlanModal, skills and review", () => {
+  it("runs what was ticked, typed and cleared, also after Back and Next", async () => {
+    const starts = serve();
+    renderDialog([billing, ledger], { plan: planRef });
+    await waitForRows();
+    await userEvent.click(checkboxOf("Ledger"));
+    await userEvent.clear(branchField());
+    await userEvent.type(branchField(), "konveyor/mine");
+    await toSkills();
+    await userEvent.click(await includeBox());
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: "Back" })
+    );
+    await toSkills();
+    expect(await includeBox()).not.toBeChecked();
+    await runFromSkills();
+    await waitFor(() => expect(starts).toHaveLength(1));
+    expect(starts[0]).toMatchObject({
+      applicationId: billing.id,
+      targetBranch: "konveyor/mine",
+      excludedSkills: ["jakarta"],
+    });
+  });
+
+  it("says when the skills cannot be read, and lets the run go on", async () => {
+    serve();
+    stubAgentic(server, {
+      planSkillsResolve: () => agenticError(400, "resolver down"),
+    });
+    renderDialog([billing], { plan: planRef });
+    await waitForRows();
+    await toSkills();
+    await within(dialog()).findByText(/Skills could not be loaded/);
+    await toReview();
+    await waitFor(() =>
+      expect(reviewCells(plan.name)).toEqual([plan.name, "1", "Unavailable"])
+    );
+    expectRunEnabled();
+
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: "Back" })
+    );
+    stubAgentic(server, { planSkillsResolve: () => planSkills });
+    await userEvent.click(
+      await within(dialog()).findByRole("button", { name: "Try again" })
+    );
+    expect(await includeBox()).toBeChecked();
+  });
+
+  it("says when the runs inherit no skill", async () => {
+    serve();
+    stubAgentic(server, {
+      planSkillsResolve: () => ({
+        stages: [{ ...planSkills.stages[0], skills: [] }],
+        everyStage: [],
+      }),
+    });
+    renderDialog([billing], { plan: planRef });
+    await waitForRows();
+    await toSkills();
+    await within(dialog()).findByText("No skills inherited");
+    expectNextEnabled();
+  });
+
+  it("sums up what runs before Run, and why the rest does not", async () => {
+    serve({ migrations: ownViews });
+    renderDialog(inventory);
+    await waitForRows();
+    await choosePlan("Claims Adjuster", liftPlan.name);
+    await toSkills();
+    await toReview();
+    await waitFor(() =>
+      expect(reviewCells(liftPlan.name)).toEqual([liftPlan.name, "1", "1"])
+    );
+    expect(reviewCells(plan.name)).toEqual([plan.name, "1", "1"]);
+    await userEvent.click(within(reviewRow(plan.name)).getByRole("button"));
+    expect(
+      within(dialog()).getByRole("list", { name: "Applications" })
+    ).toHaveTextContent("Billing");
+
+    const title = "4 applications will not run";
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: title })
+    );
+    const reasons = within(screen.getByRole("grid", { name: title }))
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) =>
+        within(row)
+          .getAllByRole("cell")
+          .map((cell) => cell.textContent)
+      );
+    expect(Object.fromEntries(reasons)).toEqual({
+      Archive: "No source repository",
+      "Claims Intake": "No migration plan",
+      Ledger: "None of its target profiles uses a migration plan.",
+      Orders: "Run in progress",
+    });
+  });
+});

@@ -141,13 +141,46 @@ describe("StageRunDetail", () => {
     expect(log.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   });
 
-  it("shows why a failed stage failed, above its logs", async () => {
+  it("shows why a failed stage failed, with Run again, above its logs", async () => {
     useRun(failed);
     useAgentRuns([agentRunOf("1", { phase: "Failed" })]);
     renderStage("1", "?tab=logs");
     expect(
       await screen.findByText("Error: Unable to resolve dependency tree.")
     ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Run again" })).toBeVisible();
+  });
+
+  it("keeps Run again open when the run is deleted elsewhere, until it closes", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get("/hub/applications", () => HttpResponse.json([])),
+      http.get("/hub/identities", () => HttpResponse.json([]))
+    );
+    useRun(failed);
+    useAgentRuns([agentRunOf("1", { phase: "Failed" })]);
+    stubAgentic(server, { plans: [], applicationMigrations: {} });
+    renderStage("1");
+    const runAgain = await screen.findByRole("button", { name: "Run again" });
+    await waitFor(() =>
+      expect(runAgain).not.toHaveAttribute("aria-disabled", "true")
+    );
+    await user.click(runAgain);
+    const dialog = await screen.findByRole("dialog");
+
+    stubAgentic(server, { planRuns: [], stageAgentRuns: [] });
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    // The page behind the dialog says so: the 404 was read.
+    expect(
+      await screen.findByText(/could not be refreshed/)
+    ).toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(
+      await screen.findByRole("heading", { name: "Plan run not found" })
+    ).toBeInTheDocument();
   });
 
   it("explains a pending stage in its status line; its tabs say they fill once the stage starts", async () => {

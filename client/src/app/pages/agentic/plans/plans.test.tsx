@@ -207,8 +207,31 @@ describe("MigrationPlansPage", () => {
     }
   });
 
+  it("runs the plan of the row, and not one without stages", async () => {
+    const user = openList(unused, {
+      ...unused,
+      id: "2",
+      name: "No stages yet",
+      stages: [],
+    });
+    await user.click(await kebab("No stages yet"));
+    const blocked = screen.getByRole("menuitem", {
+      name: "Run migration plan",
+    });
+    expect(blocked).toHaveAttribute("aria-disabled", "true");
+    expect(blocked).toHaveAccessibleDescription("No stages");
+    await user.keyboard("{Escape}");
+
+    await chooseFromMenu(user, await kebab(), "Run migration plan");
+    const dialog = await screen.findByRole("dialog", {
+      name: "Run migration plan",
+    });
+    expect(await within(dialog).findByText(unused.name)).toBeInTheDocument();
+  });
+
   it.each([
     ["see the plans", [], []],
+    ["run them", ["agentic.workflowruns:post"], ["Run migration plan"]],
     [
       "change them",
       ["agentic.workflows:put", "agentic.workflows:delete"],
