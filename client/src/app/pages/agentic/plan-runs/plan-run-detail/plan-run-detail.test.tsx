@@ -1,4 +1,5 @@
 import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw/http";
 import { MemoryRouter, Route, Routes } from "react-router";
 
 import { DevPaths } from "@app/Paths";
@@ -577,7 +578,7 @@ describe("PlanRunDetail", () => {
     });
   });
 
-  it("says a failed run's stage failed, and links its logs", async () => {
+  it("says a failed run's stage failed, links its logs and offers to run it again", async () => {
     stubAgentic(server, { planRuns: threeRuns });
     renderPage(CLAIMS_RUN);
     expect(
@@ -593,11 +594,41 @@ describe("PlanRunDetail", () => {
       "href",
       `/plan-runs/${CLAIMS_RUN}/stages/prepare-proposal?tab=logs`
     );
+    expect(screen.getByRole("button", { name: "Run again" })).toBeVisible();
     expect(
       within(screen.getByRole("grid", { name: "Stages" })).getByText("Not run")
     ).toBeInTheDocument();
     // Its start sent no target profile: it used none.
     expect(fact("Target profile")).toHaveTextContent(/^None$/);
+  });
+
+  it("disables Run again, with the reason in a tooltip, when the application cannot run", async () => {
+    const user = userEvent.setup();
+    stubAgentic(server, { planRuns: threeRuns });
+    // Claims Processing has no source repository, so it cannot run.
+    server.use(
+      http.get("/hub/applications/2", () =>
+        HttpResponse.json({ id: 2, name: "Claims Processing" })
+      ),
+      http.get("/hub/identities", () => HttpResponse.json([]))
+    );
+    renderPage(CLAIMS_RUN);
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole("button", { name: "Run again" })
+        ).toHaveAttribute("aria-disabled", "true"),
+      { timeout: 5000 }
+    );
+    const runAgain = screen.getByRole("button", { name: "Run again" });
+    await user.hover(runAgain);
+    expect(await screen.findByText("No source repository")).toBeInTheDocument();
+    await user.unhover(runAgain);
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+    expect(screen.getByRole("menuitem", { name: "Run again" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
   });
 
   /** Claims Processing's view: its latest run, whose first stage failed. */
@@ -719,6 +750,17 @@ describe("PlanRunDetail", () => {
       await deleteElsewhere();
       expect(await findNotFound()).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Actions" })).toBeNull();
+    });
+
+    it("keeps the open run dialog until it closes", async () => {
+      const user = userEvent.setup();
+      const deleteElsewhere = await open(CLAIMS_RUN);
+      await user.click(screen.getByRole("button", { name: "Run again" }));
+      const dialog = await screen.findByRole("dialog");
+      await deleteElsewhere();
+      expect(dialog).toBeInTheDocument();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(await findNotFound()).toBeInTheDocument();
     });
   });
 
