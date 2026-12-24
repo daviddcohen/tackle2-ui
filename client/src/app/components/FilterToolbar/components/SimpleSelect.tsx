@@ -25,6 +25,7 @@ interface SimpleSelectProps {
   toggleAriaLabel?: string;
   toggleStatus?: MenuToggleProps["status"];
   popperProps?: PopperOptions;
+  maxMenuHeight?: string;
 }
 
 const SimpleSelect: FC<SimpleSelectProps> = ({
@@ -40,6 +41,7 @@ const SimpleSelect: FC<SimpleSelectProps> = ({
   toggleAriaLabel,
   toggleStatus,
   popperProps,
+  maxMenuHeight,
 }) => {
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -91,6 +93,7 @@ const SimpleSelect: FC<SimpleSelectProps> = ({
       isOpen={isFilterDropdownOpen}
       shouldFocusToggleOnSelect
       popperProps={popperProps}
+      maxMenuHeight={maxMenuHeight}
     >
       <SelectList
         id={`${toggleId}-listbox`}

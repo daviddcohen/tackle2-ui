@@ -133,7 +133,7 @@ const PlanSkillsSection: React.FC<{
 };
 
 /**
- * Step 2 of the Run migration plan wizard, "Skills": for each plan, the target
+ * The Skills step of the Run migration plan wizard: for each plan, the target
  * profile where there is a choice, and the skills its stages get, with a box
  * where a run can leave one out.
  */

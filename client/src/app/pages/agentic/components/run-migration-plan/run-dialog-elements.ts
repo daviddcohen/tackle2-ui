@@ -1,7 +1,7 @@
 /** The dialog's focus trap, around the modal box: where its menus open. */
 export const RUN_DIALOG_ID = "run-migration-plan-dialog";
 
-/** Step 1, where a start that leaves applications out goes back to. */
+/** The step a start that leaves applications out goes back to. */
 export const APPLICATIONS_STEP_ID = "run-migration-plan-step-applications";
 
 /** The applications table's bulk selector toggle, for focus. */

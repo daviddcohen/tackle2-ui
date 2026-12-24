@@ -1,0 +1,213 @@
+import userEvent from "@testing-library/user-event";
+
+import { agenticError } from "@app/test-config/agentic-stubs";
+import { screen, waitFor, within } from "@app/test-config/test-utils";
+
+import {
+  branchField,
+  branchValue,
+  choosePlan,
+  choosePlanForAll,
+  dialog,
+  expectNextDisabled,
+  expectNextEnabled,
+  footerLines,
+  inventory,
+  liftPlan,
+  nextButton,
+  ownViews,
+  plan,
+  planForAllMenu,
+  planMenu,
+  planRadio,
+  reasonOf,
+  renderDialog,
+  rowNamed,
+  rowNames,
+  serve,
+  springPlan,
+  startRuns,
+  stepNames,
+  toApplications,
+  toSkills,
+  waitForRows,
+  waitForStep,
+} from "./run-migration-plan-modal.helpers";
+
+jest.mock("react-i18next", () =>
+  jest.requireActual("@app/test-config/english-i18n")
+);
+jest.mock("react-router", () => jest.requireActual("react-router"));
+
+const BY_APPLICATION = ["Migration plan", "Applications", "Skills", "Review"];
+const ONE_PLAN = ["Migration plan", "Skills", "Review"];
+const noPlan = "Assign one plan to all applications: Select a plan";
+
+const goBack = () =>
+  userEvent.click(within(dialog()).getByRole("button", { name: "Back" }));
+const closed = () =>
+  waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+const plansOf = (starts: { applicationId: number; workflowRef: string }[]) =>
+  Object.fromEntries(
+    starts.map(({ applicationId, workflowRef }) => [applicationId, workflowRef])
+  );
+
+describe("RunMigrationPlanModal, the first step for several applications", () => {
+  it("opens with nothing chosen, and waits for a choice", async () => {
+    serve({ migrations: ownViews });
+    renderDialog(inventory);
+    expect(await planRadio("Assign plans")).not.toBeChecked();
+    expect(await planRadio("Assign one plan")).not.toBeChecked();
+    expect(within(dialog()).getByText("6 applications")).toBeInTheDocument();
+    expect(stepNames()).toEqual(ONE_PLAN);
+    // Looking at the plans chooses nothing.
+    await userEvent.click(planForAllMenu());
+    await screen.findByRole("option", { name: plan.name });
+    await userEvent.keyboard("{Escape}");
+    expect(planForAllMenu()).toHaveAccessibleName(noPlan);
+    expect(await planRadio("Assign one plan")).not.toBeChecked();
+    expectNextDisabled();
+    expect(footerLines()).toEqual([]);
+  });
+
+  it("goes on to the applications for plans of their own", async () => {
+    serve({ migrations: ownViews });
+    renderDialog(inventory);
+    await userEvent.click(await planRadio("Assign plans"));
+    expect(stepNames()).toEqual(BY_APPLICATION);
+    // Not named for a plan: each application still gets its own.
+    expect(branchValue()).toMatch(/^konveyor\/migration-\d{8}-\d{6}$/);
+    await userEvent.clear(branchField());
+    await waitFor(expectNextDisabled);
+    await userEvent.type(branchField(), "konveyor/mine");
+    await waitFor(expectNextEnabled);
+    await userEvent.click(nextButton());
+    await waitForRows();
+    expect(within(dialog()).queryByRole("textbox")).toBeNull();
+    await choosePlan("Claims Intake", liftPlan.name);
+
+    await goBack();
+    expect(await planRadio("Assign plans")).toBeChecked();
+    expect(branchValue()).toBe("konveyor/mine");
+    await userEvent.click(nextButton());
+    await waitForRows();
+    expect(planMenu("Claims Intake")).toHaveTextContent(liftPlan.name);
+  });
+
+  it("runs one plan for every application that can run", async () => {
+    const starts = serve({ migrations: ownViews });
+    renderDialog(inventory);
+    await toApplications();
+    // Another plan, chosen for one application before that.
+    await choosePlan("Claims Adjuster", liftPlan.name);
+    await goBack();
+    await choosePlanForAll(springPlan.name);
+    expect(await planRadio("Assign one plan")).toBeChecked();
+    expect(stepNames()).toEqual(ONE_PLAN);
+    await waitFor(() =>
+      expect(branchValue()).toMatch(/^konveyor\/spring-boot-3-\d{8}-\d{6}$/)
+    );
+    const branch = branchValue();
+    await startRuns();
+    await closed();
+    // Not Archive, which is blocked, nor Orders, which has a run in progress.
+    expect(plansOf(starts)).toEqual({
+      1: springPlan.id,
+      3: springPlan.id,
+      4: springPlan.id,
+      6: springPlan.id,
+    });
+    expect(starts[0].targetBranch).toBe(branch);
+  });
+
+  it("keeps nothing of one plan for all when the choice changes", async () => {
+    const starts = serve({ migrations: ownViews });
+    renderDialog(inventory);
+    await choosePlanForAll(springPlan.name);
+    await toSkills();
+    await goBack();
+    await userEvent.click(await planRadio("Assign plans"));
+    expect(planForAllMenu()).toHaveAccessibleName(noPlan);
+    expect(stepNames()).toEqual(BY_APPLICATION);
+    // Skills was open before, but now the applications come first.
+    expect(
+      within(dialog()).getByRole("button", { name: "Skills" })
+    ).toBeDisabled();
+    await waitFor(() => expect(branchValue()).toMatch(/^konveyor\/migration-/));
+    await userEvent.click(await planRadio("Assign one plan"));
+    expectNextDisabled();
+
+    await toApplications();
+    expect(planMenu("Ledger")).toHaveTextContent("Assign a plan");
+    await startRuns();
+    await closed();
+    expect(plansOf(starts)).toEqual({ 1: plan.id });
+  });
+
+  it("says when none of the applications will run on the plan", async () => {
+    serve();
+    renderDialog(
+      inventory.filter(({ name }) => ["Archive", "Orders"].includes(name))
+    );
+    await choosePlanForAll(plan.name);
+    expectNextDisabled();
+    expect(footerLines()).toEqual(["None of the applications will run."]);
+  });
+
+  it("lists the applications that did not start on the one plan, and retries them", async () => {
+    let isRefused = true;
+    const starts = serve({
+      start: ({ applicationId }) =>
+        isRefused && applicationId === 4
+          ? agenticError(403, "exceeded quota")
+          : { name: `run-${applicationId}` },
+    });
+    renderDialog(inventory);
+    await choosePlanForAll(springPlan.name);
+    const branch = branchValue();
+    await startRuns();
+    await within(dialog()).findByText("1 application was not started");
+    // Some started: the choices of the first step stay.
+    expect(stepNames()).toEqual(["Applications", "Skills", "Review"]);
+    expect(
+      within(dialog()).getByRole("group", { name: "Target branch" })
+    ).toHaveTextContent(branch);
+    expect(rowNames()).toEqual(["Claims Adjuster"]);
+    expect(rowNamed("Claims Adjuster")).toHaveTextContent(springPlan.name);
+    expect(await reasonOf("Claims Adjuster")).toMatch(/exceeded quota/);
+    isRefused = false;
+    await startRuns();
+    await closed();
+    expect(starts.map(({ applicationId }) => applicationId).sort()).toEqual([
+      1, 3, 4, 4, 6,
+    ]);
+  });
+
+  it("can take another plan for all when nothing started", async () => {
+    let isRefused = true;
+    const starts = serve({
+      start: ({ applicationId }) =>
+        isRefused
+          ? agenticError(403, "exceeded quota")
+          : { name: `run-${applicationId}` },
+    });
+    renderDialog(inventory);
+    await choosePlanForAll(springPlan.name);
+    await startRuns();
+    await within(dialog()).findByText("4 applications were not started");
+    expect(stepNames()).toEqual(BY_APPLICATION);
+    await goBack();
+    await choosePlanForAll(liftPlan.name);
+    await userEvent.click(nextButton());
+    await waitForStep("Applications");
+    isRefused = false;
+    await startRuns();
+    await closed();
+    expect(plansOf(starts.slice(4))).toEqual({
+      1: liftPlan.id,
+      3: liftPlan.id,
+      4: liftPlan.id,
+      6: liftPlan.id,
+    });
+  });
+});

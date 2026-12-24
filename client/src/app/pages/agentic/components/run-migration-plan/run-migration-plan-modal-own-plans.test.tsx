@@ -14,6 +14,7 @@ import {
   checkboxOf,
   choosePlan,
   claimsAdjuster,
+  claimsIntake,
   dialog,
   expandPlan,
   expectNextDisabled,
@@ -46,9 +47,11 @@ import {
   statusOf,
   table,
   targetProfileField,
+  toApplications,
   toSkills,
   toggleFilter,
   waitForRows,
+  waitForStep,
 } from "./run-migration-plan-modal.helpers";
 
 jest.mock("react-i18next", () =>
@@ -74,7 +77,7 @@ const tickedPlanMenu = () =>
 const openWizard = async (migrations = ownViews) => {
   const starts = serve({ migrations });
   const opened = renderDialog(inventory);
-  await waitForRows();
+  await toApplications();
   await waitFor(() => expect(planMenu("Billing")).toHaveTextContent(plan.name));
   return { ...opened, starts };
 };
@@ -157,9 +160,7 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Continue with 2 applications" })
     );
-    expect(
-      await within(dialog()).findByRole("button", { name: "Back" })
-    ).toBeInTheDocument();
+    await waitForStep("Skills");
   });
 
   it("goes on without asking when only blocked applications have no plan", async () => {
@@ -171,9 +172,7 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     await choosePlan("Orders", plan.name);
     await userEvent.click(nextButton());
     expect(planQuestion()).toBeNull();
-    expect(
-      await within(dialog()).findByRole("button", { name: "Back" })
-    ).toBeInTheDocument();
+    await waitForStep("Skills");
   });
 
   it("runs each application on its plan, target profile and skills", async () => {
@@ -381,8 +380,11 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     expect(statusOf("Billing")).toBeUndefined();
   });
 
-  it("names the branch for the plan of the runs, until the user edits it", async () => {
-    await openWizard();
+  it("names the branch for the application's plan, until the user edits it", async () => {
+    serve({ migrations: ownViews });
+    renderDialog([claimsIntake]);
+    await waitForRows();
+    await choosePlan("Claims Intake", plan.name);
     await waitFor(() =>
       expect(branchValue()).toMatch(
         /^konveyor\/java-ee-to-quarkus-\d{8}-\d{6}$/
@@ -391,12 +393,12 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     const stamp = branchValue().slice(-15);
     await choosePlan("Claims Intake", liftPlan.name);
     await waitFor(() =>
-      expect(branchValue()).toBe(`konveyor/migration-${stamp}`)
+      expect(branchValue()).toBe(`konveyor/java-lift-and-shift-${stamp}`)
     );
     await userEvent.type(branchField(), "-x");
     await choosePlan("Claims Intake", plan.name);
     expect(planMenu("Claims Intake")).toHaveTextContent(plan.name);
-    expect(branchValue()).toBe(`konveyor/migration-${stamp}-x`);
+    expect(branchValue()).toBe(`konveyor/java-lift-and-shift-${stamp}-x`);
   });
 
   it("asks for no proposed route and sends no proposed field, with every capability off", async () => {
@@ -417,7 +419,7 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
       skillCollections: [],
     });
     renderDialog(inventory);
-    await waitForRows();
+    await toApplications();
     await waitFor(() => expect(statusOf("Archive")).toBe("Blocked"));
     // Nothing to propose a plan from, so nothing is "Not configured".
     expect(planMenu("Billing")).toHaveTextContent(assignAPlan);

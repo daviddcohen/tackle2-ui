@@ -15,11 +15,13 @@ import {
   branchField,
   checkboxOf,
   choosePlan,
+  choosePlanForAll,
   claimsIntake,
   dialog,
   expandPlan,
   expectNextDisabled,
   expectRunEnabled,
+  footerLines,
   includeBox,
   inventory,
   ledger,
@@ -40,6 +42,7 @@ import {
   startRuns,
   statusOf,
   targetProfileField,
+  toApplications,
   toReview,
   toSkills,
   toggleFilter,
@@ -140,7 +143,7 @@ describe("RunMigrationPlanModal, the start", () => {
           : { name: `run-${applicationId}` },
     });
     const { location } = renderDialog(inventory);
-    await waitForRows();
+    await toApplications();
     await choosePlan("Claims Adjuster", liftPlan.name);
     // What did not start shows whatever the filters were.
     await toggleFilter("Archetype", "COBOL");
@@ -220,6 +223,17 @@ describe("RunMigrationPlanModal, the start", () => {
     expectNextDisabled();
   });
 
+  it("does not say that none will run after one plan for all was started", async () => {
+    serveUnanswered();
+    renderDialog(
+      inventory.filter(({ name }) => ["Billing", "Archive"].includes(name))
+    );
+    await choosePlanForAll(plan.name);
+    await startRuns();
+    await within(dialog()).findByText("All runs started");
+    expect(footerLines()).toEqual([]);
+  });
+
   it("starts the others when an application was deleted", async () => {
     let starting = 6;
     const starts = serve({
@@ -255,7 +269,7 @@ describe("RunMigrationPlanModal, the start", () => {
   it("lists the refused applications first when nothing started", async () => {
     serve({ migrations: ownViews, start: quota });
     renderDialog(inventory);
-    await waitForRows();
+    await toApplications();
     await choosePlan("Ledger", springPlan.name);
     await startRuns();
     await within(dialog()).findByText("2 applications were not started");
@@ -293,7 +307,7 @@ describe("RunMigrationPlanModal, the start", () => {
   it("starts the others when a plan was deleted during Review", async () => {
     const starts = serve({ migrations: ownViews });
     const { location } = renderDialog(inventory);
-    await waitForRows();
+    await toApplications();
     await choosePlan("Claims Adjuster", liftPlan.name);
     await toSkills();
     await toReview();

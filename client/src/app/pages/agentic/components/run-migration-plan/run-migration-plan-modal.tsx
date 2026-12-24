@@ -28,11 +28,8 @@ import { TargetBranchField } from "../target-branch-field";
 
 import { NotStartedAlert } from "./not-started-alert";
 import { RunApplicationsTable } from "./run-applications-table";
-import {
-  APPLICATIONS_STEP_ID,
-  NEXT_WAITS_ID,
-  RUN_DIALOG_ID,
-} from "./run-dialog-elements";
+import { APPLICATIONS_STEP_ID, RUN_DIALOG_ID } from "./run-dialog-elements";
+import { RunPlanStep } from "./run-plan-step";
 import { RunReviewStep } from "./run-review-step";
 import { RunAgainRun } from "./run-row-plans";
 import { RunSkillsStep } from "./run-skills-step";
@@ -46,15 +43,18 @@ import { useRunMigrationPlan } from "./use-run-migration-plan";
 import { OnStartRuns } from "./use-start-migrations";
 
 const TITLE_ID = "run-migration-plan-title";
+const PLAN_STEP_ID = "run-migration-plan-step-plan";
 const PLAN_HELPER_ID = "run-migration-plan-plan-helper";
 const BRANCH_FIELD_ID = "run-migration-plan-target-branch";
 const SKILLS_STEP_ID = "run-migration-plan-step-skills";
 const REVIEW_STEP_ID = "run-migration-plan-step-review";
 
 /**
- * "Run migration plan": step 1 chooses the applications, their plans and the
- * target branch, step 2 the target profile and skills of each plan, and step 3
- * sums up what Run starts.
+ * "Run migration plan": Applications chooses the applications, their plans and
+ * the target branch, Skills the target profile and skills of each plan, and
+ * Review sums up what Run starts. For several applications of the inventory a
+ * step before them asks for the target branch and whether one plan is for all;
+ * Applications then shows only for plans of their own.
  *
  * One Wizard from the first render, so focus stays where the Modal puts it
  * while the data is read. Mount it only while open: every opening starts from a
@@ -82,6 +82,8 @@ export const RunMigrationPlanModal: React.FC<{
   onStart,
 }) => {
   const { t } = useTranslation();
+  const hasPlanStep =
+    plan == null && rerun == null && (applications?.length ?? 0) > 1;
   const candidates = useRunCandidates(applications, {
     isPlanGiven: plan != null || rerun != null,
   });
@@ -96,6 +98,7 @@ export const RunMigrationPlanModal: React.FC<{
     candidates,
     plan,
     rerun,
+    hasPlanStep,
     preselect:
       applications != null
         ? "ready"
@@ -108,6 +111,7 @@ export const RunMigrationPlanModal: React.FC<{
   const {
     form,
     hasOwnPlans,
+    planChoice,
     isShown,
     isLocked,
     runningRows,
@@ -115,20 +119,22 @@ export const RunMigrationPlanModal: React.FC<{
     rerunPlanNames,
     blockerText,
   } = state;
-  const canContinue = isShown && form.formState.isValid && state.isRunnable;
+  const isBranchReady = isShown && form.formState.isValid;
+  const canContinue = isBranchReady && state.isRunnable;
   // A plan that cannot run says so itself: no tick would help.
   const waitsText =
     !isShown || !state.isNoneRunning || blockerText != null
       ? undefined
-      : hasOwnPlans
-        ? t("agentic.runWizard.assignPlanToRun")
-        : t("agentic.runWizard.selectApplications");
+      : planChoice?.isOnePlan
+        ? t("agentic.runWizard.noneWillRun")
+        : hasOwnPlans
+          ? t("agentic.runWizard.assignPlanToRun")
+          : t("agentic.runWizard.selectApplications");
   // What the later steps wait for: a plan can stop being runnable meanwhile.
   const laterWaitsText = blockerText ?? waitsText;
   const branchState = form.getFieldState("targetBranch", form.formState);
-  // The line and the errors that keep Next unavailable, as they are shown.
-  const nextDescribedBy = [
-    waitsText != null && NEXT_WAITS_ID,
+  // The errors that keep Next unavailable, as they are shown.
+  const errorIds = [
     blockerText != null && PLAN_HELPER_ID,
     !isLocked &&
       branchState.error != null &&
@@ -144,6 +150,34 @@ export const RunMigrationPlanModal: React.FC<{
       if (!isStarting) onClose();
     },
   };
+  // Once a run started, the first step's answers stay.
+  const showsPlanStep = hasPlanStep && !isLocked;
+  const hasApplicationsStep =
+    !hasPlanStep || planChoice?.isOnePlan === false || state.hasNotStarted;
+  // On the first step the answer can change: from there the step list must not
+  // pass by the applications.
+  const [isOnPlanStep, setOnPlanStep] = React.useState(hasPlanStep);
+  const isTableNext = isOnPlanStep && hasApplicationsStep;
+  const loadingOrError = candidates.isError ? (
+    <AgenticFetchError error={candidates.error} onRetry={candidates.retry} />
+  ) : !isShown ? (
+    <AppPlaceholder />
+  ) : undefined;
+  const targetProfilesAlert = state.areTargetProfilesUnread && (
+    <LoadErrorAlert
+      title={t("agentic.plan.targetProfilesField.loadFailed")}
+      titleHeadingLevel="h2"
+    />
+  );
+  const targetBranchField = (
+    <TargetBranchField
+      control={form.control}
+      name="targetBranch"
+      fieldId={BRANCH_FIELD_ID}
+      // No helper: its errors say when a branch cannot be used.
+      description={null}
+    />
+  );
   return (
     <Modal
       {...layerEscape}
@@ -154,27 +188,73 @@ export const RunMigrationPlanModal: React.FC<{
     >
       <Wizard
         onClose={footer.onClose}
-        onStepChange={state.putInOrder}
-        // The step list opens only what Next has reached: Next asks first.
-        isVisitRequired={withoutPlanCount > 0}
+        onStepChange={(_event, { id }) => {
+          setOnPlanStep(id === PLAN_STEP_ID);
+          state.putInOrder();
+        }}
+        // The step list opens only what Next has reached: the first step's
+        // choice comes before it, and Next asks about applications without a
+        // plan.
+        isVisitRequired={hasPlanStep || withoutPlanCount > 0}
         header={
           <WizardHeader
             titleId={TITLE_ID}
             title={t("agentic.execution.startMigration")}
+            description={
+              hasPlanStep
+                ? t("agentic.runWizard.planApplications", {
+                    count: applications?.length,
+                  })
+                : undefined
+            }
             onClose={footer.onClose}
             closeButtonAriaLabel={t("actions.close")}
           />
         }
       >
+        {hasPlanStep && (
+          <WizardStep
+            id={PLAN_STEP_ID}
+            name={t("agentic.entity.migrationPlan")}
+            isHidden={!showsPlanStep}
+            isDisabled={isStarting}
+            footer={
+              <NextStepFooter
+                {...footer}
+                hasBack={false}
+                canContinue={
+                  planChoice?.isOnePlan
+                    ? canContinue
+                    : isBranchReady && planChoice != null
+                }
+                errorIds={errorIds}
+                waitsText={planChoice?.isOnePlan ? waitsText : undefined}
+              />
+            }
+          >
+            {loadingOrError ?? (
+              <>
+                {targetProfilesAlert}
+                <RunPlanStep state={state}>{targetBranchField}</RunPlanStep>
+              </>
+            )}
+          </WizardStep>
+        )}
         <WizardStep
           id={APPLICATIONS_STEP_ID}
-          name={t("agentic.runWizard.stepApplications")}
-          isDisabled={isStarting}
+          name={
+            hasPlanStep
+              ? t("terms.applications")
+              : t("agentic.runWizard.stepApplications")
+          }
+          isHidden={!hasApplicationsStep}
+          isDisabled={isStarting || (hasPlanStep && !isBranchReady)}
           footer={
             <ApplicationsStepFooter
               {...footer}
+              hasBack={showsPlanStep}
               canContinue={canContinue}
-              describedBy={nextDescribedBy.join(" ") || undefined}
+              errorIds={errorIds}
               waitsText={waitsText}
               withoutPlanCount={withoutPlanCount}
               runCount={runningRows.length}
@@ -182,14 +262,7 @@ export const RunMigrationPlanModal: React.FC<{
             />
           }
         >
-          {candidates.isError ? (
-            <AgenticFetchError
-              error={candidates.error}
-              onRetry={candidates.retry}
-            />
-          ) : !isShown ? (
-            <AppPlaceholder />
-          ) : (
+          {loadingOrError ?? (
             <>
               {state.hasNotStarted && (
                 <NotStartedAlert
@@ -199,66 +272,57 @@ export const RunMigrationPlanModal: React.FC<{
                   onClose={onClose}
                 />
               )}
-              {state.areTargetProfilesUnread && (
-                <LoadErrorAlert
-                  title={t("agentic.plan.targetProfilesField.loadFailed")}
-                  titleHeadingLevel="h2"
-                />
-              )}
-              {/* Only Next and Run move on: Enter in the target branch must not. */}
-              <Form
-                className={spacing.mbMd}
-                isHorizontal={hasOwnPlans}
-                onSubmit={(event) => event.preventDefault()}
-              >
-                <Grid hasGutter>
-                  {!hasOwnPlans && (
-                    <GridItem lg={6}>
-                      <FormGroup
-                        label={t("agentic.entity.migrationPlan")}
-                        role="group"
-                      >
-                        <Content component="p">
-                          {plan?.name ??
-                            (rerunPlanNames.length === 1
-                              ? rerunPlanNames[0]
-                              : t("agentic.runWizard.planCount", {
-                                  count: rerunPlanNames.length,
-                                }))}
-                        </Content>
-                        {blockerText != null && (
-                          <FormHelperText id={PLAN_HELPER_ID}>
-                            <HelperText>
-                              <HelperTextItem variant="error">
-                                {blockerText}
-                              </HelperTextItem>
-                            </HelperText>
-                          </FormHelperText>
-                        )}
-                      </FormGroup>
-                    </GridItem>
-                  )}
-                  <GridItem lg={hasOwnPlans ? undefined : 6}>
-                    {isLocked ? (
-                      <FormGroup
-                        label={t("agentic.execution.targetBranch")}
-                        role="group"
-                        hasNoPaddingTop
-                      >
-                        <Content component="p">{state.targetBranch}</Content>
-                      </FormGroup>
-                    ) : (
-                      <TargetBranchField
-                        control={form.control}
-                        name="targetBranch"
-                        fieldId={BRANCH_FIELD_ID}
-                        // No helper: its errors say when a branch cannot be used.
-                        description={null}
-                      />
+              {targetProfilesAlert}
+              {!showsPlanStep && (
+                <Form
+                  className={spacing.mbMd}
+                  isHorizontal={hasOwnPlans}
+                  // Only Next and Run move on: Enter in the target branch must not.
+                  onSubmit={(event) => event.preventDefault()}
+                >
+                  <Grid hasGutter>
+                    {!hasOwnPlans && (
+                      <GridItem lg={6}>
+                        <FormGroup
+                          label={t("agentic.entity.migrationPlan")}
+                          role="group"
+                        >
+                          <Content component="p">
+                            {plan?.name ??
+                              (rerunPlanNames.length === 1
+                                ? rerunPlanNames[0]
+                                : t("agentic.runWizard.planCount", {
+                                    count: rerunPlanNames.length,
+                                  }))}
+                          </Content>
+                          {blockerText != null && (
+                            <FormHelperText id={PLAN_HELPER_ID}>
+                              <HelperText>
+                                <HelperTextItem variant="error">
+                                  {blockerText}
+                                </HelperTextItem>
+                              </HelperText>
+                            </FormHelperText>
+                          )}
+                        </FormGroup>
+                      </GridItem>
                     )}
-                  </GridItem>
-                </Grid>
-              </Form>
+                    <GridItem lg={hasOwnPlans ? undefined : 6}>
+                      {isLocked ? (
+                        <FormGroup
+                          label={t("agentic.execution.targetBranch")}
+                          role="group"
+                          hasNoPaddingTop
+                        >
+                          <Content component="p">{state.targetBranch}</Content>
+                        </FormGroup>
+                      ) : (
+                        targetBranchField
+                      )}
+                    </GridItem>
+                  </Grid>
+                </Form>
+              )}
               <RunApplicationsTable state={state} />
             </>
           )}
@@ -266,12 +330,11 @@ export const RunMigrationPlanModal: React.FC<{
         <WizardStep
           id={SKILLS_STEP_ID}
           name={t("agentic.runWizard.stepSkills")}
-          isDisabled={!canContinue || isStarting}
+          isDisabled={!canContinue || isStarting || isTableNext}
           footer={
             <NextStepFooter
               {...footer}
               canContinue={canContinue}
-              describedBy={laterWaitsText != null ? NEXT_WAITS_ID : undefined}
               waitsText={laterWaitsText}
             />
           }
@@ -281,7 +344,13 @@ export const RunMigrationPlanModal: React.FC<{
         <WizardStep
           id={REVIEW_STEP_ID}
           name={t("terms.review")}
-          isDisabled={!canContinue}
+          // When a step leaves the list, Chromium keeps the old numbers (1, 3,
+          // 4) until any CSS counter changes. This one counts nothing.
+          // https://github.com/patternfly/patternfly/issues/7306
+          navItem={{
+            style: { counterReset: `steps-${hasApplicationsStep}-${isLocked}` },
+          }}
+          isDisabled={!canContinue || isTableNext}
           footer={
             <RunStepFooter
               {...footer}

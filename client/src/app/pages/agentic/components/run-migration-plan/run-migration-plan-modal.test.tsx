@@ -44,6 +44,7 @@ import {
   serve,
   statusOf,
   table,
+  toApplications,
   toReview,
   toSkills,
   toggleFilter,
@@ -207,7 +208,7 @@ describe("RunMigrationPlanModal, the applications", () => {
   it("closes only the open menu on Escape, then the dialog", async () => {
     serve({ migrations: ownViews });
     renderDialog(inventory);
-    await waitForRows();
+    await toApplications();
     await openBulkMenu();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
