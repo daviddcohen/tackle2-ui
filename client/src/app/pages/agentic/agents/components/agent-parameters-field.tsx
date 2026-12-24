@@ -190,6 +190,7 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
     name: "parameters",
   });
   const rows = useWatch({ control, name: "parameters" });
+  const addButtonRef = React.useRef<HTMLButtonElement>(null);
   const [isExpanded, setIsExpanded] = React.useState(isInitiallyExpanded);
   const { errors } = useFormState({ control, name: "parameters" });
   const saveError =
@@ -213,6 +214,7 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
           }}
           actions={
             <Button
+              ref={addButtonRef}
               type="button"
               variant={ButtonVariant.secondary}
               onClick={() => {
@@ -255,7 +257,12 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
                   aria-label={t("agentic.agent.removeParameter", {
                     n: index + 1,
                   })}
-                  onClick={() => remove(index)}
+                  onClick={() => {
+                    remove(index);
+                    // The pressed button is removed with its row, and the focus
+                    // would be lost.
+                    addButtonRef.current?.focus({ preventScroll: true });
+                  }}
                 />
               }
             />

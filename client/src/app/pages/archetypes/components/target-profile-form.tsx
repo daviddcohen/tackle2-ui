@@ -16,6 +16,7 @@ import { NotificationsContext } from "@app/components/NotificationsContext";
 import { FormModalFooter } from "@app/components/form-modal-footer";
 import { OptionsModalLoading } from "@app/components/options-modal";
 import { useFocusOnMount } from "@app/hooks/useFocusOnMount";
+import { useModalLayerEscape } from "@app/pages/agentic/components/modal-layer-escape";
 import { useFetchGenerators } from "@app/queries/generators";
 import { toRef, toRefs } from "@app/utils/model-utils";
 
@@ -59,10 +60,12 @@ export const CreateTargetProfileModal: React.FC<TargetProfileModalProps> = ({
   } = useAnalysisProfileOptions();
   const { createTargetProfile, isPending } = useTargetProfileMutation();
   const submitLabel = t("actions.create");
+  const layerEscape = useModalLayerEscape({ onClose, isBusy: isPending });
 
   const isLoading = isGeneratorsLoading || isAnalysisProfilesLoading;
   return (
     <Modal
+      {...layerEscape}
       variant="medium"
       isOpen
       onClose={() => {

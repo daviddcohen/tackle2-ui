@@ -18,6 +18,7 @@ import {
   defaultReply,
   recordAgenticWrites,
   stubAgentic,
+  stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
 import {
@@ -375,7 +376,11 @@ describe("TargetProfilesPage", () => {
         generators: [],
       })),
     };
+    const answerSkills = stubAgenticPending(server, "skills");
     renderPage("#target-profile-111");
+    // The archetype is there before the skills, and the rows wait for both.
+    await screen.findByRole("heading", { name: /Java EE Application/ });
+    answerSkills();
     const named = await row("Profile 12");
     expect(named).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(named).toHaveFocus());
