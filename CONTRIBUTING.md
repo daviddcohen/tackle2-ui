@@ -9,7 +9,7 @@ Development setup, coding standards, and conventions are covered in [docs/develo
 ## Testing
 
 - **Unit tests** — see [docs/tests.md](docs/tests.md) for conventions, test environment, and commands.
-- **End-to-end tests** — see [cypress/README.md](cypress/README.md) for Cypress setup, page object models, and CI integration.
+- **End-to-end tests** — see [cypress/README.md](cypress/README.md) for Cypress setup, page object models, and CI integration. The agentic migration UI has a Playwright suite, see [e2e/README.md](e2e/README.md).
 
 ## Pull Requests and Versioning
 

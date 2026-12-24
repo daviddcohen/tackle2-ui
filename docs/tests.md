@@ -27,10 +27,11 @@ Unit tests cover two areas with different priority levels:
 
 ## Running tests
 
-- To run a single test, run:
+- To run one test file, or one test in it by name, run:
 
 ```bash
-npm run test -w client -t 'test name here'
+npm run test -w client -- src/app/agentic/capabilities.test.ts
+npm run test -w client -- src/app/agentic/capabilities.test.ts -t 'are all on where the mock serves the proposed routes'
 ```
 
 - To run entire test suite, run:
@@ -56,9 +57,23 @@ assertions to work around a format migration.
 npm run test -w client -- --watch
 ```
 
+## Testing the agentic migration UI
+
+Helpers in `client/src/app/test-config/`; the header of each says more:
+
+- `test-utils`: `render` and `renderHook` with a session, a query client and notifications, and everything `@testing-library/react` exports. A page that reads the URL also needs a router around it.
+- `agentic-stubs`: `stubAgentic(server, { agents, plans })` serves typed fixtures at the Hub's routes, and `recordAgenticWrites` returns what the page saved. `server` is from `@mocks/server`.
+- `capabilities`: every test starts with every capability on. `withCapabilities({ providers: false })` turns one off for the current test, `withoutCapabilities()` all of them, as against a real Hub.
+- `english-i18n`: `t()` returns the key by default. Mock `react-i18next` with this file when the test checks what a user reads: a name, a count or a sentence with values in it. Assert the key when only which message shows matters.
+
 ## E2E Testing
 
 For end-to-end testing with Cypress, see [cypress/README.md](/cypress/README.md).
+
+The agentic migration UI has its own Playwright suite against the
+MSW-mocked backend: `npm run test:e2e:mock` (starts the dev server with
+`MOCK=stub`). See [e2e/README.md](/e2e/README.md) for what each folder covers,
+how to run a subset or point it at your own server, and its conventions.
 
 E2E tests use page object models: `cypress/e2e/models/{domain}/{feature}.ts` encapsulates interactions. Shared selectors live in `cypress/e2e/views/`. Test specs are in `cypress/e2e/tests/`. Cypress test patterns rely on `data-ouia-component-id` (PatternFly OUIA) for stable selectors.
 

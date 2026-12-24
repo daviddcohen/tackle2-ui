@@ -21,7 +21,7 @@
  * PLAYWRIGHT_HUB_ROUTES_ONLY=true starts the server with the Hub's own routes
  * and no proposed one, so every proposed capability is off, on port 9021. It
  * never reuses a server, which could be one that serves them all.
- * Some specs are written for it:
+ * e2e/README.md names the specs written for it:
  *
  *   PLAYWRIGHT_HUB_ROUTES_ONLY=true npm run test:e2e:mock -- <specs>
  *
