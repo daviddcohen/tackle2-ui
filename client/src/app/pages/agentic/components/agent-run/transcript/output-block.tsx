@@ -51,6 +51,8 @@ export interface OutputBlockProps {
   copyLabel: string;
   /** Wraps long lines, which scroll otherwise. */
   isWrapped?: boolean;
+  /** Long text shows in full from the start. */
+  startsExpanded?: boolean;
 }
 
 /**
@@ -64,11 +66,12 @@ export const OutputBlock: React.FC<OutputBlockProps> = ({
   label,
   copyLabel,
   isWrapped = false,
+  startsExpanded = false,
 }) => {
   const { t } = useTranslation();
   const [isCopied, setIsCopied] = React.useState(false);
   const [copyFailed, setCopyFailed] = React.useState(false);
-  const [isShowingAll, setIsShowingAll] = React.useState(false);
+  const [isShowingAll, setIsShowingAll] = React.useState(startsExpanded);
   const lines = React.useMemo(() => splitLines(text), [text]);
   const isLong = lines.length > OUTPUT_PREVIEW_LINES + OUTPUT_SLACK_LINES;
   const restId = `${id}-rest`;
@@ -156,7 +159,7 @@ export const OutputBlock: React.FC<OutputBlockProps> = ({
 
 /** A file change. Shows nothing when no line differs. */
 export const DiffBlock: React.FC<
-  TranscriptDiff & Pick<OutputBlockProps, "id" | "isWrapped">
+  TranscriptDiff & Pick<OutputBlockProps, "id" | "isWrapped" | "startsExpanded">
 > = ({ path, oldText, newText, ...blockProps }) => {
   const { t } = useTranslation();
   const lines = React.useMemo(
