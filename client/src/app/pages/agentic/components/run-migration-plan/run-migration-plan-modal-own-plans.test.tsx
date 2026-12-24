@@ -143,7 +143,7 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
 
     await userEvent.click(nextButton());
     expect(planQuestion()).toHaveAccessibleName(
-      "3 applications have no migration plan"
+      "3 applications have no plan assigned"
     );
     await userEvent.click(screen.getByRole("button", { name: "Go back" }));
     expect(planQuestion()).toBeNull();

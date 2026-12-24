@@ -173,7 +173,7 @@ test.describe("Start migration at scale", () => {
     // Others are left without a plan: Next asks first.
     await chooseTickedPlan(runDialog, LIFT_AND_SHIFT);
     await runDialogNext(runDialog).click();
-    await dialog(page, /have no migration plan$/)
+    await dialog(page, /have no plan assigned$/)
       .getByRole("button", { name: /^Continue with/ })
       .click();
     await targetProfileMenu(runDialog, LIFT_AND_SHIFT).click();

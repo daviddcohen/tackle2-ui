@@ -400,7 +400,7 @@ export const selectAll = async (item: string) => {
 
 /** What Next asks while applications have no plan. */
 export const planQuestion = () =>
-  screen.queryByRole("dialog", { name: /no migration plan$/ });
+  screen.queryByRole("dialog", { name: /no plan assigned$/ });
 
 /** Next, once it is available, and past its question: the Skills step. */
 export const toSkills = async () => {

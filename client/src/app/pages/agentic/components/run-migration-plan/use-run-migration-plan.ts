@@ -1,6 +1,6 @@
 import * as React from "react";
 import { yupResolver } from "@hookform/resolvers/yup";
-import { uniqBy } from "lodash-es";
+import { sortBy, uniqBy } from "lodash-es";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { object, string } from "yup";
@@ -32,14 +32,13 @@ import {
   withPlan,
   withoutItsPlan,
 } from "./run-row-plans";
-import { runRowPresentation, runRowReason } from "./run-row-status";
+import { cannotRunReason } from "./run-row-status";
 import {
   RunPreselect,
   RunRow,
   isHeldBack,
   isPreselected,
   lacksPlan,
-  runRowDisplay,
   toRunRows,
 } from "./run-rows";
 import { runTargetProfileFields } from "./run-target-profile";
@@ -317,6 +316,8 @@ export const useRunMigrationPlan = ({
   const runningRows = hasOwnPlans
     ? rows.filter((row) => row.status !== "blocked" && row.plan != null)
     : tickedRows.filter((row) => row.plan != null);
+  /** Those that only need a plan to run, and can be given one. */
+  const withoutPlanRows = isOnePlan ? [] : rows.filter(lacksPlan);
   const skills = useRunSkills({
     runningRows,
     plans,
@@ -409,27 +410,22 @@ export const useRunMigrationPlan = ({
     startId,
     rows,
     runningRows,
-    /** How many applications only need a plan to run, and can be given one. */
-    withoutPlanCount: isOnePlan ? 0 : rows.filter(lacksPlan).length,
-    /** Where each has its own plan: the applications that do not run, and why. */
-    notRunningRows: hasOwnPlans
-      ? rows
-          .filter((row) => !runningRows.includes(row))
-          .map((row) => {
-            const status = runRowDisplay(row);
-            return {
+    withoutPlanRows,
+    /** Where each has its own plan: the applications that cannot run, and why. */
+    cannotRunRows: hasOwnPlans
+      ? sortBy(
+          rows
+            .filter(
+              (row) =>
+                !runningRows.includes(row) && !withoutPlanRows.includes(row)
+            )
+            .map((row) => ({
               id: row.id,
               name: row.name,
-              reason:
-                status == null
-                  ? t("agentic.runWizard.noPlanChosen")
-                  : // Its own reason names the run and what a new one does.
-                    ((status !== "inProgress"
-                      ? runRowReason(row, t)
-                      : undefined) ??
-                    t(runRowPresentation(status, pagePlan == null).labelKey)),
-            };
-          })
+              reason: cannotRunReason(row, t),
+            })),
+          "reason"
+        )
       : [],
     tableControls,
     filterCategories,

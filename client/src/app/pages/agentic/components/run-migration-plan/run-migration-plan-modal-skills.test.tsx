@@ -125,23 +125,25 @@ describe("RunMigrationPlanModal, skills and review", () => {
       within(dialog()).getByRole("list", { name: "Applications" })
     ).toHaveTextContent("Billing");
 
-    const title = "4 applications will not run";
+    const withoutPlan = "3 applications have no plan assigned";
     await userEvent.click(
-      within(dialog()).getByRole("button", { name: title })
+      within(dialog()).getByRole("button", { name: withoutPlan })
     );
-    const reasons = within(screen.getByRole("grid", { name: title }))
-      .getAllByRole("row")
-      .slice(1)
-      .map((row) =>
-        within(row)
-          .getAllByRole("cell")
-          .map((cell) => cell.textContent)
-      );
-    expect(Object.fromEntries(reasons)).toEqual({
-      Archive: "No source repository",
-      "Claims Intake": "No migration plan",
-      Ledger: "None of its target profiles uses a migration plan.",
-      Orders: "Run in progress",
-    });
+    expect(
+      within(within(dialog()).getByRole("list", { name: withoutPlan }))
+        .getAllByRole("listitem")
+        .map(({ textContent }) => textContent)
+    ).toEqual(["Claims Intake", "Ledger", "Orders"]);
+
+    const cannotRun = "1 application cannot run";
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: cannotRun })
+    );
+    expect(
+      within(screen.getByRole("grid", { name: cannotRun }))
+        .getAllByRole("row")
+        .slice(1)
+        .map(({ textContent }) => textContent)
+    ).toEqual(["ArchiveNo source repository"]);
   });
 });

@@ -115,7 +115,7 @@ export const RunMigrationPlanModal: React.FC<{
     isShown,
     isLocked,
     runningRows,
-    withoutPlanCount,
+    withoutPlanRows,
     rerunPlanNames,
     blockerText,
     branchError,
@@ -199,7 +199,7 @@ export const RunMigrationPlanModal: React.FC<{
         // The step list opens only what Next has reached: the first step's
         // choice comes before it, and Next asks about applications without a
         // plan.
-        isVisitRequired={hasPlanStep || withoutPlanCount > 0}
+        isVisitRequired={hasPlanStep || withoutPlanRows.length > 0}
         header={
           <WizardHeader
             titleId={TITLE_ID}
@@ -260,7 +260,7 @@ export const RunMigrationPlanModal: React.FC<{
               canContinue={canContinue}
               errorIds={errorIds}
               waitsText={waitsText}
-              withoutPlanCount={withoutPlanCount}
+              withoutPlanCount={withoutPlanRows.length}
               runCount={runningRows.length}
               onGoBack={state.showFromTop}
             />
