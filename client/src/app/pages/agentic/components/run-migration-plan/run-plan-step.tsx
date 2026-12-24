@@ -14,7 +14,7 @@ import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 import SimpleSelect from "@app/components/FilterToolbar/components/SimpleSelect";
 
 import { MENU_HEIGHT, inRunDialog } from "./run-dialog-elements";
-import { NotRunningSection } from "./run-review-step";
+import { CannotRunSection } from "./run-review-step";
 import { planBlockerText } from "./run-row-plans";
 import { RunMigrationPlanState } from "./use-run-migration-plan";
 
@@ -107,7 +107,7 @@ export const RunPlanStep: React.FC<{
       </GridItem>
       {planChoice?.isOnePlan && state.isNoneRunning && (
         <GridItem>
-          <NotRunningSection rows={state.notRunningRows} />
+          <CannotRunSection rows={state.cannotRunRows} />
         </GridItem>
       )}
     </Grid>

@@ -77,6 +77,14 @@ export const runRowReason = (row: RunRow, t: TFunction): string | undefined => {
   }
 };
 
+/** Why the application of a row cannot run. */
+export const cannotRunReason = (row: RunRow, t: TFunction) =>
+  // The row's reason names the run in progress and says what a new one does.
+  runRowDisplay(row) === "inProgress"
+    ? t("agentic.execution.startDialog.statusInProgress")
+    : (runRowReason(row, t) ??
+      t(statusPresentation.migration.preflightBlocked.labelKey));
+
 /**
  * What there is to know about a row, as a label beside its name. Where there is
  * a reason, the label opens it.

@@ -165,23 +165,30 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
   });
 
   it("says when none of the applications will run on the plan, and why", async () => {
-    serve();
+    const preflightReason = "The server blocks it.";
+    serve({ migrations: { 1: { preflight: "blocked", preflightReason } } });
     renderDialog(
-      inventory.filter(({ name }) => ["Archive", "Orders"].includes(name))
+      inventory.filter(({ name }) =>
+        ["Archive", "Billing", "Orders"].includes(name)
+      )
     );
     await planRadio("Assign one plan");
-    const notRunning = { name: "2 applications will not run" };
-    expect(within(dialog()).queryByRole("button", notRunning)).toBeNull();
+    const cannotRun = { name: "3 applications cannot run" };
+    expect(within(dialog()).queryByRole("button", cannotRun)).toBeNull();
     await choosePlanForAll(plan.name);
     expectNextDisabled();
     expect(footerLines()).toEqual(["None of the applications will run."]);
-    await userEvent.click(within(dialog()).getByRole("button", notRunning));
+    await userEvent.click(within(dialog()).getByRole("button", cannotRun));
     expect(
       within(dialog())
         .getAllByRole("row")
         .slice(1)
         .map(({ textContent }) => textContent)
-    ).toEqual(["ArchiveNo source repository", "OrdersRun in progress"]);
+    ).toEqual([
+      "ArchiveNo source repository",
+      "OrdersRun in progress",
+      `Billing${preflightReason}`,
+    ]);
   });
 
   it("lists the applications that did not start on the one plan, and retries them", async () => {
