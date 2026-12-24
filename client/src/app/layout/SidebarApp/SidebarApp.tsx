@@ -271,17 +271,8 @@ export const MigrationSidebar = ({
                 {t("sidebar.plans")}
               </NavLink>
             </NavItem>
-            <NavItem
-              isActive={isNavItemActive(pathname, DevPaths.workflowRuns)}
-            >
-              <NavLink to={DevPaths.workflowRuns}>
-                {t("sidebar.workflowRuns")}
-              </NavLink>
-            </NavItem>
-            <NavItem isActive={isNavItemActive(pathname, DevPaths.agentRuns)}>
-              <NavLink to={DevPaths.agentRuns}>
-                {t("sidebar.agentRuns")}
-              </NavLink>
+            <NavItem isActive={isNavItemActive(pathname, DevPaths.planRuns)}>
+              <NavLink to={DevPaths.planRuns}>{t("sidebar.planRuns")}</NavLink>
             </NavItem>
             <NavItem isActive={isNavItemActive(pathname, DevPaths.agents)}>
               <NavLink to={DevPaths.agents}>{t("sidebar.agents")}</NavLink>

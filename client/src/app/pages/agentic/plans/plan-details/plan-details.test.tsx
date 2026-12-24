@@ -356,6 +356,13 @@ describe("PlanDetailsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("does not say that there are no runs when they could not be read", async () => {
+    stubAgentic(server, { planRuns: () => agenticError(403) });
+    await openPage("runs");
+    expect(await screen.findByText("Unable to load data")).toBeInTheDocument();
+    expect(screen.queryByText("No plan runs yet")).toBeNull();
+  });
+
   it.each([
     ["see the plan", [], []],
     [
@@ -472,7 +479,7 @@ describe("PlanDetailsPage", () => {
     });
     const proposed = recordProposedRequests(server);
     const user = await openPage("skills");
-    expect(tabs()).toEqual(["Details", "Skills"]);
+    expect(tabs()).toEqual(["Details", "Skills", "Runs"]);
     expect(
       await screen.findByRole("row", { name: /Quarkus best practices/ })
     ).toHaveTextContent("Agent: Code Migrator");
@@ -484,6 +491,8 @@ describe("PlanDetailsPage", () => {
     await user.click(screen.getByRole("tab", { name: "Details" }));
     expect(screen.queryByText("Moves Java EE applications.")).toBeNull();
     expect(panel().queryByText("Target profiles")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: "Runs" }));
+    expect(await screen.findByText("No plan runs yet")).toBeInTheDocument();
     proposed.stop();
     expect(proposed.sent).toEqual([]);
   });

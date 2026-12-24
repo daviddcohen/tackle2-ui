@@ -95,13 +95,12 @@ const MigrationPlans = lazy(() => import("./pages/agentic/plans/plans"));
 const MigrationPlanDetails = lazy(
   () => import("./pages/agentic/plans/plan-details/plan-details")
 );
-const AgentRuns = lazy(() => import("./pages/agent-runs"));
-const AgentRunDetails = lazy(
-  () => import("./pages/agent-runs/agent-run-detail-page")
+const PlanRunsPage = lazy(() => import("./pages/agentic/plan-runs/plan-runs"));
+const PlanRunDetail = lazy(
+  () => import("./pages/agentic/plan-runs/plan-run-detail/plan-run-detail")
 );
-const WorkflowRuns = lazy(() => import("./pages/workflow-runs"));
-const WorkflowRunDetails = lazy(
-  () => import("./pages/workflow-runs/workflow-run-detail-page")
+const StageRunDetail = lazy(
+  () => import("./pages/agentic/plan-runs/stage-run-detail/stage-run-detail")
 );
 const AgentsPage = lazy(() => import("./pages/agentic/agents/agents"));
 const AgentDetail = lazy(
@@ -195,10 +194,9 @@ export const migrationRoutes: IRoute<DevPathValues>[] = [
  */
 export const agenticRoutes: IRoute<DevPathValues>[] = isAgenticEnabled
   ? [
-      { path: Paths.agentRunDetails, comp: AgentRunDetails },
-      { path: Paths.agentRuns, comp: AgentRuns },
-      { path: Paths.workflowRunDetails, comp: WorkflowRunDetails },
-      { path: Paths.workflowRuns, comp: WorkflowRuns },
+      { path: Paths.stageRunDetails, comp: StageRunDetail },
+      { path: Paths.planRunDetails, comp: PlanRunDetail },
+      { path: Paths.planRuns, comp: PlanRunsPage },
       { path: Paths.migrationPlanDetails, comp: MigrationPlanDetails },
       { path: Paths.migrationPlans, comp: MigrationPlans },
       { path: Paths.agentTestRunDetails, comp: AgentTestRunDetail },

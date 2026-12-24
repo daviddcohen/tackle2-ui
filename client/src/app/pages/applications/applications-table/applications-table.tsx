@@ -1417,7 +1417,7 @@ export const ApplicationsTable: FC = () => {
             // yet at this point, so a direct detail push can 404 (mirrors the
             // bulk onStarted approach).
             const launchedRunsPath = workflowRunsPath({
-              application: [runForApplication.name],
+              application: [String(runForApplication.id)],
             });
             setRunForApplication(null);
             navigate(launchedRunsPath);
@@ -1434,7 +1434,9 @@ export const ApplicationsTable: FC = () => {
             // to what was just launched. The toast repeats the link so the
             // view stays reachable after navigating away.
             const launchedRunsPath = workflowRunsPath({
-              application: success.map(({ application }) => application.name),
+              application: success.map(({ application }) =>
+                String(application.id)
+              ),
               workflow: [workflowRef],
             });
             if (success.length > 0) navigate(launchedRunsPath);

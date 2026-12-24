@@ -63,7 +63,7 @@ describe("StageCard approval without durable approvals", () => {
     ).toBeChecked();
     expect(
       screen.getByText(
-        "Approve each action on the page of the workflow run while it runs. An action nobody approves is denied."
+        "Approve each action on the stage page while it runs. An action nobody approves is denied."
       )
     ).toBeInTheDocument();
   });
