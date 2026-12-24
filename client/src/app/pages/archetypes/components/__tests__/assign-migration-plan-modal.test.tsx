@@ -115,6 +115,15 @@ describe("AssignMigrationPlanModal", () => {
     });
   });
 
+  it("asks for a plan when the empty field is left", async () => {
+    renderModal();
+    await userEvent.click(screen.getByRole("combobox"));
+    await userEvent.tab();
+    expect(
+      await screen.findByText("This field is required.")
+    ).toBeInTheDocument();
+  });
+
   it("removes the plan it opened with, not one assigned since", async () => {
     const writes = recordAgenticWrites(server, "plans", {
       unassign: defaultReply,

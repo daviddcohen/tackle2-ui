@@ -12,6 +12,8 @@ import {
   Spinner,
 } from "@patternfly/react-core";
 
+import { useModalLayerEscape } from "@app/pages/agentic/components/modal-layer-escape";
+
 export const OptionsModalLoading: React.FC<{
   submitLabel?: string;
   onCancel: () => void;
@@ -70,6 +72,7 @@ export const OptionsModal: React.FC<{
 }) => {
   const { t } = useTranslation();
   const titleId = `${id}-title`;
+  const layerEscape = useModalLayerEscape({ onClose, isBusy: isSaving });
   const notice = (
     <>
       <ModalBody>
@@ -93,6 +96,7 @@ export const OptionsModal: React.FC<{
   );
   return (
     <Modal
+      {...layerEscape}
       variant={variant}
       isOpen
       onClose={() => {

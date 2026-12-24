@@ -350,6 +350,15 @@ describe("SkillForm", () => {
       expect(description()).toHaveValue("Replace EJBs with CDI.");
     });
 
+    it("moves the focus to the empty content after Clear", async () => {
+      const { user } = renderForm(null);
+      await upload(text, "SKILL.md");
+      await waitFor(() => expect(content()).toHaveValue(text));
+      await user.click(screen.getByRole("button", { name: "Clear" }));
+      expect(content()).toHaveValue("");
+      expect(content()).toHaveFocus();
+    });
+
     it("keeps a typed Name and Description", async () => {
       const { user } = renderForm(null);
       await user.type(nameField(), "Mine");

@@ -136,6 +136,8 @@ const TargetProfilesPage: React.FC = () => {
   // A failed refetch keeps the skills already read.
   const isSkillsError = hasSkills && skillsError != null && skills.length === 0;
   const canManageSkills = useCanManageSkills();
+  const isTableLoading =
+    isArchetypeLoading || plans.isLoading || isSkillsLoading;
 
   const isFormOpen =
     isCreateModalOpen || (rowModal != null && rowModal.action !== "delete");
@@ -204,6 +206,8 @@ const TargetProfilesPage: React.FC = () => {
   );
   const followed = React.useRef<number>();
   React.useEffect(() => {
+    // The rows are there only when everything is loaded.
+    if (isTableLoading) return;
     if (selectedId == null || followed.current === selectedId) return;
     if (!isSelectedShown && !isFiltered) {
       const index = profiles.findIndex((profile) => profile.id === selectedId);
@@ -215,6 +219,7 @@ const TargetProfilesPage: React.FC = () => {
     row?.scrollIntoView?.({ block: "center" });
     row?.focus({ preventScroll: true });
   }, [
+    isTableLoading,
     selectedId,
     isSelectedShown,
     isFiltered,
@@ -328,7 +333,7 @@ const TargetProfilesPage: React.FC = () => {
             </Tr>
           </Thead>
           <ConditionalTableBody
-            isLoading={isArchetypeLoading || plans.isLoading || isSkillsLoading}
+            isLoading={isTableLoading}
             isError={!!fetchError && !archetype}
             isNoData={currentPageItems.length === 0}
             noDataEmptyState={

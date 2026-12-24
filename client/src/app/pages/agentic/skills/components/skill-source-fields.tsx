@@ -139,6 +139,8 @@ export const SkillSourceFields: React.FC<{
                   setFilename("");
                   setRefused(undefined);
                   onChange("");
+                  // Clear is now disabled, and the focus would be lost.
+                  document.getElementById("skill-content")?.focus();
                 }}
                 isLoading={isReading}
                 hideDefaultPreview

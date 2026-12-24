@@ -183,6 +183,16 @@ describe("AgentForm", () => {
     await waitFor(() => expect(saveButton()).toBeEnabled());
   });
 
+  it("keeps the focus in the parameters when one is removed", async () => {
+    renderForm(agent);
+    await field("agentic.agent.personaPrompt");
+    await userEvent.click(addParameter());
+    await userEvent.click(
+      screen.getByRole("button", { name: "agentic.agent.removeParameter" })
+    );
+    expect(addParameter()).toHaveFocus();
+  });
+
   it("marks a parameter required, which has no default until unticked", async () => {
     const java = { name: "java", type: "string" as const, description: "" };
     const stored = { ...agent, parameters: [{ ...java, defaultValue: "17" }] };
