@@ -13,6 +13,7 @@ import {
   HookFormPFTextInput,
 } from "@app/components/HookFormPFFields";
 import { statusPresentation } from "@app/pages/agentic/components/agentic-status";
+import { inOpenModal } from "@app/pages/agentic/components/picker-menu";
 import { useFetchAvailableModels } from "@app/queries/agentic";
 import { universalComparator } from "@app/utils/utils";
 
@@ -128,6 +129,7 @@ export const ModelProviderFields: React.FC<ModelProviderFieldsProps> = ({
           ) : (
             <TypeaheadSelect
               toggleId="model-provider-select"
+              popperProps={{ appendTo: inOpenModal }}
               toggleAriaLabel={t("agentic.model.providerSelect")}
               ariaLabel={t("terms.provider")}
               inputAriaLabel={t("terms.provider")}
@@ -163,6 +165,7 @@ export const ModelProviderFields: React.FC<ModelProviderFieldsProps> = ({
           renderInput={({ field: { value, onChange } }) => (
             <TypeaheadSelect
               toggleId="model-id-select"
+              popperProps={{ appendTo: inOpenModal }}
               toggleAriaLabel={t("agentic.model.modelSelect")}
               ariaLabel={t("agentic.model.modelId")}
               inputAriaLabel={t("agentic.model.modelId")}

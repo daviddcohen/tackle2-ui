@@ -40,6 +40,7 @@ import { NotificationsContext } from "@app/components/NotificationsContext";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
 import {
   changesOf,
+  inOpenModal,
   withSavedOptions,
 } from "@app/pages/agentic/components/picker-menu";
 import { PickerMultiSelect } from "@app/pages/agentic/components/picker-multi-select";
@@ -439,6 +440,7 @@ export const AgentForm: React.FC<AgentFormProps> = ({ agent, onClose }) => {
                   <TypeaheadSelect
                     isDisabled={hasNoUsableModel || isGatewayUnavailable}
                     toggleId="gateway-select-toggle"
+                    popperProps={{ appendTo: inOpenModal }}
                     toggleAriaLabel={t("agentic.agent.modelSelect")}
                     ariaLabel={t("terms.model")}
                     inputAriaLabel={t("terms.model")}
