@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -110,7 +111,14 @@ describe("PlanWizard Skills step", () => {
     });
     const user = userEvent.setup();
     const onClose = jest.fn();
-    render(<PlanWizard isOpen plan={plan} onClose={onClose} />);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PlanWizard isOpen plan={plan} onClose={onClose} />
+      </QueryClientProvider>
+    );
     await user.click(button("Skills"));
     const save = async () => {
       await waitFor(() => expect(button("Save")).toBeEnabled());
@@ -118,7 +126,7 @@ describe("PlanWizard Skills step", () => {
       await waitFor(() => expect(writes.update).toHaveLength(1));
       return writes.update[0];
     };
-    return { user, onClose, save };
+    return { user, onClose, save, queryClient };
   };
 
   it("leaves a skill out of every stage that gets it, says so, and saves it", async () => {
@@ -156,17 +164,23 @@ describe("PlanWizard Skills step", () => {
       archetype: { id: 1, name: "Java EE" },
     });
     const profiles = [profile(1, "Quarkus"), profile(2, "Spring Boot")];
-    const { user, onClose } = await editSkills(planWith([]), () => ({
-      stages: [
-        {
-          order: 1,
-          name: "Migrate",
-          agent: coder,
-          skills: [{ ...skill(ejb, profiles[0]), from: profiles }],
-        },
-      ],
-      everyStage: [],
-    }));
+    const { user, onClose, queryClient } = await editSkills(
+      planWith([]),
+      () => ({
+        stages: [
+          {
+            order: 1,
+            name: "Migrate",
+            agent: coder,
+            skills: [{ ...skill(ejb, profiles[0]), from: profiles }],
+          },
+        ],
+        everyStage: [],
+      })
+    );
+    // PatternFly's modal hides a popover from the accessibility tree when an
+    // answer renders the modal again while the popover opens.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     await user.click(
       await screen.findByRole("button", { name: "2 target profiles" })
     );
