@@ -91,7 +91,10 @@ const AssetGenerators = lazy(
 );
 
 // Agentic migration pages
-const Workflows = lazy(() => import("./pages/workflows"));
+const MigrationPlans = lazy(() => import("./pages/agentic/plans/plans"));
+const MigrationPlanDetails = lazy(
+  () => import("./pages/agentic/plans/plan-details/plan-details")
+);
 const AgentRuns = lazy(() => import("./pages/agent-runs"));
 const AgentRunDetails = lazy(
   () => import("./pages/agent-runs/agent-run-detail-page")
@@ -193,8 +196,8 @@ export const agenticRoutes: IRoute<DevPathValues>[] = isAgenticEnabled
       { path: Paths.agentRuns, comp: AgentRuns },
       { path: Paths.workflowRunDetails, comp: WorkflowRunDetails },
       { path: Paths.workflowRuns, comp: WorkflowRuns },
-      { path: Paths.migrationPlanDetails, comp: Workflows }, // no details page yet
-      { path: Paths.workflows, comp: Workflows },
+      { path: Paths.migrationPlanDetails, comp: MigrationPlanDetails },
+      { path: Paths.migrationPlans, comp: MigrationPlans },
       { path: Paths.agentDetails, comp: AgentDetail },
       { path: Paths.agents, comp: AgentsPage },
       { path: Paths.skillCollectionDetails, comp: SkillCollectionDetail },

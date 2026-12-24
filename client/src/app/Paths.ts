@@ -56,7 +56,7 @@ export const DevPaths = {
   migrationTargets: "/migration-targets",
 
   // Agentic migration
-  workflows: "/workflows",
+  migrationPlans: "/migration-plans",
   migrationPlanDetails: "/migration-plans/:planId",
   agentRuns: "/agent-runs",
   agentRunDetails: "/agent-runs/:runName",
