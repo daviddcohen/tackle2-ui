@@ -242,12 +242,12 @@ describe("AgentsPage", () => {
       screen.getAllByRole("menuitem").map((item) => item.textContent);
     const deleteItem = () => screen.getByRole("menuitem", { name: "Delete" });
 
-    it("lists Edit and Delete, blocked while a plan uses the agent", async () => {
+    it("lists Edit, Test agent and Delete, blocked while a plan uses the agent", async () => {
       useEndpoints({ plans: [plan("1", "Plan A", "1")] });
       renderPage();
       await screen.findByRole("link", { name: "Plan A" });
       await openMenu("Code Migrator");
-      expect(menuItems()).toEqual(["Edit", "Delete"]);
+      expect(menuItems()).toEqual(["Edit", "Test agent", "Delete"]);
       expect(deleteItem()).toHaveAttribute("aria-disabled", "true");
       expect(deleteItem()).toHaveAccessibleDescription(
         "Used by migration plans."
@@ -308,7 +308,18 @@ describe("AgentsPage", () => {
       const isDisabled = screen
         .getAllByRole("menuitem")
         .map((item) => item.getAttribute("aria-disabled") === "true");
-      expect(isDisabled).toEqual([true, true]);
+      // Test agent, between them, stays.
+      expect(isDisabled).toEqual([true, false, true]);
+    });
+
+    it("offers only Test agent to a user who may only start runs", async () => {
+      mockGrantedScopes.all = false;
+      mockGrantedScopes.scopes = ["agentic.agentruns:post"];
+      useEndpoints({ plans: [] });
+      renderPage();
+      await openMenu("Code Migrator");
+      expect(menuItems()).toEqual(["Test agent"]);
+      expect(screen.queryByRole("button", { name: "Create agent" })).toBeNull();
     });
 
     it("is not there for a user who may only read", async () => {

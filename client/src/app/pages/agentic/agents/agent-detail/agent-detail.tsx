@@ -25,13 +25,17 @@ import {
   useFetchModels,
   useFetchPlanAgentUses,
 } from "@app/queries/agentic";
-import { agenticAgentsWriteScopes } from "@app/scopes";
+import {
+  agenticAgentRunsCreateScopes,
+  agenticAgentsWriteScopes,
+} from "@app/scopes";
 
 import {
   getPlansUsingAgent,
   useAgentDeleteBlockedReason,
 } from "../agent-usage";
 import { AgentFormModal } from "../components/agent-form-modal";
+import { AgentTestModal } from "../components/agent-test-modal";
 
 import { AgentDetailsTab } from "./agent-details-tab";
 
@@ -44,7 +48,9 @@ const AgentDetail: React.FC = () => {
   const { agentId = "" } = useParams<"agentId">();
   const navigate = useNavigate();
   const canManageAgents = useHasSomeScopes(agenticAgentsWriteScopes);
+  const canTestAgents = useHasSomeScopes(agenticAgentRunsCreateScopes);
   const deleteBlockedReason = useAgentDeleteBlockedReason();
+  const [isTestOpen, setIsTestOpen] = React.useState(false);
 
   const {
     agent: lastAgent,
@@ -88,7 +94,9 @@ const AgentDetail: React.FC = () => {
   // Somebody else deleted the agent. An open form keeps what was typed, and
   // this page's own delete goes to the list.
   const agent =
-    isNotFound && !isEditOpen && !isDeleting ? undefined : lastAgent;
+    isNotFound && !isEditOpen && !isTestOpen && !isDeleting
+      ? undefined
+      : lastAgent;
 
   const plansUsingAgent = agent
     ? getPlansUsingAgent(agent.id, migrationPlans)
@@ -131,6 +139,17 @@ const AgentDetail: React.FC = () => {
           btnActions={
             <EntityDetailActions
               onEdit={canManageAgents ? () => setEditModal(true) : undefined}
+              items={
+                canTestAgents
+                  ? [
+                      {
+                        key: "test",
+                        label: t("agentic.agent.test"),
+                        onClick: () => setIsTestOpen(true),
+                      },
+                    ]
+                  : []
+              }
               onDelete={
                 canManageAgents ? () => requestDelete(agent) : undefined
               }
@@ -179,6 +198,11 @@ const AgentDetail: React.FC = () => {
         isOpen={isEditOpen}
         formKey={editFormKey}
         onClose={() => setEditModal(null)}
+      />
+
+      <AgentTestModal
+        target={isTestOpen ? { agent } : null}
+        onClose={() => setIsTestOpen(false)}
       />
 
       {deleteDialog}

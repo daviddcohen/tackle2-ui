@@ -64,6 +64,7 @@ export const DevPaths = {
   workflowRunDetails: "/workflow-runs/:runName",
   agents: "/agents",
   agentDetails: "/agents/:agentId",
+  agentTestRunDetails: "/agents/:agentId/test-runs/:runId",
   applicationDetails: "/applications/:applicationId",
   skills: "/skills",
   skillDetails: "/skills/:skillId",

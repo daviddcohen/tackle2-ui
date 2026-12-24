@@ -41,10 +41,14 @@ import {
   useFetchSkillPlans,
 } from "@app/queries/agentic";
 import { useFetchArchetypes } from "@app/queries/archetypes";
-import { agenticSkillsWriteScopes } from "@app/scopes";
+import {
+  agenticAgentRunsCreateScopes,
+  agenticSkillsWriteScopes,
+} from "@app/scopes";
 import { skillBody } from "@app/utils/skills";
 import { formatDate, isWebUrl } from "@app/utils/utils";
 
+import { AgentTestModal } from "../../agents/components/agent-test-modal";
 import {
   DetailFacts,
   DetailFactsProps,
@@ -95,6 +99,9 @@ const SkillDetail: React.FC = () => {
   const { skillId = "" } = useParams<"skillId">();
   const navigate = useNavigate();
   const canManageSkills = useHasSomeScopes(agenticSkillsWriteScopes);
+  const canTestWithSkill =
+    useHasSomeScopes(agenticAgentRunsCreateScopes) &&
+    capabilities.agentTestRunAddedSkills;
 
   const {
     skill: lastSkill,
@@ -117,6 +124,7 @@ const SkillDetail: React.FC = () => {
     "details"
   );
   const [editModal, setEditModal, editFormKey] = useFormModalState<"edit">();
+  const [isTestOpen, setIsTestOpen] = React.useState(false);
 
   const { requestDelete, deleteDialog, isDeleting } =
     useDeleteWithConfirm<Skill>({
@@ -135,7 +143,9 @@ const SkillDetail: React.FC = () => {
 
   // The skill was deleted since. An open form stays, with what was typed.
   const skill =
-    isNotFound && editModal == null && !isDeleting ? undefined : lastSkill;
+    isNotFound && editModal == null && !isTestOpen && !isDeleting
+      ? undefined
+      : lastSkill;
   const breadcrumbs = [
     { title: t("sidebar.skills"), path: DevPaths.skills },
     { title: skill?.name ?? t("agentic.entity.skill") },
@@ -181,6 +191,17 @@ const SkillDetail: React.FC = () => {
           btnActions={
             <EntityDetailActions
               onEdit={canManageSkills ? () => setEditModal("edit") : undefined}
+              items={[
+                ...(canTestWithSkill
+                  ? [
+                      {
+                        key: "test",
+                        label: t("agentic.skillDetail.testWithAgent"),
+                        onClick: () => setIsTestOpen(true),
+                      },
+                    ]
+                  : []),
+              ]}
               onDelete={
                 canManageSkills ? () => requestDelete(skill) : undefined
               }
@@ -271,6 +292,11 @@ const SkillDetail: React.FC = () => {
         formKey={editFormKey}
         skill={skill}
         onClose={() => setEditModal(null)}
+      />
+
+      <AgentTestModal
+        target={isTestOpen ? { skill } : null}
+        onClose={() => setIsTestOpen(false)}
       />
 
       {deleteDialog}
