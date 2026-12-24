@@ -200,8 +200,8 @@ export const RunMigrationPlanModal: React.FC<{
       name="targetBranch"
       fieldId={BRANCH_FIELD_ID}
       check={{ error: branchError }}
-      // Its errors say when a branch cannot be used. Of several applications
-      // the table says which share a repository.
+      // Its errors say when a branch cannot be used. Of several applications,
+      // only the table marks those in a shared repository.
       description={
         onlyApplication != null && state.rows[0]?.sharesRepository
           ? t("agentic.runWizard.sharedRepositoryTooltip")
