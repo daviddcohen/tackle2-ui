@@ -115,7 +115,13 @@ export type PermissionRequest = {
   /** ACP request id (kperm-<n>) this ask arrived under. */
   id: string;
   sessionId: string;
-  toolCall?: { toolCallId?: string; title?: string; diffs?: ToolCallDiff[] };
+  toolCall?: {
+    toolCallId?: string;
+    title?: string;
+    diffs?: ToolCallDiff[];
+    /** The arguments of the tool. */
+    rawInput?: Record<string, unknown>;
+  };
   options: { optionId: string; name: string; kind: string }[];
 };
 
@@ -208,6 +214,8 @@ export interface AcpConnectOptions {
   url: string;
   callbacks?: AcpSessionCallbacks;
   logger?: AcpLogger;
+  /** Closes the session when it aborts, also one that is still connecting. */
+  signal?: AbortSignal;
 }
 
 // ---------------------------------------------------------------- JSON-RPC
@@ -329,9 +337,11 @@ export class AcpSession {
    * read from the agent's advertised capabilities.
    */
   static async connect(opts: AcpConnectOptions): Promise<AcpSession> {
+    opts.signal?.throwIfAborted();
     const logger = opts.logger ?? NOOP_LOGGER;
     const socket = new WebSocket(opts.url);
     const session = new AcpSession(socket, opts.callbacks ?? {}, logger);
+    opts.signal?.addEventListener("abort", () => void session.close());
     if (socket.readyState !== WebSocket.OPEN) {
       await session.openPromise;
     }
@@ -592,6 +602,9 @@ export class AcpSession {
           title:
             typeof p.toolCall.title === "string" ? p.toolCall.title : undefined,
           diffs: parseToolCallDiffs(p.toolCall.content),
+          rawInput: isRecord(p.toolCall.rawInput)
+            ? p.toolCall.rawInput
+            : undefined,
         }
       : undefined;
     const options = Array.isArray(p.options)

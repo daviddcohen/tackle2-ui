@@ -1624,6 +1624,38 @@
         "invalidYaml": "The value of {{fields}} contains \": \" or ends with a colon, which YAML reads as a nested mapping. Wrap the value in double quotes."
       }
     },
+    "plan": {
+      "configurationCheck": {
+        "agentModels": {
+          "label": "Stage agents have a model",
+          "noUsable": "The plan cannot run until there is a model that all its agents can use.",
+          "title": "No usable model for the stage agents"
+        },
+        "models": {
+          "available": "Every stage uses a model agents can use.",
+          "label": "Models available",
+          "unavailable_one": "A stage uses a model agents cannot use",
+          "unavailable_other": "{{count}} stages use a model agents cannot use"
+        },
+        "notEvaluated": "The stage agents and models could not be checked.",
+        "ready": {
+          "label": "Ready",
+          "notReady": "This plan is not ready",
+          "passed": "This plan is ready."
+        },
+        "stageAgentRuns": {
+          "label": "Stage agents can run",
+          "missingParameter": "Agent {{agent}} requires the parameter {{parameter}}",
+          "title": "A stage agent cannot run"
+        },
+        "stages": {
+          "assigned_one": "{{count}} stage has an agent.",
+          "assigned_other": "{{count}} stages have an agent.",
+          "empty": "This plan has no stages",
+          "label": "Stages have agents"
+        }
+      }
+    },
     "bulkRun": {
       "title": "Run agent workflow",
       "description": "Start an agent workflow run for each selected application ({{count}} selected).",
@@ -1669,12 +1701,38 @@
       "unverifiableAlertTitle_other": "{{count}} gateways cannot pass the controller's verification: {{names}}",
       "unverifiableAlertBody": "The controller verifies a gateway by probing GET /v1/models on its endpoint, which the native aws-bedrock and gcp-vertex-ai APIs do not serve, so these gateways never become Ready and every Agent that references them stays Not Ready — runs are blocked behind that hold even with valid credentials. Tracked as <issue>agentic-controller#167</issue>."
     },
+    "common": {
+      "unavailable": "Unavailable"
+    },
     "fetchError": {
       "title": "Unable to load agentic resources",
       "rbacTitle": "The Hub cannot read agentic resources",
       "rbacHint": "The Hub's ServiceAccount was denied by Kubernetes RBAC. The Hub reads Agents, Gateways, AgentRuns and their credential Secrets from its own namespace only, so they must be created there, and the tackle-hub ServiceAccount needs a Role granting access to konveyor.io resources in that namespace.",
       "serverSaid": "Server response:",
       "retry": "Retry"
+    },
+    "stageRunsTable": {
+      "notFinished": "Not finished"
+    },
+    "stageAttention": {
+      "startsWithRun": "Starts with the run",
+      "startsAfterApproval": "Starts after {{stage}} is approved",
+      "startsAfterStage": "Starts after {{stage}}",
+      "didNotRunStageFailed": "{{stage}} failed",
+      "didNotRunRunFailed": "The run failed",
+      "starting": "Starting"
+    },
+    "provider": {
+      "types": {
+        "anthropic": "Anthropic",
+        "openai": "OpenAI",
+        "xai": "xAI",
+        "gcp_vertex_ai": "Google Vertex AI",
+        "aws_bedrock": "Amazon Bedrock",
+        "azure_openai": "Azure OpenAI",
+        "ollama": "Ollama",
+        "other": "Other"
+      }
     }
   }
 }

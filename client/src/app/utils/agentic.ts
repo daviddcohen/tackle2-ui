@@ -54,12 +54,22 @@ export function formatAge(creationTimestamp?: string): string {
   return `${Math.floor(h / 24)}d`;
 }
 
+/** 45s, 9m 5s, 2h 15m, 2d 14h. */
 export function formatDuration(seconds?: number): string {
   if (seconds == null) return "-";
   if (seconds < 60) return `${seconds}s`;
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return s > 0 ? `${m}m ${s}s` : `${m}m`;
+  if (seconds < 3600) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return s > 0 ? `${m}m ${s}s` : `${m}m`;
+  }
+  const h = Math.floor(seconds / 3600);
+  if (h >= 24) {
+    const d = Math.floor(h / 24);
+    return h % 24 > 0 ? `${d}d ${h % 24}h` : `${d}d`;
+  }
+  const m = Math.floor((seconds % 3600) / 60);
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
 /** Workflow-run status has no duration field — derive it from timestamps. */
@@ -255,7 +265,7 @@ export function partitionByRunEligibility<T extends RunnableApplication>(
  * True when a Hub `/hub/agentic/*` request failed because the Hub's own
  * ServiceAccount was denied by Kubernetes RBAC. The Hub reads agentic CRs from
  * its own namespace only, so this fires when the resources (or the Role that
- * grants `konveyor.io` access) were created somewhere else — the message looks
+ * grants `konveyor.io` access) were created somewhere else; the message looks
  * like `agents.konveyor.io is forbidden: User "system:serviceaccount:...:tackle-hub"
  * cannot list resource "agents" in API group "konveyor.io" in the namespace "..."`.
  */
@@ -264,5 +274,9 @@ export function isAgenticRbacError(error: unknown): boolean {
   const status = error.response?.status;
   if (status !== 500 && status !== 403) return false;
   const message = getAxiosErrorMessage(error);
-  return /forbidden/i.test(message) && /konveyor\.io/.test(message);
+  // Matches the RBAC denial of Kubernetes and not a refused field or quota,
+  // which also say "forbidden".
+  return /(?:^|\s)\S+\.konveyor\.io(?: "[^"]*")? is forbidden: User "/.test(
+    message
+  );
 }
