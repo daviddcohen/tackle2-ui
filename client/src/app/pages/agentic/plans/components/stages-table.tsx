@@ -236,7 +236,7 @@ export const StagesTable: React.FC<StagesTableProps> = ({
             <Tr isExpanded={isExpanded}>
               <Td />
               <Td />
-              <Td colSpan={3} dataLabel={t("terms.instructions")}>
+              <Td colSpan={3}>
                 <ExpandableRowContent>
                   <DescriptionList isCompact>
                     <DescriptionListGroup>
