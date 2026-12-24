@@ -34,6 +34,7 @@ import { runRowPresentation, runRowReason } from "./run-row-status";
 import {
   RunPreselect,
   RunRow,
+  isHeldBack,
   isPreselected,
   lacksPlan,
   runRowDisplay,
@@ -55,6 +56,7 @@ const isValidBranchName = (branch: string) =>
  * run per application, all labelled with one start id.
  *
  * Opened with applications, each has its own plan, and those with a plan run.
+ * Several of them (`hasPlanStep`) can also share one plan.
  * From a plan's page and on run again the plans are given, and the ticked rows
  * run.
  */
@@ -62,6 +64,7 @@ export const useRunMigrationPlan = ({
   candidates,
   plan: pagePlan,
   rerun,
+  hasPlanStep,
   preselect,
   isStarting,
   onStart,
@@ -71,6 +74,8 @@ export const useRunMigrationPlan = ({
   plan?: EntityRef;
   /** Run again: what each application's earlier run ran, by application id. */
   rerun?: ReadonlyMap<number, RunAgainRun>;
+  /** The dialog asks first whether one plan is for all applications. */
+  hasPlanStep: boolean;
   preselect: RunPreselect;
   isStarting: boolean;
   onStart: OnStartRuns;
@@ -119,6 +124,13 @@ export const useRunMigrationPlan = ({
   const [isChosen, setChosen] = React.useState(preselect === "none");
   const isShown = isReady && (isChosen || hasOwnPlans);
 
+  // The first step's answer. The plan for all is kept apart from the plans of
+  // each application, so neither choice leaves a trace in the other.
+  const [planChoice, setPlanChoice] = React.useState<{
+    isOnePlan: boolean;
+    plan?: EntityRef;
+  }>();
+  const isOnePlan = planChoice?.isOnePlan === true;
   const [chosenPlans, setChosenPlans] = React.useState<
     ReadonlyMap<number, EntityRef>
   >(new Map());
@@ -200,6 +212,13 @@ export const useRunMigrationPlan = ({
       ? { ...planned, notStartedReason: refusal.reason }
       : planned;
   };
+  // One plan for all leaves out the rows only the user's own decision starts.
+  const ownPlanOf = (row: RunRow) =>
+    !isOnePlan
+      ? chosenPlans.get(row.id)
+      : isHeldBack(row)
+        ? undefined
+        : planChoice?.plan;
   const rows =
     heldRows ??
     toRunRows({
@@ -208,9 +227,10 @@ export const useRunMigrationPlan = ({
       branch: isBranchValid ? branch : "",
       activeRuns,
       t,
-    }).map((row) => toRow(row, chosenPlans.get(row.id)));
+    }).map((row) => toRow(row, ownPlanOf(row)));
 
-  // The default branch names the plan while the start is for one plan.
+  // The default branch names the plan while the start is for one plan. Asked
+  // before each application gets its plan, it does not change with them.
   const planNames = [
     ...new Set(
       rows.flatMap(({ plan, isPlanBlocked }) =>
@@ -218,8 +238,9 @@ export const useRunMigrationPlan = ({
       )
     ),
   ];
-  const branchPlanName =
-    pagePlan?.name ?? (planNames.length === 1 ? planNames[0] : undefined);
+  const branchPlanName = hasPlanStep
+    ? planChoice?.plan?.name
+    : (pagePlan?.name ?? (planNames.length === 1 ? planNames[0] : undefined));
   const isBranchEdited = form.formState.dirtyFields.targetBranch === true;
   const { resetField } = form;
   React.useEffect(() => {
@@ -239,7 +260,7 @@ export const useRunMigrationPlan = ({
   // While plans use target profiles, the archetypes behind them stay a filter.
   const showsArchetypes = !capabilities.targetProfilePlans;
   const hasPlanFilter = pagePlan != null && capabilities.targetProfilePlans;
-  const choosesPlans = hasOwnPlans && !isLocked;
+  const choosesPlans = hasOwnPlans && !isOnePlan && !isLocked;
   // The plan of one application is chosen in its row: no ticks.
   const showsCheckboxes = !hasOwnPlans || (choosesPlans && rows.length > 1);
   const {
@@ -351,6 +372,9 @@ export const useRunMigrationPlan = ({
     plans,
     /** Each application has its own plan; one without a plan does not run. */
     hasOwnPlans,
+    /** What the first step was answered; undefined until it is. */
+    planChoice,
+    setPlanChoice,
     pagePlan,
     /** Why the plan of the page cannot run. */
     blockerText:
@@ -370,8 +394,8 @@ export const useRunMigrationPlan = ({
     startId,
     rows,
     runningRows,
-    /** How many applications only need a plan to run. */
-    withoutPlanCount: rows.filter(lacksPlan).length,
+    /** How many applications only need a plan to run, and can be given one. */
+    withoutPlanCount: isOnePlan ? 0 : rows.filter(lacksPlan).length,
     /** Where each has its own plan: the applications that do not run, and why. */
     notRunningRows: hasOwnPlans
       ? rows
@@ -436,11 +460,12 @@ export const useRunMigrationPlan = ({
         )
       ),
     skills,
-    /** No row runs, and the user can still make one: why Next waits. */
+    /** No row runs, and the user can still change that: why Next waits. */
     isNoneRunning:
       runningRows.length === 0 &&
-      selection.canTick &&
-      (choosesPlans || !hasOwnPlans),
+      (isOnePlan
+        ? planChoice.plan != null && !isLocked
+        : selection.canTick && (choosesPlans || !hasOwnPlans)),
     /** After a partial start, there is something to retry. */
     canStartAny:
       plan?.runBlocker == null &&

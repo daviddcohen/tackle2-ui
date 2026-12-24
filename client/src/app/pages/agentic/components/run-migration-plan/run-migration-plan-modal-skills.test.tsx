@@ -23,6 +23,7 @@ import {
   renderDialog,
   runFromSkills,
   serve,
+  toApplications,
   toReview,
   toSkills,
   waitForRows,
@@ -111,7 +112,7 @@ describe("RunMigrationPlanModal, skills and review", () => {
   it("sums up what runs before Run, and why the rest does not", async () => {
     serve({ migrations: ownViews });
     renderDialog(inventory);
-    await waitForRows();
+    await toApplications();
     await choosePlan("Claims Adjuster", liftPlan.name);
     await toSkills();
     await toReview();

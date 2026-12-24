@@ -7,6 +7,7 @@ import type { Locator, Page } from "@playwright/test";
 import {
   APPLICATION_LABEL,
   type WorkflowRun,
+  choosePlanForAll,
   chooseRowPlan,
   dialog,
   expect,
@@ -115,6 +116,23 @@ test.describe("Start migration journey", () => {
     await expect(planRunRow(page, name)).toBeVisible();
     await page.goBack();
     await waitForInventory(page);
+  });
+
+  test("several applications: one plan for all runs each of them on it", async ({
+    page,
+  }) => {
+    await openInventory(page);
+    const creates = recordWorkflowRunCreates(page);
+    const runDialog = await openBulkRunMigration(page, [
+      "Advisor Workbench API",
+      "Claims Processing",
+    ]);
+    await choosePlanForAll(runDialog, LIFT_AND_SHIFT);
+    await runAndLand(runDialog);
+    expect(Object.values(plansByApplication(creates))).toEqual([
+      "java-lift-and-shift",
+      "java-lift-and-shift",
+    ]);
   });
 
   test("a plan runs once its agent has a model", async ({ page }) => {

@@ -291,7 +291,7 @@ const NotRunningSection: React.FC<{
   );
 };
 
-/** Step 3 of the Run migration plan wizard, "Review": what Run starts. */
+/** The Review step of the Run migration plan wizard: what Run starts. */
 export const RunReviewStep: React.FC<{ state: RunMigrationPlanState }> = ({
   state: { skills, targetBranch, notRunningRows },
 }) => {

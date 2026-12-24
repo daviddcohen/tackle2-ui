@@ -245,13 +245,21 @@ export const chooseRowPlan = async (
   await expect(menu).toHaveText(plan);
 };
 
+/** Picks `plan` for all applications, on the first step. */
+export const choosePlanForAll = async (runDialog: Locator, plan: string) => {
+  await runDialog
+    .getByRole("button", { name: /^Assign one plan to all applications/ })
+    .click();
+  await planOption(runDialog.page(), plan).click();
+};
+
 /** Chooses `plan` for the ticked rows whose target profiles lead to it. */
 export const chooseTickedPlan = async (runDialog: Locator, plan: string) => {
   await tickedPlanMenu(runDialog).click();
   await planOption(runDialog.page(), plan).click();
 };
 
-/** Next, on the wizard's first two steps. */
+/** Next, on every step of the wizard before Review. */
 export const runDialogNext = (runDialog: Locator) =>
   runDialog.getByRole("button", { name: "Next", exact: true });
 
@@ -299,7 +307,16 @@ export const runSkillsTable = (runDialog: Locator, plan?: string) =>
 export const runReviewTable = (runDialog: Locator) =>
   runDialog.getByRole("grid", { name: "Migration plans", exact: true });
 
-/** Presses Next on step 1: the wizard shows step 2, Skills. */
+/** From the first step, which several applications open on, to their table. */
+export const goToRunApplications = async (runDialog: Locator) => {
+  await runDialog
+    .getByRole("radio", { name: "Assign plans by application" })
+    .check();
+  await runDialogNext(runDialog).click();
+  await expect(runDialogTable(runDialog)).toBeVisible();
+};
+
+/** Presses Next on the step before Skills. */
 export const goToRunSkills = async (runDialog: Locator) => {
   await runDialogNext(runDialog).click();
   await expect(runWizardStep(runDialog, "Skills")).toHaveAttribute(
@@ -309,8 +326,8 @@ export const goToRunSkills = async (runDialog: Locator) => {
 };
 
 /**
- * Presses Next until the wizard shows step 3, Review, with Run. From step 1
- * or step 2.
+ * Presses Next until the wizard shows Review, with Run. From Skills or the
+ * step before it.
  */
 export const goToRunReview = async (runDialog: Locator) => {
   await expect(runDialogNext(runDialog)).toBeVisible();

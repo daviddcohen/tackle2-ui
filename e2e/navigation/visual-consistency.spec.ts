@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import {
   dataRows,
   expect,
+  goToRunApplications,
   gotoWorld,
   hubRequest,
   hubRoutesOnly,
@@ -93,6 +94,12 @@ test.describe("at 1440 px", () => {
     await page.getByRole("button", { name: "Application actions" }).click();
     await page.getByRole("menuitem", { name: "Run migration plan" }).click();
     const dialog = page.getByRole("dialog", { name: "Run migration plan" });
+    const overflow = () =>
+      dialog
+        .locator(".pf-v6-c-wizard__main")
+        .evaluate((body) => body.scrollHeight - body.clientHeight);
+    await expect.poll(overflow).toBeLessThanOrEqual(0);
+    await goToRunApplications(dialog);
     await expect(runDialogTable(dialog).locator("tbody tr")).toHaveCount(10);
     await expect(
       runDialogTable(dialog).getByText(longName).first()
@@ -103,10 +110,8 @@ test.describe("at 1440 px", () => {
         'td[data-label="Application"] [tabindex="0"]'
       )
     ).toHaveCount(1);
-    const overflow = () =>
-      dialog
-        .locator(".pf-v6-c-wizard__main")
-        .evaluate((body) => body.scrollHeight - body.clientHeight);
+    await expect.poll(overflow).toBeLessThanOrEqual(0);
+    await page.setViewportSize({ width: 1440, height: 780 });
     await expect.poll(overflow).toBeLessThanOrEqual(0);
     await dialog.getByRole("button", { name: "Archetype" }).click();
     await page

@@ -292,14 +292,14 @@ export const nextButton = () =>
   within(dialog()).getByRole("button", { name: "Next" });
 export const runButton = () =>
   within(dialog()).getByRole("button", { name: "Run" });
-/** Step 1's Next is aria-disabled, never disabled: it keeps focus and its reasons. */
+/** Next is aria-disabled, never disabled: it keeps focus and its reasons. */
 export const expectNextEnabled = () =>
   expect(nextButton()).not.toHaveAttribute("aria-disabled", "true");
 export const expectNextDisabled = () =>
   expect(nextButton()).toHaveAttribute("aria-disabled", "true");
 export const expectRunEnabled = () =>
   expect(runButton()).not.toHaveAttribute("aria-disabled");
-/** What step 1 says beside Next: what it waits on. */
+/** What a step says beside Next: what it waits on. */
 export const footerLines = () =>
   [
     ...dialog().querySelectorAll(
@@ -360,6 +360,34 @@ export const rowNames = () =>
 export const waitForRows = () =>
   screen.findByRole("grid", { name: "Applications" });
 
+/** A choice of the first step, which several applications open on. */
+export const planRadio = (name: "Assign plans" | "Assign one plan") =>
+  within(dialog()).findByRole("radio", { name: new RegExp(`^${name}`) });
+/** The first step's plan for all applications. */
+export const planForAllMenu = () =>
+  within(dialog()).getByRole("button", {
+    name: /^Assign one plan to all applications/,
+  });
+/** Picks the plan for all, which chooses its radio. */
+export const choosePlanForAll = async (planName: string) => {
+  await planRadio("Assign one plan");
+  await userEvent.click(planForAllMenu());
+  await pickOption(planName);
+};
+/** From the first step to the applications, each with its own plan. */
+export const toApplications = async () => {
+  await userEvent.click(await planRadio("Assign plans"));
+  await userEvent.click(nextButton());
+  return waitForRows();
+};
+/** The wizard's steps, in order. */
+export const stepNames = () =>
+  within(within(dialog()).getByRole("navigation", { name: "Wizard steps" }))
+    .getAllByRole("button")
+    .map(({ textContent }) => textContent);
+export const waitForStep = (name: string) =>
+  within(dialog()).findByRole("button", { name, current: "step" });
+
 export const openBulkMenu = () =>
   userEvent.click(
     within(dialog()).getByRole("button", { name: "Selection options" })
@@ -374,7 +402,7 @@ export const selectAll = async (item: string) => {
 export const planQuestion = () =>
   screen.queryByRole("dialog", { name: /no migration plan$/ });
 
-/** Next, once it is available, and past its question: step 2, "Skills". */
+/** Next, once it is available, and past its question: the Skills step. */
 export const toSkills = async () => {
   await waitFor(expectNextEnabled);
   await userEvent.click(nextButton());
@@ -384,23 +412,23 @@ export const toSkills = async () => {
       within(question).getByRole("button", { name: /^Continue with/ })
     );
   }
-  await within(dialog()).findByRole("button", { name: "Back" });
+  await waitForStep("Skills");
 };
 
-/** Next again, from step 2: step 3, "Review". */
+/** Next again, from Skills: Review. */
 export const toReview = async () => {
   await userEvent.click(nextButton());
   await within(dialog()).findByRole("button", { name: "Run" });
 };
 
-/** From step 2: Review, then Run. */
+/** From Skills: Review, then Run. */
 export const runFromSkills = async () => {
   await toReview();
   await waitFor(expectRunEnabled);
   await userEvent.click(runButton());
 };
 
-/** From step 1: every step, then Run. */
+/** From the step before Skills: every step, then Run. */
 export const startRuns = async () => {
   await toSkills();
   await runFromSkills();
@@ -429,6 +457,6 @@ export const includeBox = async (planName?: string) => {
   });
 };
 
-/** Step 2's Target profile field, while one plan shows it. */
+/** The Skills step's Target profile field, while one plan shows it. */
 export const targetProfileField = () =>
   within(dialog()).getByRole("button", { name: /^Target profile/ });

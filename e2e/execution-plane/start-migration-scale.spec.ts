@@ -8,6 +8,7 @@ import {
   chooseTickedPlan,
   dialog,
   expect,
+  goToRunApplications,
   goToRunReview,
   gotoWorld,
   main,
@@ -37,7 +38,7 @@ const openWithEveryApplication = async (page: Page) => {
   await page.getByRole("button", { name: "Application actions" }).click();
   await page.getByRole("menuitem", { name: "Run migration plan" }).click();
   const runDialog = dialog(page, "Run migration plan");
-  await expect(runDialogTable(runDialog)).toBeVisible();
+  await goToRunApplications(runDialog);
   await runDialog.getByRole("button", { name: "Selection options" }).click();
   await selectAll.click();
   return runDialog;
@@ -143,6 +144,17 @@ test.describe("Start migration at scale", () => {
       await expect(options.last()).toBeFocused();
       await expect(options.last()).toBeInViewport({ ratio: 1 });
     };
+
+    // The first step's menu leaves the focus on its toggle.
+    await runDialog.getByRole("button", { name: "Back" }).click();
+    await runDialog
+      .getByRole("button", { name: /^Assign one plan to all applications/ })
+      .click();
+    const lastPlan = page.getByRole("option").last();
+    await lastPlan.scrollIntoViewIfNeeded();
+    await expect(lastPlan).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await runDialogNext(runDialog).click();
 
     await tickedPlanMenu(runDialog).click();
     await expectEndInView();
