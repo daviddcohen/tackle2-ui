@@ -55,3 +55,11 @@ test("an admin finds Model providers and Models under Administration", async ({
   await expectNavCurrent(page, "Models");
   await expect(perspectiveToggle(page)).toHaveText("Administration");
 });
+
+test("a migrator has no Administration perspective", async ({ page }) => {
+  await gotoWorld(page, "/applications", { role: "migrator" });
+  await perspectiveToggle(page).click();
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText([
+    "Migration",
+  ]);
+});
