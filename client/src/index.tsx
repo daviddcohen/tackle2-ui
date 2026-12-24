@@ -30,9 +30,17 @@ const renderApp = () => {
 };
 
 if (process.env.NODE_ENV === "development") {
-  import("./mocks/browser").then((browserMocks) => {
+  import("./mocks/browser").then(async (browserMocks) => {
     if (browserMocks.config.enabled) {
-      browserMocks.worker.start();
+      try {
+        // MSW does not hold requests sent before the worker is ready
+        await browserMocks.worker.start();
+      } catch (error) {
+        console.error(
+          "The mock worker did not start: nothing is mocked",
+          error
+        );
+      }
     }
     renderApp();
   });
