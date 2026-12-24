@@ -36,3 +36,4 @@ export const planRunLink = 'td[data-label="Name"] a[href^="/plan-runs/"]';
  * the run name, the application or the plan satisfy it.
  */
 export const planRunStatus = 'td[data-label="Status"]';
+export const planRunPlan = 'td[data-label="Migration plan"]';

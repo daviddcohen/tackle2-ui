@@ -20,6 +20,7 @@ import {
 } from "../../../../utils/utils";
 import {
   planRunLink,
+  planRunPlan,
   planRunStatus,
   planRunsPath,
   runMigrationPlan,
@@ -56,8 +57,6 @@ export interface PlanRunOptions {
 
 export interface CreatePlanRunOutcome {
   runName: string;
-  /** The plan runs list as the start left it: filtered to its runs. */
-  runsUrl: string;
   targetBranch: string;
 }
 
@@ -238,24 +237,22 @@ export class PlanRun {
           .and("contain.text", targetBranch);
         clickPrimary(/^Run$/);
 
-        // The start lands on the plan runs list, filtered to its runs, which
-        // is where the generated name can be read.
+        // The start lands on the list of every plan run. The generated name is
+        // read from the row of this plan, which only this test runs.
         cy.location("pathname", { timeout: 60_000 }).should(
           "equal",
           planRunsPath
         );
         cy.get(runPlanDialog).should("not.exist");
         return cy
-          .get(planRunLink, { timeout: 60_000 })
-          .should("have.length", 1)
+          .contains(planRunPlan, plan, { timeout: 60_000 })
+          .closest("tr")
+          .find(planRunLink)
           .invoke("attr", "href")
-          .then((href) =>
-            cy.url().then((runsUrl) => ({
-              runName: String(href).split("/").pop() ?? "",
-              runsUrl,
-              targetBranch: String(targetBranch ?? ""),
-            }))
-          );
+          .then((href) => ({
+            runName: String(href).split("/").pop() ?? "",
+            targetBranch: String(targetBranch ?? ""),
+          }));
       });
   }
 
@@ -266,13 +263,13 @@ export class PlanRun {
    * self-explaining.
    */
   static waitForEnd(
-    { runName, runsUrl }: CreatePlanRunOutcome,
+    { runName }: CreatePlanRunOutcome,
     timeoutMinutes = 12
   ): Cypress.Chainable<PlanRunResult> {
     const attempts = Math.ceil((timeoutMinutes * 60_000) / POLL_MS);
 
     const poll = (remaining: number): Cypress.Chainable<PlanRunResult> => {
-      cy.visit(runsUrl);
+      cy.visit(planRunsPath);
       return (
         cy
           // Generously, because this follows a full page load: at the default
