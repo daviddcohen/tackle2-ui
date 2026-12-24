@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw/http";
 import { MemoryRouter } from "react-router";
@@ -97,11 +98,17 @@ describe("MigrationPlansPage", () => {
     });
     return renderList();
   };
+  let queryClient: QueryClient;
   const renderList = () => {
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     render(
-      <MemoryRouter initialEntries={["/migration-plans"]}>
-        <MigrationPlansPage />
-      </MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/migration-plans"]}>
+          <MigrationPlansPage />
+        </MemoryRouter>
+      </QueryClientProvider>
     );
     return userEvent.setup();
   };
@@ -368,6 +375,8 @@ describe("MigrationPlansPage", () => {
     await user.click(clear);
     await saveFromReview(user);
     await waitFor(async () => expect(await kebab()).toHaveFocus());
+    // The next test would record the reads that are still on their way.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
   it("has no target profiles, and asks for none, with every capability off", async () => {
