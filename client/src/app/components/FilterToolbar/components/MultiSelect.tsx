@@ -338,7 +338,7 @@ export const MultiSelect: FC<MultiSelectProps> = ({
             inputAriaDescribedBy == null && !isRequired && !hasCheckbox
               ? undefined
               : {
-                  // PatternFly says "listbox" by default.
+                  // A combobox opens a listbox unless it says otherwise.
                   ...(hasCheckbox && { "aria-haspopup": "menu" }),
                   ...(inputAriaDescribedBy != null && {
                     "aria-describedby": inputAriaDescribedBy,
@@ -447,7 +447,6 @@ export const MultiSelect: FC<MultiSelectProps> = ({
       isScrollable={isScrollable}
       maxMenuHeight={maxMenuHeight}
       popperProps={popperProps}
-      aria-label={ariaLabel || htmlAriaLabel}
       toggle={toggle}
       selected={values}
       onOpenChange={(isOpen) => {
@@ -466,6 +465,7 @@ export const MultiSelect: FC<MultiSelectProps> = ({
     >
       <SelectList
         id={`${toggleId}-listbox`}
+        aria-label={ariaLabel || htmlAriaLabel}
         // Focus can be on an option while the menu is open.
         onKeyDownCapture={onMenuKeyDown}
       >
