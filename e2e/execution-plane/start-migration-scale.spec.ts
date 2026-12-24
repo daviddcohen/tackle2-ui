@@ -158,7 +158,7 @@ test.describe("Start migration at scale", () => {
 
     await tickedPlanMenu(runDialog).click();
     await expectEndInView();
-    await page.getByRole("option", { name: /^Assign one plan to all/ }).click();
+    await page.getByRole("option", { name: "Show all plans" }).click();
     await expectEndInView();
     await page.keyboard.press("Escape");
 

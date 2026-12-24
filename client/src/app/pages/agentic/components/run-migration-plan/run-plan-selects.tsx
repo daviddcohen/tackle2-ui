@@ -2,7 +2,7 @@ import * as React from "react";
 import { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
-import { EntityRef, MigrationPlan } from "@app/agentic";
+import { EntityId, EntityRef, MigrationPlan } from "@app/agentic";
 
 import {
   MigrationPlanOption,
@@ -10,7 +10,7 @@ import {
 } from "./migration-plan-select";
 import { BULK_TOGGLE_ID } from "./run-dialog-elements";
 import { planBlockerText } from "./run-row-plans";
-import { RunRow } from "./run-rows";
+import { RunRow, countProposed } from "./run-rows";
 import { RunMigrationPlanState } from "./use-run-migration-plan";
 
 /** Plans as options: one that cannot run is off, and says why. */
@@ -47,6 +47,16 @@ export const RowPlanSelect: React.FC<{
   const { t } = useTranslation();
   const { toOption, allOptions } = planOptions(state.plans, t);
   const possible = row.possiblePlans ?? [];
+  const choosePlan = (planId?: EntityId) => {
+    state.choosePlan(row, planId);
+    // Sorted by migration plan, the row can leave the page, and the focus with
+    // it.
+    window.requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        document.getElementById(BULK_TOGGLE_ID)?.focus();
+      }
+    });
+  };
   return (
     <MigrationPlanSelect
       id={`run-migration-plan-plan-${row.id}`}
@@ -54,19 +64,10 @@ export const RowPlanSelect: React.FC<{
       placeholder={t("agentic.runWizard.assignPlan")}
       possible={possible.map((plan) => toOption(plan))}
       all={allOptions(possible)}
-      showAllText={t("agentic.runWizard.showAllPlans")}
       selected={row.plan}
       isInRow
-      onSelect={(planId) => {
-        state.choosePlan(row, planId);
-        // Sorted by migration plan, the row can leave the page, and the focus
-        // with it.
-        window.requestAnimationFrame(() => {
-          if (document.activeElement === document.body) {
-            document.getElementById(BULK_TOGGLE_ID)?.focus();
-          }
-        });
-      }}
+      onSelect={(planId) => choosePlan(planId)}
+      onClear={() => choosePlan()}
     />
   );
 };
@@ -82,7 +83,6 @@ export const TickedPlanSelect: React.FC<{ state: RunMigrationPlanState }> = ({
   const {
     plans,
     selection: { actedOnRows },
-    countTaking,
     choosePlanForTicked,
   } = state;
   const { toOption, allOptions } = planOptions(plans, t);
@@ -93,7 +93,7 @@ export const TickedPlanSelect: React.FC<{ state: RunMigrationPlanState }> = ({
     onlyRow != null
       ? (onlyRow.possiblePlans ?? []).map((plan) => toOption(plan))
       : plans.flatMap((plan) => {
-          const count = countTaking(plan.id);
+          const count = countProposed(actedOnRows, plan.id);
           return count > 0
             ? toOption(
                 plan,
@@ -108,11 +108,6 @@ export const TickedPlanSelect: React.FC<{ state: RunMigrationPlanState }> = ({
       placeholder={label}
       possible={possible}
       all={allOptions(onlyRow?.possiblePlans)}
-      showAllText={
-        onlyRow != null
-          ? t("agentic.runWizard.showAllPlans")
-          : t("agentic.runWizard.onePlanForAll", { count: total })
-      }
       isDisabled={total === 0}
       onSelect={(planId, isFromAll) =>
         choosePlanForTicked(planId, onlyRow != null || isFromAll)

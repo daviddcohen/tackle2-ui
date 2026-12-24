@@ -97,25 +97,25 @@ export const MigrationPlanSelect: React.FC<{
   placeholder: string;
   possible: readonly MigrationPlanOption[];
   all: readonly MigrationPlanOption[];
-  /** The last option's text ("Show all plans"). */
-  showAllText: string;
   /** The row's plan. */
   selected?: { id: EntityId; name: string };
   isInRow?: boolean;
   isDisabled?: boolean;
   /** `isFromAll`: picked from the list of every plan. */
   onSelect: (planId: EntityId, isFromAll: boolean) => void;
+  /** Takes the selected plan back: the menu then has "None". */
+  onClear?: () => void;
 }> = ({
   id,
   label,
   placeholder,
   possible,
   all,
-  showAllText,
   selected,
   isInRow = false,
   isDisabled = false,
   onSelect,
+  onClear,
 }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = React.useState(false);
@@ -234,10 +234,16 @@ export const MigrationPlanSelect: React.FC<{
                     : t("agentic.plan.emptyTitle")}
                 </SelectOption>
               )}
+              {onClear != null && selected != null && (
+                <SelectOption onClick={onClear}>{t("terms.none")}</SelectOption>
+              )}
               {!isAllShown && (
-                <SelectOption key={SHOW_ALL} value={SHOW_ALL} isLoadButton>
-                  {showAllText}
-                </SelectOption>
+                <>
+                  <Divider component="li" />
+                  <SelectOption value={SHOW_ALL} isLoadButton>
+                    {t("agentic.runWizard.showAllPlans")}
+                  </SelectOption>
+                </>
               )}
             </SelectList>
           </MenuContent>

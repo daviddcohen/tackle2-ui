@@ -92,7 +92,7 @@ export const RunTargetProfileField: React.FC<{
       value={path.targetProfile.id}
       description={
         count < choosing.length
-          ? t("agentic.runWizard.targetProfileAppliesTo", {
+          ? t("agentic.runWizard.appliesToApplications", {
               count,
               total: choosing.length,
             })

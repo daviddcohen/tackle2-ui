@@ -38,6 +38,7 @@ import {
   RunRow,
   isHeldBack,
   isPreselected,
+  isProposed,
   lacksPlan,
   toRunRows,
 } from "./run-rows";
@@ -133,7 +134,7 @@ export const useRunMigrationPlan = ({
   }>();
   const isOnePlan = planChoice?.isOnePlan === true;
   const [chosenPlans, setChosenPlans] = React.useState<
-    ReadonlyMap<number, EntityRef>
+    ReadonlyMap<number, EntityRef | undefined>
   >(new Map());
   // The target profiles chosen for the runs of each plan, the latest choice
   // first: a run uses the first that its application has (null: none).
@@ -326,9 +327,9 @@ export const useRunMigrationPlan = ({
     isStarting,
   });
 
-  const choosePlan = (chosenFor: readonly RunRow[], planId: EntityId) => {
+  /** Without a plan: the rows have none again. */
+  const choosePlan = (chosenFor: readonly RunRow[], planId?: EntityId) => {
     const chosen = plans.find(({ id }) => id === planId);
-    if (chosen == null) return;
     setChosenPlans(
       (current) =>
         new Map([
@@ -337,12 +338,6 @@ export const useRunMigrationPlan = ({
         ])
     );
   };
-  /** The ticked rows `planId` is proposed for. */
-  const rowsTaking = (planId: EntityId) =>
-    actedOnRows.filter(({ possiblePlans = [] }) =>
-      possiblePlans.some(({ id }) => id === planId)
-    );
-
   const showNotStarted = (result: NotStartedResult) => {
     setRefusals((current) => {
       const next = new Map(current);
@@ -437,16 +432,16 @@ export const useRunMigrationPlan = ({
     showsArchetypes,
     showsMigrationPlan,
     selection,
-    choosePlan: (row: RunRow, planId: EntityId) => choosePlan([row], planId),
-    /** How many of the ticked rows `planId` is proposed for. */
-    countTaking: (planId: EntityId) => rowsTaking(planId).length,
+    choosePlan: (row: RunRow, planId?: EntityId) => choosePlan([row], planId),
     /**
      * Chooses a plan for the ticked rows it is proposed for, or for all of
      * them. Those still without a plan, or hidden by the filters, stay ticked
      * for the next choice.
      */
     choosePlanForTicked: (planId: EntityId, isForAll: boolean) => {
-      const chosenFor = isForAll ? actedOnRows : rowsTaking(planId);
+      const chosenFor = isForAll
+        ? actedOnRows
+        : actedOnRows.filter((row) => isProposed(row, planId));
       choosePlan(chosenFor, planId);
       putInOrder();
       const stillTicked = tickedRows.filter(

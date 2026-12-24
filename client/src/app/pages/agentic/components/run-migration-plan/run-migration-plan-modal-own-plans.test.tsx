@@ -330,7 +330,7 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
 
     await selectAll("Select all (4 items)");
     await userEvent.click(tickedPlanMenu());
-    await pickOption("Assign one plan to all 4");
+    await pickOption("Show all plans");
     await pickOption(springPlan.name);
     for (const name of [
       "Billing",
@@ -341,6 +341,20 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
       expect(planMenu(name)).toHaveTextContent(springPlan.name);
     }
     expect(planMenu("Orders")).toHaveTextContent(assignAPlan);
+  });
+
+  it("takes a plan back with None", async () => {
+    await openWizard();
+    await choosePlan("Billing", "None");
+    expect(planMenu("Billing")).toHaveTextContent(assignAPlan);
+    await userEvent.click(planMenu("Billing"));
+    await screen.findByRole("option", { name: plan.name });
+    expect(screen.queryByRole("option", { name: "None" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await choosePlan("Claims Intake", plan.name);
+    await userEvent.click(nextButton());
+    // Billing, with Claims Adjuster, Ledger and Orders.
+    expect(planQuestion()).toHaveAccessibleName(/4 applications/);
   });
 
   it("gives no plan to a ticked application the filters hide", async () => {

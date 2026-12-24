@@ -58,6 +58,14 @@ export interface RunRow {
 export const takesPlan = ({ status, isPlanBlocked }: RunRow) =>
   status !== "blocked" || isPlanBlocked === true;
 
+/** Whether the row's target profiles lead to the plan. */
+export const isProposed = ({ possiblePlans = [] }: RunRow, planId: EntityId) =>
+  possiblePlans.some(({ id }) => id === planId);
+
+/** How many of the rows have the plan proposed. */
+export const countProposed = (rows: readonly RunRow[], planId: EntityId) =>
+  rows.filter((row) => isProposed(row, planId)).length;
+
 /** A row that only needs a plan to run. */
 export const lacksPlan = ({ status, plan }: RunRow) =>
   status !== "blocked" && plan == null;

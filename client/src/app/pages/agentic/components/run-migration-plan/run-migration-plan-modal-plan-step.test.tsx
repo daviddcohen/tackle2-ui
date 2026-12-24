@@ -55,7 +55,8 @@ const plansOf = (starts: { applicationId: number; workflowRef: string }[]) =>
 
 describe("RunMigrationPlanModal, the first step for several applications", () => {
   it("opens with nothing chosen, and waits for a choice", async () => {
-    serve({ migrations: ownViews });
+    // Archive has a target profile that leads to the plan, but it cannot run.
+    serve({ migrations: { ...ownViews, 2: ownViews[1] } });
     renderDialog(inventory);
     expect(await planRadio("Assign plans")).not.toBeChecked();
     expect(await planRadio("Assign one plan")).not.toBeChecked();
@@ -63,7 +64,12 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
     expect(stepNames()).toEqual(ONE_PLAN);
     // Looking at the plans chooses nothing.
     await userEvent.click(planForAllMenu());
-    await screen.findByRole("option", { name: plan.name });
+    const options = await screen.findAllByRole("option");
+    expect(options.map(({ textContent }) => textContent)).toEqual([
+      `${plan.name}Applies to 3 of 6 applications`,
+      `${liftPlan.name}Applies to 2 of 6 applications`,
+      `${springPlan.name}Applies to 0 of 6 applications`,
+    ]);
     await userEvent.keyboard("{Escape}");
     expect(planForAllMenu()).toHaveAccessibleName(noPlan);
     expect(await planRadio("Assign one plan")).not.toBeChecked();
