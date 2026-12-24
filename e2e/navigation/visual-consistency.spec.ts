@@ -1,0 +1,90 @@
+/** Layout a user would notice, at common desktop widths. */
+import type { Page } from "@playwright/test";
+
+import {
+  dataRows,
+  expect,
+  gotoWorld,
+  main,
+  mainHeading,
+  rowByText,
+  runDialogTable,
+  test,
+  waitForInventory,
+} from "../support";
+
+test.use({ viewport: { width: 1280, height: 900 } });
+
+/** The table headers cut short by their column. */
+const truncatedHeaders = (page: Page) =>
+  page
+    .locator("thead th, thead .pf-v6-c-table__text")
+    .evaluateAll((cells) =>
+      cells
+        .filter((cell) => cell.scrollWidth > cell.clientWidth)
+        .map((cell) => cell.textContent)
+    );
+
+for (const path of ["/migration-plans", "/plan-runs"]) {
+  test(`${path}: the headers show whole and the table fits the page`, async ({
+    page,
+  }) => {
+    await gotoWorld(page, path);
+    await expect(
+      dataRows(page).first().getByRole("link").first()
+    ).toBeVisible();
+    await expect.poll(() => truncatedHeaders(page)).toEqual([]);
+    const table = (await main(page).getByRole("grid").boundingBox())!;
+    expect(table.x + table.width).toBeLessThanOrEqual(1280);
+  });
+}
+
+test("an agentic list's title sits where the app's other lists have it", async ({
+  page,
+}) => {
+  const titleTop = async (path: string, title: string) => {
+    await gotoWorld(page, path);
+    await expect(mainHeading(page)).toHaveText(title);
+    return (await mainHeading(page).boundingBox())!.y;
+  };
+  const expected = await titleTop("/archetypes", "Archetypes");
+  expect(await titleTop("/plan-runs", "Plan runs")).toBe(expected);
+});
+
+test("a run's name keeps its room next to a long status", async ({ page }) => {
+  await gotoWorld(page, "/plan-runs");
+  const name = rowByText(page, /needs approval/)
+    .first()
+    .getByRole("link")
+    .first();
+  const lines = () =>
+    name.evaluate((link) =>
+      Math.round(
+        link.getBoundingClientRect().height /
+          parseFloat(getComputedStyle(link).lineHeight)
+      )
+    );
+  await expect.poll(lines).toBeLessThanOrEqual(2);
+});
+
+test.describe("at 1440 px", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("the run dialog shows ten applications without scrolling", async ({
+    page,
+  }) => {
+    await gotoWorld(page, "/applications", { scenario: "scale", stage: 3 });
+    await waitForInventory(page);
+    await main(page).getByRole("button", { name: "Selection options" }).click();
+    await page.getByRole("menuitem", { name: /^Select all/ }).click();
+    await page.getByRole("button", { name: "Application actions" }).click();
+    await page.getByRole("menuitem", { name: "Run migration plan" }).click();
+    const dialog = page.getByRole("dialog", { name: "Run migration plan" });
+    await expect(runDialogTable(dialog).locator("tbody tr")).toHaveCount(10);
+    const overflow = () =>
+      dialog
+        .locator(".pf-v6-c-wizard__main")
+        .evaluate((body) => body.scrollHeight - body.clientHeight);
+    await expect.poll(overflow).toBeLessThanOrEqual(0);
+  });
+});

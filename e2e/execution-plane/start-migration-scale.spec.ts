@@ -1,0 +1,129 @@
+/** The Run migration plan dialog with a whole inventory, and in a low window. */
+import type { Page } from "@playwright/test";
+
+import {
+  APPLICATION_LABEL,
+  START_LABEL,
+  chooseTickedPlan,
+  dialog,
+  expect,
+  goToRunReview,
+  goToRunSkills,
+  gotoWorld,
+  main,
+  planRunRows,
+  readPlans,
+  recordWorkflowRunCreates,
+  runDialogTable,
+  runReviewTable,
+  startRuns,
+  targetProfileMenu,
+  test,
+  tickedPlanMenu,
+  waitForInventory,
+} from "../support";
+
+const LIFT_AND_SHIFT = "Java lift and shift";
+
+/** Opens the dialog with every application and ticks each that can run. */
+const openWithEveryApplication = async (page: Page) => {
+  // The scale world before any start.
+  await gotoWorld(page, "/applications", { scenario: "scale", stage: 3 });
+  await waitForInventory(page);
+  const selectAll = page.getByRole("menuitem", { name: /^Select all/ });
+  await main(page).getByRole("button", { name: "Selection options" }).click();
+  await selectAll.click();
+  await page.getByRole("button", { name: "Application actions" }).click();
+  await page.getByRole("menuitem", { name: "Run migration plan" }).click();
+  const runDialog = dialog(page, "Run migration plan");
+  await expect(runDialogTable(runDialog)).toBeVisible();
+  await runDialog.getByRole("button", { name: "Selection options" }).click();
+  await selectAll.click();
+  return runDialog;
+};
+
+test.describe("Start migration at scale", () => {
+  test("starts one run for every application that can run, on the plan shown in Review", async ({
+    page,
+  }) => {
+    test.slow();
+    const runDialog = await openWithEveryApplication(page);
+    const creates = recordWorkflowRunCreates(page);
+    const plans = await readPlans(page);
+    // One plan after another until no ticked row is without one.
+    const chooser = tickedPlanMenu(runDialog);
+    await chooseTickedPlan(runDialog, LIFT_AND_SHIFT);
+    for (let choices = 0; choices < plans.length; choices++) {
+      if (await chooser.isDisabled()) break;
+      await chooser.click();
+      await page.getByRole("option").first().click();
+    }
+    await expect(chooser).toBeDisabled();
+
+    await goToRunReview(runDialog);
+    const reviewed = await runReviewTable(runDialog)
+      .locator("tbody tr")
+      .filter({ has: page.locator("button[aria-expanded]") })
+      .evaluateAll((rows) =>
+        rows.map((row) =>
+          [...row.querySelectorAll("td")]
+            .slice(1, 3)
+            .map((cell) => cell.textContent)
+        )
+      );
+
+    // One request per run, answered outside the page's clock: real time.
+    const startId = await startRuns(runDialog, { timeout: 60_000 });
+    expect(creates.length).toBeGreaterThan(100);
+    expect(
+      new Set(
+        creates.map(({ metadata }) => metadata.labels?.[APPLICATION_LABEL])
+      ).size
+    ).toBe(creates.length);
+    const countByPlan: Record<string, number> = {};
+    for (const { metadata, spec } of creates) {
+      expect(metadata.labels?.[START_LABEL]).toBe(startId);
+      const plan = plans.find(({ id }) => id === spec.workflowRef)!.name;
+      countByPlan[plan] = (countByPlan[plan] ?? 0) + 1;
+    }
+    expect(
+      Object.fromEntries(reviewed.map(([plan, count]) => [plan, Number(count)]))
+    ).toEqual(countByPlan);
+    await expect(planRunRows(page)).toHaveCount(10);
+  });
+
+  test("in a low window the last option of each plan and target profile list is in view", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 480 });
+    const runDialog = await openWithEveryApplication(page);
+    // The arrow keys go from the first option to the last. Nothing scrolls
+    // to what is below the window.
+    const expectEndInView = async () => {
+      const options = page.getByRole("option");
+      await expect(options.first()).toBeFocused();
+      await page.keyboard.press("ArrowUp");
+      await expect(options.last()).toBeFocused();
+      await expect(options.last()).toBeInViewport({ ratio: 1 });
+    };
+
+    await tickedPlanMenu(runDialog).click();
+    await expectEndInView();
+    await page.getByRole("option", { name: /^Use one plan for all/ }).click();
+    await expectEndInView();
+    await page.keyboard.press("Escape");
+
+    await runDialog
+      .getByRole("button", { name: /^Migration plan for / })
+      .first()
+      .click();
+    await page.getByRole("option", { name: "Show all plans" }).click();
+    await expectEndInView();
+    await page.keyboard.press("Escape");
+
+    await chooseTickedPlan(runDialog, LIFT_AND_SHIFT);
+    await goToRunSkills(runDialog);
+    await targetProfileMenu(runDialog, LIFT_AND_SHIFT).click();
+    await expectEndInView();
+  });
+});
