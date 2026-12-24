@@ -1238,6 +1238,7 @@
       "emptyDescription": "Create an agent to run migration plan stages.",
       "emptyTitle": "No agents yet",
       "filterByName": "Filter by name",
+      "managedByKonveyor": "Managed by Konveyor. Only the model can be changed.",
       "migrationPlans": "Migration plans",
       "modelDefault": "Default",
       "modelDetailsUnavailable": "Provider and status unavailable",

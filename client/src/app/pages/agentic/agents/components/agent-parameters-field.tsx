@@ -178,11 +178,13 @@ export const parametersSchema = (t: TFunction, savedNames: string[] = []) =>
 export interface AgentParametersFieldProps {
   control: Control<AgentFormValues>;
   isInitiallyExpanded: boolean;
+  isDisabled?: boolean;
 }
 
 export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
   control,
   isInitiallyExpanded,
+  isDisabled = false,
 }) => {
   const { t } = useTranslation();
   const { fields, append, remove } = useFieldArray({
@@ -217,6 +219,7 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
               ref={addButtonRef}
               type="button"
               variant={ButtonVariant.secondary}
+              isDisabled={isDisabled}
               onClick={() => {
                 append({
                   name: "",
@@ -257,6 +260,7 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
                   aria-label={t("agentic.agent.removeParameter", {
                     n: index + 1,
                   })}
+                  isDisabled={isDisabled}
                   onClick={() => {
                     remove(index);
                     // The pressed button is removed with its row, and the focus
@@ -275,6 +279,7 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
               label={t("agentic.agent.parameterName")}
               fieldId={`agent-parameter-${index}-name`}
               isRequired
+              isDisabled={isDisabled}
             />
             <HookFormPFGroupController
               control={control}
@@ -285,6 +290,7 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
                 <FormSelect
                   id={`agent-parameter-${index}-type`}
                   value={value}
+                  isDisabled={isDisabled}
                   onChange={(_event, nextValue) => onChange(nextValue)}
                 >
                   {PARAMETER_TYPES.map((type) => (
@@ -302,6 +308,7 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
               name={`parameters.${index}.defaultValue`}
               label={t("agentic.agent.parameterDefault")}
               fieldId={`agent-parameter-${index}-default`}
+              isDisabled={isDisabled}
               {...(rows[index]?.required && { isDisabled: true, value: "" })}
             />
             <GridItem span={12}>
@@ -314,6 +321,7 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
                     id={`agent-parameter-${index}-required`}
                     label={t("agentic.agent.parameterRequired")}
                     isChecked={value === true}
+                    isDisabled={isDisabled}
                     onChange={(_event, checked) => onChange(checked)}
                   />
                 )}
@@ -325,6 +333,7 @@ export const AgentParametersField: React.FC<AgentParametersFieldProps> = ({
                 name={`parameters.${index}.description`}
                 label={t("terms.description")}
                 fieldId={`agent-parameter-${index}-description`}
+                isDisabled={isDisabled}
               />
             </GridItem>
           </Grid>

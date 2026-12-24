@@ -298,7 +298,7 @@ describe("AgentsPage", () => {
       );
     });
 
-    it("disables Edit and Delete of an agent Konveyor manages", async () => {
+    it("disables only Delete of an agent Konveyor manages", async () => {
       useEndpoints({
         list: [makeAgent("9", "Built-in Agent", { operatorManaged: true })],
         plans: [],
@@ -308,8 +308,8 @@ describe("AgentsPage", () => {
       const isDisabled = screen
         .getAllByRole("menuitem")
         .map((item) => item.getAttribute("aria-disabled") === "true");
-      // Test agent, between them, stays.
-      expect(isDisabled).toEqual([true, false, true]);
+      // Edit, Test agent and Delete.
+      expect(isDisabled).toEqual([false, false, true]);
     });
 
     it("offers only Test agent to a user who may only start runs", async () => {

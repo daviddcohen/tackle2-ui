@@ -154,14 +154,13 @@ const AgentDetail: React.FC = () => {
               onDelete={
                 canManageAgents ? () => requestDelete(agent) : undefined
               }
-              deleteDisabledReason={deleteBlockedReason(
-                agent.id,
-                hasPlanAgentUses ? planAgentUses : undefined
-              )}
-              managedReason={
+              deleteDisabledReason={
                 agent.operatorManaged
-                  ? t("agentic.common.managedByKonveyor")
-                  : undefined
+                  ? t("agentic.agent.managedByKonveyor")
+                  : deleteBlockedReason(
+                      agent.id,
+                      hasPlanAgentUses ? planAgentUses : undefined
+                    )
               }
             />
           }
