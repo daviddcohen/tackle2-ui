@@ -738,6 +738,7 @@
     "gateways": "Gateways",
     "workflow": "Workflow",
     "workflows": "Workflows",
+    "moreCount": "{{count}} more",
     "workflowRun": "Workflow run",
     "workflowRuns": "Workflow runs",
     "skills": "Skills",
@@ -1397,33 +1398,6 @@
       "credentialUnattachedBody_one": "The harness uses the credential attached to the application, or failing that the one marked as the source default — this credential is neither, so the agent can read the repository but will not be able to push its branch. Attach it with the application's <apps>Manage credentials</apps> action, or mark it as the default in <admin>Administration › Credentials</admin>.",
       "credentialUnattachedBody_other": "The harness uses the credential attached to the application, or failing that the one marked as the source default — none of these is either, so the agent can read the repository but will not be able to push its branch. Attach one with the application's <apps>Manage credentials</apps> action, or mark one as the default in <admin>Administration › Credentials</admin>."
     },
-    "agents": {
-      "createAgent": "Create agent",
-      "noAgentsTitle": "No agents",
-      "noAgentsBody": "No Agent resources found. Create one to get started.",
-      "gateways": "Gateways",
-      "params": "Params",
-      "ready": "Ready",
-      "editAgentTitle": "Edit agent: {{name}}",
-      "viewAgentTitle": "Agent: {{name}}",
-      "operatorManagedTitle": "Managed by the operator",
-      "nameHelper": "DNS-1123 subdomain: lowercase alphanumeric, hyphens, dots",
-      "customImagePlaceholder": "quay.io/org/image:tag",
-      "prompt": "Prompt",
-      "default": "Default",
-      "required": "Required",
-      "addParameter": "Add parameter",
-      "saveFailed": "Save failed",
-      "skillSummary": "{{rules}} rules always loaded · {{skills}} on-demand skills · {{collections}} collections",
-      "skillsGuidance": "Skills are optional. Rules are injected into every prompt; skills are loaded when the agent decides they are relevant. A stage that depends on a skill should name it in its instructions.",
-      "collectionSkillCount_one": "{{count}} skill",
-      "collectionSkillCount_other": "{{count}} skills",
-      "collectionEnumerated": "enumerated",
-      "loadingCatalog": "Loading {{what}}",
-      "noParams": "No parameters declared. A run supplies values for the parameters an agent declares here.",
-      "paramFieldAriaLabel": "Parameter {{row}} {{field}}",
-      "removeParameterNamed": "Remove parameter {{name}}"
-    },
     "operatorManagedTooltip": "This default is managed by the operator, which reverts any change. Create your own copy to customize it.",
     "emptyStateSeedHint": "Default agents, skills, and workflows are seeded on the cluster by an administrator.",
     "workflows": {
@@ -1631,8 +1605,85 @@
       }
     },
     "agent": {
+      "addParameter": "Add parameter",
+      "capabilities": "Capabilities",
+      "capabilitiesHelp": "One capability per line.",
+      "create": "Create agent",
+      "created": "Agent created",
+      "createFailed": "Agent could not be created",
+      "deleted": "Agent deleted",
+      "deleteDescription": "{{agent}} will be deleted. This action cannot be undone.",
+      "deleteInUse": "Used by migration plans.",
+      "deleteTitle": "Delete agent?",
+      "edit": "Edit agent",
+      "emptyDescription": "Create an agent to run migration plan stages.",
+      "emptyTitle": "No agents yet",
+      "filterByName": "Filter by name",
+      "migrationPlans": "Migration plans",
+      "modelDefault": "Default",
+      "modelDetailsUnavailable": "Provider and status unavailable",
+      "modelNotVerified": "Agents cannot use this model while it is pending or unreachable.",
+      "modelNotVerifiedHelp": "Agents cannot use this model while it is pending or unreachable.",
+      "modelSelect": "Model select dropdown",
       "modelsUnavailable": "Models could not be loaded. Try again later.",
-      "selectModel": "Select a model"
+      "parameterDefault": "Default value",
+      "parameterN": "Parameter {{n}}",
+      "parameterName": "Parameter name",
+      "parameterRequired": "Required",
+      "parameters": "Parameters",
+      "parameterType": "Type",
+      "parameterTypes": {
+        "boolean": "Boolean",
+        "number": "Number",
+        "string": "String"
+      },
+      "personaPrompt": "Persona prompt",
+      "personaPromptHelp": "Tells the agent how to work: its role, priorities, and constraints.",
+      "planCount_one": "{{count}} migration plan",
+      "planCount_other": "{{count}} migration plans",
+      "selectModel": "Select a model",
+      "removeParameter": "Remove parameter {{n}}",
+      "sectionBehavior": "Behavior",
+      "sectionGeneral": "General",
+      "sectionModelAndSkills": "Model and skills",
+      "selectSkills": "Select skills",
+      "skills": "Skills",
+      "skillsSelect": "Skills select dropdown",
+      "skillsSummary": {
+        "skills_one": "{{count}} skill",
+        "skills_other": "{{count}} skills",
+        "collections_one": "{{count}} collection",
+        "collections_other": "{{count}} collections",
+        "both": "{{skills}}, {{collections}}"
+      },
+      "tableLabel": "Agents",
+      "title": "Agents",
+      "updated": "Agent updated",
+      "updateFailed": "Agent could not be updated",
+      "validation": {
+        "modelRequired": "Select a model.",
+        "nameDuplicate": "An agent with this name already exists.",
+        "nameRequired": "Name is required.",
+        "parameterNameRequired": "Parameter name is required.",
+        "parameterNameDuplicate": "Parameter names must be unique.",
+        "parameterNamePattern": "Use only letters, digits, and underscores, and do not start with a digit (for example target_version).",
+        "promptUndeclaredParameter_one": "{{references}} is not a declared parameter. Add it under Parameters, or every run of this agent fails.",
+        "promptUndeclaredParameter_other": "{{references}} are not declared parameters. Add them under Parameters, or every run of this agent fails.",
+        "parameterDefaultType": "The default value must match the parameter type (a number, or true or false)."
+      },
+      "skillCollections": "Skill collections",
+      "skillCollectionsSelect": "Skill collections select dropdown",
+      "selectSkillCollections": "Select skill collections",
+      "test": "Test agent",
+      "testAddedSkillsUnavailable": "Skills could not be loaded.",
+      "testSkillIncludedCollection": "Already included: in skill collection {{collection}}",
+      "testSkillIncludedDirect": "Already included: the agent has this skill",
+      "notFoundTitle": "Agent not found",
+      "notFoundBody": "This agent may have been deleted, or the link is out of date.",
+      "notReadyTitle": "This agent is not ready",
+      "backToAgents": "Back to agents",
+      "modelOption": "{{model}} ({{provider}})",
+      "noUsableModels": "No usable models."
     },
     "model": {
       "usedByAgents_one": "{{count}} agent",
@@ -1728,7 +1779,25 @@
           "empty": "This plan has no stages",
           "label": "Stages have agents"
         }
-      }
+      },
+      "stageNumber": "Stage {{number}}",
+      "viewModels": "View models",
+      "stageTitle": "Stage {{number}}: {{stage}}"
+    },
+    "skill": {
+      "manageSkills": {
+        "optionDescription": "{{policy}} · {{description}}"
+      },
+      "loadPolicy": {
+        "label": "How agents use it",
+        "rule": "Always followed",
+        "skill": "Available when needed",
+        "ruleDescription": "Included in every prompt.",
+        "skillDescription": "Opened when relevant to the task.",
+        "help": "Always followed: the agent gets the whole skill in every prompt of this stage. Available when needed: the agent sees the skill's name and description and opens it when it is relevant.",
+        "helpLabel": "More information about how agents use it"
+      },
+      "skillCollectionsUnavailable": "Skill collections could not be loaded. Saving leaves them unchanged."
     },
     "bulkRun": {
       "title": "Run agent workflow",
@@ -1814,14 +1883,22 @@
       "failed": "Failed",
       "unknown": "Unknown"
     },
+    "entity": {
+      "migrationPlan": "Migration plan"
+    },
     "common": {
       "filtersApplied_one": "{{count}} filter applied",
       "filtersApplied_other": "{{count}} filters applied",
+      "actions": "Actions",
       "unavailable": "Unavailable",
       "nameReadOnly": "Names cannot be changed after creation.",
       "nameNoLetters": "Name must include at least one Latin letter or digit (a-z or 0-9) to build its resource name.",
       "urlUserInfo": "Enter the URL without a user name or password.",
       "usageUnchecked": "Usage could not be checked. Try again later.",
+      "usedByNames": "Used by {{names, list}}.",
+      "notReady": "Not ready",
+      "managedByKonveyor": "Managed by Konveyor. Changes are reverted automatically.",
+      "nameMinimum": "Name must be at least {{min}} characters.",
       "nameMaximum": "Name must be at most {{max}} characters.",
       "descriptionMaximum": "Description must be at most {{max}} characters."
     },
@@ -1849,6 +1926,16 @@
       "didNotRunStageFailed": "{{stage}} failed",
       "didNotRunRunFailed": "The run failed",
       "starting": "Starting"
+    },
+    "agentDetail": {
+      "tabDetails": "Details",
+      "tabRuns": "Runs",
+      "tabsLabel": "Agent details",
+      "createdAt": "Created",
+      "updatedAt": "Updated",
+      "usedInPlans": "Used in migration plans",
+      "usedInPlansCount": "Used in migration plans ({{count}})",
+      "parameterDefault": "Default"
     },
     "provider": {
       "title": "Model providers",

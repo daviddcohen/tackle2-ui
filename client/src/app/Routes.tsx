@@ -100,7 +100,10 @@ const WorkflowRuns = lazy(() => import("./pages/workflow-runs"));
 const WorkflowRunDetails = lazy(
   () => import("./pages/workflow-runs/workflow-run-detail-page")
 );
-const Agents = lazy(() => import("./pages/agents"));
+const AgentsPage = lazy(() => import("./pages/agentic/agents/agents"));
+const AgentDetail = lazy(
+  () => import("./pages/agentic/agents/agent-detail/agent-detail")
+);
 const Skills = lazy(() => import("./pages/skills"));
 const ModelsPage = lazy(() => import("./pages/agentic/models/models"));
 const ProvidersPage = lazy(
@@ -185,8 +188,8 @@ export const agenticRoutes: IRoute<DevPathValues>[] = isAgenticEnabled
       { path: Paths.workflowRuns, comp: WorkflowRuns },
       { path: Paths.migrationPlanDetails, comp: Workflows }, // no details page yet
       { path: Paths.workflows, comp: Workflows },
-      { path: Paths.agentDetails, comp: Agents }, // no details page yet
-      { path: Paths.agents, comp: Agents },
+      { path: Paths.agentDetails, comp: AgentDetail },
+      { path: Paths.agents, comp: AgentsPage },
       { path: Paths.skillCollectionDetails, comp: Skills }, // no details page yet
       { path: Paths.skillDetails, comp: Skills }, // no details page yet
       { path: Paths.skills, comp: Skills },

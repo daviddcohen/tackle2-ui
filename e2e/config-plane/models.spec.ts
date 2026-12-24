@@ -13,6 +13,7 @@ import {
   pickTypeahead,
   rowActions,
   rowByText,
+  spaNavigate,
   test,
   toast,
 } from "../support";
@@ -39,6 +40,19 @@ test("a new model turns from Pending to Verified without a reload", async ({
     expect(await row.textContent()).toContain("Verified")
   );
   expectHealthy(diagnostics);
+});
+
+test("a renamed model shows its new name on its agents", async ({ page }) => {
+  await gotoWorld(page, "/models", { role: "admin" });
+  await openRowActions(page, "GPT-4o");
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await field(dialog(page), "Name").fill("GPT-4o Corp");
+  await dialog(page).getByRole("button", { name: "Save" }).click();
+  await expect(toast(page, "Model updated")).toBeVisible();
+  // A rename does not verify the model again.
+  await expect(rowByText(page, "GPT-4o Corp")).toContainText("Verified");
+  await spaNavigate(page, "/agents");
+  await expect(rowByText(page, "Build Validator")).toContainText("GPT-4o Corp");
 });
 
 test("a long name wraps and the table stays inside the page", async ({
