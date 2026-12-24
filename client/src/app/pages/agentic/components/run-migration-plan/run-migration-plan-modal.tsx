@@ -43,6 +43,8 @@ import { useRunCandidates } from "./use-run-candidates";
 import { useRunMigrationPlan } from "./use-run-migration-plan";
 import { OnStartRuns } from "./use-start-migrations";
 
+import "./run-migration-plan-modal.css";
+
 const TITLE_ID = "run-migration-plan-title";
 const PLAN_STEP_ID = "run-migration-plan-step-plan";
 const PLAN_HELPER_ID = "run-migration-plan-plan-helper";
@@ -282,6 +284,7 @@ export const RunMigrationPlanModal: React.FC<{
         <WizardStep
           id={APPLICATIONS_STEP_ID}
           name={t("terms.applications")}
+          body={{ className: "run-applications-step" }}
           isHidden={!hasApplicationsStep}
           // Once a run started, Back must find this step: it is the first.
           isDisabled={isStarting || (!isLocked && !arePlanAndBranchReady)}

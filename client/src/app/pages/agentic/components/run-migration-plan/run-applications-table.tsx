@@ -105,6 +105,9 @@ export const RunApplicationsTable: React.FC<{
     },
   } = tableControls;
   const { toolbarBulkSelectorProps, getRowCheckboxProps } = selection;
+  // A sticky toolbar has a shadow before anything scrolls, and ten rows fit on
+  // a desktop.
+  const isSticky = currentPageItems.length > 10;
   const pagination = (isTop: boolean) => (
     <SimplePagination
       idPrefix="run-migration-plan-applications"
@@ -128,10 +131,13 @@ export const RunApplicationsTable: React.FC<{
       {showsToolbar && (
         <Toolbar
           {...toolbarProps}
-          hasNoPadding
+          hasNoPadding={!isSticky}
+          isSticky={isSticky}
           // Below md the toolbar wraps, its button right on the table. From md
           // the table header's own padding keeps the gap.
-          className={`${spacing.pbMd} ${spacing.pb_0OnMd}`}
+          className={
+            isSticky ? undefined : `${spacing.pbMd} ${spacing.pb_0OnMd}`
+          }
         >
           <ToolbarContent>
             {showsCheckboxes && (

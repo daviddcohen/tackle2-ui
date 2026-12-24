@@ -130,6 +130,36 @@ test.describe("Start migration at scale", () => {
     await expect(range).toHaveText(/^1 - 10 of /);
   });
 
+  test("with 100 rows on a page the toolbar stays in view and covers no focused row", async ({
+    page,
+  }) => {
+    const runDialog = await openWithEveryApplication(page);
+    await runDialog
+      .locator(".pf-v6-c-pagination")
+      .first()
+      .getByRole("button", { name: / of / })
+      .click();
+    await page.getByRole("menuitem", { name: "100 per page" }).click();
+    const rowMenus = runDialogTable(runDialog).getByRole("button", {
+      name: /^Migration plan for /,
+    });
+    await expect(rowMenus).toHaveCount(100);
+    await rowMenus.nth(40).focus();
+    await expect(tickedPlanMenu(runDialog)).toBeInViewport({ ratio: 1 });
+
+    const toolbar = runDialog.locator(".pf-v6-c-toolbar");
+    const bottom = await toolbar.evaluate(
+      (element) => element.getBoundingClientRect().bottom
+    );
+    for (let presses = 0; presses < 30; presses++) {
+      await page.keyboard.press("Shift+Tab");
+      const top = await page.evaluate(
+        () => document.activeElement!.getBoundingClientRect().top
+      );
+      expect(top).toBeGreaterThanOrEqual(bottom);
+    }
+  });
+
   test("in a low window the last option of each plan and target profile list is in view", async ({
     page,
   }) => {
