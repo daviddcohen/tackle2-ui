@@ -4,10 +4,12 @@ import { agenticError } from "@app/test-config/agentic-stubs";
 import { screen, waitFor, within } from "@app/test-config/test-utils";
 
 import {
+  billing,
   branchField,
   branchValue,
   choosePlan,
   choosePlanForAll,
+  claimsAdjuster,
   dialog,
   expectNextDisabled,
   expectNextEnabled,
@@ -20,6 +22,8 @@ import {
   planForAllMenu,
   planMenu,
   planRadio,
+  planRef,
+  planSelect,
   reasonOf,
   renderDialog,
   rowNamed,
@@ -31,6 +35,7 @@ import {
   stepNames,
   toApplications,
   toSkills,
+  waitForPlanSelect,
   waitForRows,
   waitForStep,
 } from "./run-migration-plan-modal.helpers";
@@ -252,5 +257,77 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
       4: liftPlan.id,
       6: liftPlan.id,
     });
+  });
+});
+
+describe("RunMigrationPlanModal, the first step for one application", () => {
+  it("fills in the only plan its target profiles lead to", async () => {
+    const starts = serve({ migrations: ownViews });
+    renderDialog([billing]);
+    await waitForPlanSelect();
+    await waitFor(() => expect(planSelect()).toHaveTextContent(plan.name));
+    expect(stepNames()).toEqual(ONE_PLAN);
+    expect(within(dialog()).getByText("Billing")).toBeInTheDocument();
+    expect(
+      within(dialog()).queryByRole("heading", { name: /alert:/ })
+    ).toBeNull();
+    expect(branchField()).not.toHaveAccessibleDescription();
+    await startRuns();
+    await closed();
+    expect(starts).toEqual([
+      expect.objectContaining({
+        applicationId: billing.id,
+        workflowRef: plan.id,
+        targetBranch: expect.stringMatching(/^konveyor\/java-ee-to-quarkus-/),
+      }),
+    ]);
+  });
+
+  it("says when its plan already migrated it", async () => {
+    serve({
+      migrations: {
+        1: {
+          ...ownViews[1],
+          planRun: { id: "r1", name: "r1" },
+          planRunPlan: planRef,
+          runPhase: "Succeeded",
+        },
+      },
+    });
+    renderDialog([billing]);
+    expect(
+      await within(dialog()).findByRole("heading", {
+        name: /Migrated by its plan/,
+      })
+    ).toBeInTheDocument();
+    expectNextEnabled();
+  });
+
+  it("says that its run pushes to a branch of its own on a shared repository", async () => {
+    serve({ migrations: ownViews });
+    renderDialog([claimsAdjuster]);
+    await waitForPlanSelect();
+    expect(branchField()).toHaveAccessibleDescription(
+      /^Other applications share this repository/
+    );
+  });
+
+  it.each([
+    ["Archive", "Blocked", "No source repository"],
+    ["Orders", "Run in progress", /java-ee-to-quarkus-x7k2p/],
+    [
+      "Ledger",
+      "Not configured",
+      "None of its target profiles uses a migration plan.",
+    ],
+  ])("says what stands in the way of %s", async (name, title, reason) => {
+    serve({ migrations: ownViews });
+    renderDialog(inventory.filter((application) => application.name === name));
+    await waitForPlanSelect();
+    expect(
+      within(dialog()).getByRole("heading", { name: new RegExp(title) })
+    ).toBeInTheDocument();
+    expect(within(dialog()).getByText(reason)).toBeInTheDocument();
+    expectNextDisabled();
   });
 });

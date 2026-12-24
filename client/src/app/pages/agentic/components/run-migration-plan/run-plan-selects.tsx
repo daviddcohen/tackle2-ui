@@ -39,6 +39,28 @@ const planOptions = (plans: readonly MigrationPlan[], t: TFunction) => {
   };
 };
 
+/** The first step's migration plan, for one application. */
+export const ApplicationPlanSelect: React.FC<{
+  row: RunRow;
+  state: RunMigrationPlanState;
+}> = ({ row, state }) => {
+  const { t } = useTranslation();
+  const { toOption, allOptions } = planOptions(state.plans, t);
+  const possible = row.possiblePlans ?? [];
+  return (
+    <MigrationPlanSelect
+      id="run-migration-plan-plan"
+      label={t("agentic.entity.migrationPlan")}
+      placeholder={t("agentic.runWizard.selectPlan")}
+      possible={possible.map((plan) => toOption(plan))}
+      all={allOptions(possible)}
+      selected={row.plan}
+      place="form"
+      onSelect={(planId) => state.choosePlan(row, planId)}
+    />
+  );
+};
+
 /** The menu of a row's migration plan. */
 export const RowPlanSelect: React.FC<{
   row: RunRow;
@@ -65,7 +87,7 @@ export const RowPlanSelect: React.FC<{
       possible={possible.map((plan) => toOption(plan))}
       all={allOptions(possible)}
       selected={row.plan}
-      isInRow
+      place="row"
       onSelect={(planId) => choosePlan(planId)}
       onClear={() => choosePlan()}
     />
@@ -108,6 +130,7 @@ export const TickedPlanSelect: React.FC<{ state: RunMigrationPlanState }> = ({
       placeholder={label}
       possible={possible}
       all={allOptions(onlyRow?.possiblePlans)}
+      place="toolbar"
       isDisabled={total === 0}
       onSelect={(planId, isFromAll) =>
         choosePlanForTicked(planId, onlyRow != null || isFromAll)

@@ -58,7 +58,7 @@ const isValidBranchName = (branch: string) =>
  * run per application, all labelled with one start id.
  *
  * Opened with applications, each has its own plan, and those with a plan run.
- * Several of them (`hasPlanStep`) can also share one plan.
+ * Several of them (`hasPlanChoice`) can also share one plan.
  * From a plan's page and on run again the plans are given, and the ticked rows
  * run.
  */
@@ -66,7 +66,7 @@ export const useRunMigrationPlan = ({
   candidates,
   plan: pagePlan,
   rerun,
-  hasPlanStep,
+  hasPlanChoice,
   preselect,
   isStarting,
   onStart,
@@ -77,7 +77,7 @@ export const useRunMigrationPlan = ({
   /** Run again: what each application's earlier run ran, by application id. */
   rerun?: ReadonlyMap<number, RunAgainRun>;
   /** The dialog asks first whether one plan is for all applications. */
-  hasPlanStep: boolean;
+  hasPlanChoice: boolean;
   preselect: RunPreselect;
   isStarting: boolean;
   onStart: OnStartRuns;
@@ -85,6 +85,7 @@ export const useRunMigrationPlan = ({
   const { t } = useTranslation();
   const { plans, migrationOf } = candidates;
   const isReady = !candidates.isError && !candidates.isLoading;
+  /** Each application has its own plan; one without a plan does not run. */
   const hasOwnPlans = pagePlan == null && rerun == null;
 
   const schema = React.useMemo(
@@ -240,7 +241,7 @@ export const useRunMigrationPlan = ({
       )
     ),
   ];
-  const branchPlanName = hasPlanStep
+  const branchPlanName = hasPlanChoice
     ? planChoice?.plan?.name
     : (pagePlan?.name ?? (planNames.length === 1 ? planNames[0] : undefined));
   const isBranchEdited = form.formState.dirtyFields.targetBranch === true;
@@ -381,8 +382,6 @@ export const useRunMigrationPlan = ({
           })
         : undefined,
     plans,
-    /** Each application has its own plan; one without a plan does not run. */
-    hasOwnPlans,
     /** What the first step was answered; undefined until it is. */
     planChoice,
     setPlanChoice,

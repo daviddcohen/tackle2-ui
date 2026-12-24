@@ -17,8 +17,8 @@ import {
   serve,
   servePlansUnlisted,
   statusOf,
+  toGivenApplications,
   toSkills,
-  waitForRows,
 } from "./run-migration-plan-modal.helpers";
 import { RunAgainRun } from "./run-row-plans";
 
@@ -54,7 +54,7 @@ describe("RunMigrationPlanModal, run again", () => {
         [6, { plan: liftRef, excludedSkills: [] }],
       ]),
     });
-    await waitForRows();
+    await toGivenApplications();
     await waitFor(() => expect(statusOf("Claims Adjuster")).toBe("Blocked"));
     expect(await reasonOf("Claims Adjuster")).toBe(
       "Quarkus 3.x no longer uses Java lift and shift"

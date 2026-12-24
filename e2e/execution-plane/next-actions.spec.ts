@@ -12,6 +12,7 @@ import {
   planRunRow,
   readPlanRun,
   runAndLand,
+  runDialogNext,
   test,
   waitForInventory,
 } from "../support";
@@ -97,6 +98,7 @@ test.describe("Migration next actions", () => {
       .first()
       .click();
     const runDialog = page.getByRole("dialog", { name: "Run migration plan" });
+    await runDialogNext(runDialog).click();
     await goToRunReview(runDialog);
     const [name, ...others] = await runAndLand(runDialog);
     expect(others).toHaveLength(0);

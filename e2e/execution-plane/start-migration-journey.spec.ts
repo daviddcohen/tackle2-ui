@@ -8,7 +8,6 @@ import {
   APPLICATION_LABEL,
   type WorkflowRun,
   choosePlanForAll,
-  chooseRowPlan,
   dialog,
   expect,
   goToRunSkills,
@@ -25,6 +24,7 @@ import {
   runDialogNext,
   runDialogTable,
   runSkillsTable,
+  selectPlan,
   skillNameOf,
   startRuns,
   targetProfileMenu,
@@ -69,7 +69,7 @@ test.describe("Start migration journey", () => {
       .first()
       .click();
     const runDialog = await openBulkRunMigration(page, [WORKBENCH]);
-    await chooseRowPlan(runDialog, WORKBENCH, LIFT_AND_SHIFT);
+    await selectPlan(runDialog, LIFT_AND_SHIFT);
     await runDialog
       .getByRole("textbox", { name: /Target branch/ })
       .fill("feature/e2e-branch");
@@ -156,6 +156,7 @@ test.describe("Start migration journey", () => {
     await expect(main(page)).not.toContainText(noModel);
     await runFromActions(page, "Run migration plan");
     const runDialog = dialog(page, "Run migration plan");
+    await runDialogNext(runDialog).click();
     // No target profile leads to the plan, so the table opens empty.
     await runDialog
       .getByRole("button", { name: "Clear all filters" })
@@ -179,6 +180,7 @@ test.describe("Start migration journey", () => {
     });
     await runFromActions(page, "Run migration plan");
     const runDialog = dialog(page, "Run migration plan");
+    await runDialogNext(runDialog).click();
     await expect(tickedRows(runDialog)).not.toHaveCount(0);
     const [name] = await runAndLand(runDialog);
 
@@ -190,6 +192,7 @@ test.describe("Start migration journey", () => {
     await expect(page.getByRole("dialog")).toBeHidden();
     // What was read while the run was in progress is read again first.
     await runFromActions(page, "Run again");
+    await runDialogNext(runDialog).click();
     await expect(runDialogTable(runDialog).locator("tbody tr")).toHaveCount(1);
     await expect(tickedRows(runDialog)).toHaveCount(1);
     await expect(runDialogNext(runDialog)).toBeEnabled();
@@ -215,7 +218,10 @@ test.describe("Start migration journey", () => {
       await planRunRow(page, name).getByRole("checkbox").check();
     await page.getByRole("button", { name: "Plan run actions" }).click();
     await page.getByRole("menuitem", { name: "Run again" }).click();
-    await startRuns(dialog(page, "Run migration plan"));
+    const runDialog = dialog(page, "Run migration plan");
+    await expect(runDialog).toContainText("2 migration plans");
+    await runDialogNext(runDialog).click();
+    await startRuns(runDialog);
     await expect(
       planRunRows(page).getByRole("checkbox", { checked: true })
     ).toHaveCount(0);
