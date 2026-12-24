@@ -29,6 +29,7 @@ import {
   deleteApplicationTableRows,
   getAuthHeaders,
   login,
+  openApplicationTab,
   seedDependenciesData,
   selectItemsPerPage,
   validatePagination,
@@ -49,7 +50,7 @@ import {
   trTag,
 } from "../../../../types/constants";
 import { AppDependency } from "../../../../types/types";
-import { rightSideMenu } from "../../../../views/analysis.view";
+import { appDetailsView } from "../../../../views/applicationinventory.view";
 
 // Application names created by seedDependenciesData
 const bookServerAppName = "DependenciesFilteringApp1";
@@ -217,9 +218,8 @@ describe(
       // Validation of bug https://issues.redhat.com/browse/MTA-2008
       Analysis.open();
       // Find and click on bookserver app
-      cy.contains("td", bookServerAppName).click();
-      cy.contains("button", "Details").click();
-      clickWithinByText(rightSideMenu, "a", "Dependencies");
+      openApplicationTab(bookServerAppName, "Details");
+      clickWithinByText(appDetailsView.tabPanel, "a", "Dependencies");
       cy.wait(SEC);
       selectItemsPerPage(100);
       cy.contains('[id^="pf-random-id-"]', bookServerAppName);

@@ -24,9 +24,9 @@ import {
   doesExistSelector,
   inputText,
   next,
+  openApplicationTab,
   selectCheckBox,
   selectFormItems,
-  sidedrawerTab,
   uploadApplications,
   verifySelectorText,
 } from "../../../../utils/utils";
@@ -79,6 +79,7 @@ import {
 import { bulkApplicationSelectionCheckBox } from "../../../views/applicationinventory.view";
 import {
   actionMenuItem,
+  confirmButton,
   successAlertMessage,
 } from "../../../views/common.view";
 import { AnalysisWizardHelpers } from "../analysis-profiles/analysis-wizard-helpers";
@@ -411,14 +412,14 @@ export class Analysis extends Application {
   }
 
   openReport() {
-    sidedrawerTab(this.name, "Reports");
+    openApplicationTab(this.name, "Reports");
     clickByText(button, "View analysis details");
     cy.wait(2 * SEC);
   }
 
   downloadReport(type: ReportTypeSelectors) {
     Application.open();
-    sidedrawerTab(this.name, "Reports");
+    openApplicationTab(this.name, "Reports");
     // The button has an aria-disabled atrr but not the disabled attr itself so verifying if its enabled won't work
     cy.get(type)
       .should("not.have.attr", "aria-disabled", true)
@@ -441,7 +442,7 @@ export class Analysis extends Application {
 
   openAnalysisDetails() {
     cy.wait(2000);
-    sidedrawerTab(this.name, "Reports");
+    openApplicationTab(this.name, "Reports");
     clickByText(button, analysisDetails);
     cy.wait(2 * SEC);
   }
@@ -569,6 +570,7 @@ export class Analysis extends Application {
 
   cancelAnalysis(): void {
     clickItemInKebabMenu(this.name, "Cancel analysis");
+    click(confirmButton);
   }
 
   verifyLogContains(

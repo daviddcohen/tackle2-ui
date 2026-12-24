@@ -26,11 +26,6 @@ import { pollUntilFirstLoadFails } from "./polling";
  */
 export const AGENTIC_QUERY_RETRY = 1;
 
-export const pollUnlessErrored = (
-  query: { state: { status: QueryStatus } },
-  refetchInterval: number | false
-): number | false => (query.state.status === "error" ? false : refetchInterval);
-
 const TRANSIENT_CLIENT_STATUSES = new Set([408, 429]);
 
 /** Asking again gets the same answer. */

@@ -117,9 +117,11 @@ const linkToDetails = (task: TaskDashboard) => {
 
 export const ColumnApplicationName: React.FC<{
   application: DecoratedApplication;
-}> = ({ application }) => {
+  to?: string;
+}> = ({ application, to }) => {
   const status = statusMap[application.tasksStatus];
   const StatusIcon = status.icon;
+  const linkRef = React.useRef<HTMLAnchorElement>(null);
 
   const bodyContent = (
     <div>
@@ -169,6 +171,23 @@ export const ColumnApplicationName: React.FC<{
     </div>
   );
 
+  /* The popover already shows the full name on this same hover, so
+     `Truncate`'s own tooltip is suppressed to avoid a second overlay. */
+  const name = (
+    <Truncate
+      content={application.name}
+      position="middle"
+      trailingNumChars={MIDDLE_TRUNCATE_TRAILING_CHARS}
+      tooltipProps={{
+        trigger: "manual",
+        isVisible: false,
+        // Without a `triggerRef`, `Truncate` adds a tab stop of its own inside
+        // the link.
+        ...(to && { triggerRef: linkRef }),
+      }}
+    />
+  );
+
   return (
     <Popover
       className="application-name-popover"
@@ -186,14 +205,14 @@ export const ColumnApplicationName: React.FC<{
       <IconWithLabel
         icon={<StatusIcon />}
         label={
-          /* The popover already shows the full name on this same hover, so
-             `Truncate`'s own tooltip is suppressed to avoid a second overlay. */
-          <Truncate
-            content={application.name}
-            position="middle"
-            trailingNumChars={MIDDLE_TRUNCATE_TRAILING_CHARS}
-            tooltipProps={{ trigger: "manual", isVisible: false }}
-          />
+          to ? (
+            // A screen reader would read the truncated name as two words.
+            <Link to={to} ref={linkRef} aria-label={application.name}>
+              {name}
+            </Link>
+          ) : (
+            name
+          )
         }
       />
     </Popover>

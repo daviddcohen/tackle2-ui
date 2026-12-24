@@ -24,6 +24,7 @@ import {
   safeParseJson,
   selectFormItems,
   selectItemsPerPage,
+  selectRow,
   selectUserPerspective,
   sidedrawerTab,
   submitForm,
@@ -281,10 +282,7 @@ export class Archetype {
   }
 
   selectArchetype(): void {
-    cy.get(tdTag, { timeout: 10 * SEC })
-      .contains(this.name)
-      .closest(trTag)
-      .click();
+    selectRow(this.name);
   }
 
   perform_review(risk): void {

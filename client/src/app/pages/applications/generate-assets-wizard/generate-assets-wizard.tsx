@@ -121,6 +121,8 @@ const GenerateAssetsWizardInner: React.FC<IGenerateAssetsWizard> = ({
       });
     }
 
+    // Nothing was submitted: keep the wizard and what was typed in it.
+    if (success.length === 0) return;
     handleCancel();
   };
 

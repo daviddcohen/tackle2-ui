@@ -236,7 +236,7 @@ describe(["@ci"], "UI Sanity Tests", () => {
         CI_ALERT_TIMEOUT
       );
 
-      application.selectApplicationRow();
+      application.openApplicationPage();
       cy.url().then((currentUrl) => {
         const id = getApplicationID(currentUrl);
         cy.log(`Current URL: ${currentUrl}`);
@@ -248,6 +248,7 @@ describe(["@ci"], "UI Sanity Tests", () => {
         }
         seedAnalysisData(id);
       });
+      application.closeApplicationDetails();
       application.verifyEffort(
         this.analysisData["imported_data_for_ci_test"]["effort"]
       );

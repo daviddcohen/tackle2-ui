@@ -18,6 +18,8 @@ import {
   click,
   clickByText,
   clickJs,
+  closeApplicationPage,
+  openApplicationTab,
   selectFormItems,
   selectItemsPerPage,
   sidedrawerTab,
@@ -58,6 +60,20 @@ import {
 } from "../../../views/review.view";
 import { Stakeholdergroups } from "../controls/stakeholdergroups";
 import { Stakeholders } from "../controls/stakeholders";
+
+/**
+ * Applications show their assessment and review on their page, archetypes in
+ * the side drawer of the archetypes list.
+ */
+const openTab = (name: string, tab: string, isApplication: boolean) => {
+  if (isApplication) openApplicationTab(name, tab);
+  else sidedrawerTab(name, tab);
+};
+
+const closeDetails = (isApplication: boolean) => {
+  if (isApplication) closeApplicationPage();
+  else click(commonView.sideDrawer.closeDrawer);
+};
 
 export class Assessment {
   public static selectStakeholdersAndGroups(
@@ -261,7 +277,9 @@ export class Assessment {
     entityName: string,
     archetypeName?: string
   ): void {
-    sidedrawerTab(name, "Review");
+    // With an archetype's name: the review an application inherits from it.
+    const isApplication = entityName === "Application" || !!archetypeName;
+    openTab(name, "Review", isApplication);
     if (archetypeName) name = archetypeName;
     const list = [
       "Proposed action",
@@ -339,7 +357,7 @@ export class Assessment {
           }
         });
     }
-    click(commonView.sideDrawer.closeDrawer);
+    closeDetails(isApplication);
   }
 
   public static validateNotReviewed(name: string) {
@@ -372,10 +390,11 @@ export class Assessment {
     page: string,
     risk: string
   ): void {
-    sidedrawerTab(name, "Details");
+    const isApplication = page === "Application";
+    openTab(name, "Details", isApplication);
     cy.get(commonView.sideDrawer.risk).contains(`${page} risk`);
     cy.get(commonView.sideDrawer.labelContent).contains(risk);
-    click(commonView.sideDrawer.closeDrawer);
+    closeDetails(isApplication);
   }
 
   public static deleteAssessments(): void {

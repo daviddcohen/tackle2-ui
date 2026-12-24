@@ -18,20 +18,23 @@ import {
   click,
   clickByText,
   clickItemInKebabMenu,
-  clickTab,
+  closeApplicationPage,
   closeSuccessAlert,
   doesExistButton,
   doesExistSelector,
   doesExistText,
+  getApplicationID,
   inputText,
   isElementExpanded,
+  openApplicationPage,
+  openApplicationTab,
   performRowActionBySelector,
   performWithin,
   safeParseJson,
   selectFormItems,
   selectItemsPerPage,
+  selectRow,
   selectUserPerspective,
-  sidedrawerTab,
   submitForm,
   validateNumberPresence,
   validatePageTitle,
@@ -62,7 +65,7 @@ import {
   RbacValidationRules,
   applicationData,
 } from "../../../types/types";
-import { rightSideMenu, sourceDropdown } from "../../../views/analysis.view";
+import { sourceDropdown } from "../../../views/analysis.view";
 import {
   appContributorSelect,
   appDetailsView,
@@ -393,27 +396,17 @@ export class Application {
 
   applicationDetailsTab(tab: string): void {
     Application.open();
-    this.selectApplicationRow();
-    cy.get(rightSideMenu, { timeout: 10 * SEC }).should("be.visible");
-    cy.get(rightSideMenu).within(() => {
-      cy.get("span.pf-v6-c-tabs__item-text", { timeout: 10 * SEC }).should(
-        "be.visible"
-      );
-      clickTab(tab);
-    });
+    openApplicationTab(this.name, tab);
     if (tab == "Tags")
       cy.get("div[class='pf-v6-c-toolbar__item']", { timeout: 60 * SEC });
   }
 
   closeApplicationDetails(): void {
-    click(appDetailsView.closeDetailsPage);
+    closeApplicationPage();
   }
 
-  selectApplicationRow(): void {
-    cy.get(tdTag, { timeout: 10 * SEC })
-      .contains(this.name)
-      .closest(trTag)
-      .click();
+  openApplicationPage(): void {
+    openApplicationPage(this.name);
   }
 
   /**
@@ -579,7 +572,7 @@ export class Application {
   }
 
   validateAffectedFiles(appIssue: AppIssue): void {
-    this.selectApplicationRow();
+    selectRow(this.name);
     this.validateAffectedFilesTable(appIssue);
     this.validateAffectedFilesModal(appIssue);
   }
@@ -669,35 +662,31 @@ export class Application {
   ): void {
     Application.open();
     cy.wait(5 * SEC);
-    cy.get(tdTag)
-      .contains(this.name)
-      .closest(trTag)
-      .click()
-      .get(rightSideMenu)
-      .within(() => {
-        if (appData.owner) {
-          cy.contains(appData.owner, { timeout: 5 * SEC });
-        }
-        if (appData.contributor) {
-          cy.contains(appData.contributor, { timeout: 5 * SEC });
-        }
-        if (appData.sourceRepo) {
-          cy.contains(appData.sourceRepo, { timeout: 5 * SEC });
-        }
-        if (appData.group) {
-          cy.contains(appData.group, { timeout: 5 * SEC });
-        }
-        if (appData.business) {
-          cy.contains(appData.business, { timeout: 5 * SEC });
-        }
+    this.openApplicationPage();
+    cy.get(appDetailsView.tabPanel, { timeout: 10 * SEC }).within(() => {
+      if (appData.owner) {
+        cy.contains(appData.owner, { timeout: 5 * SEC });
+      }
+      if (appData.contributor) {
+        cy.contains(appData.contributor, { timeout: 5 * SEC });
+      }
+      if (appData.sourceRepo) {
+        cy.contains(appData.sourceRepo, { timeout: 5 * SEC });
+      }
+      if (appData.group) {
+        cy.contains(appData.group, { timeout: 5 * SEC });
+      }
+      if (appData.business) {
+        cy.contains(appData.business, { timeout: 5 * SEC });
+      }
 
-        if (appData.comment) {
-          cy.contains(appData.comment, { timeout: 5 * SEC });
-        }
-        if (migrationWave) {
-          cy.contains(migrationWave.name, { timeout: 5 * SEC });
-        }
-      });
+      if (appData.comment) {
+        cy.contains(appData.comment, { timeout: 5 * SEC });
+      }
+      if (migrationWave) {
+        cy.contains(migrationWave.name, { timeout: 5 * SEC });
+      }
+    });
   }
 
   clickAssessButton() {
@@ -777,7 +766,7 @@ export class Application {
 
   verifyArchetypeList(archetypeNames: string[], listName: string): void {
     Application.open();
-    sidedrawerTab(this.name, "Details");
+    openApplicationTab(this.name, details);
     cy.get(commonView.sideDrawer.listText).contains(listName);
     cy.get("dt")
       .contains(listName)
@@ -787,7 +776,7 @@ export class Application {
           expect(Cypress.$(item).text()).to.be.oneOf(archetypeNames);
         });
       });
-    click(commonView.sideDrawer.closeDrawer);
+    this.closeApplicationDetails();
   }
 
   retake_questionnaire(
@@ -957,7 +946,7 @@ export class Application {
 
   unlinkJiraTicket(): void {
     Application.open();
-    sidedrawerTab(this.name, details);
+    openApplicationTab(this.name, details);
     cy.get("[data-ouia-component-id='unlink-ticket-button']").click({
       force: true,
     });
@@ -1047,18 +1036,11 @@ export class Application {
   }
 
   extractIDfromName(): Cypress.Chainable<number | null> {
-    this.selectApplicationRow();
-
+    this.openApplicationPage();
     return cy.url().then((currentUrl) => {
-      const urlObj = new URL(currentUrl);
-      const activeItem = urlObj.searchParams.get("activeItem");
-
-      if (!activeItem) {
-        return null;
-      }
-
-      const id = Number(activeItem);
-      return Number.isNaN(id) ? null : id;
+      const id = getApplicationID(currentUrl);
+      this.closeApplicationDetails();
+      return cy.wrap(id, { log: false });
     });
   }
 

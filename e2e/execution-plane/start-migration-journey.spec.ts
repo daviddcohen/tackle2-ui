@@ -7,10 +7,13 @@ import type { Locator, Page } from "@playwright/test";
 import {
   APPLICATION_LABEL,
   type WorkflowRun,
+  chooseRowPlan,
   dialog,
   expect,
   goToRunSkills,
   gotoWorld,
+  main,
+  openBulkRunMigration,
   planRunRow,
   planRunRows,
   readPlanRun,
@@ -20,9 +23,22 @@ import {
   runDialogNext,
   runDialogTable,
   runReviewTable,
+  runSkillsTable,
+  skillNameOf,
   startRuns,
+  targetProfileMenu,
   test,
+  waitForInventory,
 } from "../support";
+
+const LIFT_AND_SHIFT = "Java lift and shift";
+/** Two of its target profiles use Java lift and shift. */
+const WORKBENCH = "Underwriting Workbench";
+
+const openInventory = async (page: Page) => {
+  await gotoWorld(page, "/applications", { scenario: "configured" });
+  await waitForInventory(page);
+};
 
 const runFromActions = async (page: Page, item: string) => {
   await page.getByRole("button", { name: "Actions" }).click();
@@ -42,6 +58,65 @@ const plansByApplication = (creates: WorkflowRun[]) =>
   );
 
 test.describe("Start migration journey", () => {
+  test("one application: the run has the plan, branch, target profile and skills chosen, and Back returns to the inventory", async ({
+    page,
+  }) => {
+    await openInventory(page);
+    const creates = recordWorkflowRunCreates(page);
+    await main(page)
+      .getByRole("button", { name: "Go to next page" })
+      .first()
+      .click();
+    const runDialog = await openBulkRunMigration(page, [WORKBENCH]);
+    await chooseRowPlan(runDialog, WORKBENCH, LIFT_AND_SHIFT);
+    await runDialog
+      .getByRole("textbox", { name: /Target branch/ })
+      .fill("feature/e2e-branch");
+
+    await goToRunSkills(runDialog);
+    await targetProfileMenu(runDialog, LIFT_AND_SHIFT).click();
+    await page
+      .getByRole("option", { name: /^OpenJDK 21 on OpenShift/ })
+      .click();
+    const skills = runSkillsTable(runDialog);
+    await expect(skills).toContainText(
+      "Target profile: OpenJDK 21 on OpenShift (Java EE Application)"
+    );
+    const include = skills.getByRole("checkbox", { name: /^Include / }).first();
+    const cleared = (await include.getAttribute("aria-label"))!.replace(
+      "Include ",
+      ""
+    );
+    await include.uncheck();
+
+    const [name, ...others] = await runAndLand(runDialog);
+    expect(others).toEqual([]);
+    expect(creates).toHaveLength(1);
+    const { spec } = creates[0];
+    expect(spec.workflowRef).toBe("java-lift-and-shift");
+    expect(spec.targetProfile).toEqual({ id: 12 });
+    expect(spec.archetype).toEqual({ id: 1 });
+    expect(spec.skills?.exclude).toHaveLength(1);
+    expect(await skillNameOf(page, spec.skills!.exclude![0].ref)).toBe(cleared);
+    expect((await readPlanRun(page, name)).targetBranch).toBe(
+      "feature/e2e-branch"
+    );
+
+    await planRunRow(page, name)
+      .getByRole("link", { name, exact: true })
+      .click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      `Plan run ${name}`
+    );
+    const summary = main(page).locator("dl").first();
+    await expect(summary.getByRole("link", { name: WORKBENCH })).toBeVisible();
+    await expect(summary).toContainText("feature/e2e-branch");
+    await page.goBack();
+    await expect(planRunRow(page, name)).toBeVisible();
+    await page.goBack();
+    await waitForInventory(page);
+  });
+
   test("a plan whose agent has no model runs on the one chosen", async ({
     page,
   }) => {

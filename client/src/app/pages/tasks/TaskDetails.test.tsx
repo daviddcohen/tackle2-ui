@@ -89,7 +89,7 @@ describe("Task detail route params", () => {
     if (path.startsWith("/applications/")) {
       expect(
         await screen.findByRole("link", { name: "Inventory app" })
-      ).toHaveAttribute("href", "/applications/?activeItem=3");
+      ).toHaveAttribute("href", "/applications/3");
     } else {
       expect(applicationRequest).not.toHaveBeenCalled();
     }

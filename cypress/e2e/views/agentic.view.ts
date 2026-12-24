@@ -13,31 +13,29 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
-export const agentRunsPath = "/agent-runs";
-export const createRunButton = "Create run";
+/** The application's action. */
+export const runMigrationPlan = "Run migration plan";
 
-export const createRunForm = "#create-run-form";
-export const createRunAgent = "#create-agent";
-export const createRunApplication = "#create-application";
-export const createRunTargetBranch = "#create-run-target-branch";
-export const createRunInstructions = "#create-instructions";
-export const createRunSubmit = "#create-run-submit";
-export const createRunCancel = "#create-run-cancel";
+/** Around the dialog, where its menus open as well. */
+export const runPlanDialog = "#run-migration-plan-dialog";
+export const runPlanCurrentStep = `${runPlanDialog} [aria-current="step"]`;
+/** The menu in an application's row that chooses its migration plan. */
+export const runPlanSelect =
+  "button[id^='run-migration-plan-plan-'][id$='-toggle']";
+/** Step 2's menu that chooses the model of the plan's runs. */
+export const runPlanModel = `${runPlanDialog} button[id$='-model']`;
+export const runPlanOption = "[role='option']";
+/** The last option, where the menu does not list every plan yet. */
+export const showAllPlans = "Show all plans";
+export const runPlanTargetBranch = "#run-migration-plan-target-branch";
+export const runPlanPrimaryButton = `${runPlanDialog} button.pf-m-primary`;
 
+export const planRunsPath = "/plan-runs";
+/** The Name cell of the plan runs table links to the run's page. */
+export const planRunLink = 'td[data-label="Name"] a[href^="/plan-runs/"]';
 /**
- * The Gateway field only renders when the Agent does not resolve to exactly
- * one gateway - see GatewayPicker and agentic-controller#215. Its absence for
- * an Agent that declares none is the bug tackle2-ui#3605 fixed, so tests check
- * whether it exists rather than assuming it.
+ * Cells in the plan runs table, addressed by the dataLabel the table controls
+ * set from the column name. Matching a status against the whole row would let
+ * the run name, the application or the plan satisfy it.
  */
-export const createRunGateway = "#create-gateway";
-
-/**
- * Cells in the runs table, addressed by the dataLabel the table controls set
- * from the column name. Matching a phase against the whole row would let the
- * run name, the application or the reason satisfy it.
- */
-export const runRowPhase = '[data-label="Phase"]';
-
-/** Run detail path is /agent-runs/<name>, which is how a new name is read. */
-export const runNameFromPath = /\/agent-runs\/([^/?#]+)$/;
+export const planRunStatus = 'td[data-label="Status"]';

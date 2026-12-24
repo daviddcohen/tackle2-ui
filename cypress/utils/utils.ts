@@ -76,7 +76,9 @@ import {
   sourceCredential,
 } from "../e2e/views/analysis.view";
 import {
+  appDetailsView,
   appImportForm,
+  applicationPagePath,
   applicationsActionButton,
   createEntitiesCheckbox,
   date,
@@ -88,6 +90,7 @@ import {
   aboutButton,
   actionMenuItem,
   appTable,
+  breadcrumbLink,
   cancelButton,
   closeAbout,
   closeSuccessNotification,
@@ -414,10 +417,11 @@ export function selectAnalysisMode(fieldId: string, item: string): void {
 }
 
 export function selectRow(name: string): void {
-  // Clicks on a particular row on any table
+  // Clicks on a particular row on any table, in the cell that holds the name:
+  // the middle of the row can be a link in another column
   cy.get(tdTag, { timeout: 10 * SEC })
     .contains(name)
-    .closest(trTag, { timeout: 10 * SEC })
+    .closest(tdTag, { timeout: 10 * SEC })
     .click();
 }
 
@@ -425,6 +429,38 @@ export function sidedrawerTab(name: string, tab: string): void {
   selectRow(name);
   cy.get(sideDrawer.pageDrawerContent, { timeout: 10 * SEC }).within(() => {
     clickTab(tab);
+  });
+}
+
+/** Opens an application's page from the inventory: its name is the link. */
+export function openApplicationPage(name: string): void {
+  cy.get(appDetailsView.nameLink(name), { timeout: 10 * SEC })
+    .first()
+    .click();
+  cy.location("pathname", { timeout: 10 * SEC }).should(
+    "match",
+    applicationPagePath
+  );
+}
+
+/** Opens an application's page from the inventory, on the given tab. */
+export function openApplicationTab(name: string, tab: string): void {
+  openApplicationPage(name);
+  clickTab(tab);
+  cy.contains(navTab, tab).should("have.attr", "aria-selected", "true");
+}
+
+/**
+ * Goes back to the inventory from an application's page. Does nothing on any
+ * other page, so it is safe to call twice.
+ */
+export function closeApplicationPage(): void {
+  cy.location("pathname").then((pathname) => {
+    if (!applicationPagePath.test(pathname)) {
+      return;
+    }
+    cy.contains(breadcrumbLink, "Applications").click();
+    cy.location("pathname").should("match", /\/applications$/);
   });
 }
 
@@ -2359,10 +2395,10 @@ export function cleanupDependenciesData(): void {
   });
 }
 
+/** The application id in the URL of an application's page. */
 export function getApplicationID(url: string): number | null {
-  const urlObj = new URL(url);
-  const activeItem = urlObj.searchParams.get("activeItem");
-  return activeItem !== null ? Number(activeItem) : null;
+  const id = new URL(url).pathname.match(applicationPagePath)?.[1];
+  return id != null ? Number(id) : null;
 }
 
 export function validateMtaVersionInCLI(expectedMtaVersion: string): void {
