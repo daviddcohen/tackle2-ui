@@ -59,7 +59,7 @@ import { AssignedMigrationPlan } from "./components/assigned-migration-plan";
 import { ManageGeneratorsModal } from "./components/manage-generators-modal";
 import {
   CreateTargetProfileModal,
-  EditTargetProfileModal,
+  RenameTargetProfileModal,
 } from "./components/target-profile-form";
 import { useArchetypeMutations } from "./hooks/useArchetypeMutations";
 import { useTargetProfilePlans } from "./hooks/useTargetProfilePlans";
@@ -109,7 +109,7 @@ const TargetProfilesPage: React.FC = () => {
   const closeRowModal = () => setRowModal(null);
   const profileFor = (action: TargetProfileRowAction) =>
     rowModal?.action === action ? rowModal.profile : null;
-  const profileToEdit = profileFor("edit");
+  const profileToRename = profileFor("rename");
   const profileForGenerators = profileFor("generators");
   const profileForAnalysis = profileFor("analysisProfile");
   const profileForPlan = profileFor("migrationPlan");
@@ -334,7 +334,6 @@ const TargetProfilesPage: React.FC = () => {
           </Thead>
           <ConditionalTableBody
             isLoading={isTableLoading}
-            isError={!!fetchError && !archetype}
             isNoData={currentPageItems.length === 0}
             noDataEmptyState={
               profiles.length > 0 ? (
@@ -440,11 +439,11 @@ const TargetProfilesPage: React.FC = () => {
               onClose={() => setIsCreateModalOpen(false)}
             />
           )}
-          {profileToEdit && (
-            <EditTargetProfileModal
-              key={profileToEdit.id}
+          {profileToRename && (
+            <RenameTargetProfileModal
+              key={profileToRename.id}
               archetype={archetype}
-              profile={profileToEdit}
+              profile={profileToRename}
               onClose={closeRowModal}
             />
           )}
@@ -507,7 +506,7 @@ const TargetProfilesPage: React.FC = () => {
             onCancel={closeRowModal}
             onClose={closeRowModal}
             onConfirm={() => {
-              if (!archetype || !profileToDelete) return;
+              if (!profileToDelete) return;
               deleteTargetProfile(archetype, profileToDelete);
               closeRowModal();
             }}

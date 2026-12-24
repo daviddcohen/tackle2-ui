@@ -17,7 +17,7 @@ import { AssignAnalysisProfileModal } from "../assign-analysis-profile-modal";
 import { ManageGeneratorsModal } from "../manage-generators-modal";
 import {
   CreateTargetProfileModal,
-  EditTargetProfileModal,
+  RenameTargetProfileModal,
 } from "../target-profile-form";
 
 jest.mock("react-i18next", () =>
@@ -226,11 +226,11 @@ describe("CreateTargetProfileModal", () => {
   });
 });
 
-describe("EditTargetProfileModal", () => {
+describe("RenameTargetProfileModal", () => {
   it("renames the profile and keeps what else the Hub has for it", async () => {
     const changed = changeInHub({ generators: [buildAssets] });
     open(
-      <EditTargetProfileModal
+      <RenameTargetProfileModal
         archetype={archetype}
         profile={quarkus}
         onClose={onClose}

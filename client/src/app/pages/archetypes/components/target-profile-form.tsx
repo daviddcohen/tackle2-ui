@@ -213,7 +213,7 @@ const CreateTargetProfileForm: React.FC<{
   );
 };
 
-export const EditTargetProfileModal: React.FC<
+export const RenameTargetProfileModal: React.FC<
   TargetProfileModalProps & { profile: TargetProfile }
 > = ({ archetype, profile, onClose }) => {
   const { t } = useTranslation();
