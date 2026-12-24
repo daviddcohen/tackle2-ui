@@ -84,6 +84,7 @@ export const TrackerForm: React.FC<TrackerFormProps> = ({
     });
 
     addUpdatingTrackerId(tracker.id);
+    onClose();
   };
 
   const onUpdateTrackerSuccess = (tracker: Tracker) => {
@@ -95,21 +96,26 @@ export const TrackerForm: React.FC<TrackerFormProps> = ({
     });
 
     addUpdatingTrackerId(tracker.id);
+    onClose();
   };
 
   const onCreateUpdatetrackerError = (error: AxiosError) => {
     setAxiosError(error);
   };
 
-  const { mutate: createTracker } = useCreateTrackerMutation(
-    onCreateTrackerSuccess,
-    onCreateUpdatetrackerError
-  );
+  const { mutate: createTracker, isLoading: isCreating } =
+    useCreateTrackerMutation(
+      onCreateTrackerSuccess,
+      onCreateUpdatetrackerError
+    );
 
-  const { mutate: updateTracker } = useUpdateTrackerMutation(
-    onUpdateTrackerSuccess,
-    onCreateUpdatetrackerError
-  );
+  const { mutate: updateTracker, isLoading: isUpdating } =
+    useUpdateTrackerMutation(
+      onUpdateTrackerSuccess,
+      onCreateUpdatetrackerError
+    );
+
+  const isSaving = isCreating || isUpdating;
 
   const onSubmit = (formValues: FormValues) => {
     const matchingCredential = identities.find(
@@ -132,7 +138,6 @@ export const TrackerForm: React.FC<TrackerFormProps> = ({
     } else {
       createTracker(payload);
     }
-    onClose();
   };
 
   const standardStrictURL = new RegExp(standardStrictURLRegex);
@@ -293,7 +298,9 @@ export const TrackerForm: React.FC<TrackerFormProps> = ({
           aria-label="submit"
           id="submit"
           variant={ButtonVariant.primary}
-          isDisabled={!isValid || isSubmitting || isValidating || !isDirty}
+          isDisabled={
+            !isValid || isSubmitting || isValidating || isSaving || !isDirty
+          }
         >
           {!tracker ? "Create" : "Save"}
         </Button>
@@ -302,7 +309,7 @@ export const TrackerForm: React.FC<TrackerFormProps> = ({
           id="cancel"
           aria-label="cancel"
           variant={ButtonVariant.link}
-          isDisabled={isSubmitting || isValidating}
+          isDisabled={isSubmitting || isValidating || isSaving}
           onClick={onClose}
         >
           Cancel

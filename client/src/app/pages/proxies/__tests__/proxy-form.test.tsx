@@ -71,19 +71,14 @@ describe("Component: proxy-form", () => {
     );
     fireEvent.click(httpProxyIdentitySwitch);
 
-    const selectToggle = await screen.findByRole(
-      "button",
-      { name: /HTTP proxy credentials/i },
-      { timeout: 3000 }
-    );
+    const selectToggle = await screen.findByRole("button", {
+      name: /HTTP proxy credentials/i,
+    });
     expect(selectToggle).toHaveTextContent("Select...");
+    await waitFor(() => expect(selectToggle).toBeEnabled());
     fireEvent.click(selectToggle);
 
-    const httpOption = await screen.findByText(
-      "proxy-cred",
-      {},
-      { timeout: 3000 }
-    );
+    const httpOption = await screen.findByText("proxy-cred");
     fireEvent.click(httpOption);
 
     await waitFor(() => {
@@ -150,19 +145,14 @@ describe("Component: proxy-form", () => {
     );
     fireEvent.click(httpsProxyIdentitySwitch);
 
-    const selectToggle = await screen.findByRole(
-      "button",
-      { name: /HTTPS proxy credentials/i },
-      { timeout: 3000 }
-    );
+    const selectToggle = await screen.findByRole("button", {
+      name: /HTTPS proxy credentials/i,
+    });
     expect(selectToggle).toHaveTextContent("Select...");
+    await waitFor(() => expect(selectToggle).toBeEnabled());
     fireEvent.click(selectToggle);
 
-    const httpsOption = await screen.findByText(
-      "proxy-cred",
-      {},
-      { timeout: 3000 }
-    );
+    const httpsOption = await screen.findByText("proxy-cred");
     fireEvent.click(httpsOption);
 
     await waitFor(() => {

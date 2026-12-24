@@ -72,7 +72,7 @@ describe("Task detail route params", () => {
         applicationRequest();
         return HttpResponse.json({ id: 3, name: "Inventory app" });
       }),
-      http.get("/hub/files/9", () => HttpResponse.text("{}"))
+      http.get("/hub/files/9", () => HttpResponse.text("report"))
     );
 
     renderDetails(path);

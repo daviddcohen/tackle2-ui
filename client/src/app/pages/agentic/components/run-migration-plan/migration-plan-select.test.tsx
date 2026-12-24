@@ -31,10 +31,10 @@ const renderSelect = (
     <MigrationPlanSelect
       id="plan"
       label="Migration plan"
-      placeholder="Choose a plan"
+      placeholder="Assign a plan"
       possible={[quarkus, lift]}
       all={every}
-      showAllText="Show all plans"
+      place="toolbar"
       onSelect={onSelect}
       {...props}
     />

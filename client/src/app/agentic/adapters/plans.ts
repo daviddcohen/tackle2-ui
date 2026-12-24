@@ -12,7 +12,7 @@ import type {
   ProposedWorkflowStage,
 } from "@app/api/agentic/proposed";
 
-import { compareMigrationPaths, getRunModels } from "../projection";
+import { agentModels, compareMigrationPaths } from "../projection";
 import {
   Agent,
   AgentParameter,
@@ -21,7 +21,6 @@ import {
   MigrationPath,
   MigrationPlan,
   MigrationPlanRequest,
-  ModelProjection,
   PlanAgentUse,
   PlanReadiness,
   PlanRunBlocker,
@@ -62,9 +61,8 @@ export interface PlanContext {
   migrationPaths?: readonly MigrationPathResource[];
   /** Agent display names, for the stage agents. */
   agentNames?: NameIndex;
-  /** The Agents by name, for `runBlocker` and `runModels`. */
+  /** The Agents by name, for `runBlocker`. */
   agents?: ReadonlyMap<string, Crd.AgentResource>;
-  models?: ModelProjection[];
   /** SkillCard display names, for `excludedSkills`. */
   skillNames?: NameIndex;
 }
@@ -166,34 +164,23 @@ const stageAgentsOf = (
     return agent != null ? [toAgent(agent)] : [];
   });
 
-/** `getRunModels` of the stage Agents: one Model serves every stage. */
-export const toPlanRunModels = (
-  workflow: Crd.AgentWorkflow | ProposedWorkflow,
-  agents?: AgentsByName,
-  models: ModelProjection[] = []
-) => getRunModels(stageAgentsOf(workflow, agents), models);
-
 /**
- * Why a run of the workflow would fail or wait. `models` is undefined when
- * they could not be read.
+ * Why a run of the workflow would fail or wait. The run names no Model, so
+ * each stage Agent needs exactly one.
  */
 export const toPlanRunBlocker = (
   workflow: Crd.AgentWorkflow | ProposedWorkflow,
-  agents?: AgentsByName,
-  models?: ModelProjection[]
+  agents?: AgentsByName
 ): PlanRunBlocker | undefined => {
-  for (const { id, name, parameters } of stageAgentsOf(workflow, agents)) {
-    const missing = missingParameter(parameters);
+  for (const stageAgent of stageAgentsOf(workflow, agents)) {
+    const agent = { id: stageAgent.id, name: stageAgent.name };
+    const missing = missingParameter(stageAgent.parameters);
     if (missing != null) {
-      return {
-        kind: "missingParameter",
-        agent: { id, name },
-        parameter: missing.name,
-      };
+      return { kind: "missingParameter", agent, parameter: missing.name };
     }
-  }
-  if (toPlanRunModels(workflow, agents, models)?.length === 0) {
-    return { kind: models != null ? "noModel" : "modelsUnread" };
+    const models = agentModels(stageAgent).map(({ name }) => name);
+    if (models.length === 0) return { kind: "noModel", agent };
+    if (models.length > 1) return { kind: "severalModels", agent, models };
   }
   const readiness = toPlanReadiness(workflow);
   return readiness?.ready === false
@@ -224,14 +211,7 @@ export const toPlanAgentUse = (
  */
 export const toMigrationPlan = (
   workflow: Crd.AgentWorkflow | ProposedWorkflow,
-  {
-    runs,
-    migrationPaths,
-    agentNames,
-    agents,
-    models,
-    skillNames,
-  }: PlanContext = {}
+  { runs, migrationPaths, agentNames, agents, skillNames }: PlanContext = {}
 ): MigrationPlan => {
   const id = toEntityId(workflow.metadata);
   const spec: ProposedWorkflowSpec = workflow.spec;
@@ -239,8 +219,7 @@ export const toMigrationPlan = (
   const paths = migrationPaths != null ? pathsOf(id, migrationPaths) : [];
   const excludedSkills = toExcludedSkills(stages, skillNames);
   const readiness = toPlanReadiness(workflow);
-  const runBlocker = toPlanRunBlocker(workflow, agents, models);
-  const runModels = toPlanRunModels(workflow, agents, models);
+  const runBlocker = toPlanRunBlocker(workflow, agents);
   return {
     id,
     name: toDisplayName(workflow.metadata, spec),
@@ -254,7 +233,6 @@ export const toMigrationPlan = (
     runCount: runs != null ? toRunCount(id, runs) : undefined,
     ...(readiness != null ? { readiness } : {}),
     ...(runBlocker != null ? { runBlocker } : {}),
-    ...(runModels != null ? { runModels } : {}),
     operatorManaged: isOperatorManaged(workflow),
     createTime: workflow.metadata.creationTimestamp,
     updateTime: toUpdateTime(workflow.metadata),

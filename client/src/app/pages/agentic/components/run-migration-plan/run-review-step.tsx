@@ -90,17 +90,10 @@ const NameLabels: React.FC<{
 /** Each plan the start covers; a row opens to its applications and skills. */
 const RunPlansTable: React.FC<{
   sections: RunMigrationPlanState["skills"]["sections"];
-  modelChoiceOf: RunMigrationPlanState["modelChoiceOf"];
-}> = ({ sections, modelChoiceOf }) => {
+}> = ({ sections }) => {
   const { t } = useTranslation();
-  // Open at first: the only plan, and any whose runs name a model.
   const [expandedIds, setExpandedIds] = React.useState<readonly EntityId[]>(
-    () =>
-      sections
-        .filter(
-          ({ plan }) => sections.length === 1 || modelChoiceOf(plan) != null
-        )
-        .map(({ plan }) => plan.id)
+    () => (sections.length === 1 ? [sections[0].plan.id] : [])
   );
   const columns = {
     plan: t("agentic.entity.migrationPlan"),
@@ -119,7 +112,6 @@ const RunPlansTable: React.FC<{
       </Thead>
       {sections.map(({ plan, rows, shown, isLoading }, index) => {
         const isExpanded = expandedIds.includes(plan.id);
-        const modelChoice = modelChoiceOf(plan);
         const rowIndex = expandRowRanges.runDialogReview + index;
         const planSkills =
           shown != null ? includedSkills(shown, rows.length) : undefined;
@@ -161,21 +153,6 @@ const RunPlansTable: React.FC<{
               <Td colSpan={3}>
                 <ExpandableRowContent>
                   <DescriptionList isCompact>
-                    {modelChoice != null && (
-                      <DescriptionListGroup>
-                        <DescriptionListTerm>
-                          {t("terms.model")}
-                        </DescriptionListTerm>
-                        <DescriptionListDescription>
-                          {modelChoice.value != null
-                            ? t("agentic.agent.modelOption", {
-                                model: modelChoice.value.name,
-                                provider: modelChoice.value.provider.name,
-                              })
-                            : t("agentic.agent.selectModel")}
-                        </DescriptionListDescription>
-                      </DescriptionListGroup>
-                    )}
                     <DescriptionListGroup>
                       <DescriptionListTerm>
                         {columns.applications}
@@ -226,18 +203,35 @@ const RunPlansTable: React.FC<{
   );
 };
 
-/** The applications brought that will not run, and why. */
-const NotRunningSection: React.FC<{
-  rows: RunMigrationPlanState["notRunningRows"];
-}> = ({ rows }) => {
-  const { t } = useTranslation();
+/** Applications that Run leaves out, listed once the user opens the line. */
+const LeftOutSection: React.FC<{
+  title: string;
+  children: React.ReactNode;
+}> = ({ title, children }) => {
   const [isExpanded, setExpanded] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
-  // The section is last in the step, so it would open below the visible part.
+  // Low in the step, so it would open below the visible part.
   React.useEffect(() => {
     if (isExpanded) ref.current?.scrollIntoView?.({ block: "nearest" });
   }, [isExpanded]);
-  const title = t("agentic.runWizard.willNotRun", { count: rows.length });
+  return (
+    <div ref={ref}>
+      <ExpandableSection
+        toggleText={title}
+        isExpanded={isExpanded}
+        onToggle={(_event, expanded) => setExpanded(expanded)}
+      >
+        {isExpanded && children}
+      </ExpandableSection>
+    </div>
+  );
+};
+
+const CannotRunTable: React.FC<{
+  title: string;
+  rows: RunMigrationPlanState["cannotRunRows"];
+}> = ({ title, rows }) => {
+  const { t } = useTranslation();
   const columns = {
     application: t("terms.application"),
     reason: t("terms.reason"),
@@ -246,7 +240,7 @@ const NotRunningSection: React.FC<{
     currentPageItems,
     propHelpers: { toolbarProps, paginationToolbarItemProps, paginationProps },
   } = useLocalTableControls({
-    tableName: "run-migration-plan-not-running",
+    tableName: "run-migration-plan-cannot-run",
     idProperty: "id",
     items: rows,
     columnNames: columns,
@@ -256,8 +250,8 @@ const NotRunningSection: React.FC<{
   const isPaged = rows.length > ROWS_PER_PAGE;
   const pagination = (isTop: boolean) => (
     <SimplePagination
-      idPrefix="run-migration-plan-not-running"
-      widgetId="run-migration-plan-not-running-pagination"
+      idPrefix="run-migration-plan-cannot-run"
+      widgetId="run-migration-plan-cannot-run-pagination"
       isTop={isTop}
       isCompact
       // Below md PatternFly's top pagination keeps only its count.
@@ -273,54 +267,60 @@ const NotRunningSection: React.FC<{
     />
   );
   return (
-    <div ref={ref}>
-      <ExpandableSection
-        toggleText={title}
-        isExpanded={isExpanded}
-        onToggle={(_event, expanded) => setExpanded(expanded)}
-      >
-        {isExpanded && (
-          <>
-            {isPaged && (
-              <Toolbar {...toolbarProps} hasNoPadding>
-                <ToolbarContent>
-                  <ToolbarItem {...paginationToolbarItemProps}>
-                    {pagination(true)}
-                  </ToolbarItem>
-                </ToolbarContent>
-              </Toolbar>
-            )}
-            <Table variant="compact" aria-label={title}>
-              <Thead>
-                <Tr>
-                  <Th width={50}>{columns.application}</Th>
-                  <Th>{columns.reason}</Th>
-                </Tr>
-              </Thead>
-              <Tbody>
-                {currentPageItems.map(({ id, name, reason }) => (
-                  <Tr key={id}>
-                    <Td dataLabel={columns.application}>{name}</Td>
-                    <Td dataLabel={columns.reason}>{reason}</Td>
-                  </Tr>
-                ))}
-              </Tbody>
-            </Table>
-            {isPaged && pagination(false)}
-          </>
-        )}
-      </ExpandableSection>
-    </div>
+    <>
+      {isPaged && (
+        <Toolbar {...toolbarProps} hasNoPadding>
+          <ToolbarContent>
+            <ToolbarItem {...paginationToolbarItemProps}>
+              {pagination(true)}
+            </ToolbarItem>
+          </ToolbarContent>
+        </Toolbar>
+      )}
+      <Table variant="compact" aria-label={title}>
+        <Thead>
+          <Tr>
+            <Th width={50}>{columns.application}</Th>
+            <Th>{columns.reason}</Th>
+          </Tr>
+        </Thead>
+        <Tbody>
+          {currentPageItems.map(({ id, name, reason }) => (
+            <Tr key={id}>
+              <Td dataLabel={columns.application}>{name}</Td>
+              <Td dataLabel={columns.reason}>{reason}</Td>
+            </Tr>
+          ))}
+        </Tbody>
+      </Table>
+      {isPaged && pagination(false)}
+    </>
   );
 };
 
-/** Step 3 of the Run migration plan wizard, "Review": what Run starts. */
+/** The applications brought that cannot run, and why. */
+export const CannotRunSection: React.FC<{
+  rows: RunMigrationPlanState["cannotRunRows"];
+}> = ({ rows }) => {
+  const { t } = useTranslation();
+  const title = t("agentic.runWizard.cannotRun", { count: rows.length });
+  return (
+    <LeftOutSection title={title}>
+      <CannotRunTable title={title} rows={rows} />
+    </LeftOutSection>
+  );
+};
+
+/** The Review step of the Run migration plan wizard: what Run starts. */
 export const RunReviewStep: React.FC<{ state: RunMigrationPlanState }> = ({
-  state: { skills, targetBranch, notRunningRows, modelChoiceOf },
+  state: { skills, targetBranch, withoutPlanRows, cannotRunRows },
 }) => {
   const { t } = useTranslation();
   const { onShown } = skills;
   React.useEffect(() => onShown(), [onShown]);
+  const withoutPlanTitle = t("agentic.runWizard.withoutPlanTitle", {
+    count: withoutPlanRows.length,
+  });
   return (
     <Stack hasGutter>
       <StackItem>
@@ -336,14 +336,18 @@ export const RunReviewStep: React.FC<{ state: RunMigrationPlanState }> = ({
         </DescriptionList>
       </StackItem>
       <StackItem>
-        <RunPlansTable
-          sections={skills.sections}
-          modelChoiceOf={modelChoiceOf}
-        />
+        <RunPlansTable sections={skills.sections} />
       </StackItem>
-      {notRunningRows.length > 0 && (
+      {withoutPlanRows.length > 0 && (
         <StackItem>
-          <NotRunningSection rows={notRunningRows} />
+          <LeftOutSection title={withoutPlanTitle}>
+            <NameLabels aria-label={withoutPlanTitle} items={withoutPlanRows} />
+          </LeftOutSection>
+        </StackItem>
+      )}
+      {cannotRunRows.length > 0 && (
+        <StackItem>
+          <CannotRunSection rows={cannotRunRows} />
         </StackItem>
       )}
     </Stack>

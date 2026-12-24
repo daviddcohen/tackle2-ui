@@ -127,9 +127,9 @@ const AssignMigrationPlanForm: React.FC<{
         planId:
           assignedPlan != null
             ? yup.string().defined()
-            : yup.string().required(),
+            : yup.string().required(t("validation.required")),
       }),
-    [assignedPlan]
+    [assignedPlan, t]
   );
   const {
     control,

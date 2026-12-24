@@ -9,7 +9,7 @@ import type {
   SkillCard,
 } from "@app/api/agentic/contract";
 
-import type { AgentRequest, ModelProjection } from "../types";
+import type { AgentRequest } from "../types";
 
 import {
   toAgentSpec,
@@ -225,67 +225,35 @@ it("shows a plan its own runs and target profiles, not another plan's", () => {
 });
 
 describe("what a plan's runs need", () => {
-  const bareAgent = { metadata: { name: "migrator" }, spec: { image: "i" } };
-  const model = (
-    id: string,
-    verificationStatus: ModelProjection["verificationStatus"] = "verified"
-  ): ModelProjection => ({
-    id,
-    name: id,
-    provider: { id: "p", name: "Provider" },
-    model: id,
-    verificationStatus,
-    isOrganizationDefault: false,
-  });
-  const models = [model("gpt"), model("claude"), model("down", "unreachable")];
-  /** The plan read with a stage for each spec given. */
-  const read = (
-    specs: Partial<AgentResource["spec"]>[],
-    readModels: ModelProjection[] | undefined = models
-  ) => {
-    const names = specs.map((_, index) => `agent-${index}`);
-    const { runBlocker, runModels } = toMigrationPlan(
-      {
-        ...workflow,
-        spec: { stages: names.map((name) => ({ name, agentRef: name })) },
-      },
-      {
-        agents: new Map(
-          names.map((name, index) => [
-            name,
-            { metadata: { name }, spec: { image: "i", ...specs[index] } },
-          ])
-        ),
-        models: readModels,
-      }
+  /** Why a plan with one stage agent of this spec cannot run. */
+  const blockerOf = (spec: Partial<AgentResource["spec"]>) =>
+    toPlanRunBlocker(
+      workflow,
+      new Map([
+        [
+          "migrator",
+          { metadata: { name: "migrator" }, spec: { image: "i", ...spec } },
+        ],
+      ])
     );
-    return { runBlocker, runModels: runModels?.map(({ id }) => id) };
-  };
-  const refs = (...names: string[]) => ({
-    gateways: names.map((ref) => ({ ref })),
-  });
+  const agent = { id: "migrator", name: "migrator" };
+  const gateways = [{ ref: "claude" }];
 
-  it("names a model only where an agent leaves it open", () => {
-    expect(read([refs("claude"), refs("gpt")])).toEqual({});
-    expect(read([{}])).toEqual({ runModels: ["claude", "gpt"] });
-    expect(read([refs("gpt", "down"), {}])).toEqual({ runModels: ["gpt"] });
-  });
-
-  it("cannot run without a model that fits every agent", () => {
-    expect(read([refs("claude"), refs("gpt", "down")])).toEqual({
-      runBlocker: { kind: "noModel" },
-      runModels: [],
+  it("cannot run unless each agent has exactly one model", () => {
+    expect(blockerOf({ gateways })).toBeUndefined();
+    expect(blockerOf({})).toEqual({ kind: "noModel", agent });
+    expect(blockerOf({ gateways: [...gateways, { ref: "gpt" }] })).toEqual({
+      kind: "severalModels",
+      agent,
+      models: ["claude", "gpt"],
     });
-    expect(
-      toPlanRunBlocker(workflow, new Map([["migrator", bareAgent]]))
-    ).toEqual({ kind: "modelsUnread" });
   });
 
   it("cannot run without a value for a required parameter", () => {
     const params = [{ name: "target", required: true }];
-    expect(read([{ params }]).runBlocker).toEqual({
+    expect(blockerOf({ params })).toEqual({
       kind: "missingParameter",
-      agent: { id: "agent-0", name: "agent-0" },
+      agent,
       parameter: "target",
     });
     // An optional parameter, or one with a default, needs no value.
@@ -293,7 +261,7 @@ describe("what a plan's runs need", () => {
       { name: "target" },
       { name: "target", required: true, default: "quarkus" },
     ]) {
-      expect(read([{ params: [param] }]).runBlocker).toBeUndefined();
+      expect(blockerOf({ gateways, params: [param] })).toBeUndefined();
     }
   });
 });

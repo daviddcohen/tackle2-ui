@@ -1,5 +1,4 @@
 import axios, { isAxiosError } from "axios";
-import { uniqBy } from "lodash-es";
 
 import {
   ApplicationMigrationMap,
@@ -8,7 +7,6 @@ import {
   PartialStartError,
   StartPlanRunsRequest,
   StartPlanRunsResponse,
-  StartPlanRunsRun,
   StartedPlanRun,
   agenticErrorReason,
 } from "../../../agentic";
@@ -17,7 +15,6 @@ import {
   toApplicationMigrationMap,
   toApplicationMigrations,
   toPlanRunBlocker,
-  toPlanRunModels,
   toWorkflowRunCreate,
 } from "../../../agentic/adapters";
 import { capabilities } from "../../../agentic/capabilities";
@@ -38,7 +35,6 @@ import {
   settleAtMost,
 } from "./execution-common";
 import { joinedList, readAllAgents } from "./lists";
-import { getModels } from "./models";
 import { PROPOSED_AGENTIC_PATHS as P } from "./paths";
 
 export type Translate = (
@@ -63,9 +59,14 @@ export const preflightReasons =
       case "noCredential":
         return t("agentic.execution.preflightReason.noCredential");
       case "noModel":
-        return t("agentic.execution.preflightReason.noModel");
-      case "modelsUnread":
-        return t("agentic.agent.modelsUnavailable");
+        return t("agentic.execution.preflightReason.noModel", {
+          agent: block.agent.name,
+        });
+      case "severalModels":
+        return t("agentic.execution.preflightReason.severalModels", {
+          agent: block.agent.name,
+          models: block.models.join(", "),
+        });
       case "missingParameter":
         return t("agentic.execution.preflightReason.missingParameter", {
           agent: block.agent.name,
@@ -94,27 +95,17 @@ const composedMigrations = async (
 ): Promise<ApplicationMigrationMap> => {
   // Only the runs are required: another list that cannot be read leaves its
   // part of the view out.
-  const [
-    runs,
-    migrationPaths,
-    applications,
-    identities,
-    workflows,
-    agents,
-    models,
-  ] = await Promise.all([
-    readWorkflowRuns(),
-    capabilities.targetProfilePlans
-      ? joinedList(readMigrationPaths)
-      : undefined,
-    applicationsById(reads.applications),
-    joinedList(reads.identities ?? readIdentities),
-    joinedList(readWorkflows),
-    capabilities.targetProfilePlans ? joinedList(readAllAgents) : undefined,
-    capabilities.targetProfilePlans
-      ? joinedList(() => getModels(t))
-      : undefined,
-  ]);
+  const [runs, migrationPaths, applications, identities, workflows, agents] =
+    await Promise.all([
+      readWorkflowRuns(),
+      capabilities.targetProfilePlans
+        ? joinedList(readMigrationPaths)
+        : undefined,
+      applicationsById(reads.applications),
+      joinedList(reads.identities ?? readIdentities),
+      joinedList(readWorkflows),
+      capabilities.targetProfilePlans ? joinedList(readAllAgents) : undefined,
+    ]);
   return toApplicationMigrations({
     applicationIds,
     runs,
@@ -124,7 +115,6 @@ const composedMigrations = async (
     workflows:
       workflows && new Map(workflows.map((w) => [w.metadata.name ?? "", w])),
     agents: agents && new Map(agents.map((a) => [a.metadata.name ?? "", a])),
-    models,
     stageApproval: capabilities.stageApproval,
     reasons: preflightReasons(t),
   });
@@ -155,14 +145,13 @@ export const getApplicationMigrations = async (
  * not check them when a run is created.
  */
 const refusedPlans = async (
-  runs: readonly StartPlanRunsRun[],
+  planIds: ReadonlySet<EntityId>,
   t: Translate
 ): Promise<Map<EntityId, string>> => {
   const refused = new Map<EntityId, string>();
-  const [workflows, agents, models] = await Promise.all([
+  const [workflows, agents] = await Promise.all([
     joinedList(readAllWorkflows),
     joinedList(readAllAgents),
-    joinedList(() => getModels(t)),
   ]);
   if (workflows == null) return refused;
   const workflowsByName = new Map(
@@ -171,30 +160,16 @@ const refusedPlans = async (
   const agentsByName = new Map(
     agents?.map((agent) => [agent.metadata.name ?? "", agent])
   );
-  // The runs of one plan all name the same model.
-  for (const { planId, model } of uniqBy(runs, "planId")) {
+  for (const planId of planIds) {
     const workflow = workflowsByName.get(planId);
     if (workflow == null) {
       refused.set(planId, t("agentic.execution.startPlanGone"));
       continue;
     }
-    const blocker = toPlanRunBlocker(workflow, agentsByName, models);
-    const options = toPlanRunModels(workflow, agentsByName, models);
-    // Without the models it is not known that one is wrong.
-    const isWrongModel =
-      models != null && options?.every(({ id }) => id !== model?.id);
-    if (isWrongModel && model != null) {
-      refused.set(
-        planId,
-        t("agentic.execution.startModelUnusable", { model: model.name })
-      );
-    } else if (
-      blocker?.kind === "missingParameter" ||
-      blocker?.kind === "noModel"
-    ) {
+    const blocker = toPlanRunBlocker(workflow, agentsByName);
+    // A run of a plan that is not ready does not fail: it waits.
+    if (blocker != null && blocker.kind !== "notReady") {
       refused.set(planId, preflightReasons(t)(blocker));
-    } else if (isWrongModel) {
-      refused.set(planId, t("agentic.agent.selectModel"));
     }
   }
   return refused;
@@ -228,7 +203,10 @@ export const startPlanRuns = async (
   } = {}
 ): Promise<StartPlanRunsResponse> => {
   const proposed = executionFields();
-  const refused = await refusedPlans(request.runs, t);
+  const refused = await refusedPlans(
+    new Set(request.runs.map(({ planId }) => planId)),
+    t
+  );
   const toCreate = request.runs.filter(({ planId }) => !refused.has(planId));
   const total = request.runs.length;
   let done = total - toCreate.length;
@@ -244,7 +222,6 @@ export const startPlanRuns = async (
       targetProfile,
       archetype,
       excludedSkills,
-      model,
     }) => {
       try {
         // The Hub would create a run for a deleted application, and that run
@@ -260,7 +237,6 @@ export const startPlanRuns = async (
               excludedSkills: excludedSkills?.map(({ id }) => id),
               targetProfile,
               archetype,
-              gateway: model?.id,
             },
             proposed
           )

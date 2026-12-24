@@ -14,10 +14,10 @@ import {
   checkboxOf,
   choosePlan,
   claimsAdjuster,
+  claimsIntake,
   dialog,
   expandPlan,
   expectNextDisabled,
-  filterBy,
   footerLines,
   includeBox,
   inventory,
@@ -25,11 +25,14 @@ import {
   liftPlan,
   liftRef,
   migrator,
+  nextButton,
   ordersRun,
   ownViews,
   pickOption,
   plan,
   planMenu,
+  planQuestion,
+  planSelect,
   planSkills,
   quarkus,
   reasonOf,
@@ -38,23 +41,27 @@ import {
   rowNames,
   runFromSkills,
   selectAll,
+  selectPlan,
   serve,
   servePlansUnlisted,
   springPlan,
   startRuns,
   statusOf,
+  table,
   targetProfileField,
+  toApplications,
   toSkills,
-  waitForRows,
+  toggleFilter,
+  waitForPlanSelect,
+  waitForStep,
 } from "./run-migration-plan-modal.helpers";
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
 );
 jest.mock("react-router", () => jest.requireActual("react-router"));
-jest.setTimeout(30000);
 
-const chooseAPlan = "Choose a plan";
+const assignAPlan = "Assign a plan";
 const openJdk17 = {
   ...quarkus,
   targetProfile: { id: 17, name: "OpenJDK 17" },
@@ -66,19 +73,19 @@ const openJdk21 = {
 };
 
 const tickedPlanMenu = () =>
-  within(dialog()).getByRole("button", { name: "Choose migration plan" });
+  within(dialog()).getByRole("button", { name: "Assign migration plan" });
 
 /** Opens the dialog and waits until Billing's plan is filled in. */
 const openWizard = async (migrations = ownViews) => {
   const starts = serve({ migrations });
   const opened = renderDialog(inventory);
-  await waitForRows();
+  await toApplications();
   await waitFor(() => expect(planMenu("Billing")).toHaveTextContent(plan.name));
   return { ...opened, starts };
 };
 
 describe("RunMigrationPlanModal, each application with its own plan", () => {
-  it("fills in only a plan that needs no choice", async () => {
+  it("fills in only a plan that needs no choice, and lists what needs one first", async () => {
     await openWizard({
       ...ownViews,
       6: {
@@ -90,19 +97,19 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     const order = [
       "Claims Adjuster",
       "Claims Intake",
-      "Billing",
       "Ledger",
       "Orders",
+      "Billing",
       "Archive",
     ];
     expect(rowNames()).toEqual(order);
     // Several plans, a review, a run in progress: never filled in.
     for (const [name, status] of [
-      ["Claims Intake", "Ready to start"],
+      ["Claims Intake", undefined],
       ["Ledger", "Review before start"],
       ["Orders", "Run in progress"],
-    ]) {
-      expect(planMenu(name)).toHaveTextContent(chooseAPlan);
+    ] as const) {
+      expect(planMenu(name)).toHaveTextContent(assignAPlan);
       expect(statusOf(name)).toBe(status);
     }
     expect(
@@ -110,15 +117,64 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
         name: /^Migration plan for/,
       })
     ).toBeNull();
-    expect(footerLines()).toEqual([
-      "1 of 6 applications has a migration plan and will run.",
-    ]);
+    for (const header of within(table()).getAllByRole("columnheader")) {
+      expect(header).not.toHaveAttribute("aria-sort", "ascending");
+    }
     await choosePlan("Claims Intake", liftPlan.name);
-    expect(footerLines()).toEqual([
-      "2 of 6 applications have a migration plan and will run.",
-    ]);
+    expect(
+      within(dialog()).getByText(
+        "2 of 6 applications have a migration plan and will run."
+      )
+    ).toBeInTheDocument();
     // The rows stay where they were.
     expect(rowNames()).toEqual(order);
+  });
+
+  it("asks on Next while applications have no plan, and shows them on Go back", async () => {
+    await openWizard();
+    expect(
+      within(dialog()).getByRole("button", { name: "Skills" })
+    ).toBeDisabled();
+    await choosePlan("Claims Adjuster", liftPlan.name);
+    await toggleFilter("Archetype", "Java EE");
+    expect(rowNames()).toEqual(["Claims Intake", "Billing", "Claims Adjuster"]);
+    await userEvent.click(
+      within(table()).getByRole("button", { name: "Application" })
+    );
+    expect(rowNames()).toEqual(["Billing", "Claims Adjuster", "Claims Intake"]);
+
+    await userEvent.click(nextButton());
+    expect(planQuestion()).toHaveAccessibleName(
+      "3 applications have no plan assigned"
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Go back" }));
+    expect(planQuestion()).toBeNull();
+    expect(rowNames()).toEqual([
+      "Claims Intake",
+      "Ledger",
+      "Orders",
+      "Billing",
+      "Claims Adjuster",
+      "Archive",
+    ]);
+
+    await userEvent.click(nextButton());
+    await userEvent.click(
+      screen.getByRole("button", { name: "Continue with 2 applications" })
+    );
+    await waitForStep("Skills");
+  });
+
+  it("goes on without asking when only blocked applications have no plan", async () => {
+    await openWizard();
+    for (const name of ["Claims Adjuster", "Claims Intake"]) {
+      await choosePlan(name, liftPlan.name);
+    }
+    await choosePlan("Ledger", springPlan.name);
+    await choosePlan("Orders", plan.name);
+    await userEvent.click(nextButton());
+    expect(planQuestion()).toBeNull();
+    await waitForStep("Skills");
   });
 
   it("runs each application on its plan, target profile and skills", async () => {
@@ -207,10 +263,8 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
       ],
     });
     renderDialog([claimsAdjuster]);
-    await waitForRows();
-    await waitFor(() =>
-      expect(planMenu("Claims Adjuster")).toHaveTextContent(liftPlan.name)
-    );
+    await waitForPlanSelect();
+    await waitFor(() => expect(planSelect()).toHaveTextContent(liftPlan.name));
     await toSkills();
     expect(targetProfileField()).toHaveTextContent("Java 8");
     await userEvent.click(targetProfileField());
@@ -226,16 +280,9 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
   it("runs a not configured application on any plan, with no target profile", async () => {
     const starts = serve({ migrations: ownViews });
     renderDialog([ledger]);
-    await waitForRows();
-    await waitFor(() => expect(statusOf("Ledger")).toBe("Not configured"));
-    expect(await reasonOf("Ledger")).toBe(
-      "None of its target profiles uses a migration plan."
-    );
-    expect(footerLines()).toEqual([
-      "Choose a migration plan for at least one application.",
-    ]);
+    await waitForPlanSelect();
     expectNextDisabled();
-    await choosePlan("Ledger", springPlan.name);
+    await selectPlan(springPlan.name);
     await startRuns();
     await waitFor(() => expect(starts).toHaveLength(1));
     expect(starts[0]).toMatchObject({
@@ -248,10 +295,7 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     serve({ migrations: ownViews });
     servePlansUnlisted();
     renderDialog([billing]);
-    await waitForRows();
-    // Its target profile uses a plan, so it is not "Not configured".
-    expect(statusOf("Billing")).toBe("Ready to start");
-    await userEvent.click(planMenu("Billing"));
+    await userEvent.click(await waitForPlanSelect());
     const options = await screen.findAllByRole("option");
     expect(options.map(({ textContent }) => textContent)).toEqual([
       "No migration plans yet",
@@ -260,6 +304,10 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
 
   it("gives the ticked applications a plan", async () => {
     await openWizard();
+    expect(statusOf("Ledger")).toBe("Not configured");
+    expect(await reasonOf("Ledger")).toBe(
+      "None of its target profiles uses a migration plan."
+    );
     // Neither the run in progress nor the blocked row.
     await selectAll("Select all (4 items)");
     expect(checkboxOf("Orders")).not.toBeChecked();
@@ -268,13 +316,15 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     expect(planMenu("Claims Intake")).toHaveTextContent(liftPlan.name);
     expect(planMenu("Claims Adjuster")).toHaveTextContent(liftPlan.name);
     expect(planMenu("Billing")).toHaveTextContent(plan.name);
-    // Only the one still without a plan stays ticked, for the next choice.
+    // Those still without a plan come first. Of them only the ticked one stays
+    // ticked, for the next choice.
+    expect(rowNames().slice(0, 2)).toEqual(["Ledger", "Orders"]);
     expect(within(dialog()).getByText("1 selected")).toBeInTheDocument();
     expect(checkboxOf("Ledger")).toBeChecked();
 
     await selectAll("Select all (4 items)");
     await userEvent.click(tickedPlanMenu());
-    await pickOption("Use one plan for all 4");
+    await pickOption("Show all plans");
     await pickOption(springPlan.name);
     for (const name of [
       "Billing",
@@ -284,25 +334,35 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     ]) {
       expect(planMenu(name)).toHaveTextContent(springPlan.name);
     }
-    expect(planMenu("Orders")).toHaveTextContent(chooseAPlan);
+    expect(planMenu("Orders")).toHaveTextContent(assignAPlan);
+  });
+
+  it("takes a plan back with None", async () => {
+    await openWizard();
+    await choosePlan("Billing", "None");
+    expect(planMenu("Billing")).toHaveTextContent(assignAPlan);
+    await userEvent.click(planMenu("Billing"));
+    await screen.findByRole("option", { name: plan.name });
+    expect(screen.queryByRole("option", { name: "None" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await choosePlan("Claims Intake", plan.name);
+    await userEvent.click(nextButton());
+    // Billing, with Claims Adjuster, Ledger and Orders.
+    expect(planQuestion()).toHaveAccessibleName(/4 applications/);
   });
 
   it("gives no plan to a ticked application the filters hide", async () => {
     await openWizard();
     await userEvent.click(checkboxOf("Claims Intake"));
     await userEvent.click(checkboxOf("Claims Adjuster"));
-    await filterBy("Name");
-    await userEvent.keyboard("Intake{Enter}");
-    await waitFor(() => expect(rowNames()).toEqual(["Claims Intake"]));
+    await toggleFilter("Archetype", "Legacy Java");
+    expect(rowNames()).toEqual(["Claims Adjuster"]);
     await userEvent.click(tickedPlanMenu());
     await pickOption(liftPlan.name);
-    await userEvent.click(
-      within(dialog()).getAllByRole("button", { name: "Clear all filters" })[0]
-    );
-    await waitFor(() => expect(rowNames()).toHaveLength(6));
-    expect(planMenu("Claims Intake")).toHaveTextContent(liftPlan.name);
-    expect(planMenu("Claims Adjuster")).toHaveTextContent(chooseAPlan);
-    expect(checkboxOf("Claims Adjuster")).toBeChecked();
+    await toggleFilter("Archetype", "Legacy Java");
+    expect(planMenu("Claims Adjuster")).toHaveTextContent(liftPlan.name);
+    expect(planMenu("Claims Intake")).toHaveTextContent(assignAPlan);
+    expect(checkboxOf("Claims Intake")).toBeChecked();
   });
 
   it("blocks an application whose plan can run no more, until it gets another", async () => {
@@ -310,7 +370,6 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     const bare = { id: "bare", name: "Bare" };
     stubAgentic(server, {
       agents: [migrator, { ...migrator, ...bare, model: { id: "", name: "" } }],
-      models: [],
       plans: [
         { ...plan, stages: [{ ...plan.stages[0], agent: bare }] },
         springPlan,
@@ -319,34 +378,34 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     });
     await refetch();
     await waitFor(() => expect(statusOf("Billing")).toBe("Blocked"));
-    expect(await reasonOf("Billing")).toMatch(
-      /No usable model for this plan's agents\./
-    );
+    expect(await reasonOf("Billing")).toMatch(/The agent Bare has no model\./);
     expectNextDisabled();
     expect(footerLines()[0]).toBe(
-      "Choose a migration plan for at least one application."
+      "Assign a migration plan to at least one application."
     );
     await choosePlan("Billing", "Show all plans");
     await pickOption(liftPlan.name);
-    expect(statusOf("Billing")).toBe("Ready to start");
+    expect(statusOf("Billing")).toBeUndefined();
   });
 
-  it("names the branch for the plan of the runs, until the user edits it", async () => {
-    await openWizard();
+  it("names the branch for the application's plan, until the user edits it", async () => {
+    serve({ migrations: ownViews });
+    renderDialog([claimsIntake]);
+    await selectPlan(plan.name);
     await waitFor(() =>
       expect(branchValue()).toMatch(
         /^konveyor\/java-ee-to-quarkus-\d{8}-\d{6}$/
       )
     );
     const stamp = branchValue().slice(-15);
-    await choosePlan("Claims Intake", liftPlan.name);
+    await selectPlan(liftPlan.name);
     await waitFor(() =>
-      expect(branchValue()).toBe(`konveyor/migration-${stamp}`)
+      expect(branchValue()).toBe(`konveyor/java-lift-and-shift-${stamp}`)
     );
     await userEvent.type(branchField(), "-x");
-    await choosePlan("Claims Intake", plan.name);
-    expect(planMenu("Claims Intake")).toHaveTextContent(plan.name);
-    expect(branchValue()).toBe(`konveyor/migration-${stamp}-x`);
+    await selectPlan(plan.name);
+    expect(planSelect()).toHaveTextContent(plan.name);
+    expect(branchValue()).toBe(`konveyor/java-lift-and-shift-${stamp}-x`);
   });
 
   it("asks for no proposed route and sends no proposed field, with every capability off", async () => {
@@ -367,11 +426,11 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
       skillCollections: [],
     });
     renderDialog(inventory);
-    await waitForRows();
+    await toApplications();
     await waitFor(() => expect(statusOf("Archive")).toBe("Blocked"));
     // Nothing to propose a plan from, so nothing is "Not configured".
-    expect(planMenu("Billing")).toHaveTextContent(chooseAPlan);
-    expect(statusOf("Ledger")).toBe("Ready to start");
+    expect(planMenu("Billing")).toHaveTextContent(assignAPlan);
+    expect(statusOf("Ledger")).toBeUndefined();
     await choosePlan("Ledger", springPlan.name);
     await toSkills();
     expect(

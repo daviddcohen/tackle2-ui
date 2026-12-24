@@ -246,7 +246,7 @@ const SHARED_REPOSITORY_DOMAINS = ["Claims Intake", "Claims Adjuster"];
  */
 const RENAMED: Record<string, string> = {
   "Claims Adjuster Admin": "Claims-Adjuster Workbench",
-  "Claims Intake Case Manager": "Claims Intake Case Manager (Zürich)",
+  "Claims Intake Case Manager": "Claims Intake Case Manager (Málaga)",
 };
 
 const generated: {
@@ -288,7 +288,7 @@ const generated: {
                   ? // One repository, an application per folder.
                     {
                       kind: "git",
-                      url: `https://git.example.com/claims-platform${k % 2 === 0 ? ".git" : ""}`,
+                      url: "https://git.example.com/claims-platform",
                       branch: "main",
                       path: `/${slug}`,
                     }

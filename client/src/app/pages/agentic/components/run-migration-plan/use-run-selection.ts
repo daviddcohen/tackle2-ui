@@ -75,6 +75,8 @@ export const useRunSelection = ({
     actedOnRows,
     canTick: all.length > 0,
     tickOnly: selectOnly,
+    /** Whether a row has a tick, one hidden while it is blocked included. */
+    keepsTick: ({ id }: RunRow) => isItemSelected(id),
     toolbarBulkSelectorProps,
     getRowCheckboxProps: (row: RunRow) => ({
       onChange: (_event: unknown, isSelecting: boolean) =>

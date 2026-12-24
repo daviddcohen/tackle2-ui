@@ -189,17 +189,14 @@ describe("AgentDetail", () => {
     ).toEqual(["agentic.agent.test"]);
   });
 
-  it("disables Edit and Delete of an agent Konveyor manages", async () => {
+  it("disables only Delete of an agent Konveyor manages", async () => {
     useEndpoints({ detail: { ...agent, operatorManaged: true } });
     renderPage();
     await screen.findByRole("heading", { name: "Code Migrator" });
     await userEvent.click(actions());
-    for (const name of ["actions.edit", "actions.delete"]) {
-      expect(screen.getByRole("menuitem", { name })).toHaveAttribute(
-        "aria-disabled",
-        "true"
-      );
-    }
+    const item = (name: string) => screen.getByRole("menuitem", { name });
+    expect(item("actions.edit")).not.toHaveAttribute("aria-disabled", "true");
+    expect(item("actions.delete")).toHaveAttribute("aria-disabled", "true");
   });
 
   it("says None for each empty fact and section, and why the agent is not ready", async () => {
@@ -229,7 +226,10 @@ describe("AgentDetail", () => {
         skills: [{ id: "3", name: "Skill A" }],
         skillCollections: [{ id: "4", name: "Collection B" }],
         capabilities: ["Code transformation"],
-        parameters: [{ name: "instructions", type: "string", description: "" }],
+        parameters: [
+          { name: "instructions", type: "string", description: "" },
+          { name: "java", type: "string", description: "", required: true },
+        ],
       },
       plans: [planUsingAgent],
     });
@@ -250,9 +250,15 @@ describe("AgentDetail", () => {
       "second-model",
       "Migrate.",
       "Code transformation",
-      "instructions",
     ]) {
       expect(await screen.findByText(text)).toBeInTheDocument();
+    }
+    // Only a required parameter says so.
+    for (const name of [
+      "instructions",
+      "java (agentic.agent.parameterRequired)",
+    ]) {
+      expect(screen.getByRole("cell", { name })).toBeInTheDocument();
     }
   });
 

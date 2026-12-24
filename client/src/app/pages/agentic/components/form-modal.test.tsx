@@ -80,8 +80,19 @@ const editFromKebab = async (
 };
 
 describe("FormModal", () => {
+  // A closed modal is gone after 300 ms, which a slow machine needs for a few
+  // steps of a test. On fake timers it stays until the test lets time pass.
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+  const setUpUser = () =>
+    userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+
   it("starts with a fresh form when it is opened again", async () => {
-    const user = userEvent.setup();
+    const user = setUpUser();
     render(<List />);
     const dialog = await editFromKebab(user, 0);
     expect(dialog).toHaveAccessibleName("Edit Alpha");
@@ -97,7 +108,7 @@ describe("FormModal", () => {
   });
 
   it("keeps its title and form while it closes, and returns focus", async () => {
-    const user = userEvent.setup();
+    const user = setUpUser();
     render(<List />);
     await editFromKebab(user, 1);
     await user.keyboard("{Escape}");

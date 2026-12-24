@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw/http";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Route, Routes } from "react-router";
 
 import { DevPaths } from "@app/Paths";
 import { MigrationPlan, Skill } from "@app/agentic";
@@ -18,6 +18,7 @@ import {
   defaultReply,
   recordAgenticWrites,
   stubAgentic,
+  stubAgenticPending,
 } from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
 import {
@@ -142,10 +143,12 @@ beforeEach(() => {
   );
 });
 
-const renderPage = (hash = "") => {
-  const entry = `/archetypes/1/target-profiles${hash}`;
-  // The table's URL state writes from the document's location.
-  window.history.replaceState(null, "", entry);
+const renderPage = (searchAndHash = "") => {
+  window.history.replaceState(
+    null,
+    "",
+    `/archetypes/1/target-profiles${searchAndHash}`
+  );
   const notifications = createMockNotifications();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -153,14 +156,14 @@ const renderPage = (hash = "") => {
   render(
     <QueryClientProvider client={queryClient}>
       <NotificationsContext.Provider value={notifications}>
-        <MemoryRouter initialEntries={[entry]}>
+        <BrowserRouter>
           <Routes>
             <Route
               path={DevPaths.archetypeTargetProfiles}
               element={<TargetProfilesPage />}
             />
           </Routes>
-        </MemoryRouter>
+        </BrowserRouter>
       </NotificationsContext.Provider>
     </QueryClientProvider>
   );
@@ -281,9 +284,9 @@ describe("TargetProfilesPage", () => {
     serveAgentic();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(
-      await first.findByRole("link", { name: "Java EE to Quarkus" })
+      await screen.findByRole("link", { name: "Java EE to Quarkus" })
     ).toBeInTheDocument();
-    expect(first.queryByText("Unavailable")).toBeNull();
+    expect(screen.queryByText("Unavailable")).toBeNull();
   });
 
   it("does not say Not assigned when the plans' target profiles cannot be read", async () => {
@@ -325,8 +328,9 @@ describe("TargetProfilesPage", () => {
 
     serveAgentic({ skills: agenticError(403) });
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await first.findByRole("link", { name: "Java EE to Quarkus" });
-    expect(first.getByText("Unavailable")).toBeInTheDocument();
+    await screen.findByRole("link", { name: "Java EE to Quarkus" });
+    const readAgain = within(await row("Quarkus 3.x"));
+    expect(readAgain.getByText("Unavailable")).toBeInTheDocument();
     await openKebab("Quarkus 3.x");
     expect(
       screen.getByRole("menuitem", { name: "Delete" })
@@ -372,7 +376,11 @@ describe("TargetProfilesPage", () => {
         generators: [],
       })),
     };
+    const answerSkills = stubAgenticPending(server, "skills");
     renderPage("#target-profile-111");
+    // The archetype is there before the skills, and the rows wait for both.
+    await screen.findByRole("heading", { name: /Java EE Application/ });
+    answerSkills();
     const named = await row("Profile 12");
     expect(named).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(named).toHaveFocus());
@@ -387,6 +395,20 @@ describe("TargetProfilesPage", () => {
     );
     expect(await row("Profile 3")).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Profile 12" })).toBeNull();
+  });
+
+  it("keeps the user's filter when a page opened by a link is reloaded", async () => {
+    const filter = encodeURIComponent(JSON.stringify({ name: ["Lift"] }));
+    renderPage(`?atp:filters=${filter}#target-profile-11`);
+    expect(await row("Lift and shift")).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "Quarkus 3.x" })).toBeNull();
+
+    // Without the filter the profile shows, and the user stays where they are.
+    const filterInput = screen.getByRole("searchbox", { name: "Name filter" });
+    await userEvent.clear(filterInput);
+    await userEvent.type(filterInput, "{Enter}");
+    expect(await row("Quarkus 3.x")).toBeInTheDocument();
+    expect(filterInput).toHaveFocus();
   });
 });
 
@@ -573,11 +595,13 @@ describe("TargetProfilesPage row actions", () => {
       within(dialog).getByRole("button", { name: "Delete" })
     );
     await waitFor(() =>
-      expect(screen.queryByRole("cell", { name: "Quarkus 3.x" })).toBeNull()
+      expect(notifications.pushNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Target profile Quarkus 3.x deleted" })
+      )
     );
     expect(saved.mock.calls).toEqual([[[liftAndShift]]]);
-    expect(notifications.pushNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Target profile Quarkus 3.x deleted" })
+    await waitFor(() =>
+      expect(screen.queryByRole("cell", { name: "Quarkus 3.x" })).toBeNull()
     );
     await waitFor(() =>
       expect(
@@ -589,7 +613,7 @@ describe("TargetProfilesPage row actions", () => {
 
 describe("TargetProfilesPage when somebody else deletes", () => {
   const typeName = async (dialog: HTMLElement) => {
-    const name = within(dialog).getByRole("textbox", { name: /Name/ });
+    const name = await within(dialog).findByRole("textbox", { name: /Name/ });
     await userEvent.clear(name);
     await userEvent.type(name, "Typed");
     return name;

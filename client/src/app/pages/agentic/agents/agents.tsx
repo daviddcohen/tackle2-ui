@@ -37,10 +37,7 @@ import {
   TableHeaderContentWithControls,
   TableRowContentWithControls,
 } from "@app/components/TableControls";
-import {
-  deleteActionProps,
-  disabledActionProps,
-} from "@app/components/action-props";
+import { deleteActionProps } from "@app/components/action-props";
 import {
   AgenticFetchAlert,
   AgenticFetchError,
@@ -171,19 +168,11 @@ export const AgentsPage: React.FC = () => {
   const hasRowActions = canManageAgents || canTestAgents;
 
   const rowActions = (agent: Agent): IAction[] => {
-    const managedReason = agent.operatorManaged
-      ? t("agentic.common.managedByKonveyor")
-      : undefined;
     const edit: IAction[] = canManageAgents
       ? [
           {
             title: t("actions.edit"),
             onClick: () => setCreateUpdateModalState(agent),
-            ...disabledActionProps(
-              managedReason,
-              undefined,
-              `agents-table-row-${agent.id}-edit`
-            ),
           },
         ]
       : [];
@@ -206,11 +195,12 @@ export const AgentsPage: React.FC = () => {
         title: t("actions.delete"),
         onClick: () => requestDelete(agent),
         ...deleteActionProps(
-          managedReason ??
-            deleteBlockedReason(
-              agent.id,
-              hasPlanAgentUses ? planAgentUses : undefined
-            ),
+          agent.operatorManaged
+            ? t("agentic.agent.managedByKonveyor")
+            : deleteBlockedReason(
+                agent.id,
+                hasPlanAgentUses ? planAgentUses : undefined
+              ),
           `agents-table-row-${agent.id}-delete`
         ),
       },

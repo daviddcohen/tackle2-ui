@@ -34,7 +34,6 @@ import {
   ModelProjection,
   agentHasNoModel,
   agentModels,
-  getRunModels,
   isUsableModel,
 } from "@app/agentic";
 import { EmptyTextMessage } from "@app/components/EmptyTextMessage";
@@ -109,12 +108,6 @@ export const StagesTable: React.FC<StagesTableProps> = ({
 
   const agentOf = (row: StagesTableRow) =>
     agents?.find((candidate) => candidate.id === row.agentId);
-  const runModels = getRunModels(
-    rows.flatMap((row) => agentOf(row) ?? []),
-    models ?? []
-  );
-  // A run of the plan names a model, so what the agents lack is no problem.
-  const isModelChosenAtRun = runModels != null && runModels.length > 0;
 
   const modelCell = (row: StagesTableRow) => {
     if (isLoading) {
@@ -132,10 +125,7 @@ export const StagesTable: React.FC<StagesTableProps> = ({
           <span className={textStyles.textColorSubtle}>
             <i>{t("terms.none")}</i>
           </span>
-          {!isModelChosenAtRun &&
-            warningMarker(
-              t("agentic.plan.agentNoModel", { agent: agent.name })
-            )}
+          {warningMarker(t("agentic.plan.agentNoModel", { agent: agent.name }))}
         </div>
       );
     }
@@ -143,8 +133,7 @@ export const StagesTable: React.FC<StagesTableProps> = ({
       const model = models?.find(({ id }) => id === agentModel.id);
       const name = model?.name ?? agentModel.name;
       // A model that the models list lacks cannot be used either.
-      const isUnverified =
-        !isModelChosenAtRun && models != null && !isUsableModel(model);
+      const isUnverified = models != null && !isUsableModel(model);
       return (
         <React.Fragment key={agentModel.id}>
           <div>
@@ -236,7 +225,7 @@ export const StagesTable: React.FC<StagesTableProps> = ({
             <Tr isExpanded={isExpanded}>
               <Td />
               <Td />
-              <Td colSpan={3} dataLabel={t("terms.instructions")}>
+              <Td colSpan={3}>
                 <ExpandableRowContent>
                   <DescriptionList isCompact>
                     <DescriptionListGroup>

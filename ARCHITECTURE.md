@@ -83,7 +83,7 @@ A feature-flagged section of the UI for agentic migrations with [konveyor/agenti
 
 ### Feature flags
 
-Both flags are read from the server's environment in `server/src/serverConfig.js` (and `client/config/rspack.dev.mts` for the dev server), serialized into `window._env` with the rest of `ClientEnv` (`common/src/env-types.ts`), and exposed to the client as `isAgenticEnabled` / `isAgenticSteerEnabled` in `client/src/app/Constants.ts`. They are evaluated once, at page load. An explicit value always wins.
+Both flags are read from the server's environment in `server/src/serverConfig.js` (and `client/config/rspack.dev.mts` for the dev server) and serialized into `window._env` with the rest of `ClientEnv` (`common/src/env-types.ts`). The client reads `AGENTIC_ENABLED` as `isAgenticEnabled` in `client/src/app/Constants.ts`. Flags are evaluated once, at page load. An explicit value always wins.
 
 | Variable                | Default                                                                                        | Gates                                                                                                                                                                                                                                                                 |
 | ----------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

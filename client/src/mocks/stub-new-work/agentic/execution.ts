@@ -1485,10 +1485,7 @@ const stageExecution = (
 
 /** A run's own choices: target profile picks and exclusions. */
 export interface RunChoices {
-  /**
-   * By application id (null: none). Runs pass one for every application;
-   * the application view passes none, so its default path's profile applies.
-   */
+  /** By application id (null: none). */
   targetProfileIds?: ReadonlyMap<number, number | null>;
   /** Added to the plan's exclusions, for every origin. */
   excludedSkillIds?: ReadonlySet<EntityId>;

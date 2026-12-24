@@ -1,7 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
 import {
-  chooseRowPlan,
   dialog,
   expect,
   goToRunSkills,
@@ -9,6 +8,7 @@ import {
   main,
   openRowActions,
   pickMulti,
+  selectPlan,
   spaNavigate,
   test,
   toast,
@@ -110,7 +110,7 @@ test.describe("Skills attached elsewhere", () => {
       .first()
       .click();
     const runDialog = dialog(page, "Run migration plan");
-    await chooseRowPlan(runDialog, APPLICATION, PLAN);
+    await selectPlan(runDialog, PLAN);
     await goToRunSkills(runDialog);
     await expect(skillRows(runDialog)).toHaveCount(1);
     await expect(skillRows(runDialog)).toContainText(

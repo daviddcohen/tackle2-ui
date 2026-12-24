@@ -239,7 +239,8 @@ const FailedStageAlert: React.FC<FailedStageAlertProps> = ({
 const RequestedAction: React.FC<{
   id: string;
   request: LivePermissionRequest;
-}> = ({ id, request: { command, change } }) => {
+  startsExpanded?: boolean;
+}> = ({ id, request: { command, change }, startsExpanded }) => {
   const { t } = useTranslation();
   if (command != null) {
     return (
@@ -250,6 +251,7 @@ const RequestedAction: React.FC<{
           label={t("agentic.stageAttention.commandLabel")}
           copyLabel={t("agentic.stageAttention.copyCommand")}
           isWrapped
+          startsExpanded={startsExpanded}
         />
       </StackItem>
     );
@@ -280,6 +282,7 @@ const RequestedAction: React.FC<{
         oldText={withHiddenShown(change.oldText ?? "")}
         newText={withHiddenShown(change.newText)}
         isWrapped
+        startsExpanded={startsExpanded}
       />
     </StackItem>
   );
@@ -436,6 +439,8 @@ const ApprovalAlert: React.FC<ApprovalAlertProps> = ({
               <RequestedAction
                 id="confirm-request"
                 request={permissionRequest}
+                // Nobody approves lines that the dialog does not show.
+                startsExpanded
               />
               {isReject && (
                 <StackItem>
@@ -570,7 +575,7 @@ const LiveApprovalStageAlert: React.FC<{
   const asksQuestions = stageRun.asksQuestions === true;
   return (
     <Alert
-      variant={asksQuestions ? "warning" : "info"}
+      variant="warning"
       isInline
       isLiveRegion
       component="h2"

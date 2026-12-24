@@ -132,13 +132,15 @@ describe("StageRunDetail", () => {
     useRun(awaiting);
     useAgentRuns([agentRunOf("1", { phase: "AwaitingApproval" })]);
     renderStage("1");
-    await userEvent.click(
-      await screen.findByRole("link", { name: "View logs" })
-    );
+    // Before its agent run is read, View logs focuses the tab panel instead.
+    await waitFor(() => expect(fact("Pod")).toHaveTextContent(RUN_NAME));
+    await userEvent.click(screen.getByRole("link", { name: "View logs" }));
     expect(probe.search).toBe("?tab=logs");
     const log = await screen.findByRole("region", { name: "Agent log" });
-    await waitFor(() => expect(log).toHaveFocus());
-    expect(log.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    await waitFor(() =>
+      expect(log.scrollIntoView).toHaveBeenCalledWith({ block: "start" })
+    );
+    expect(log).toHaveFocus();
   });
 
   it("shows why a failed stage failed, with Run again, above its logs", async () => {

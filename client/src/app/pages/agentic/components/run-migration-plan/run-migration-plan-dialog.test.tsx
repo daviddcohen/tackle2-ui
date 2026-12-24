@@ -8,13 +8,13 @@ import { runAgainOptions } from "./run-migration-plan-dialog";
 import {
   DialogPage,
   dialog,
-  filterBy,
   openDialog,
   ownViews,
   planRef,
   rowNames,
   serve,
-  waitForRows,
+  toGivenApplications,
+  toggleFilter,
 } from "./run-migration-plan-modal.helpers";
 
 jest.mock("react-i18next", () =>
@@ -26,7 +26,6 @@ jest.mock("@app/auth", () => ({
   ...jest.requireActual("@app/auth"),
   useHasSomeScopes: () => mockCanRun,
 }));
-jest.setTimeout(30000);
 
 describe("useRunMigrationPlanDialog", () => {
   afterEach(() => {
@@ -45,10 +44,9 @@ describe("useRunMigrationPlanDialog", () => {
       </BrowserRouter>
     );
     openDialog();
-    await waitForRows();
-    await filterBy("Name");
-    await userEvent.keyboard("Claims{Enter}");
-    await waitFor(() => expect(rowNames()).toHaveLength(2));
+    await toGivenApplications();
+    await toggleFilter("Archetype", "Java EE");
+    expect(rowNames()).toHaveLength(3);
     await userEvent.click(
       within(dialog()).getByRole("button", { name: "Cancel" })
     );

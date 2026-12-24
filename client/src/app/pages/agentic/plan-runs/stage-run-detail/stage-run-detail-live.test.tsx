@@ -398,9 +398,11 @@ describe("the live session", () => {
     expect(nonces).toEqual([]);
     serveAgentRuns([agentRunOf("1", listening)]);
     // The harness denies what the agent asks until then: the page reads the
-    // agent run every second, not every five.
+    // agent run every second, not every five. A longer wait would hide that.
     await wait(1);
-    await attached();
+    await waitFor(() => expect(FakeWebSocket.sockets).toHaveLength(1), {
+      timeout: 1000,
+    });
   });
 
   it("is not opened for a user who may not, and there is no Transcript", async () => {

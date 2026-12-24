@@ -315,6 +315,7 @@ describe("PlanRunDetail", () => {
     renderPage(CUSTOMERS_RUN);
     await user.click(await screen.findByRole("tab", { name: "Skills" }));
     expect(probe.location().search).toBe("?tab=skills");
+    await screen.findByText("Quarkus migration");
     const table = screen.getByRole("grid", { name: "Skills by stage" });
     const row = (name: string) =>
       within(table).getByText(name).closest("tr") as HTMLElement;
@@ -423,14 +424,16 @@ describe("PlanRunDetail", () => {
       await user.click(
         within(dialog).getByRole("button", { name: "Cancel run" })
       );
-      await waitFor(() => expect(writes.cancel).toEqual([CUSTOMERS_RUN]));
-      expect(writes.delete).toEqual([]);
-      expect(notifications.pushNotification).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: "Cancel requested for 1 plan run",
-          variant: "success",
-        })
+      await waitFor(() =>
+        expect(notifications.pushNotification).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Cancel requested for 1 plan run",
+            variant: "success",
+          })
+        )
       );
+      expect(writes.cancel).toEqual([CUSTOMERS_RUN]);
+      expect(writes.delete).toEqual([]);
       expect(probe.location().pathname).toBe(`/plan-runs/${CUSTOMERS_RUN}`);
       // Focus moves to the status line, and is still there once the
       // dialog is gone.
@@ -588,7 +591,7 @@ describe("PlanRunDetail", () => {
     ).toBeVisible();
     // The stage's own reason, not the run's.
     expect(
-      screen.getByText("Error: Unable to resolve dependency tree.")
+      await screen.findByText("Error: Unable to resolve dependency tree.")
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "Review stage" })).toHaveAttribute(
       "href",
@@ -613,12 +616,11 @@ describe("PlanRunDetail", () => {
       http.get("/hub/identities", () => HttpResponse.json([]))
     );
     renderPage(CLAIMS_RUN);
-    await waitFor(
-      () =>
-        expect(
-          screen.getByRole("button", { name: "Run again" })
-        ).toHaveAttribute("aria-disabled", "true"),
-      { timeout: 5000 }
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Run again" })).toHaveAttribute(
+        "aria-disabled",
+        "true"
+      )
     );
     const runAgain = screen.getByRole("button", { name: "Run again" });
     await user.hover(runAgain);

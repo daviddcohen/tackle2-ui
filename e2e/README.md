@@ -48,9 +48,9 @@ skill page's Usage tab and form, and `execution-plane/stage-questions.spec.ts`
 the agent's questions and requests in the live session of a running stage. They
 run only against a mock that serves the Hub's own routes, which
 `PLAYWRIGHT_HUB_ROUTES_ONLY=true` starts on port 9021; the whole suite skips
-them otherwise. The smoke and page health specs run both ways; many others
-test proposed features and fail there. To use a server of your own, start it
-with the `MOCK` value in `playwright.config.cjs` and set
+them otherwise. The smoke, page health and visual consistency specs run both
+ways; many others test proposed features and fail there. To use a server of
+your own, start it with the `MOCK` value in `playwright.config.cjs` and set
 `PLAYWRIGHT_BASE_URL` too.
 
 ```bash
@@ -58,7 +58,8 @@ PLAYWRIGHT_HUB_ROUTES_ONLY=true npm run test:e2e:mock -- \
   e2e/navigation/smoke.spec.ts e2e/config-plane/page-health.spec.ts \
   e2e/execution-plane/inventory-composed-migrations.spec.ts \
   e2e/config-plane/skill-usage-hub-routes.spec.ts \
-  e2e/execution-plane/stage-questions.spec.ts
+  e2e/execution-plane/stage-questions.spec.ts \
+  e2e/navigation/visual-consistency.spec.ts
 ```
 
 Failures keep a screenshot, a trace and the error context under

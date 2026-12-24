@@ -44,7 +44,10 @@ export const readinessPollInterval = (
 export const verificationPollInterval = (
   items: readonly { verificationStatus: VerificationStatus }[] = []
 ): number | false =>
-  items.some(({ verificationStatus }) => verificationStatus === "pending")
+  items.some(
+    ({ verificationStatus }) =>
+      verificationStatus === "pending" || verificationStatus === "unreachable"
+  )
     ? DEFAULT_REFETCH_INTERVAL
     : false;
 

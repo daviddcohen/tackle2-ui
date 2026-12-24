@@ -92,7 +92,11 @@ describe("toApplicationMigrations", () => {
     ["inProgress", { runs: [run("r-1", "2026-11-02T09:00:00Z")] }],
     ["noRepository", { applications: new Map([[1, {}]]) }],
     ["noCredential", { identities: [] }],
-    ["noModel", { agents: new Map([["migrator", agent()]]), models: [] }],
+    ["noModel", { agents: new Map([["migrator", agent()]]) }],
+    [
+      "severalModels",
+      { agents: new Map([["migrator", agent("claude", "gpt")]]) },
+    ],
   ])("is blocked: %s", (reason, parts) => {
     expect(compose(parts)).toMatchObject({
       preflight: "blocked",

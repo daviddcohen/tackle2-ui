@@ -67,6 +67,15 @@ describe("MultiSelect", () => {
     expect(input).toBeRequired();
   });
 
+  it.each([
+    ["menu", true],
+    ["listbox", false],
+  ])("names its %s of options", async (role, hasCheckbox) => {
+    renderSelect([], { ariaLabel: "Skills", hasCheckbox });
+    await userEvent.click(screen.getByRole("combobox"));
+    expect(await screen.findByRole(role, { name: "Skills" })).toBeVisible();
+  });
+
   it("finds options by their matchText too", async () => {
     renderSelect([], {
       options: [

@@ -25,7 +25,6 @@ import {
   runMigrationPlan,
   runPlanCurrentStep,
   runPlanDialog,
-  runPlanModel,
   runPlanOption,
   runPlanPrimaryButton,
   runPlanSelect,
@@ -38,8 +37,10 @@ import {
 } from "../../../views/applicationinventory.view";
 
 export interface MigrationPlanOptions {
-  /** An agent that names no gateway. Defaults to a shipped one. */
+  /** Agent the plan's stage runs. Defaults to a shipped one. */
   agent?: string;
+  /** Gateway the stage runs on. Defaults to the first Ready one. */
+  gateway?: string;
   instructions?: string;
 }
 
@@ -51,8 +52,6 @@ export interface PlanRunOptions {
    * inventory lists, since an id is not stable across clusters.
    */
   application?: string;
-  /** The model it runs on, by its name in the dialog. Defaults to the first. */
-  model?: string;
 }
 
 export interface CreatePlanRunOutcome {
@@ -83,15 +82,18 @@ const isReady = ({ status }: AgenticResource) =>
     ({ type, status }) => type === "Ready" && status === "True"
   ) ?? false;
 
-/** The Hub sends a resource as text: parsed here. */
-const hubResource = (path: string): Cypress.Chainable<AgenticResource> =>
+/** The Hub sends these lists and resources as text: parsed here. */
+const hubGet = <T>(path: string, fallback: T): Cypress.Chainable<T> =>
   getAuthHeaders().then((headers) =>
-    cy.request({ url: `${HUB_AGENTIC}/${path}`, headers }).then(({ body }) =>
-      cy.wrap(safeParseJson(body, { metadata: { name: "" }, spec: {} }), {
-        log: false,
-      })
-    )
+    cy
+      .request({ url: `${HUB_AGENTIC}/${path}`, headers })
+      .then(({ body }) =>
+        cy.wrap(safeParseJson(body, fallback), { log: false })
+      )
   );
+
+const hubResource = (path: string) =>
+  hubGet<AgenticResource>(path, { metadata: { name: "" }, spec: {} });
 
 const hubCreate = (path: string, body: AgenticResource) =>
   getAuthHeaders().then((headers) =>
@@ -109,7 +111,12 @@ const clickPrimary = (name: RegExp) =>
 export class PlanRun {
   /**
    * Create a one stage migration plan through the Hub, ready to run, and
-   * return its name. A shipped agent names no gateway: the run chooses one.
+   * return its name.
+   *
+   * The shipped agents declare no gateways, and a plan runs each stage on its
+   * agent's own model, so the stage uses a copy of the shipped agent that names
+   * one. The copy keeps the rest of the spec: the shipped image and skills are
+   * what runs.
    */
   static createPlan(
     name: string,
@@ -121,10 +128,28 @@ export class PlanRun {
       "List the top-level files in the repository, then name the build tool " +
         "this project uses. One sentence.";
 
-    return hubCreate("workflows", {
-      metadata: { name },
-      spec: { stages: [{ name: "run", agentRef: agent, instructions }] },
-    }).then(() => PlanRun.waitForPlanReady(name));
+    return hubGet<AgenticResource[]>("gateways", [])
+      .then((gateways) => {
+        const gateway =
+          options.gateway ?? gateways.find(isReady)?.metadata.name;
+        if (gateway == null) {
+          throw new Error(
+            "the cluster has no Ready Gateway, which is a cluster " +
+              "prerequisite rather than a UI failure."
+          );
+        }
+        hubResource(`agents/${agent}`).then(({ spec }) =>
+          hubCreate("agents", {
+            metadata: { name },
+            spec: { ...spec, gateways: [{ ref: gateway }] },
+          })
+        );
+        hubCreate("workflows", {
+          metadata: { name },
+          spec: { stages: [{ name: "run", agentRef: name, instructions }] },
+        });
+      })
+      .then(() => PlanRun.waitForPlanReady(name));
   }
 
   /** A plan the controller has not reported Ready cannot be chosen. */
@@ -147,21 +172,22 @@ export class PlanRun {
   }
 
   static deletePlan(name: string): void {
-    getAuthHeaders().then((headers) =>
-      cy.request({
-        method: "DELETE",
-        url: `${HUB_AGENTIC}/workflows/${name}`,
-        headers,
-        failOnStatusCode: false,
-      })
-    );
+    getAuthHeaders().then((headers) => {
+      ["workflows", "agents"].forEach((path) =>
+        cy.request({
+          method: "DELETE",
+          url: `${HUB_AGENTIC}/${path}/${name}`,
+          headers,
+          failOnStatusCode: false,
+        })
+      );
+    });
   }
 
   /** Start a run from the application's row in the inventory. */
   static create({
     plan,
     application,
-    model,
   }: PlanRunOptions): Cypress.Chainable<CreatePlanRunOutcome> {
     cy.visit("/applications");
     cy.get(applicationLink(), { timeout: 60_000 }).should("exist");
@@ -184,8 +210,8 @@ export class PlanRun {
       })
       .click();
 
-    // Step 1, Plan and applications. The menu opens on the plans the
-    // application's target profiles lead to, or on every plan.
+    // Step 1, Migration plan. The menu opens on the plans the application's
+    // target profiles lead to, or on every plan.
     cy.get(runPlanDialog).find(runPlanSelect, { timeout: 60_000 }).click();
     cy.get(runPlanDialog).find(runPlanOption).should("exist");
     cy.get(runPlanDialog).then(($dialog) => {
@@ -204,8 +230,6 @@ export class PlanRun {
       .then((targetBranch) => {
         clickPrimary(/^Next$/);
         cy.contains(runPlanCurrentStep, "Skills");
-        cy.get(runPlanModel).click();
-        cy.contains(runPlanOption, model ?? /./).click();
         clickPrimary(/^Next$/);
         // Review says what Run starts: the plan, on the target branch.
         cy.contains(runPlanCurrentStep, "Review");

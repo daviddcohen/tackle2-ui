@@ -200,6 +200,17 @@ describe("CreateTargetProfileModal", () => {
     expect(name).toHaveValue("Payara 6");
   });
 
+  it("closes an open help on Escape, and not the dialog", async () => {
+    await openCreate();
+    await click("More information about generators");
+    const help = await screen.findByText(/^Assets generated for/);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(help).not.toBeInTheDocument());
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("still creates when the generators cannot be loaded", async () => {
     server.use(
       http.get("/hub/generators", () => new HttpResponse(null, { status: 500 }))
@@ -284,6 +295,15 @@ describe("ManageGeneratorsModal", () => {
       { ...renamed, generators: [buildAssets, manifests] },
       liftAndShift,
     ]);
+  });
+
+  it("closes an open help on Escape, and not the dialog", async () => {
+    openGenerators();
+    await click("More information about generators");
+    const help = await screen.findByText(/^Assets generated for/);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(help).not.toBeInTheDocument());
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("says when the generators cannot be loaded", async () => {

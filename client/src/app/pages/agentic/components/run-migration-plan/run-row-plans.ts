@@ -24,8 +24,6 @@ export interface RunAgainRun {
    * not recorded.
    */
   targetProfile?: { id: number; name: string } | null;
-  /** The model it named, if it named one. */
-  modelId?: EntityId;
   excludedSkills: readonly EntityId[];
 }
 

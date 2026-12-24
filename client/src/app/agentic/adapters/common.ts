@@ -133,8 +133,9 @@ export const toRunApplication = (
 };
 
 /**
- * The operator reverts any change to its own objects, so the UI offers no edit
- * or delete for them.
+ * The operator reverts changes to the fields that it installs and creates a
+ * deleted object again, so the UI offers no edit or delete for its objects. It
+ * installs no Model on an Agent, so that one can be set.
  */
 export function isOperatorManaged(resource: {
   metadata: { labels?: Record<string, string> };

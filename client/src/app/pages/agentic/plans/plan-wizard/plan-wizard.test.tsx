@@ -368,6 +368,7 @@ describe("PlanWizard", () => {
     expect(screen.queryByText(/Agents cannot use|has no model/)).toBeNull();
 
     const pick = async (name: string) => {
+      await waitFor(() => expect(button(/^Agent/)).toBeEnabled());
       await user.click(button(/^Agent/));
       const option = await screen.findByRole("option", {
         name: new RegExp(name),
@@ -387,8 +388,7 @@ describe("PlanWizard", () => {
       )
     ).toBeInTheDocument();
     expect(await pick("Bare agent")).toContain("Model: None · No skills");
-    // A run of the plan names one of the models that can be used.
-    expect(screen.queryByText(/has no model/)).toBeNull();
+    expect(screen.getByText("Bare agent has no model")).toBeInTheDocument();
   });
 
   it("keeps the agent of a saved stage that is no longer listed", async () => {
@@ -432,6 +432,7 @@ describe("PlanWizard", () => {
     await user.click(button("Remove Analyze"));
     expect(button("Details of Stage 2: Migrate")).toHaveFocus();
     await user.click(button("Review"));
+    await waitFor(() => expect(button("Save")).toBeEnabled());
     await user.click(button("Save"));
     await waitFor(() => expect(writes.update).toHaveLength(1));
     expect(writes.update[0].stages.map(({ name }) => name)).toEqual([
@@ -457,6 +458,7 @@ describe("PlanWizard", () => {
     const { user, onClose } = openWizard(plan);
     await user.click(button("Stages"));
     await expandStage("Stage 1: Analyze");
+    await waitFor(() => expect(button(/^Agent/)).toBeEnabled());
     await user.click(button(/^Agent/));
     await screen.findByRole("option", { name: /Planner/ });
     await user.keyboard("{Escape}");

@@ -4,6 +4,8 @@ import menuToggleStyles from "@patternfly/react-styles/css/components/MenuToggle
 import modalStyles from "@patternfly/react-styles/css/components/ModalBox/modal-box";
 import popoverStyles from "@patternfly/react-styles/css/components/Popover/popover";
 
+import { inOpenModal } from "./picker-menu";
+
 const MENU = `.${menuStyles.menu}`;
 const POPOVER = `.${popoverStyles.popover}`;
 
@@ -30,21 +32,25 @@ export const useModalLayerEscape = ({
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        const own = modalId != null ? document.getElementById(modalId) : null;
-        // A modal that was opened over this one takes the Escape.
-        const isModalAbove =
+        const own =
+          modalId != null ? document.getElementById(modalId) : inOpenModal();
+        // PatternFly adds what opens to the end of the document. A menu or
+        // popover before the modal belongs to the page behind: the menu that
+        // opened the modal is still there for a moment.
+        const isInsideOrAfter = (layer: Element) =>
           own != null &&
-          [...document.querySelectorAll(`.${modalStyles.modalBox}`)].some(
-            (box) =>
-              !own.contains(box) &&
-              (own.compareDocumentPosition(box) &
-                Node.DOCUMENT_POSITION_FOLLOWING) !==
-                0
-          );
+          (own.compareDocumentPosition(layer) &
+            Node.DOCUMENT_POSITION_FOLLOWING) !==
+            0;
+        // A modal that was opened over this one takes the Escape.
+        const isModalAbove = [
+          ...document.querySelectorAll(`.${modalStyles.modalBox}`),
+        ].some((box) => !own?.contains(box) && isInsideOrAfter(box));
         isLayerOpen.current =
           isModalAbove ||
-          (own ?? document).querySelector(MENU) != null ||
-          document.querySelector(POPOVER) != null;
+          [...document.querySelectorAll(`${MENU}, ${POPOVER}`)].some(
+            isInsideOrAfter
+          );
       }
     };
     window.addEventListener("keydown", onKeyDown, true);

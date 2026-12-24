@@ -4,16 +4,18 @@ import type { Page } from "@playwright/test";
 import {
   APPLICATION_LABEL,
   START_LABEL,
+  chooseRowPlan,
   chooseTickedPlan,
   dialog,
   expect,
+  goToRunApplications,
   goToRunReview,
-  goToRunSkills,
   gotoWorld,
   main,
   planRunRows,
   readPlans,
   recordWorkflowRunCreates,
+  runDialogNext,
   runDialogTable,
   runReviewTable,
   startRuns,
@@ -36,7 +38,7 @@ const openWithEveryApplication = async (page: Page) => {
   await page.getByRole("button", { name: "Application actions" }).click();
   await page.getByRole("menuitem", { name: "Run migration plan" }).click();
   const runDialog = dialog(page, "Run migration plan");
-  await expect(runDialogTable(runDialog)).toBeVisible();
+  await goToRunApplications(runDialog);
   await runDialog.getByRole("button", { name: "Selection options" }).click();
   await selectAll.click();
   return runDialog;
@@ -92,6 +94,72 @@ test.describe("Start migration at scale", () => {
     await expect(planRunRows(page)).toHaveCount(10);
   });
 
+  test("giving an application on the first page a plan leaves the second page as it was", async ({
+    page,
+  }) => {
+    const runDialog = await openWithEveryApplication(page);
+    const names = runDialogTable(runDialog).locator(
+      'td[data-label="Application"]'
+    );
+    const goTo = (which: "next" | "previous") =>
+      runDialog.getByRole("button", { name: `Go to ${which} page` }).click();
+    await goTo("next");
+    const second = await names.allTextContents();
+    await goTo("previous");
+    await chooseRowPlan(
+      runDialog,
+      "Account Statements Case Manager",
+      LIFT_AND_SHIFT
+    );
+    await goTo("next");
+    await expect(names).toHaveText(second);
+  });
+
+  test("a filter shows its rows from the first page", async ({ page }) => {
+    const runDialog = await openWithEveryApplication(page);
+    await runDialog.getByRole("button", { name: "Go to next page" }).click();
+    const range = runDialog
+      .locator(".pf-v6-c-pagination")
+      .first()
+      .getByRole("button", { name: / of / });
+    await expect(range).toHaveText(/^11 - 20 of /);
+    await runDialog.getByRole("button", { name: "Archetype" }).click();
+    await page
+      .getByRole("checkbox", { name: "Legacy Java Application" })
+      .check();
+    await expect(range).toHaveText(/^1 - 10 of /);
+  });
+
+  test("with 100 rows on a page the toolbar stays in view and covers no focused row", async ({
+    page,
+  }) => {
+    const runDialog = await openWithEveryApplication(page);
+    await runDialog
+      .locator(".pf-v6-c-pagination")
+      .first()
+      .getByRole("button", { name: / of / })
+      .click();
+    await page.getByRole("menuitem", { name: "100 per page" }).click();
+    const rowMenus = runDialogTable(runDialog).getByRole("button", {
+      name: /^Migration plan for /,
+    });
+    await expect(rowMenus).toHaveCount(100);
+    await rowMenus.nth(40).focus();
+    await expect(tickedPlanMenu(runDialog)).toBeInViewport({ ratio: 1 });
+
+    const toolbar = runDialog.locator(".pf-v6-c-toolbar");
+    const bottom = await toolbar.evaluate(
+      (element) => element.getBoundingClientRect().bottom
+    );
+    for (let presses = 0; presses < 30; presses++) {
+      await page.keyboard.press("Shift+Tab");
+      const top = await page.evaluate(
+        () => document.activeElement!.getBoundingClientRect().top
+      );
+      expect(top).toBeGreaterThanOrEqual(bottom);
+    }
+  });
+
   test("in a low window the last option of each plan and target profile list is in view", async ({
     page,
   }) => {
@@ -107,9 +175,20 @@ test.describe("Start migration at scale", () => {
       await expect(options.last()).toBeInViewport({ ratio: 1 });
     };
 
+    // The first step's menu leaves the focus on its toggle.
+    await runDialog.getByRole("button", { name: "Back" }).click();
+    await runDialog
+      .getByRole("button", { name: /^Assign one plan to all applications/ })
+      .click();
+    const lastPlan = page.getByRole("option").last();
+    await lastPlan.scrollIntoViewIfNeeded();
+    await expect(lastPlan).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await runDialogNext(runDialog).click();
+
     await tickedPlanMenu(runDialog).click();
     await expectEndInView();
-    await page.getByRole("option", { name: /^Use one plan for all/ }).click();
+    await page.getByRole("option", { name: "Show all plans" }).click();
     await expectEndInView();
     await page.keyboard.press("Escape");
 
@@ -121,8 +200,12 @@ test.describe("Start migration at scale", () => {
     await expectEndInView();
     await page.keyboard.press("Escape");
 
+    // Others are left without a plan: Next asks first.
     await chooseTickedPlan(runDialog, LIFT_AND_SHIFT);
-    await goToRunSkills(runDialog);
+    await runDialogNext(runDialog).click();
+    await dialog(page, /have no plan assigned$/)
+      .getByRole("button", { name: /^Continue with/ })
+      .click();
     await targetProfileMenu(runDialog, LIFT_AND_SHIFT).click();
     await expectEndInView();
   });

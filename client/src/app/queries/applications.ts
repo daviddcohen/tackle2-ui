@@ -147,6 +147,7 @@ export const useUpdateApplicationMutation = (
     mutationFn: updateApplication,
     onSuccess: (_res, payload) => {
       queryClient.invalidateQueries({ queryKey: [ApplicationsQueryKey] });
+      queryClient.invalidateQueries({ queryKey: [ApplicationQueryKey] });
       void invalidateAgentic(queryClient);
       onSuccess(payload);
     },
@@ -204,6 +205,7 @@ export const useBulkPatchApplicationsMutation = (
   return useMutation({
     mutationFn: patchAndUpdateApplications,
     onSuccess: async (results) => {
+      queryClient.invalidateQueries({ queryKey: [ApplicationQueryKey] });
       await queryClient.invalidateQueries({
         queryKey: [ApplicationsQueryKey],
       });

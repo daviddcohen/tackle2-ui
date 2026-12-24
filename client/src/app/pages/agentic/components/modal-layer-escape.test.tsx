@@ -23,7 +23,7 @@ import { useModalLayerEscape } from "./modal-layer-escape";
 
 const DIALOG_ID = "layer-escape-dialog";
 const inDialog = () => document.getElementById(DIALOG_ID) ?? document.body;
-/** A modal with a menu and a popover, both opening inside it. */
+/** A modal with a menu that opens inside it and a popover that opens after it. */
 const Harness: React.FC<{
   isBusy?: boolean;
   onClose: () => void;
@@ -54,7 +54,7 @@ const Harness: React.FC<{
             <DropdownItem>Act</DropdownItem>
           </DropdownList>
         </Dropdown>
-        <Popover aria-label="Help" bodyContent="Some help" appendTo={inDialog}>
+        <Popover aria-label="Help" bodyContent="Some help">
           <Button variant="plain">Help</Button>
         </Popover>
       </ModalBody>
@@ -65,7 +65,7 @@ const Harness: React.FC<{
 const dialog = () => screen.getByRole("dialog", { name: "Layers" });
 
 describe("useModalLayerEscape", () => {
-  it("closes the menu or popover open in the modal first, then the modal", async () => {
+  it("closes the modal's open menu or popover first, then the modal", async () => {
     const onClose = jest.fn();
     render(<Harness onClose={onClose} />);
 
@@ -86,6 +86,33 @@ describe("useModalLayerEscape", () => {
     expect(onClose).not.toHaveBeenCalled();
 
     await userEvent.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the modal while a menu and a popover of the page behind still show", async () => {
+    render(
+      <>
+        <Dropdown
+          isOpen
+          toggle={(ref) => <MenuToggle ref={ref}>Page actions</MenuToggle>}
+        >
+          <DropdownList>
+            <DropdownItem>Open the modal</DropdownItem>
+          </DropdownList>
+        </Dropdown>
+        <Popover aria-label="Page help" bodyContent="Some help" isVisible>
+          <Button>Page help</Button>
+        </Popover>
+      </>
+    );
+    const menu = await screen.findByRole("menu");
+    const popover = await screen.findByRole("dialog", { name: "Page help" });
+    const onClose = jest.fn();
+    render(<Harness onClose={onClose} />);
+    within(dialog()).getByRole("button", { name: "Actions" }).focus();
+    await userEvent.keyboard("{Escape}");
+    expect(menu).toBeInTheDocument();
+    expect(popover).toBeInTheDocument();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

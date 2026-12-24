@@ -19,11 +19,8 @@ export const runMigrationPlan = "Run migration plan";
 /** Around the dialog, where its menus open as well. */
 export const runPlanDialog = "#run-migration-plan-dialog";
 export const runPlanCurrentStep = `${runPlanDialog} [aria-current="step"]`;
-/** The menu in an application's row that chooses its migration plan. */
-export const runPlanSelect =
-  "button[id^='run-migration-plan-plan-'][id$='-toggle']";
-/** Step 2's menu that chooses the model of the plan's runs. */
-export const runPlanModel = `${runPlanDialog} button[id$='-model']`;
+/** The first step's migration plan. */
+export const runPlanSelect = "#run-migration-plan-plan-toggle";
 export const runPlanOption = "[role='option']";
 /** The last option, where the menu does not list every plan yet. */
 export const showAllPlans = "Show all plans";

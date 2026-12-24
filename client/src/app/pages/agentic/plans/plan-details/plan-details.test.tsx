@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw/http";
 import { BrowserRouter, Route, Routes } from "react-router";
@@ -157,19 +158,25 @@ describe("PlanDetailsPage", () => {
   });
   afterEach(() => window.history.replaceState(null, "", "/"));
 
+  let queryClient: QueryClient;
   const openPage = async (tab?: string) => {
     const url = `/migration-plans/1${tab == null ? "" : `?tab=${tab}`}`;
     window.history.replaceState(null, "", url);
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     render(
-      <BrowserRouter>
-        <Routes>
-          <Route
-            path={DevPaths.migrationPlanDetails}
-            element={<PlanDetailsPage />}
-          />
-          <Route path={DevPaths.migrationPlans} element="The plans list" />
-        </Routes>
-      </BrowserRouter>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <Routes>
+            <Route
+              path={DevPaths.migrationPlanDetails}
+              element={<PlanDetailsPage />}
+            />
+            <Route path={DevPaths.migrationPlans} element="The plans list" />
+          </Routes>
+        </BrowserRouter>
+      </QueryClientProvider>
     );
     await screen.findByRole("heading", { level: 1, name: plan.name });
     return userEvent.setup();
@@ -277,24 +284,18 @@ describe("PlanDetailsPage", () => {
     }
   );
 
-  it("warns about an agent with no model only when no model can be used", async () => {
+  it("names the agent that has no model", async () => {
     stubAgentic(server, {
       agents: [{ ...migrator, model: { id: "", name: "" } }],
     });
     await openPage();
-    await screen.findByRole("row", { name: /Migrate.*Code Migrator.*None$/ });
-    expect(screen.queryByRole("img")).toBeNull();
-    expect(screen.queryByRole("link", { name: "View models" })).toBeNull();
-
-    stubAgentic(server, {
-      models: [{ ...claude, verificationStatus: "pending" }],
-    });
-    readAgain();
     expect(
-      await screen.findByText("No usable model for the stage agents")
+      await screen.findByText(
+        "The agent Code Migrator has no model. Give it one on the Agents page to run this plan."
+      )
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "View models" })
+      await screen.findByRole("img", { name: "Code Migrator has no model" })
     ).toBeInTheDocument();
   });
 
@@ -382,6 +383,8 @@ describe("PlanDetailsPage", () => {
     await screen.findByRole("dialog", { name: "Run migration plan" });
     await user.keyboard("{Escape}");
 
+    // While the dialog's reads are on their way, the page shares their answer.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     stubAgentic(server, { planRuns: [run] });
     readAgain();
     expect(

@@ -296,6 +296,30 @@ describe("StageAttentionAlert, live permission request", () => {
     expect(onApprove).toHaveBeenCalledWith(running.stageRuns[0], "kperm-1");
   });
 
+  it.each([
+    ["command", { command: Array(30).fill("echo ok").join("\n") + "\nlast" }],
+    [
+      "file change",
+      {
+        change: {
+          path: "pom.xml",
+          newText: Array(30).fill("<a/>").join("\n") + "\nlast",
+        },
+      },
+    ],
+  ])(
+    "folds a long %s in the alert and shows all of it in the confirm",
+    async (_, request) => {
+      const user = userEvent.setup();
+      renderAlert(liveProps({ id: "kperm-1", title: "shell", ...request }));
+      expect(alertBox()).not.toHaveTextContent("last");
+      await user.click(
+        screen.getByRole("button", { name: "Approve and continue" })
+      );
+      expect(screen.getByRole("dialog")).toHaveTextContent("last");
+    }
+  );
+
   it("says that a request names no action, in the alert and in the confirm, and still approves it", async () => {
     const user = userEvent.setup();
     const onApprove = jest.fn().mockResolvedValue(undefined);

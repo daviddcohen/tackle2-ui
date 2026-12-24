@@ -5,6 +5,7 @@ import {
   ActionListGroup,
   ActionListItem,
   Button,
+  ButtonVariant,
   HelperText,
   HelperTextItem,
   WizardFooterWrapper,
@@ -12,6 +13,8 @@ import {
 } from "@patternfly/react-core";
 import accessibility from "@patternfly/react-styles/css/utilities/Accessibility/accessibility";
 import flex from "@patternfly/react-styles/css/utilities/Flex/flex";
+
+import { ConfirmDialog } from "@app/components/ConfirmDialog";
 
 import { APPLICATIONS_STEP_ID, NEXT_WAITS_ID } from "./run-dialog-elements";
 
@@ -71,18 +74,20 @@ const StepFooter: React.FC<
 
 /**
  * The footer of the steps before the last. Next is aria-disabled, so it can be
- * reached with its reasons (`describedBy`).
+ * reached with its reasons.
  */
 export const NextStepFooter: React.FC<
   StepFooterProps & {
     hasBack?: boolean;
     canContinue: boolean;
-    describedBy?: string;
+    /** The ids of the errors that keep Next unavailable. */
+    errorIds?: string[];
     /** What Next waits on. */
     waitsText?: string;
-    statusText?: string;
+    /** In place of going to the next step. */
+    onNext?: () => void;
   }
-> = ({ canContinue, describedBy, waitsText, statusText, ...footer }) => {
+> = ({ canContinue, errorIds = [], waitsText, onNext, ...footer }) => {
   const { t } = useTranslation();
   const { goToNextStep } = useWizardContext();
   return (
@@ -91,9 +96,13 @@ export const NextStepFooter: React.FC<
       action={
         <Button
           variant="primary"
-          onClick={goToNextStep}
+          onClick={onNext ?? goToNextStep}
           isAriaDisabled={!canContinue || footer.isStarting}
-          aria-describedby={describedBy}
+          aria-describedby={
+            (waitsText != null ? [NEXT_WAITS_ID, ...errorIds] : errorIds).join(
+              " "
+            ) || undefined
+          }
         >
           {t("actions.next")}
         </Button>
@@ -101,19 +110,63 @@ export const NextStepFooter: React.FC<
     >
       {/* Always there, so a change in the line is announced. */}
       <HelperText isLiveRegion>
-        {waitsText != null ? (
+        {waitsText != null && (
           <HelperTextItem id={NEXT_WAITS_ID}>{waitsText}</HelperTextItem>
-        ) : statusText != null ? (
-          <HelperTextItem>{statusText}</HelperTextItem>
-        ) : null}
+        )}
       </HelperText>
     </StepFooter>
   );
 };
 
+/** The applications' footer. With some left without a plan, Next asks first. */
+export const ApplicationsStepFooter: React.FC<
+  React.ComponentProps<typeof NextStepFooter> & {
+    withoutPlanCount: number;
+    runCount: number;
+    onGoBack: () => void;
+  }
+> = ({ withoutPlanCount, runCount, onGoBack, ...footer }) => {
+  const { t } = useTranslation();
+  const { goToNextStep } = useWizardContext();
+  const [isAsking, setAsking] = React.useState(false);
+  const title = t("agentic.runWizard.withoutPlanTitle", {
+    count: withoutPlanCount,
+  });
+  const goBack = () => {
+    setAsking(false);
+    onGoBack();
+  };
+  return (
+    <>
+      <NextStepFooter
+        {...footer}
+        onNext={withoutPlanCount > 0 ? () => setAsking(true) : undefined}
+      />
+      <ConfirmDialog
+        isOpen={isAsking}
+        aria-label={title}
+        title={title}
+        titleIconVariant="warning"
+        message={t("agentic.runWizard.withoutPlanBody")}
+        confirmBtnLabel={t("agentic.runWizard.continueWith", {
+          count: runCount,
+        })}
+        confirmBtnVariant={ButtonVariant.primary}
+        cancelBtnLabel={t("agentic.runWizard.goBack")}
+        onConfirm={() => {
+          setAsking(false);
+          goToNextStep();
+        }}
+        onCancel={goBack}
+        onClose={goBack}
+      />
+    </>
+  );
+};
+
 /**
- * Step 3's footer. A start that leaves applications out goes back to step 1,
- * where the rows say why.
+ * The last step's footer. A start that leaves applications out goes back to the
+ * applications, where the rows say why.
  */
 export const RunStepFooter: React.FC<
   StepFooterProps & {
@@ -126,7 +179,7 @@ export const RunStepFooter: React.FC<
   }
 > = ({ canRun, waitsText, progress, runCount, onRun, ...footer }) => {
   const { t } = useTranslation();
-  const { goToStepById } = useWizardContext();
+  const { goToStepByIndex, getStep } = useWizardContext();
   const progressText = (done: number, total: number) =>
     t("agentic.execution.startDialog.progress", { done, total });
   return (
@@ -135,7 +188,11 @@ export const RunStepFooter: React.FC<
       action={
         <Button
           variant="primary"
-          onClick={() => onRun(() => goToStepById(APPLICATIONS_STEP_ID))}
+          // By index: with one plan for all that step is hidden until now, and
+          // `goToStepById` would not go to it.
+          onClick={() =>
+            onRun(() => goToStepByIndex(getStep(APPLICATIONS_STEP_ID).index))
+          }
           // Aria-disabled, so focus stays on Run while starting.
           isAriaDisabled={!canRun || footer.isStarting}
           aria-describedby={waitsText != null ? NEXT_WAITS_ID : undefined}

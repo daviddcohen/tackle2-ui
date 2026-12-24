@@ -166,16 +166,14 @@ const TranscriptPart = React.memo(function TranscriptPart({
   const toggleId = `${idPrefix}-toggle`;
   const onExpandToggle = (_event: React.MouseEvent, next: boolean) =>
     onToggle(key, next);
+  const markdownProps = {
+    hasNoImages: true,
+    linkProps: LINK_PROPS,
+    codeBlockProps: { "aria-label": t(`${KEY}.copyCode`) },
+  };
   switch (entry.kind) {
     case "message":
-      return (
-        <MarkdownContent
-          content={entry.text}
-          hasNoImages
-          linkProps={LINK_PROPS}
-          codeBlockProps={{ "aria-label": t(`${KEY}.copyCode`) }}
-        />
-      );
+      return <MarkdownContent content={entry.text} {...markdownProps} />;
     case "thought":
       return (
         <DeepThinking
@@ -194,7 +192,7 @@ const TranscriptPart = React.memo(function TranscriptPart({
           // many of them.
           body={isExpanded ? entry.text : undefined}
           isBodyMarkdown
-          markdownContentProps={{ hasNoImages: true, linkProps: LINK_PROPS }}
+          markdownContentProps={markdownProps}
           expandableSectionProps={{
             isExpanded,
             onToggle: onExpandToggle,

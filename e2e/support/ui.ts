@@ -205,30 +205,17 @@ export const runDialogTable = (runDialog: Locator) =>
   runDialog.getByRole("grid", { name: "Applications", exact: true });
 
 /**
- * A row of that table, by application name (the name cell can also hold a
- * "Shared repository" label).
- */
-export const runDialogRow = (runDialog: Locator, application: string) =>
-  runDialogTable(runDialog)
-    .getByRole("row")
-    .filter({
-      has: runDialog.page().getByRole("gridcell", {
-        name: new RegExp(`^${escapeRegExp(application)}( Shared repository)?$`),
-      }),
-    });
-
-/**
  * The menu in an application's row that chooses its migration plan. Its
- * text is the plan, or "Choose a plan".
+ * text is the plan, or "Assign a plan".
  */
 export const rowPlanMenu = (runDialog: Locator, application: string) =>
-  runDialogRow(runDialog, application).getByRole("button", {
+  runDialog.getByRole("button", {
     name: new RegExp(`^Migration plan for ${escapeRegExp(application)}: `),
   });
 
-/** "Choose migration plan": the menu above the table, for the ticked rows. */
+/** "Assign migration plan": the menu above the table, for the ticked rows. */
 export const tickedPlanMenu = (runDialog: Locator) =>
-  runDialog.getByRole("button", { name: "Choose migration plan", exact: true });
+  runDialog.getByRole("button", { name: "Assign migration plan", exact: true });
 
 /** A plan in an open plan menu, which may say more under its name. */
 const planOption = (page: Page, plan: string) =>
@@ -239,16 +226,11 @@ const planOption = (page: Page, plan: string) =>
   });
 
 /**
- * Chooses `plan` in an application's row. A plan its target profiles do
- * not lead to is under "Show all plans".
+ * Chooses `plan` in `menu`. A plan the target profiles do not lead to is under
+ * "Show all plans".
  */
-export const chooseRowPlan = async (
-  runDialog: Locator,
-  application: string,
-  plan: string
-) => {
-  const page = runDialog.page();
-  const menu = rowPlanMenu(runDialog, application);
+const choosePlanIn = async (menu: Locator, plan: string) => {
+  const page = menu.page();
   await menu.click();
   await expect(page.getByRole("option").first()).toBeVisible();
   const option = planOption(page, plan);
@@ -258,13 +240,35 @@ export const chooseRowPlan = async (
   await expect(menu).toHaveText(plan);
 };
 
+/** Chooses `plan` in an application's row. */
+export const chooseRowPlan = (
+  runDialog: Locator,
+  application: string,
+  plan: string
+) => choosePlanIn(rowPlanMenu(runDialog, application), plan);
+
+/** Selects `plan` on the first step for one application. */
+export const selectPlan = (runDialog: Locator, plan: string) =>
+  choosePlanIn(
+    runDialog.getByRole("button", { name: /^Migration plan: / }),
+    plan
+  );
+
+/** Picks `plan` for all applications, on the first step. */
+export const choosePlanForAll = async (runDialog: Locator, plan: string) => {
+  await runDialog
+    .getByRole("button", { name: /^Assign one plan to all applications/ })
+    .click();
+  await planOption(runDialog.page(), plan).click();
+};
+
 /** Chooses `plan` for the ticked rows whose target profiles lead to it. */
 export const chooseTickedPlan = async (runDialog: Locator, plan: string) => {
   await tickedPlanMenu(runDialog).click();
   await planOption(runDialog.page(), plan).click();
 };
 
-/** Next, on the wizard's first two steps. */
+/** Next, on every step of the wizard before Review. */
 export const runDialogNext = (runDialog: Locator) =>
   runDialog.getByRole("button", { name: "Next", exact: true });
 
@@ -273,10 +277,7 @@ export const runDialogRun = (runDialog: Locator) =>
   runDialog.getByRole("button", { name: "Run", exact: true });
 
 /** The wizard's steps, in its navigation. */
-const runWizardStep = (
-  runDialog: Locator,
-  step: "Plan and applications" | "Skills" | "Review"
-) =>
+const runWizardStep = (runDialog: Locator, step: "Skills" | "Review") =>
   runDialog
     .getByRole("navigation", { name: "Wizard steps" })
     .getByRole("button", { name: step, exact: true });
@@ -312,7 +313,16 @@ export const runSkillsTable = (runDialog: Locator, plan?: string) =>
 export const runReviewTable = (runDialog: Locator) =>
   runDialog.getByRole("grid", { name: "Migration plans", exact: true });
 
-/** Presses Next on step 1: the wizard shows step 2, Skills. */
+/** From the first step, which several applications open on, to their table. */
+export const goToRunApplications = async (runDialog: Locator) => {
+  await runDialog
+    .getByRole("radio", { name: "Assign plans by application" })
+    .check();
+  await runDialogNext(runDialog).click();
+  await expect(runDialogTable(runDialog)).toBeVisible();
+};
+
+/** Presses Next on the step before Skills. */
 export const goToRunSkills = async (runDialog: Locator) => {
   await runDialogNext(runDialog).click();
   await expect(runWizardStep(runDialog, "Skills")).toHaveAttribute(
@@ -322,8 +332,8 @@ export const goToRunSkills = async (runDialog: Locator) => {
 };
 
 /**
- * Presses Next until the wizard shows step 3, Review, with Run. From step 1
- * or step 2.
+ * Presses Next until the wizard shows Review, with Run. From Skills or the
+ * step before it.
  */
 export const goToRunReview = async (runDialog: Locator) => {
   await expect(runDialogNext(runDialog)).toBeVisible();

@@ -10,7 +10,6 @@ import {
   ApplicationMigrationView,
   EntityRef,
   MigrationPlan,
-  ModelProjection,
   PlanRun,
   SkillsByStage,
 } from "@app/agentic";
@@ -41,17 +40,6 @@ import {
 
 /** What the Run migration plan dialog's tests share: data, dialog, steps. */
 
-export const model = (
-  name: string,
-  verificationStatus: ModelProjection["verificationStatus"] = "verified"
-): ModelProjection => ({
-  id: name.toLowerCase(),
-  name,
-  provider: { id: "p", name: "Acme" },
-  model: name,
-  verificationStatus,
-  isOrganizationDefault: false,
-});
 export const migrator: Agent = {
   id: "migrator",
   name: "Migrator",
@@ -99,23 +87,36 @@ export const claimsIntake: Ref = { id: 3, name: "Claims Intake" };
 export const claimsAdjuster: Ref = { id: 4, name: "Claims Adjuster" };
 export const ledger: Ref = { id: 6, name: "Ledger" };
 
+const javaEe = { id: 1, name: "Java EE" };
+const legacyJava = { id: 3, name: "Legacy Java" };
+
 /**
  * The inventory: one blocked application, one with a run in progress, two
  * on one repository (two spellings of its URL) and two alone.
  */
 export const inventory = [
-  { ...billing, repository: git("https://git.example.com/billing") },
+  {
+    ...billing,
+    repository: git("https://git.example.com/billing"),
+    archetypes: [javaEe],
+  },
   { id: 2, name: "Archive" },
   {
     ...claimsIntake,
     repository: git("https://git.example.com/claims-platform.git"),
+    archetypes: [javaEe],
   },
   {
     ...claimsAdjuster,
     repository: git("https://Git.Example.com/Claims-Platform/"),
+    archetypes: [javaEe, legacyJava],
   },
   { id: 5, name: "Orders", repository: git("https://git.example.com/orders") },
-  { ...ledger, repository: git("https://git.example.com/ledger") },
+  {
+    ...ledger,
+    repository: git("https://git.example.com/ledger"),
+    archetypes: [{ id: 5, name: "COBOL" }],
+  },
 ].map((application) => ({ ...application, identities: linked }));
 
 /** A run of Orders that has not ended, on its own branch. */
@@ -155,7 +156,6 @@ export const planSkills: SkillsByStage = {
   everyStage: [],
 };
 
-const javaEe = { id: 1, name: "Java EE" };
 export const quarkus: ApplicationMigrationPath = {
   archetype: javaEe,
   targetProfile: { id: 11, name: "Quarkus 3.x" },
@@ -167,7 +167,7 @@ const openJdk: ApplicationMigrationPath = {
   plan: liftRef,
 };
 const java8: ApplicationMigrationPath = {
-  archetype: { id: 3, name: "Legacy Java" },
+  archetype: legacyJava,
   targetProfile: { id: 32, name: "Java 8" },
   plan: liftRef,
 };
@@ -292,27 +292,29 @@ export const nextButton = () =>
   within(dialog()).getByRole("button", { name: "Next" });
 export const runButton = () =>
   within(dialog()).getByRole("button", { name: "Run" });
-/** Step 1's Next is aria-disabled, never disabled: it keeps focus and its reasons. */
+/** Next is aria-disabled, never disabled: it keeps focus and its reasons. */
 export const expectNextEnabled = () =>
   expect(nextButton()).not.toHaveAttribute("aria-disabled", "true");
 export const expectNextDisabled = () =>
   expect(nextButton()).toHaveAttribute("aria-disabled", "true");
 export const expectRunEnabled = () =>
   expect(runButton()).not.toHaveAttribute("aria-disabled");
-/** What step 1 says beside Next: what it waits on, or how many will run. */
+/** What a step says beside Next: what it waits on. */
 export const footerLines = () =>
   [
     ...dialog().querySelectorAll(
       ".pf-v6-c-wizard__footer .pf-v6-c-helper-text__item"
     ),
   ].map((item) => item.textContent ?? "");
-const statusCell = (name: string) =>
-  rowNamed(name).querySelector('td[data-label="Status"]') as HTMLElement;
-/** What a row's Status says, its reason left in its popover. */
-export const statusOf = (name: string) => statusCell(name).textContent ?? "";
-/** A row's reason: its status opens it in a popover. */
+/** The label beside a row's name that says its status, if it has one. */
+const statusLabel = (name: string) =>
+  [...rowNamed(name).querySelectorAll<HTMLElement>(".pf-v6-c-label")].find(
+    ({ textContent }) => textContent !== "Shared repository"
+  );
+export const statusOf = (name: string) => statusLabel(name)?.textContent;
+/** A row's reason: the label of its status opens it in a popover. */
 export const reasonOf = async (name: string) => {
-  const trigger = within(statusCell(name)).getByRole("button");
+  const trigger = within(statusLabel(name)!).getByRole("button");
   await userEvent.click(trigger);
   const popover = await screen.findByRole("dialog", {
     name: `Status of ${name}`,
@@ -351,12 +353,57 @@ export const expandPlan = async (planName: string) => {
   }
 };
 export const rowNames = () =>
-  [...table().querySelectorAll('td[data-label="Application"]')].map((cell) =>
-    (cell.textContent ?? "").replace("Shared repository", "").trim()
+  [...table().querySelectorAll('td[data-label="Application"] > div')].map(
+    ({ firstChild }) => firstChild?.textContent
   );
 
 export const waitForRows = () =>
   screen.findByRole("grid", { name: "Applications" });
+
+/** The first step's plan for one application. */
+export const planSelect = () =>
+  within(dialog()).getByRole("button", { name: /^Migration plan: / });
+export const waitForPlanSelect = () =>
+  within(dialog()).findByRole("button", { name: /^Migration plan: / });
+/** Selects it among the plans the menu opens on. */
+export const selectPlan = async (planName: string) => {
+  await userEvent.click(await waitForPlanSelect());
+  await pickOption(planName);
+};
+
+/** A choice of the first step, which several applications open on. */
+export const planRadio = (name: "Assign plans" | "Assign one plan") =>
+  within(dialog()).findByRole("radio", { name: new RegExp(`^${name}`) });
+/** The first step's plan for all applications. */
+export const planForAllMenu = () =>
+  within(dialog()).getByRole("button", {
+    name: /^Assign one plan to all applications/,
+  });
+/** Picks the plan for all, which chooses its radio. */
+export const choosePlanForAll = async (planName: string) => {
+  await planRadio("Assign one plan");
+  await userEvent.click(planForAllMenu());
+  await pickOption(planName);
+};
+/** From the first step to the applications, each with its own plan. */
+export const toApplications = async () => {
+  await userEvent.click(await planRadio("Assign plans"));
+  await userEvent.click(nextButton());
+  return waitForRows();
+};
+/** The same where the plan is given: from a plan's page and on run again. */
+export const toGivenApplications = async () => {
+  await waitFor(expectNextEnabled);
+  await userEvent.click(nextButton());
+  return waitForRows();
+};
+/** The wizard's steps, in order. */
+export const stepNames = () =>
+  within(within(dialog()).getByRole("navigation", { name: "Wizard steps" }))
+    .getAllByRole("button")
+    .map(({ textContent }) => textContent);
+export const waitForStep = (name: string) =>
+  within(dialog()).findByRole("button", { name, current: "step" });
 
 export const openBulkMenu = () =>
   userEvent.click(
@@ -368,44 +415,50 @@ export const selectAll = async (item: string) => {
   await userEvent.click(screen.getByRole("menuitem", { name: item }));
 };
 
-/** Next, once it is available: step 2, "Skills". */
+/** What Next asks while applications have no plan. */
+export const planQuestion = () =>
+  screen.queryByRole("dialog", { name: /no plan assigned$/ });
+
+/** Next, once it is available, and past its question: the Skills step. */
 export const toSkills = async () => {
   await waitFor(expectNextEnabled);
   await userEvent.click(nextButton());
-  await within(dialog()).findByRole("button", { name: "Back" });
+  const question = planQuestion();
+  if (question != null) {
+    await userEvent.click(
+      within(question).getByRole("button", { name: /^Continue with/ })
+    );
+  }
+  await waitForStep("Skills");
 };
 
-/** Next again, from step 2: step 3, "Review". */
+/** Next again, from Skills: Review. */
 export const toReview = async () => {
   await userEvent.click(nextButton());
   await within(dialog()).findByRole("button", { name: "Run" });
 };
 
-/** From step 2: Review, then Run. */
+/** From Skills: Review, then Run. */
 export const runFromSkills = async () => {
   await toReview();
   await waitFor(expectRunEnabled);
   await userEvent.click(runButton());
 };
 
-/** From step 1: every step, then Run. */
+/** From the step before Skills: every step, then Run. */
 export const startRuns = async () => {
   await toSkills();
   await runFromSkills();
 };
 
-/** Shows the filter of `category` and puts the focus in it. */
-export const filterBy = async (category: "Name" | "Status") => {
-  // The filter category toggle comes before the archetype filter's own.
-  await userEvent.click(
-    within(dialog()).getAllByRole("button", { name: "Archetype" })[0]
-  );
-  await userEvent.click(screen.getByRole("menuitem", { name: category }));
-  await userEvent.click(
-    within(dialog()).getByPlaceholderText(
-      `Filter by ${category.toLowerCase()}...`
-    )
-  );
+/** Ticks or clears `option` in a filter of the table, and closes its menu. */
+export const toggleFilter = async (filter: string, option: string) => {
+  const toggle = within(dialog()).getByRole("button", {
+    name: new RegExp(`^${filter}`),
+  });
+  await userEvent.click(toggle);
+  await userEvent.click(await screen.findByRole("checkbox", { name: option }));
+  await userEvent.click(toggle);
 };
 
 /** The box of the skill every stage gets, of `planName` where several show. */
@@ -421,6 +474,6 @@ export const includeBox = async (planName?: string) => {
   });
 };
 
-/** Step 2's Target profile field, while one plan shows it. */
+/** The Skills step's Target profile field, while one plan shows it. */
 export const targetProfileField = () =>
   within(dialog()).getByRole("button", { name: /^Target profile/ });

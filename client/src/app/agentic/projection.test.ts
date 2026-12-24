@@ -83,23 +83,31 @@ describe("getPlanConfigurationChecks", () => {
 describe("getPlanConfigurationChecks: what stops every run", () => {
   const agentRef = { id: "migrator", name: "Migrator" };
 
-  it("is an issue that no model can be named, until one is verified", () => {
-    const issues = (
-      verificationStatus: ModelProjection["verificationStatus"]
-    ) =>
-      getPlanConfigurationChecks(
-        // Read before the model was verified.
-        { ...plan, runModels: [] },
-        [{ ...agent, model: { id: "", name: "" } }],
-        [{ ...model, verificationStatus }]
-      )
-        .filter(({ status }) => status === "issue")
-        .map(({ id }) => id);
-    expect(issues("pending")).toEqual(["agentModels"]);
-    expect(issues("verified")).toEqual([]);
-  });
-
   it.each<[string, Partial<MigrationPlan>, object]>([
+    [
+      "an agent with no model",
+      { runBlocker: { kind: "noModel", agent: agentRef } },
+      {
+        id: "stageAgentRuns",
+        status: "issue",
+        detailValues: { agent: "Migrator" },
+      },
+    ],
+    [
+      "an agent with several models",
+      {
+        runBlocker: {
+          kind: "severalModels",
+          agent: agentRef,
+          models: ["claude", "gpt"],
+        },
+      },
+      {
+        id: "stageAgentRuns",
+        status: "issue",
+        detailValues: { agent: "Migrator", models: "claude, gpt" },
+      },
+    ],
     [
       "a required parameter without a default",
       {

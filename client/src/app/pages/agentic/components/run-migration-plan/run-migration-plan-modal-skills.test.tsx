@@ -23,16 +23,16 @@ import {
   renderDialog,
   runFromSkills,
   serve,
+  toApplications,
+  toGivenApplications,
   toReview,
   toSkills,
-  waitForRows,
 } from "./run-migration-plan-modal.helpers";
 
 jest.mock("react-i18next", () =>
   jest.requireActual("@app/test-config/english-i18n")
 );
 jest.mock("react-router", () => jest.requireActual("react-router"));
-jest.setTimeout(30000);
 
 const reviewRow = (planName: string) =>
   within(within(dialog()).getByRole("grid", { name: "Migration plans" }))
@@ -49,10 +49,11 @@ describe("RunMigrationPlanModal, skills and review", () => {
   it("runs what was ticked, typed and cleared, also after Back and Next", async () => {
     const starts = serve();
     renderDialog([billing, ledger], { plan: planRef });
-    await waitForRows();
-    await userEvent.click(checkboxOf("Ledger"));
+    await waitFor(expectNextEnabled);
     await userEvent.clear(branchField());
     await userEvent.type(branchField(), "konveyor/mine");
+    await toGivenApplications();
+    await userEvent.click(checkboxOf("Ledger"));
     await toSkills();
     await userEvent.click(await includeBox());
     await userEvent.click(
@@ -75,7 +76,7 @@ describe("RunMigrationPlanModal, skills and review", () => {
       planSkillsResolve: () => agenticError(400, "resolver down"),
     });
     renderDialog([billing], { plan: planRef });
-    await waitForRows();
+    await toGivenApplications();
     await toSkills();
     await within(dialog()).findByText(/Skills could not be loaded/);
     await toReview();
@@ -103,7 +104,7 @@ describe("RunMigrationPlanModal, skills and review", () => {
       }),
     });
     renderDialog([billing], { plan: planRef });
-    await waitForRows();
+    await toGivenApplications();
     await toSkills();
     await within(dialog()).findByText("No skills inherited");
     expectNextEnabled();
@@ -112,7 +113,7 @@ describe("RunMigrationPlanModal, skills and review", () => {
   it("sums up what runs before Run, and why the rest does not", async () => {
     serve({ migrations: ownViews });
     renderDialog(inventory);
-    await waitForRows();
+    await toApplications();
     await choosePlan("Claims Adjuster", liftPlan.name);
     await toSkills();
     await toReview();
@@ -125,23 +126,25 @@ describe("RunMigrationPlanModal, skills and review", () => {
       within(dialog()).getByRole("list", { name: "Applications" })
     ).toHaveTextContent("Billing");
 
-    const title = "4 applications will not run";
+    const withoutPlan = "3 applications have no plan assigned";
     await userEvent.click(
-      within(dialog()).getByRole("button", { name: title })
+      within(dialog()).getByRole("button", { name: withoutPlan })
     );
-    const reasons = within(screen.getByRole("grid", { name: title }))
-      .getAllByRole("row")
-      .slice(1)
-      .map((row) =>
-        within(row)
-          .getAllByRole("cell")
-          .map((cell) => cell.textContent)
-      );
-    expect(Object.fromEntries(reasons)).toEqual({
-      Archive: "No source repository",
-      "Claims Intake": "No migration plan",
-      Ledger: "None of its target profiles uses a migration plan.",
-      Orders: "Run in progress",
-    });
+    expect(
+      within(within(dialog()).getByRole("list", { name: withoutPlan }))
+        .getAllByRole("listitem")
+        .map(({ textContent }) => textContent)
+    ).toEqual(["Claims Intake", "Ledger", "Orders"]);
+
+    const cannotRun = "1 application cannot run";
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: cannotRun })
+    );
+    expect(
+      within(screen.getByRole("grid", { name: cannotRun }))
+        .getAllByRole("row")
+        .slice(1)
+        .map(({ textContent }) => textContent)
+    ).toEqual(["ArchiveNo source repository"]);
   });
 });

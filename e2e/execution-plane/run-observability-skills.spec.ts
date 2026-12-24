@@ -1,12 +1,12 @@
 import {
   bootMockApi,
-  chooseRowPlan,
   dialog,
   excludeSkillsOnPlan,
   expect,
   main,
   planRunRow,
   runAndLand,
+  selectPlan,
   spaNavigate,
   test,
 } from "../support";
@@ -24,11 +24,7 @@ test("a skill excluded on the plan reads Excluded by plan in its next run", asyn
     .getByRole("button", { name: "Run migration plan", exact: true })
     .click();
   const runDialog = dialog(page, "Run migration plan");
-  await chooseRowPlan(
-    runDialog,
-    "Branch Operations",
-    "Legacy Java runtime modernization"
-  );
+  await selectPlan(runDialog, "Legacy Java runtime modernization");
   const [runName] = await runAndLand(runDialog);
   await planRunRow(page, runName)
     .getByRole("link", { name: runName, exact: true })

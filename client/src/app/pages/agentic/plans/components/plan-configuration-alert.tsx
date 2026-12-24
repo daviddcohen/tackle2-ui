@@ -55,13 +55,6 @@ export const PlanConfigurationAlert: React.FC<PlanConfigurationAlertProps> = ({
   if (issueIds.includes("stages")) {
     issues.push({ id: "stages", title: t("agentic.plan.noStagesTitle") });
   }
-  if (issueIds.includes("agentModels")) {
-    issues.push({
-      id: "agentModels",
-      title: t("agentic.plan.configurationCheck.agentModels.title"),
-      body: t("agentic.plan.configurationCheck.agentModels.noUsable"),
-    });
-  }
   if (issueIds.includes("models")) {
     issues.push({
       id: "models",
@@ -92,9 +85,7 @@ export const PlanConfigurationAlert: React.FC<PlanConfigurationAlertProps> = ({
   }
 
   const hasEdit = onEdit != null && issueIds.includes("stages");
-  const hasViewModels =
-    canViewModels &&
-    (issueIds.includes("agentModels") || issueIds.includes("models"));
+  const hasViewModels = canViewModels && issueIds.includes("models");
   const actionLinks =
     hasEdit || hasViewModels ? (
       <>

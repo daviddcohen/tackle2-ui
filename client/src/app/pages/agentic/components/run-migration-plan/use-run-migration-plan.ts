@@ -1,6 +1,6 @@
 import * as React from "react";
 import { yupResolver } from "@hookform/resolvers/yup";
-import { uniqBy } from "lodash-es";
+import { sortBy, uniqBy } from "lodash-es";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { object, string } from "yup";
@@ -8,16 +8,16 @@ import { object, string } from "yup";
 import {
   EntityId,
   EntityRef,
-  MigrationPlan,
   NotStartedApplication,
   StartPlanRunsRun,
   isTerminalRunPhase,
   targetBranchBlocker,
-  toRunModel,
 } from "@app/agentic";
 import { newStartId } from "@app/agentic/adapters";
 import { capabilities } from "@app/agentic/capabilities";
 import { Application } from "@app/api/models";
+
+import { targetBranchMessage } from "../target-branch";
 
 import { defaultRunBranch, isBranchTooLong } from "./run-branch";
 import { BULK_TOGGLE_ID } from "./run-dialog-elements";
@@ -32,13 +32,14 @@ import {
   withPlan,
   withoutItsPlan,
 } from "./run-row-plans";
-import { runRowPresentation, runRowReason } from "./run-row-status";
+import { cannotRunReason } from "./run-row-status";
 import {
   RunPreselect,
   RunRow,
+  isHeldBack,
   isPreselected,
-  runRowDisplay,
-  runRowSortRank,
+  isProposed,
+  lacksPlan,
   toRunRows,
 } from "./run-rows";
 import { runTargetProfileFields } from "./run-target-profile";
@@ -47,21 +48,6 @@ import { useRunSelection } from "./use-run-selection";
 import { useRunSkills } from "./use-run-skills";
 import { useRunTable } from "./use-run-table";
 import { NotStartedResult, OnStartRuns } from "./use-start-migrations";
-
-/**
- * The model the earlier runs of each plan named: undefined when they named
- * none, null where they differ.
- */
-const earlierModels = (rerun?: ReadonlyMap<number, RunAgainRun>) => {
-  const byPlan = new Map<EntityId, EntityId | null | undefined>();
-  rerun?.forEach(({ plan: { id }, modelId }) =>
-    byPlan.set(
-      id,
-      !byPlan.has(id) || byPlan.get(id) === modelId ? modelId : null
-    )
-  );
-  return byPlan;
-};
 
 /** Whether Git takes `branch` as a branch name, its length aside. */
 const isValidBranchName = (branch: string) =>
@@ -72,6 +58,7 @@ const isValidBranchName = (branch: string) =>
  * run per application, all labelled with one start id.
  *
  * Opened with applications, each has its own plan, and those with a plan run.
+ * Several of them (`hasPlanChoice`) can also share one plan.
  * From a plan's page and on run again the plans are given, and the ticked rows
  * run.
  */
@@ -79,6 +66,7 @@ export const useRunMigrationPlan = ({
   candidates,
   plan: pagePlan,
   rerun,
+  hasPlanChoice,
   preselect,
   isStarting,
   onStart,
@@ -88,6 +76,8 @@ export const useRunMigrationPlan = ({
   plan?: EntityRef;
   /** Run again: what each application's earlier run ran, by application id. */
   rerun?: ReadonlyMap<number, RunAgainRun>;
+  /** The dialog asks first whether one plan is for all applications. */
+  hasPlanChoice: boolean;
   preselect: RunPreselect;
   isStarting: boolean;
   onStart: OnStartRuns;
@@ -95,6 +85,7 @@ export const useRunMigrationPlan = ({
   const { t } = useTranslation();
   const { plans, migrationOf } = candidates;
   const isReady = !candidates.isError && !candidates.isLoading;
+  /** Each application has its own plan; one without a plan does not run. */
   const hasOwnPlans = pagePlan == null && rerun == null;
 
   const schema = React.useMemo(
@@ -136,25 +127,21 @@ export const useRunMigrationPlan = ({
   const [isChosen, setChosen] = React.useState(preselect === "none");
   const isShown = isReady && (isChosen || hasOwnPlans);
 
-  // The plans filled in on open are kept apart from the user's, because the
-  // table keeps the order it opened in.
-  const [defaultPlans, setDefaultPlans] = React.useState<
-    ReadonlyMap<number, EntityRef>
-  >(new Map());
+  // The first step's answer. The plan for all is kept apart from the plans of
+  // each application, so neither choice leaves a trace in the other.
+  const [planChoice, setPlanChoice] = React.useState<{
+    isOnePlan: boolean;
+    plan?: EntityRef;
+  }>();
+  const isOnePlan = planChoice?.isOnePlan === true;
   const [chosenPlans, setChosenPlans] = React.useState<
-    ReadonlyMap<number, EntityRef>
+    ReadonlyMap<number, EntityRef | undefined>
   >(new Map());
   // The target profiles chosen for the runs of each plan, the latest choice
   // first: a run uses the first that its application has (null: none).
   const [chosenProfiles, setChosenProfiles] = React.useState<
     ReadonlyMap<EntityId, readonly (number | null)[]>
   >(new Map());
-
-  const [chosenModels, setChosenModels] = React.useState(() =>
-    earlierModels(rerun)
-  );
-  // Run again, or a retry: these stay while they can be used.
-  const [fixedModels, setFixedModels] = React.useState(chosenModels);
 
   // One start id for this dialog's starts, a retry included.
   const [startId] = React.useState(() => newStartId());
@@ -166,17 +153,13 @@ export const useRunMigrationPlan = ({
   const [heldRows, setHeldRows] = React.useState<RunRow[]>();
   // Once a run started, the choices stay and only what did not start is listed.
   const [isLocked, setLocked] = React.useState(false);
-  // The applications that did not start, each with what it was refused on,
+  // The applications that did not start, each with the plan it was refused on,
   // until a later start tries them again. One that was deleted keeps its
   // record, for its row to say so.
   const [refusals, setRefusals] = React.useState<
     ReadonlyMap<
       number,
-      NotStartedApplication & {
-        application?: Application;
-        plan?: EntityRef;
-        modelId?: EntityId;
-      }
+      NotStartedApplication & { application?: Application; plan?: EntityRef }
     >
   >(new Map());
 
@@ -203,22 +186,6 @@ export const useRunMigrationPlan = ({
     t,
   };
   const plan = plans.find(({ id }) => id === pagePlan?.id);
-  /** The model of the plan's runs; undefined when they name none. */
-  const modelChoiceOf = ({ id, runModels }: MigrationPlan) => {
-    if (runModels == null) return undefined;
-    const chosenId = chosenModels.get(id);
-    const value = toRunModel(runModels, chosenId);
-    return {
-      options: runModels,
-      value,
-      isFixed:
-        value != null && chosenId != null && fixedModels.get(id) === chosenId,
-    };
-  };
-  const isModelUnchosen = (plan: MigrationPlan) => {
-    const choice = modelChoiceOf(plan);
-    return choice != null && choice.value == null;
-  };
   /** The row with its plan: where each has its own, `ownPlan`. */
   const toRow = (row: RunRow, ownPlan?: EntityRef): RunRow => {
     const earlier = rerun?.get(row.id);
@@ -241,41 +208,32 @@ export const useRunMigrationPlan = ({
       };
     }
     // Not of a row its repository or branch blocks since, nor of another plan
-    // or model chosen since.
+    // chosen since.
     return refusal != null &&
       row.status !== "blocked" &&
-      refusal.plan?.id === planned.plan?.id &&
-      (planned.plan == null ||
-        refusal.modelId === chosenModels.get(planned.plan.id))
+      refusal.plan?.id === planned.plan?.id
       ? { ...planned, notStartedReason: refusal.reason }
       : planned;
   };
-  const rowsOn = (runBranch: string) =>
+  // One plan for all leaves out the rows only the user's own decision starts.
+  const ownPlanOf = (row: RunRow) =>
+    !isOnePlan
+      ? chosenPlans.get(row.id)
+      : isHeldBack(row)
+        ? undefined
+        : planChoice?.plan;
+  const rows =
+    heldRows ??
     toRunRows({
       ...candidates,
       applications,
-      branch: runBranch,
+      branch: isBranchValid ? branch : "",
       activeRuns,
       t,
-    });
-  const rows =
-    heldRows ??
-    rowsOn(isBranchValid ? branch : "").map((row) =>
-      toRow(row, chosenPlans.get(row.id) ?? defaultPlans.get(row.id))
-    );
-  // The order the table opens in: by the plans filled in, or refused by the
-  // last start, and whatever the branch, so a row never moves under the user's
-  // hand when a plan is chosen for it or the branch being typed blocks it.
-  const sortRanks = new Map(
-    rowsOn("").map((row) => [
-      row.id,
-      runRowSortRank(
-        toRow(row, refusals.get(row.id)?.plan ?? defaultPlans.get(row.id))
-      ),
-    ])
-  );
+    }).map((row) => toRow(row, ownPlanOf(row)));
 
-  // The default branch names the plan while the start is for one plan.
+  // The default branch names the plan while the start is for one plan. Asked
+  // before each application gets its plan, it does not change with them.
   const planNames = [
     ...new Set(
       rows.flatMap(({ plan, isPlanBlocked }) =>
@@ -283,8 +241,9 @@ export const useRunMigrationPlan = ({
       )
     ),
   ];
-  const branchPlanName =
-    pagePlan?.name ?? (planNames.length === 1 ? planNames[0] : undefined);
+  const branchPlanName = hasPlanChoice
+    ? planChoice?.plan?.name
+    : (pagePlan?.name ?? (planNames.length === 1 ? planNames[0] : undefined));
   const isBranchEdited = form.formState.dirtyFields.targetBranch === true;
   const { resetField } = form;
   React.useEffect(() => {
@@ -304,14 +263,20 @@ export const useRunMigrationPlan = ({
   // While plans use target profiles, the archetypes behind them stay a filter.
   const showsArchetypes = !capabilities.targetProfilePlans;
   const hasPlanFilter = pagePlan != null && capabilities.targetProfilePlans;
-  const choosesPlans = hasOwnPlans && !isLocked;
+  const choosesPlans = hasOwnPlans && !isOnePlan && !isLocked;
   // The plan of one application is chosen in its row: no ticks.
   const showsCheckboxes = !hasOwnPlans || (choosesPlans && rows.length > 1);
-  const { tableControls, isFiltered, showFromTop } = useRunTable({
+  const {
+    tableControls,
+    filterCategories,
+    setFilterValues,
+    isFiltered,
+    putInOrder,
+    showFromTop,
+  } = useRunTable({
     rows,
+    isShown,
     showsCheckboxes,
-    isPlanPerRow: pagePlan == null,
-    sortRankOf: ({ id }) => sortRanks.get(id) ?? 0,
     showsArchetypes,
     showsMigrationPlan,
     hasPlanFilter,
@@ -325,19 +290,26 @@ export const useRunMigrationPlan = ({
     picksPlans: hasOwnPlans,
   });
   const { tickedRows, actedOnRows } = selection;
+  // Those that would run on another branch. Refused in the field, or they would
+  // drop out of the start with no word before Review.
+  const onSourceBranch = rows.filter(
+    (row) => row.isOnSourceBranch && (hasOwnPlans || selection.keepsTick(row))
+  );
 
   if (isReady && candidates.isSettled && !isChosen) {
     setChosen(true);
     const preselected = rows.filter((row) => isPreselected(row, preselect));
     if (hasOwnPlans) {
-      setDefaultPlans(
-        new Map(
-          preselected.flatMap((row) => {
+      setChosenPlans(
+        new Map([
+          ...preselected.flatMap((row) => {
             const own = defaultPlan(row, planContext);
             return own != null ? [[row.id, own] as const] : [];
-          })
-        )
+          }),
+          ...chosenPlans,
+        ])
       );
+      putInOrder();
     } else {
       selection.tickOnly(preselected.map(({ id }) => id));
     }
@@ -346,6 +318,8 @@ export const useRunMigrationPlan = ({
   const runningRows = hasOwnPlans
     ? rows.filter((row) => row.status !== "blocked" && row.plan != null)
     : tickedRows.filter((row) => row.plan != null);
+  /** Those that only need a plan to run, and can be given one. */
+  const withoutPlanRows = isOnePlan ? [] : rows.filter(lacksPlan);
   const skills = useRunSkills({
     runningRows,
     plans,
@@ -354,13 +328,9 @@ export const useRunMigrationPlan = ({
     isStarting,
   });
 
-  const runModelIds = new Map(
-    skills.sections.map(({ plan }) => [plan.id, modelChoiceOf(plan)?.value?.id])
-  );
-
-  const choosePlan = (chosenFor: readonly RunRow[], planId: EntityId) => {
+  /** Without a plan: the rows have none again. */
+  const choosePlan = (chosenFor: readonly RunRow[], planId?: EntityId) => {
     const chosen = plans.find(({ id }) => id === planId);
-    if (chosen == null) return;
     setChosenPlans(
       (current) =>
         new Map([
@@ -369,26 +339,18 @@ export const useRunMigrationPlan = ({
         ])
     );
   };
-  /** The ticked rows `planId` is proposed for. */
-  const rowsTaking = (planId: EntityId) =>
-    actedOnRows.filter(({ possiblePlans = [] }) =>
-      possiblePlans.some(({ id }) => id === planId)
-    );
-
   const showNotStarted = (result: NotStartedResult) => {
     setRefusals((current) => {
       const next = new Map(current);
       runningRows.forEach(({ id }) => next.delete(id));
       result.notStarted.forEach((refusal) => {
         const { applicationId, isApplicationGone } = refusal;
-        const plan = runningRows.find(({ id }) => id === applicationId)?.plan;
         next.set(applicationId, {
           ...refusal,
           application: isApplicationGone
             ? applications.find(({ id }) => id === applicationId)
             : undefined,
-          plan,
-          modelId: plan && runModelIds.get(plan.id),
+          plan: runningRows.find(({ id }) => id === applicationId)?.plan,
         });
       });
       return next;
@@ -398,7 +360,6 @@ export const useRunMigrationPlan = ({
     // Some started, or may have: the Hub gave no answer.
     if (result.startId != null) {
       setLocked(true);
-      setFixedModels((current) => new Map([...current, ...runModelIds]));
       if (!hasOwnPlans) {
         selection.tickOnly(
           result.notStarted.map(({ applicationId }) => applicationId)
@@ -412,9 +373,18 @@ export const useRunMigrationPlan = ({
     /** The rows can show: read, and ticked where the dialog ticks them. */
     isShown,
     targetBranch: branch,
+    /** Why the applications refuse a valid target branch. */
+    branchError:
+      onSourceBranch.length > 0
+        ? targetBranchMessage(t, {
+            kind: "branchMatchesSource",
+            applications: onSourceBranch.map(({ name }) => name),
+          })
+        : undefined,
     plans,
-    /** Each application has its own plan; one without a plan does not run. */
-    hasOwnPlans,
+    /** What the first step was answered; undefined until it is. */
+    planChoice,
+    setPlanChoice,
     pagePlan,
     /** Why the plan of the page cannot run. */
     blockerText:
@@ -434,43 +404,45 @@ export const useRunMigrationPlan = ({
     startId,
     rows,
     runningRows,
-    /** Where each has its own plan: the applications that do not run, and why. */
-    notRunningRows: hasOwnPlans
-      ? rows
-          .filter((row) => !runningRows.includes(row))
-          .map((row) => {
-            const status = runRowDisplay(row);
-            return {
+    withoutPlanRows,
+    /** Where each has its own plan: the applications that cannot run, and why. */
+    cannotRunRows: hasOwnPlans
+      ? sortBy(
+          rows
+            .filter(
+              (row) =>
+                !runningRows.includes(row) && !withoutPlanRows.includes(row)
+            )
+            .map((row) => ({
               id: row.id,
               name: row.name,
-              reason:
-                status === "ready"
-                  ? t("agentic.runWizard.noPlanChosen")
-                  : // Its own reason names the run and what a new one does.
-                    ((status !== "inProgress"
-                      ? runRowReason(row, t)
-                      : undefined) ??
-                    t(runRowPresentation(status, pagePlan == null).labelKey)),
-            };
-          })
+              reason: cannotRunReason(row, t),
+            })),
+          "reason"
+        )
       : [],
     tableControls,
+    filterCategories,
+    setFilterValues,
+    putInOrder,
+    showFromTop,
     choosesPlans,
     showsCheckboxes,
     showsArchetypes,
     showsMigrationPlan,
     selection,
-    choosePlan: (row: RunRow, planId: EntityId) => choosePlan([row], planId),
-    /** How many of the ticked rows `planId` is proposed for. */
-    countTaking: (planId: EntityId) => rowsTaking(planId).length,
+    choosePlan: (row: RunRow, planId?: EntityId) => choosePlan([row], planId),
     /**
      * Chooses a plan for the ticked rows it is proposed for, or for all of
      * them. Those still without a plan, or hidden by the filters, stay ticked
      * for the next choice.
      */
     choosePlanForTicked: (planId: EntityId, isForAll: boolean) => {
-      const chosenFor = isForAll ? actedOnRows : rowsTaking(planId);
+      const chosenFor = isForAll
+        ? actedOnRows
+        : actedOnRows.filter((row) => isProposed(row, planId));
       choosePlan(chosenFor, planId);
+      putInOrder();
       const stillTicked = tickedRows.filter(
         (row) =>
           !actedOnRows.includes(row) ||
@@ -492,18 +464,13 @@ export const useRunMigrationPlan = ({
             : [targetProfileId, ...(current.get(planId) ?? [])]
         )
       ),
-    modelChoiceOf,
-    isModelUnchosen,
-    /** A plan's runs still wait for their model. */
-    isModelMissing: skills.sections.some(({ plan }) => isModelUnchosen(plan)),
-    chooseModel: (planId: EntityId, modelId: EntityId) =>
-      setChosenModels((current) => new Map(current).set(planId, modelId)),
     skills,
-    /** No row runs, and the user can still make one: why Next waits. */
+    /** No row runs, and the user can still change that: why Next waits. */
     isNoneRunning:
       runningRows.length === 0 &&
-      selection.canTick &&
-      (choosesPlans || !hasOwnPlans),
+      (isOnePlan
+        ? planChoice.plan != null && !isLocked
+        : selection.canTick && (choosesPlans || !hasOwnPlans)),
     /** After a partial start, there is something to retry. */
     canStartAny:
       plan?.runBlocker == null &&
@@ -523,19 +490,14 @@ export const useRunMigrationPlan = ({
           const runs = runningRows.flatMap((row): StartPlanRunsRun[] => {
             if (row.plan == null) return [];
             const planId = row.plan.id;
-            const section = skills.sections.find(
-              ({ plan }) => plan.id === planId
-            );
-            const excluded = section?.exclusionsToSend ?? [];
-            const model = section && modelChoiceOf(section.plan)?.value;
+            const excluded =
+              skills.sections.find(({ plan }) => plan.id === planId)
+                ?.exclusionsToSend ?? [];
             return [
               {
                 applicationId: row.id,
                 planId,
                 targetBranch: row.branch,
-                ...(model != null
-                  ? { model: { id: model.id, name: model.name } }
-                  : {}),
                 ...(row.targetProfile != null
                   ? runTargetProfileFields(row.targetProfile)
                   : {}),
@@ -546,9 +508,6 @@ export const useRunMigrationPlan = ({
             ];
           });
           setHeldRows(rows);
-          // Keep a model that was filled in as the choice. If it can no longer
-          // be used, the user is asked, instead of getting another one.
-          setChosenModels((current) => new Map([...current, ...runModelIds]));
           onStart(
             { startId, runs },
             (result) => {

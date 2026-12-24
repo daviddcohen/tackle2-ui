@@ -97,25 +97,26 @@ export const MigrationPlanSelect: React.FC<{
   placeholder: string;
   possible: readonly MigrationPlanOption[];
   all: readonly MigrationPlanOption[];
-  /** The last option's text ("Show all plans"). */
-  showAllText: string;
-  /** The row's plan. */
+  /** The chosen plan. */
   selected?: { id: EntityId; name: string };
-  isInRow?: boolean;
+  /** Where it is: in a form, a table's row or the toolbar above the table. */
+  place: "form" | "row" | "toolbar";
   isDisabled?: boolean;
   /** `isFromAll`: picked from the list of every plan. */
   onSelect: (planId: EntityId, isFromAll: boolean) => void;
+  /** Takes the selected plan back: the menu then has "None". */
+  onClear?: () => void;
 }> = ({
   id,
   label,
   placeholder,
   possible,
   all,
-  showAllText,
   selected,
-  isInRow = false,
+  place,
   isDisabled = false,
   onSelect,
+  onClear,
 }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = React.useState(false);
@@ -147,6 +148,7 @@ export const MigrationPlanSelect: React.FC<{
         ?.focus();
     }
   }, [isAllShown, hasSearch]);
+  const isInToolbar = place === "toolbar";
   const toggleText = selected?.name ?? placeholder;
   const shown = (isAllShown ? all : possible).filter(
     ({ name }) =>
@@ -163,22 +165,22 @@ export const MigrationPlanSelect: React.FC<{
         <MenuToggle
           ref={toggleRef}
           id={`${id}-toggle`}
-          {...(isInRow
-            ? {
-                variant: "plainText" as const,
-                size: "sm" as const,
-                className: alignStyles.textAlignStart,
-                isPlaceholder: selected == null,
-              }
-            : { variant: "secondary" as const })}
+          {...(place === "row" && {
+            variant: "plainText",
+            size: "sm",
+            className: alignStyles.textAlignStart,
+            isPlaceholder: selected == null,
+          })}
+          {...(isInToolbar && { variant: "secondary" })}
+          isFullWidth={place === "form"}
           isDisabled={isDisabled}
           aria-label={
-            isInRow
-              ? t("agentic.runWizard.selectValue", {
+            isInToolbar
+              ? label
+              : t("agentic.runWizard.selectValue", {
                   label,
                   value: toggleText,
                 })
-              : label
           }
           onClick={() => setOpen(!isOpen)}
           onKeyDown={isOpen ? holdTab : undefined}
@@ -213,7 +215,9 @@ export const MigrationPlanSelect: React.FC<{
               the last option shows without scrolling where it can. */}
           <MenuContent
             maxMenuHeight={
-              isInRow || hasSearch ? MENU_HEIGHT : "max(36vh, 100vh - 22rem)"
+              isInToolbar && !hasSearch
+                ? "max(36vh, 100vh - 22rem)"
+                : MENU_HEIGHT
             }
           >
             <SelectList aria-label={label}>
@@ -234,10 +238,16 @@ export const MigrationPlanSelect: React.FC<{
                     : t("agentic.plan.emptyTitle")}
                 </SelectOption>
               )}
+              {onClear != null && selected != null && (
+                <SelectOption onClick={onClear}>{t("terms.none")}</SelectOption>
+              )}
               {!isAllShown && (
-                <SelectOption key={SHOW_ALL} value={SHOW_ALL} isLoadButton>
-                  {showAllText}
-                </SelectOption>
+                <>
+                  <Divider component="li" />
+                  <SelectOption value={SHOW_ALL} isLoadButton>
+                    {t("agentic.runWizard.showAllPlans")}
+                  </SelectOption>
+                </>
               )}
             </SelectList>
           </MenuContent>

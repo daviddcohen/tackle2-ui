@@ -38,7 +38,9 @@ import {
 import { NotificationsContext } from "@app/components/NotificationsContext";
 import { useIdentityKind } from "@app/hooks/useIdentityKind";
 import { useLinkComponent } from "@app/hooks/useLinkComponent";
+import { inOpenModal } from "@app/pages/agentic/components/picker-menu";
 import { saveFieldError } from "@app/pages/agentic/components/save-field-error";
+import { isTakenName } from "@app/pages/agentic/components/taken-name";
 import { EntityStatusAlert } from "@app/pages/agentic/models/components/entity-status-alert";
 import { verificationStatusText } from "@app/pages/agentic/models/components/status-text";
 import {
@@ -47,11 +49,7 @@ import {
   useUpdateProviderMutation,
 } from "@app/queries/agentic";
 import { useFetchIdentities } from "@app/queries/identities";
-import {
-  duplicateNameCheck,
-  getAxiosErrorMessage,
-  hasUrlUserInfo,
-} from "@app/utils/utils";
+import { getAxiosErrorMessage, hasUrlUserInfo } from "@app/utils/utils";
 
 /** The types whose endpoint gives the region. */
 const REGIONAL_TYPES: readonly string[] = ["gcp_vertex_ai", "aws_bedrock"];
@@ -156,11 +154,8 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
         "duplicate-name",
         t("agentic.provider.validation.nameDuplicate"),
         (value) =>
-          duplicateNameCheck(
-            [...providers, ...takenNames.map((name) => ({ name }))],
-            provider,
-            value ?? ""
-          )
+          value === provider?.name ||
+          !isTakenName(value, providers, provider?.id, takenNames)
       ),
     description: string()
       .trim()
@@ -398,7 +393,7 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
                   )}
                   isScrollable={false}
                   // As wide as the field, so Other's description wraps on a phone.
-                  popperProps={{ width: "trigger" }}
+                  popperProps={{ width: "trigger", appendTo: inOpenModal }}
                 />
               )}
             />
@@ -431,6 +426,7 @@ export const ProviderForm: React.FC<ProviderFormProps> = ({
               renderInput={({ field: { value, onChange } }) => (
                 <TypeaheadSelect
                   toggleId="provider-credential-select"
+                  popperProps={{ appendTo: inOpenModal }}
                   toggleAriaLabel={t("agentic.provider.credentialSelect")}
                   ariaLabel={t("agentic.provider.credential")}
                   inputAriaLabel={t("agentic.provider.credential")}

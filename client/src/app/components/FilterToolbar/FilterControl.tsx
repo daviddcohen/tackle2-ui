@@ -1,5 +1,3 @@
-import { PopperOptions } from "@patternfly/react-core";
-
 import { DateRangeFilter } from "./DateRangeFilter";
 import {
   FilterCategory,
@@ -19,7 +17,6 @@ export interface IFilterControlProps<TItem, TFilterCategoryKey extends string> {
   setFilterValue: (newValue: FilterValue) => void;
   showToolbarItem: boolean;
   isDisabled?: boolean;
-  popperProps?: PopperOptions;
 }
 
 export const FilterControl = <TItem, TFilterCategoryKey extends string>({

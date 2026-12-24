@@ -183,6 +183,16 @@ describe("AgentForm", () => {
     await waitFor(() => expect(saveButton()).toBeEnabled());
   });
 
+  it("keeps the focus in the parameters when one is removed", async () => {
+    renderForm(agent);
+    await field("agentic.agent.personaPrompt");
+    await userEvent.click(addParameter());
+    await userEvent.click(
+      screen.getByRole("button", { name: "agentic.agent.removeParameter" })
+    );
+    expect(addParameter()).toHaveFocus();
+  });
+
   it("marks a parameter required, which has no default until unticked", async () => {
     const java = { name: "java", type: "string" as const, description: "" };
     const stored = { ...agent, parameters: [{ ...java, defaultValue: "17" }] };
@@ -333,7 +343,7 @@ describe("AgentForm", () => {
     const updates = recordUpdates();
     renderForm(agent);
     for (const reason of [
-      "agentic.agent.testAddedSkillsUnavailable",
+      "agentic.agent.skillsUnavailable",
       "agentic.skill.skillCollectionsUnavailable",
     ]) {
       expect(await screen.findByText(reason)).toBeInTheDocument();
@@ -442,7 +452,7 @@ describe("AgentForm", () => {
       useModels("unreachable", "verified");
       renderForm(agent);
       expect(
-        await screen.findByText("agentic.agent.modelNotVerifiedHelp")
+        await screen.findByText("agentic.agent.modelNotVerified")
       ).toBeInTheDocument();
       expect(modelInput()).toHaveValue("agentic.agent.modelOption");
     });
@@ -453,6 +463,32 @@ describe("AgentForm", () => {
         await screen.findByText("agentic.agent.validation.modelRequired")
       ).toBeInTheDocument();
       expect(saveButton()).toBeDisabled();
+    });
+
+    it("is all that can change on an agent Konveyor manages, and can be emptied", async () => {
+      const updates = recordUpdates();
+      const java = { name: "java", type: "string" as const, description: "" };
+      renderForm({ ...agent, parameters: [java], operatorManaged: true });
+      await waitFor(() =>
+        expect(modelInput()).toHaveValue("agentic.agent.modelOption")
+      );
+      const enabled = [
+        ...screen.getAllByRole("textbox"),
+        ...screen.getAllByRole("checkbox"),
+        ...screen.getAllByRole("combobox"),
+        addParameter(),
+        screen.getByRole("button", { name: "agentic.agent.removeParameter" }),
+      ].filter((control) => !control.hasAttribute("disabled"));
+      expect(enabled).toEqual([modelInput()]);
+
+      await userEvent.clear(modelInput());
+      await userEvent.tab();
+      await press(saveButton());
+      await waitFor(() => expect(updates).toHaveLength(1));
+      expect(updates[0]).toMatchObject({
+        model: { id: "" },
+        prompt: "Migrate the application.",
+      });
     });
   });
 });

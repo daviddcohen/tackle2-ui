@@ -19,7 +19,13 @@ import {
   stubAgentic,
 } from "@app/test-config/agentic-stubs";
 import { withCapabilities } from "@app/test-config/capabilities";
-import { act, render, screen, within } from "@app/test-config/test-utils";
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
 import { ApplicationsTable } from "./applications-table";
@@ -107,6 +113,7 @@ const MIGRATIONS: ApplicationMigrationMap = {
 };
 
 const migrationReads = jest.fn();
+let queryClient: QueryClient;
 
 const renderTable = ({
   applications = APPLICATIONS,
@@ -126,7 +133,7 @@ const renderTable = ({
       HttpResponse.json(applications as JsonBodyType)
     )
   );
-  const queryClient = new QueryClient({
+  queryClient = new QueryClient({
     defaultOptions: { queries: { retryDelay: 0 } },
   });
   render(
@@ -136,7 +143,6 @@ const renderTable = ({
       </BrowserRouter>
     </QueryClientProvider>
   );
-  return queryClient;
 };
 
 const row = (name: string) =>
@@ -169,6 +175,9 @@ beforeEach(() => {
   migrationReads.mockClear();
   window.localStorage.clear();
 });
+
+// The next test would answer, and count, a read that is still on its way.
+afterEach(() => waitFor(() => expect(queryClient.isFetching()).toBe(0)));
 
 it("shows a spinner, not an empty inventory, until it is read", async () => {
   renderTable();
@@ -252,7 +261,7 @@ describe("The inventory's Migration column", () => {
 
   it("says Unavailable when the statuses cannot be read, and keeps them once read", async () => {
     const failure = agenticError(500, "etcdserver: request timed out");
-    const queryClient = renderTable({ applicationMigrations: failure });
+    renderTable({ applicationMigrations: failure });
     expect(
       await screen.findByText("Migration status could not be loaded", {
         exact: false,

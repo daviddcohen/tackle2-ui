@@ -434,7 +434,7 @@ describe("MigrationTab with a run", () => {
     const section = await latestRun();
     expect(
       await within(section).findByText(
-        /Migrate asks for approval before each action/
+        "Migrate's requests are denied while its page is closed"
       )
     ).toBeVisible();
     expectLink(section, "View stage", `/plan-runs/${RUN}/stages/s1`);

@@ -130,9 +130,13 @@ describe("ProviderForm", () => {
   });
 
   it("keeps Create focusable while it saves", async () => {
-    renderForm(null, { replies: { create: () => new Promise(() => {}) } });
+    const { writes } = renderForm(null, {
+      replies: { create: () => new Promise(() => {}) },
+    });
     await fillRequired();
     await submit(createButton());
+    // The save has begun. The next test would record one still on its way.
+    await waitFor(() => expect(writes.create).toHaveLength(1));
     await waitFor(() =>
       expect(createButton()).toHaveAttribute("aria-disabled", "true")
     );
@@ -169,7 +173,8 @@ describe("ProviderForm", () => {
 
   it("refuses a taken name, and an endpoint that is no URL or holds a password", async () => {
     renderForm(null);
-    await userEvent.type(nameInput(), "Anthropic Production");
+    // The same resource name as the provider "Anthropic Production".
+    await userEvent.type(nameInput(), "anthropic-production");
     await userEvent.type(endpointInput(), "not a url");
     await userEvent.tab();
     expect(

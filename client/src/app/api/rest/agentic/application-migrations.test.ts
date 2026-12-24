@@ -34,7 +34,6 @@ const routes = {
     },
     { metadata: { name: "modelless" }, spec: { image: "i" } },
   ],
-  [`GET ${HUB}/gateways`]: [],
   [`GET ${HUB}/workflowruns`]: [],
   "GET /hub/applications": [
     { id: 1, name: "Inventory", repository: { url: "https://git/inventory" } },
@@ -211,7 +210,7 @@ describe("startPlanRuns", () => {
       {
         applicationId: 2,
         reason:
-          "No usable model for this plan's agents. Ask a Hub administrator.",
+          "The agent modelless has no model. Give it one on the Agents page to run this plan.",
       },
       {
         applicationId: 99,

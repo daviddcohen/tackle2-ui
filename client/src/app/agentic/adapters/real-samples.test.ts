@@ -325,6 +325,20 @@ describe("agentic-controller default and sample objects", () => {
       ],
     });
   });
+
+  it("reads that the first stage of the attended workflow asks questions", () => {
+    const run = toPlanRun(
+      toWorkflowRunCreate({
+        workflowRef: "java-ee-to-quarkus-attended",
+        applicationId: 1,
+        targetBranch: "konveyor/quarkus",
+      }),
+      { workflows: new Map(named(ofKind("AgentWorkflow"))) }
+    );
+    expect(
+      run.stageRuns.filter((s) => s.asksQuestions).map((s) => s.stageId)
+    ).toEqual(["interrogate"]);
+  });
 });
 
 describe("recorded workflow runs", () => {
@@ -344,6 +358,7 @@ describe("recorded workflow runs", () => {
       name: "ui-zls76",
       plan: { id: "java-ee-to-quarkus" },
       application: { id: 1 },
+      modelId: "gcp-vertex-ai",
       status: "Running",
       targetBranch: "konveyor/quarkus",
       createdAt: "2026-12-09T12:32:17Z",
@@ -391,6 +406,7 @@ describe("recorded workflow runs", () => {
     expect(failureReasonAtStage(run.failureReason)).toBe(
       "clone: clone https://github.com/konveyor-ecosystem/coolstore: authentication required: Invalid username or token. Password authentication is not supported for Git operations."
     );
+    expect(isGitWriteAccessFailure(run.failureReason)).toBe(false);
   });
 
   it("tells a failure for want of a credential that can push", () => {

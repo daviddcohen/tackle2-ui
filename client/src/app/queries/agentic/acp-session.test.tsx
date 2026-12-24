@@ -104,6 +104,11 @@ describe("a live session", () => {
       act(() => socket.drop());
       expect(result.current.problem).toBeUndefined();
       act(() => jest.advanceTimersByTime(0));
+      // After a failed dial the next one waits for seconds. The default limit
+      // would hide such a delay here.
+      await waitFor(() => expect(FakeWebSocket.sockets).toHaveLength(cut + 2), {
+        timeout: 500,
+      });
     }
     await attached(7);
     expect(result.current.isAttached).toBe(true);

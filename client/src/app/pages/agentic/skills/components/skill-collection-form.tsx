@@ -531,7 +531,7 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
                   options={options}
                   unavailableText={
                     skillsError != null && skills.length === 0
-                      ? t("agentic.agent.testAddedSkillsUnavailable")
+                      ? t("agentic.agent.skillsUnavailable")
                       : undefined
                   }
                   value={value}
@@ -561,7 +561,7 @@ export const SkillCollectionForm: React.FC<SkillCollectionFormProps> = ({
                   optionProps: operatorManaged
                     ? {
                         isAriaDisabled: true,
-                        description: t("agentic.common.managedByKonveyor"),
+                        description: t("agentic.agent.managedByKonveyor"),
                       }
                     : undefined,
                 }))}
