@@ -8,10 +8,10 @@ import { BrowserRouter, MemoryRouter, useLocation } from "react-router";
 import { usePersistentState } from "./usePersistentState";
 import { useUrlParams } from "./useUrlParams";
 
-const renderAt = (url: string) => {
+const renderAt = (url: string, basename?: string) => {
   window.history.replaceState(null, "", url);
   const wrapper: React.FC<React.PropsWithChildren> = ({ children }) => (
-    <BrowserRouter>{children}</BrowserRouter>
+    <BrowserRouter basename={basename}>{children}</BrowserRouter>
   );
   return renderHook(
     () =>
@@ -25,7 +25,10 @@ const renderAt = (url: string) => {
   );
 };
 
-afterEach(() => window.history.replaceState(null, "", "/"));
+afterEach(() => {
+  document.head.querySelectorAll("base").forEach((base) => base.remove());
+  window.history.replaceState(null, "", "/");
+});
 
 describe("useUrlParams", () => {
   it("keeps the page path, the other params and the hash", () => {
@@ -33,6 +36,22 @@ describe("useUrlParams", () => {
     act(() => result.current[1]({ filter: "name" }));
     expect(window.location.pathname).toBe("/applications");
     expect(window.location.hash).toBe("#top");
+    const search = new URLSearchParams(window.location.search);
+    expect(search.get("filter")).toBe("name");
+    expect(search.get("other")).toBe("1");
+    expect(result.current[0]).toEqual({ filter: "name" });
+  });
+
+  it("keeps the page path under a base path", () => {
+    const base = document.createElement("base");
+    base.href = "/tackle2-ui/";
+    document.head.prepend(base);
+    const { result } = renderAt(
+      "/tackle2-ui/applications?other=1",
+      "/tackle2-ui"
+    );
+    act(() => result.current[1]({ filter: "name" }));
+    expect(window.location.pathname).toBe("/tackle2-ui/applications");
     const search = new URLSearchParams(window.location.search);
     expect(search.get("filter")).toBe("name");
     expect(search.get("other")).toBe("1");

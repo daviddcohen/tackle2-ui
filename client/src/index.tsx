@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 
 import App from "@app/App";
 import { AuthProvider } from "@app/auth";
+import { getBasePath, withBasePath } from "@app/utils/base-path";
 
 import "@app/dayjs";
 import "@app/i18n";
@@ -34,7 +35,14 @@ if (process.env.NODE_ENV === "development") {
     if (browserMocks.config.enabled) {
       try {
         // MSW does not hold requests sent before the worker is ready
-        await browserMocks.worker.start();
+        await browserMocks.worker.start({
+          // Register the worker under the app's base path so it controls the
+          // pages when the app is served from a subpath.
+          serviceWorker: {
+            url: withBasePath("mockServiceWorker.js"),
+            options: { scope: getBasePath() },
+          },
+        });
       } catch (error) {
         console.error(
           "The mock worker did not start: nothing is mocked",
