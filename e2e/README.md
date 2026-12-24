@@ -26,7 +26,7 @@ PLAYWRIGHT_BASE_URL=http://127.0.0.1:7016 npm run test:e2e:mock
 
 First time only: `npx playwright install chromium`.
 
-### Live smoke in Chromium, Firefox and WebKit
+### Smoke run in Chromium, Firefox and WebKit
 
 Tests tagged `@smoke` (`navigation/smoke.spec.ts`: the shell, a `?mockWorld=`
 link, a list, a plan, a run and the template files) form a short smoke run.
@@ -83,8 +83,9 @@ Failures keep a screenshot, a trace and the error context under
 - **The world and role are explicit.** Open pages with
   `gotoWorld(page, path, { role, scenario, stage, loading, apiError, params })`
   (defaults: `architect`, `configured`, stage 1). It writes the mock world
-  (sessionStorage, read by `client/src/mocks/stub-new-work/agentic/mock-world.ts`
-  once per page load) and the masquerade preset (localStorage) before any page
+  (sessionStorage; `client/src/mocks/stub-new-work/agentic/mock-world.ts` reads
+  the scenario and stage once per page load, and `loading` and `apiError` also
+  while the page is open) and the masquerade preset (localStorage) before any page
   script runs. `setWorld` does the same for the next load (`page.reload()`),
   and `setMockFlags` turns `loading` / `apiError` on in the open page. Roles
   are the masquerade presets, which follow the Hub role seed. Never use a
@@ -94,8 +95,8 @@ Failures keep a screenshot, a trace and the error context under
   check the effect of a write on another page, navigate in-app (click a link or
   `spaNavigate`), never `page.goto`.
 - **Selectors:** roles and accessible names first (`getByRole`, `field(dialog,
-"Name")` for labelled inputs). Ids only for typeahead inputs (`pickTypeahead`,
-  `pickMulti`).
+"Name")` for labelled inputs). Ids mostly for typeahead inputs (`pickTypeahead`,
+  `pickMulti`), rarely for other elements.
 - **No sleeps.** Use web-first assertions (`await expect(locator)...`) and
   `expect.poll`. `nextFrames(page)` waits two animation frames for UI that
   settles "a frame later"; polling tests advance a fake clock. Do not add
@@ -111,9 +112,5 @@ Failures keep a screenshot, a trace and the error context under
   within the test's own timeout. Do not step the clock inside `expect.poll`:
   its limit is real time, and a slow machine fits fewer fake seconds in it.
   `advanceClock(page, seconds)` moves the clock by a fixed time.
-- **Known defects:** a test that asserts correct behavior for a known open bug is
-  marked `test.fail(true, "<short reason>")` with a comment naming the issue.
-  When the bug is fixed Playwright reports "expected to fail but passed": remove
-  the marker.
 - No screenshots or files written by tests (Playwright captures them on failure),
   no `console.log`.
