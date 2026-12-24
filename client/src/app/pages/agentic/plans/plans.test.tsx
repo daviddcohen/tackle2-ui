@@ -357,6 +357,8 @@ describe("MigrationPlansPage", () => {
         return screen.findByRole("textbox", { name: /^Description/ });
       };
       await user.type(await openDescription(), "New description");
+      // The wizard's own reads must have their answers before these change.
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
       stopListReads(server, "/hub/agentic/workflows", how);
       await saveFromReview(user);
       expect(await openDescription()).toHaveValue("New description");
