@@ -1,8 +1,10 @@
 import "@testing-library/jest-dom";
 import { HttpResponse, http } from "msw/http";
 
+import { NotificationsContext } from "@app/components/NotificationsContext";
 import { withCapabilities } from "@app/test-config/capabilities";
 import {
+  createMockNotifications,
   fireEvent,
   render,
   screen,
@@ -354,6 +356,41 @@ describe("Component: identity-form", () => {
     expect(createButton).toBeDisabled();
   });
 
+  it("does not call onClose when the save is answered after the form is gone", async () => {
+    const answers: (() => void)[] = [];
+    server.use(
+      http.put("http://localhost/hub/identities/1", async () => {
+        await new Promise<void>((resolve) => answers.push(resolve));
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+    const onClose = jest.fn();
+    const notifications = createMockNotifications();
+    const { unmount } = render(
+      <NotificationsContext.Provider value={notifications}>
+        <IdentityForm
+          identity={{ id: 1, name: "Jira token", kind: "bearer", key: "key" }}
+          onClose={onClose}
+        />
+      </NotificationsContext.Provider>
+    );
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "Edited" },
+    });
+    const save = screen.getByRole("button", { name: "submit" });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    expect(save).toBeDisabled();
+
+    unmount();
+    answers[0]();
+    await waitFor(() =>
+      expect(notifications.pushNotification).toHaveBeenCalled()
+    );
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   // Model provider credentials the Hub does not define yet (`providers`).
   describe("model provider kinds", () => {
     afterEach(() => {
@@ -430,6 +467,7 @@ describe("Component: identity-form", () => {
         user: "",
         password: "",
       });
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
     });
 
     it("creates an AWS access key from its ID and secret", async () => {

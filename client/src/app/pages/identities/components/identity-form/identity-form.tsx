@@ -99,35 +99,37 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
     });
   };
 
-  const { mutate: createIdentity } = useCreateIdentityMutation(
-    (identity) => {
-      pushNotification({
-        title: t("toastr.success.createWhat", {
-          what: identity.name,
-          type: t("terms.credential"),
-        }),
-        variant: "success",
-      });
-      onClose();
-    },
-    (error) => notifyError(getAxiosErrorMessage(error))
-  );
+  const { mutate: createIdentity, isPending: isCreating } =
+    useCreateIdentityMutation(
+      (identity) => {
+        pushNotification({
+          title: t("toastr.success.createWhat", {
+            what: identity.name,
+            type: t("terms.credential"),
+          }),
+          variant: "success",
+        });
+      },
+      (error) => notifyError(getAxiosErrorMessage(error))
+    );
 
-  const { mutate: updateIdentity } = useUpdateIdentityMutation(
-    (identity) => {
-      pushNotification({
-        title: t("toastr.success.saveWhat", {
-          what: identity.name,
-          type: t("terms.credential"),
-        }),
-        variant: "success",
-      });
-      onClose();
-    },
+  const { mutate: updateIdentity, isPending: isUpdating } =
+    useUpdateIdentityMutation(
+      (identity) => {
+        pushNotification({
+          title: t("toastr.success.saveWhat", {
+            what: identity.name,
+            type: t("terms.credential"),
+          }),
+          variant: "success",
+        });
+      },
 
-    (error) => notifyError(getAxiosErrorMessage(error))
-  );
+      (error) => notifyError(getAxiosErrorMessage(error))
+    );
   const { mutateAsync: updateIdentityAsync } = useUpdateIdentityMutation();
+
+  const isSaving = isCreating || isUpdating;
 
   const onSubmit = async ({ kind, ...formValues }: IdentityFormValues) => {
     const payload: New<Identity> = {
@@ -210,9 +212,9 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
 
       // Update/Create!
       if (identity) {
-        updateIdentity({ id: identity.id, ...payload });
+        updateIdentity({ id: identity.id, ...payload }, { onSuccess: onClose });
       } else {
-        createIdentity(payload);
+        createIdentity(payload, { onSuccess: onClose });
       }
     } catch (e) {
       notifyError(getAxiosErrorMessage(e as AxiosError));
@@ -493,7 +495,9 @@ export const IdentityForm: React.FC<IdentityFormProps> = ({
             aria-label="submit"
             id="submit"
             variant={ButtonVariant.primary}
-            isDisabled={!isValid || isSubmitting || isValidating || !isDirty}
+            isDisabled={
+              !isValid || isSubmitting || isValidating || isSaving || !isDirty
+            }
           >
             {!identity ? "Create" : "Save"}
           </Button>
