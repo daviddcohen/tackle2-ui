@@ -375,22 +375,36 @@ describe("SkillDetail", () => {
     expect(writes.delete).toEqual(["1"]);
   });
 
+  it("opens Test agent with the skill picked", async () => {
+    serve(unused);
+    await openPage();
+    await userEvent.click(await openAction("Test with an agent"));
+    expect(
+      within(
+        await screen.findByRole("dialog", { name: "Test agent" })
+      ).getByRole("button", { name: `Remove ${inlineSkill.name}` })
+    ).toBeInTheDocument();
+  });
+
   it("with every capability off, offers no Test with an agent", async () => {
     withoutCapabilities();
     await openPage();
     expect(await actionNames()).toEqual(["Edit", "Delete"]);
   });
 
-  it.each([["agentic.skills:put", ["Edit", "Delete"]]])(
-    "offers only what the right %s allows",
-    async (scope, names) => {
-      mockGrantedScopes = [scope];
-      await openPage();
-      expect(await actionNames()).toEqual(names);
-    }
-  );
+  it.each([
+    ["agentic.agentruns:post", ["Test with an agent"]],
+    ["agentic.skills:put", ["Edit", "Delete"]],
+  ])("offers only what the right %s allows", async (scope, names) => {
+    mockGrantedScopes = [scope];
+    await openPage();
+    expect(await actionNames()).toEqual(names);
+  });
 
-  it.each([["Edit", /^Name/]])(
+  it.each([
+    ["Edit", /^Name/],
+    ["Test with an agent", /^Task/],
+  ])(
     "deleted elsewhere, keeps %s open until it closes, then says not found",
     async (action, label) => {
       let isDeleted = false;

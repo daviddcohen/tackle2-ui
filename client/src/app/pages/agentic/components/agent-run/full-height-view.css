@@ -1,0 +1,4 @@
+/* 480 px, or about 24 log lines. The page scrolls when it has less room. */
+.agent-run-full-height-floor {
+  min-height: calc(10 * var(--pf-t--global--spacer--2xl));
+}

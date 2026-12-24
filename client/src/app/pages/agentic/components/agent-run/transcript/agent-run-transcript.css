@@ -1,0 +1,107 @@
+/*
+ * These rules reach into PatternFly and its Chatbot where no prop does. Check
+ * them when either gets a new version.
+ *
+ * The toggle of a tool call or a thought stays on one line. Its title is cut
+ * with an ellipsis, and its status label is not.
+ */
+.agent-run-transcript .pf-v6-c-expandable-section__toggle .pf-v6-c-button {
+  max-width: 100%;
+}
+
+.agent-run-transcript
+  .pf-v6-c-expandable-section__toggle
+  .pf-v6-c-button__text {
+  min-width: 0;
+}
+
+/*
+ * The Chatbot lets a message grow with its widest line. Here it keeps to the
+ * width of the transcript, so that long titles are cut and code scrolls.
+ */
+.agent-run-transcript .pf-chatbot__message-and-actions {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/*
+ * On a narrow screen the time goes below the agent's name, instead of cutting
+ * it.
+ */
+.agent-run-transcript .pf-chatbot__message-meta {
+  flex-wrap: wrap;
+  row-gap: var(--pf-t--global--spacer--xs);
+}
+
+/*
+ * The Chatbot floats its jump buttons over the messages, where they hide text.
+ * On a wider screen the buttons get a lane of their own. The Chatbot places
+ * them with !important, so a prop cannot move them.
+ */
+@media (min-width: 36rem) {
+  .pf-chatbot__messagebox.agent-run-transcript {
+    padding-inline-end: calc(2rem + 2 * var(--pf-t--global--spacer--md));
+  }
+
+  .pf-chatbot__content:has(.agent-run-transcript) .pf-chatbot__jump {
+    inset-inline-start: auto !important;
+    inset-inline-end: var(--pf-t--global--spacer--md) !important;
+    transform: none !important;
+  }
+}
+
+/*
+ * A phone gets the spacing and the avatar size of the Chatbot's compact mode,
+ * which MessageBox alone has no prop for.
+ */
+@media not all and (min-width: 36rem) {
+  .pf-chatbot__messagebox.agent-run-transcript {
+    padding-inline: var(--pf-t--global--spacer--sm);
+  }
+
+  .agent-run-transcript .pf-chatbot__message {
+    gap: var(--pf-t--global--spacer--sm);
+  }
+
+  .agent-run-transcript
+    .pf-chatbot__message-avatar.pf-chatbot__message-avatar--round.pf-v6-c-avatar:not(
+      .pf-m-xl,
+      .pf-m-lg,
+      .pf-m-md,
+      .pf-m-sm
+    ) {
+    --pf-v6-c-avatar--Width: 1.5rem;
+    --pf-v6-c-avatar--Height: 1.5rem;
+  }
+}
+
+/*
+ * On a phone the facts above the transcript fill the screen. The entries then
+ * scroll with the page instead of in a short box.
+ */
+@media not all and (min-width: 36rem) {
+  .agent-run-transcript--page-scroll .pf-chatbot__content {
+    overflow: visible;
+  }
+
+  .agent-run-transcript--page-scroll .pf-chatbot__messagebox {
+    height: auto;
+    overflow-y: visible;
+  }
+}
+
+/* A long line of tool output scrolls instead of breaking, as in a terminal. */
+.agent-run-transcript__output {
+  overflow-x: auto;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+/*
+ * The Chatbot shows the current time on a message that has none
+ * (patternfly/chatbot#938), so the time is hidden.
+ */
+.agent-run-transcript
+  .pf-chatbot__message[data-has-time="false"]
+  .pf-v6-c-timestamp {
+  display: none;
+}

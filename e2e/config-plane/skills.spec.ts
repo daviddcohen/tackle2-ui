@@ -11,6 +11,7 @@ import {
   main,
   openRowActions,
   pickMulti,
+  pickTypeahead,
   rowByText,
   spaNavigate,
   test,
@@ -173,6 +174,26 @@ test("Escape closes an open picker first, then the form", async ({ page }) => {
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Test with an agent starts a run that has the skill", async ({ page }) => {
+  await gotoWorld(page, "/skills/16", { role: "architect" });
+  await openAction(page, "Test with an agent");
+  await pickTypeahead(page, "agent-test-agent-select", "Code Migrator");
+  await pickTypeahead(
+    page,
+    "agent-test-application-select",
+    "Customer Management"
+  );
+  await field(dialog(page), "Task").fill("Upgrade the web layer");
+  await dialog(page).getByRole("button", { name: "Start test run" }).click();
+  await page.getByRole("link", { name: "View test run" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^Test run / })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Spring Boot 3 upgrade", exact: true })
+  ).toBeVisible();
 });
 
 test("the content's own title is not a second page title", async ({ page }) => {

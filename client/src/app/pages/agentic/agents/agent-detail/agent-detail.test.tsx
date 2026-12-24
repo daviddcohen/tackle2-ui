@@ -140,7 +140,7 @@ describe("AgentDetail", () => {
     );
   });
 
-  it("offers Edit and Delete, blocked while a plan uses the agent", async () => {
+  it("offers Edit, Test agent and Delete, blocked while a plan uses the agent", async () => {
     const user = userEvent.setup();
     useEndpoints({ detail: agent, plans: [planUsingAgent] });
     renderPage();
@@ -148,12 +148,18 @@ describe("AgentDetail", () => {
     await user.click(actions());
     expect(
       screen.getAllByRole("menuitem").map((item) => item.textContent)
-    ).toEqual(["actions.edit", "actions.delete"]);
+    ).toEqual(["actions.edit", "agentic.agent.test", "actions.delete"]);
     const del = screen.getByRole("menuitem", { name: "actions.delete" });
     expect(del).toHaveAttribute("aria-disabled", "true");
     await user.hover(del);
     expect(
       await screen.findByText("agentic.agent.deleteInUse")
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("menuitem", { name: "agentic.agent.test" })
+    );
+    expect(
+      await screen.findByRole("heading", { name: "agentic.agent.testTitle" })
     ).toBeInTheDocument();
   });
 
@@ -170,6 +176,17 @@ describe("AgentDetail", () => {
     expect(
       screen.getByRole("menuitem", { name: "actions.delete" })
     ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("offers only Test agent without the scopes to write agents", async () => {
+    mockGrantedScopes.canWrite = false;
+    useEndpoints({ detail: agent });
+    renderPage();
+    await screen.findByRole("heading", { name: "Code Migrator" });
+    await userEvent.click(actions());
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent)
+    ).toEqual(["agentic.agent.test"]);
   });
 
   it("disables Edit and Delete of an agent Konveyor manages", async () => {

@@ -57,7 +57,10 @@ import {
   useFetchModels,
   useFetchPlanAgentUses,
 } from "@app/queries/agentic";
-import { agenticAgentsWriteScopes } from "@app/scopes";
+import {
+  agenticAgentRunsCreateScopes,
+  agenticAgentsWriteScopes,
+} from "@app/scopes";
 
 import { CountLink } from "../components/count-link";
 
@@ -65,6 +68,7 @@ import { useAgentSkillsSummary } from "./agent-skills-summary";
 import { useAgentDeleteBlockedReason } from "./agent-usage";
 import { AgentFormModal } from "./components/agent-form-modal";
 import { AgentModels } from "./components/agent-model";
+import { AgentTestModal } from "./components/agent-test-modal";
 
 const AgentSkillsCell: React.FC<{ agent: Agent }> = ({ agent }) => {
   const { t } = useTranslation();
@@ -124,6 +128,8 @@ const AgentPlansCell: React.FC<{
 export const AgentsPage: React.FC = () => {
   const { t } = useTranslation();
   const canManageAgents = useHasSomeScopes(agenticAgentsWriteScopes);
+  const canTestAgents = useHasSomeScopes(agenticAgentRunsCreateScopes);
+  const [agentToTest, setAgentToTest] = React.useState<Agent | null>(null);
 
   const [createUpdateModalState, setCreateUpdateModalState, formKey] =
     useFormModalState<"create" | Agent>();
@@ -142,6 +148,11 @@ export const AgentsPage: React.FC = () => {
   });
 
   const { agents, isLoading, fetchError, refetch } = useFetchAgents();
+  // From the list, so Start turns on once the agent is Ready.
+  const currentAgentToTest =
+    agentToTest != null
+      ? (agents.find(({ id }) => id === agentToTest.id) ?? agentToTest)
+      : null;
   // Every plan on the Hub: the column shows the listed ones, Delete counts
   // them all.
   const {
@@ -157,6 +168,7 @@ export const AgentsPage: React.FC = () => {
   const isGatewayUnavailable = modelsError != null && models.length === 0;
 
   const deleteBlockedReason = useAgentDeleteBlockedReason();
+  const hasRowActions = canManageAgents || canTestAgents;
 
   const rowActions = (agent: Agent): IAction[] => {
     const managedReason = agent.operatorManaged
@@ -175,8 +187,20 @@ export const AgentsPage: React.FC = () => {
           },
         ]
       : [];
+    const test: IAction[] = canTestAgents
+      ? [
+          {
+            title: t("agentic.agent.test"),
+            onClick: () => setAgentToTest(agent),
+          },
+        ]
+      : [];
+    if (!canManageAgents) {
+      return test;
+    }
     return [
       ...edit,
+      ...test,
       { isSeparator: true },
       {
         title: t("actions.delete"),
@@ -212,7 +236,7 @@ export const AgentsPage: React.FC = () => {
     isFilterEnabled: true,
     isSortEnabled: true,
     isPaginationEnabled: true,
-    hasActionsColumn: canManageAgents,
+    hasActionsColumn: hasRowActions,
     filterCategories: [
       {
         categoryKey: "name",
@@ -320,7 +344,7 @@ export const AgentsPage: React.FC = () => {
                   <Th {...getThProps({ columnKey: "model" })} />
                   <Th {...getThProps({ columnKey: "skills" })} />
                   <Th {...getThProps({ columnKey: "plans" })} modifier="wrap" />
-                  {canManageAgents && (
+                  {hasRowActions && (
                     <Th screenReaderText={t("actions.rowActions")} />
                   )}
                 </TableHeaderContentWithControls>
@@ -421,7 +445,7 @@ export const AgentsPage: React.FC = () => {
                           isError={planAgentUsesError != null}
                         />
                       </Td>
-                      {canManageAgents && (
+                      {hasRowActions && (
                         <Td isActionCell>
                           <ActionsColumn
                             items={rowActions(agent)}
@@ -451,6 +475,12 @@ export const AgentsPage: React.FC = () => {
         isOpen={isCreateUpdateModalOpen}
         formKey={formKey}
         onClose={() => setCreateUpdateModalState(null)}
+      />
+      <AgentTestModal
+        target={
+          currentAgentToTest != null ? { agent: currentAgentToTest } : null
+        }
+        onClose={() => setAgentToTest(null)}
       />
       {deleteDialog}
     </>
