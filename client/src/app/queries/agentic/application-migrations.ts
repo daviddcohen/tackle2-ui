@@ -75,7 +75,7 @@ export const useFetchApplicationMigrations = (
   };
 };
 
-export interface StartPlanRunsAttempt {
+interface StartPlanRunsAttempt {
   request: StartPlanRunsRequest;
   onProgress?: (done: number, total: number) => void;
 }

@@ -203,7 +203,6 @@ export const agenticWorkflowsWriteScopes = [
 ];
 
 export const agenticAgentRunsCreateScopes = ["agentic.agentruns:post"];
-export const agenticAgentRunsDeleteScopes = ["agentic.agentruns:delete"];
 
 /**
  * Reading plan runs and the migration status composed from them: the
@@ -221,10 +220,3 @@ export const agenticWorkflowRunsCancelScopes = ["agentic.workflowruns:put"];
  * this scope, so without it the transcript cannot be watched at all.
  */
 export const agenticAcpScopes = ["agentic.agentruns.acp:post"];
-
-/**
- * Intervening in a live turn (steer, stop). The hub has one bit for the
- * whole bidirectional channel today; tackle2-hub#1116 is where watch and
- * steer split, and this is the constant that moves when it does.
- */
-export const agenticSteerScopes = agenticAcpScopes;

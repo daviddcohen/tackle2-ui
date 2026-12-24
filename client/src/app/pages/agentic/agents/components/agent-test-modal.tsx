@@ -405,7 +405,7 @@ const AgentTestModalContent: React.FC<{
     <HelperTextItem variant="warning">
       {targetSkill != null && isSelectable(targetSkill.id)
         ? t("agentic.agent.testAddedSkillsUnavailableSkill")
-        : t("agentic.agent.testAddedSkillsUnavailable")}
+        : t("agentic.agent.skillsUnavailable")}
     </HelperTextItem>
   ) : (
     <HelperTextItem>{t("agentic.agent.testAddedSkillsHelp")}</HelperTextItem>

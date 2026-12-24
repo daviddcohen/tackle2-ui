@@ -43,7 +43,7 @@ export const useFetchSkillPlans = (skillId: EntityId | undefined) => {
  * The cache key of a resolve request. It holds only what decides the answer, so
  * that other edits to a draft read nothing again.
  */
-export const normalizeResolvePlanSkillsRequest = (
+const normalizeResolvePlanSkillsRequest = (
   request: ResolvePlanSkillsRequest
 ): ResolvePlanSkillsRequest => {
   const uniqueSorted = <T extends EntityId | number>(ids: T[]): T[] =>

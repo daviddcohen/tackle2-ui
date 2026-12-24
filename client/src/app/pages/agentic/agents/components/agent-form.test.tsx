@@ -343,7 +343,7 @@ describe("AgentForm", () => {
     const updates = recordUpdates();
     renderForm(agent);
     for (const reason of [
-      "agentic.agent.testAddedSkillsUnavailable",
+      "agentic.agent.skillsUnavailable",
       "agentic.skill.skillCollectionsUnavailable",
     ]) {
       expect(await screen.findByText(reason)).toBeInTheDocument();
@@ -452,7 +452,7 @@ describe("AgentForm", () => {
       useModels("unreachable", "verified");
       renderForm(agent);
       expect(
-        await screen.findByText("agentic.agent.modelNotVerifiedHelp")
+        await screen.findByText("agentic.agent.modelNotVerified")
       ).toBeInTheDocument();
       expect(modelInput()).toHaveValue("agentic.agent.modelOption");
     });
