@@ -178,12 +178,14 @@ export const WaveStatusTable: React.FC<IWaveStatusTableProps> = ({
                           <Button
                             variant="link"
                             icon={<UnlinkIcon />}
+                            aria-label={t("message.unlinkTicket")}
                             onClick={() => deleteTicket(ticket.id)}
                           />
                         </Tooltip>
                       )}
                       <Button
                         icon={<TrashIcon />}
+                        aria-label={t("actions.delete")}
                         type="button"
                         variant="plain"
                         onClick={() => {
