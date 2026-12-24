@@ -135,6 +135,10 @@ const inTurn = <T>(archetypeId: number, save: () => Promise<T>) => {
   return turn;
 };
 
+/**
+ * The form does not edit the target profiles and may hold old ones, so they are
+ * read again before the PUT.
+ */
 export const useUpdateArchetypeMutation = (
   onSuccess: (updatedArchetype: Archetype) => void,
   onError: (err: AxiosError) => void
@@ -142,7 +146,11 @@ export const useUpdateArchetypeMutation = (
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: updateArchetype,
+    mutationFn: (archetype: Archetype) =>
+      inTurn(archetype.id, async () => {
+        const { profiles } = await getArchetypeById(archetype.id);
+        await updateArchetype({ ...archetype, profiles });
+      }),
     onSuccess: (_, updatedArchetype) => {
       queryClient.invalidateQueries({ queryKey: [ARCHETYPES_QUERY_KEY] });
       queryClient.invalidateQueries({

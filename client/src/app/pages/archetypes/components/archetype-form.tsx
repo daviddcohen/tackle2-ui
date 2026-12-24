@@ -201,14 +201,14 @@ const ArchetypeFormReady: React.FC<ArchetypeFormProps> = ({
       ),
     };
 
-    // Note: We need to manually retain the target profiles
-    if (archetype?.profiles) {
-      payload.profiles = archetype.profiles;
-    }
-
     if (archetype && !isDuplicating) {
+      // The mutation adds the target profiles that the Hub has.
       updateArchetype({ id: archetype.id, ...payload });
     } else {
+      // Note: We need to manually retain the target profiles
+      if (archetype?.profiles) {
+        payload.profiles = archetype.profiles;
+      }
       createArchetype(payload);
     }
   };

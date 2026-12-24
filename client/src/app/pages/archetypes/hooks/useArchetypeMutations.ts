@@ -11,6 +11,7 @@ import {
   useCreateArchetypeMutation,
   useDeleteArchetypeMutation,
   useUpdateArchetypeMutation,
+  useWriteTargetProfilesMutation,
 } from "@app/queries/archetypes";
 import { useDeleteAssessmentMutation } from "@app/queries/assessments";
 import { useDeleteReviewMutation } from "@app/queries/reviews";
@@ -124,10 +125,6 @@ export const useArchetypeMutations = ({
           }),
           variant: "success",
         });
-        queryClient.invalidateQueries({ queryKey: [ARCHETYPES_QUERY_KEY] });
-        queryClient.invalidateQueries({
-          queryKey: [ARCHETYPE_QUERY_KEY, String(archetype.id)],
-        });
       })
       .catch((error) => {
         console.error("Error while deleting assessments:", error);
@@ -162,74 +159,7 @@ export const useArchetypeMutations = ({
       });
   };
 
-  // Target profile success handlers
-  const onAddTargetProfileSuccess = (_updatedArchetype: Archetype) => {
-    pushNotification({
-      title: t("toastr.success.targetProfileCreated"),
-      variant: "success",
-    });
-    onActionSuccess();
-  };
-
-  const onUpdateTargetProfileSuccess = (_updatedArchetype: Archetype) => {
-    pushNotification({
-      title: t("toastr.success.targetProfileUpdated"),
-      variant: "success",
-    });
-    onActionSuccess();
-  };
-
-  const onDeleteTargetProfileSuccess = (_updatedArchetype: Archetype) => {
-    pushNotification({
-      title: t("toastr.success.targetProfileDeleted"),
-      variant: "success",
-    });
-    onActionSuccess();
-  };
-
-  // Target profile mutations with custom success handlers
-  const { mutate: addTargetProfileMutation } = useUpdateArchetypeMutation(
-    onAddTargetProfileSuccess,
-    onError
-  );
-
-  const { mutate: updateTargetProfileMutation } = useUpdateArchetypeMutation(
-    onUpdateTargetProfileSuccess,
-    onError
-  );
-
-  const { mutate: deleteTargetProfileMutation } = useUpdateArchetypeMutation(
-    onDeleteTargetProfileSuccess,
-    onError
-  );
-
-  // Target profile function
-  const addTargetProfile = (archetype: Archetype, profile: TargetProfile) => {
-    const updatedProfiles = archetype.profiles
-      ? [...archetype.profiles, profile]
-      : [profile];
-    addTargetProfileMutation({ ...archetype, profiles: updatedProfiles });
-  };
-
-  const updateTargetProfile = (
-    archetype: Archetype,
-    profile: TargetProfile
-  ) => {
-    const updatedProfiles = archetype.profiles?.map((p) =>
-      p.id === profile.id ? profile : p
-    );
-    updateTargetProfileMutation({ ...archetype, profiles: updatedProfiles });
-  };
-
-  const deleteTargetProfile = (
-    archetype: Archetype,
-    profile: TargetProfile
-  ) => {
-    const updatedProfiles = archetype.profiles?.filter(
-      (p) => p.id !== profile.id
-    );
-    deleteTargetProfileMutation({ ...archetype, profiles: updatedProfiles });
-  };
+  const { deleteTargetProfile } = useTargetProfileMutation();
 
   return {
     createArchetype,
@@ -237,8 +167,101 @@ export const useArchetypeMutations = ({
     deleteArchetype,
     discardAssessment,
     discardReview,
-    addTargetProfile,
+    deleteTargetProfile,
+  };
+};
+
+export type TargetProfileChanges = Partial<Omit<TargetProfile, "id">>;
+
+/**
+ * Creates, changes or deletes one target profile. The caller of a create or a
+ * change says what follows a success; after a failure its dialog stays open.
+ */
+export const useTargetProfileMutation = () => {
+  const { t } = useTranslation();
+  const { pushNotification } = useContext(NotificationsContext);
+  const { mutate, isPending } = useWriteTargetProfilesMutation(
+    ({ deleted }) => {
+      if (!deleted) return;
+      pushNotification({
+        title: t("toastr.success.targetProfileDeletedNamed", {
+          profile: deleted.name,
+        }),
+        variant: "success",
+      });
+    },
+    (error) =>
+      pushNotification({
+        title: getAxiosErrorMessage(error),
+        variant: "danger",
+      })
+  );
+
+  const createTargetProfile = (
+    archetype: Archetype,
+    profile: Omit<TargetProfile, "id">,
+    onSuccess: () => void
+  ) =>
+    mutate(
+      {
+        archetype,
+        isCreate: true,
+        affectsPlans: true,
+        change: (profiles) => [...profiles, { ...profile, id: 0 }],
+      },
+      { onSuccess }
+    );
+
+  /**
+   * Changes only the given fields of the profile that the Hub has now. If the
+   * profile was deleted meanwhile, nothing is saved and `onGone` runs.
+   */
+  const updateTargetProfile = (
+    archetype: Archetype,
+    profile: TargetProfile,
+    changes: TargetProfileChanges,
+    { onSuccess, onGone }: { onSuccess: () => void; onGone: () => void }
+  ) =>
+    mutate(
+      {
+        archetype,
+        change: (profiles) =>
+          profiles.some(({ id }) => id === profile.id)
+            ? profiles.map((current) =>
+                current.id === profile.id ? { ...current, ...changes } : current
+              )
+            : undefined,
+        affectsPlans: changes.name != null && changes.name !== profile.name,
+      },
+      {
+        onSuccess: (isSaved) => {
+          if (isSaved) {
+            onSuccess();
+            return;
+          }
+          pushNotification({
+            title: t("toastr.fail.targetProfileGone", {
+              profile: profile.name,
+            }),
+            variant: "danger",
+          });
+          onGone();
+        },
+      }
+    );
+
+  const deleteTargetProfile = (archetype: Archetype, profile: TargetProfile) =>
+    mutate({
+      archetype,
+      deleted: profile,
+      affectsPlans: true,
+      change: (profiles) => profiles.filter(({ id }) => id !== profile.id),
+    });
+
+  return {
+    createTargetProfile,
     updateTargetProfile,
     deleteTargetProfile,
+    isPending,
   };
 };

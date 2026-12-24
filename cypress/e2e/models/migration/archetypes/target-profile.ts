@@ -67,7 +67,7 @@ export class TargetProfile {
 
   create(archetypeName: string, cancel = false, verifyOnly = false): void {
     this.open(archetypeName);
-    cy.contains("button", "Create new target profile")
+    cy.contains("button", "Create target profile")
       .should("be.visible")
       .and("not.be.disabled")
       .click();
@@ -100,7 +100,7 @@ export class TargetProfile {
 
   verifyCreateButtonEnabled(): void {
     cy.get(commonView.modal)
-      .find("button#submit")
+      .find(view.submitTargetProfile)
       .should("be.visible")
       .and("be.enabled");
   }

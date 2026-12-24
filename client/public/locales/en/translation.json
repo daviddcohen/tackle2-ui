@@ -84,6 +84,7 @@
     "view": "View",
     "viewErrorReport": "View error report",
     "viewArchetypes": "View archetypes",
+    "viewTargetProfiles": "View target profiles",
     "changeSourcePlatform": "Change source platform",
     "generateAssets": "Generate assets",
     "addSelected": "Add selected",
@@ -93,7 +94,14 @@
     "removeParameter": "Remove parameter",
     "toggleParametersSection": "Toggle parameters section",
     "runAgain": "Run again",
-    "selectionOptions": "Selection options"
+    "selectionOptions": "Selection options",
+    "rename": "Rename",
+    "assignAnalysisProfile": "Assign analysis profile",
+    "backToArchetypes": "Back to archetypes",
+    "changeAnalysisProfile": "Change analysis profile",
+    "goToAnalysisProfiles": "Go to analysis profiles",
+    "goToGenerators": "Go to generators",
+    "manageGenerators": "Manage generators"
   },
   "analysisProfiles": {
     "none": "None",
@@ -171,7 +179,8 @@
       "updateApplications_two": "Update the credentials for {{count}} applications: {{names, list}}",
       "updateApplications_few": "Update the credentials for {{count}} applications: {{names, list}}",
       "updateApplications_many": "Update the credentials for <strong>{{count}}</strong> applications",
-      "updateApplications_other": "Update the credentials for <strong>{{count}}</strong> applications"
+      "updateApplications_other": "Update the credentials for <strong>{{count}}</strong> applications",
+      "deleteTargetProfile": "{{profile}} will be deleted. This action cannot be undone."
     },
     "title": {
       "applicationAnalysis": "Application analysis",
@@ -216,7 +225,13 @@
       "updateStakeholderGroup": "Update stakeholder group",
       "updateTag": "Update tag",
       "updateTagCategory": "Update tag category",
-      "updateTargetProfile": "Update target profile"
+      "updateTargetProfile": "Update target profile",
+      "deleteTargetProfile": "Delete target profile?",
+      "createTargetProfile": "Create target profile",
+      "renameTargetProfile": "Rename target profile",
+      "manageGeneratorsFor": "Manage generators for {{profile}}",
+      "assignAnalysisProfileFor": "Assign analysis profile to {{profile}}",
+      "changeAnalysisProfileFor": "Change analysis profile for {{profile}}"
     }
   },
   "efforts": {
@@ -372,8 +387,19 @@
     "searchChosenOptions": "Search chosen options",
     "systemQuestionnaireDisabled": "Disabled because it is a system questionnaire.",
     "selectedOptions": "{{count}} of {{total}} options selected",
+    "noArchetypeSelected": "No archetype selected",
+    "archetypeNotFoundBody": "This archetype may have been deleted, or the link is out of date.",
+    "archetypeNotFoundTitle": "Archetype not found",
+    "analysisProfilesLoadFailed": "Analysis profiles could not be loaded",
+    "generatorsHelp": "Assets generated for the target platform, such as container build files and OpenShift manifests.",
+    "generatorsHelpLabel": "More information about generators",
+    "generatorsLoadFailed": "Generators could not be loaded",
+    "noAnalysisProfilesTitle": "No analysis profiles yet",
+    "noGeneratorsTitle": "No generators yet",
+    "targetProfilesEmptyTitle": "No target profiles yet",
     "targetProfileCount_one": "{{count}} target profile",
-    "targetProfileCount_other": "{{count}} target profiles"
+    "targetProfileCount_other": "{{count}} target profiles",
+    "tryAgainLater": "Try again later."
   },
   "proposedActions": {
     "refactor": "Refactor",
@@ -758,7 +784,9 @@
     "targetBranch": "Target branch",
     "instructions": "Instructions",
     "removeSelection": "Remove {{name}}",
-    "notAssigned": "Not assigned"
+    "notAssigned": "Not assigned",
+    "available": "Available",
+    "chosen": "Chosen"
   },
   "titles": {
     "analysisProfiles": "Analysis Profiles",
@@ -815,7 +843,13 @@
       "targetProfileUpdated": "Target profile was successfully updated.",
       "targetProfileDeleted": "Target profile was successfully deleted.",
       "analysisProfileCreated": "Analysis profile {{name}} was successfully created.",
-      "analysisProfileUpdated": "Analysis profile {{name}} was successfully updated."
+      "analysisProfileUpdated": "Analysis profile {{name}} was successfully updated.",
+      "analysisProfileAssigned": "Analysis profile for {{profile}} updated",
+      "analysisProfileRemoved": "Analysis profile for {{profile}} removed",
+      "generatorsUpdated": "Generators for {{profile}} updated",
+      "targetProfileCreatedNamed": "Target profile {{profile}} created",
+      "targetProfileDeletedNamed": "Target profile {{profile}} deleted",
+      "targetProfileRenamed": "Target profile renamed to {{profile}}"
     },
     "fail": {
       "applicationsUpdated_one": "Application {{firstName}} failed to update.",
@@ -824,7 +858,8 @@
       "save": "Failed to save {{type}}.",
       "duplicateAnalysisProfileName": "An analysis profile with the name \"{{name}}\" already exists.",
       "createAnalysisProfile": "Failed to create an analysis profile.",
-      "updateAnalysisProfile": "Failed to update an analysis profile."
+      "updateAnalysisProfile": "Failed to update an analysis profile.",
+      "targetProfileGone": "Target profile {{profile}} no longer exists"
     }
   },
   "tooltip": {
@@ -1829,6 +1864,7 @@
       "targetProfileOption": "{{profile}} ({{archetype}})",
       "targetProfileLink": "<profileLink/> (<archetype/>)",
       "usage": "Usage",
+      "skillsOf": "Skills of {{name}}",
       "usageSummary": {
         "agents_one": "{{count}} agent",
         "agents_other": "{{count}} agents",
@@ -1849,7 +1885,18 @@
       "imagePathHelp": "Directory of SKILL.md, if not the root.",
       "generatedBy": "Managed by skill collection {{name}}.",
       "manageSkills": {
-        "optionDescription": "{{policy}} · {{description}}"
+        "title": "Manage skills",
+        "titleFor": "Manage skills for {{name}}",
+        "field": "Skills",
+        "placeholder": "Select skills",
+        "loadFailed": "Skills could not be loaded",
+        "unavailable": "Attached skills are not available",
+        "goToSkills": "Go to skills",
+        "optionDescription": "{{policy}} · {{description}}",
+        "inheritedFrom": "Inherited from {{archetypes}}",
+        "saved": "Skills for {{name}} updated",
+        "saveFailed": "Skills for {{name}} could not be saved",
+        "optionInherited": "{{policy}} · {{inherited}}"
       },
       "loadPolicy": {
         "label": "How agents use it",
@@ -1923,12 +1970,6 @@
       "started": "Started {{count}} agent workflow runs",
       "startedWithFailures": "Started {{succeeded}} of {{total}} runs; {{failed}} failed",
       "viewRuns": "View runs"
-    },
-    "archetypeRun": {
-      "action": "Run agent workflow",
-      "title": "Run agent workflow",
-      "noApplicationsTitle": "No applications in this archetype",
-      "noApplicationsBody": "Archetype \"{{archetype}}\" has no matching applications, so there is nothing to run a workflow against."
     },
     "skillDetail": {
       "tabDetails": "Details",
@@ -2114,6 +2155,10 @@
       "staleTitle": "The information shown could not be refreshed",
       "tryAgain": "Try again"
     },
+    "attachedSkills": {
+      "archetypeHelp": "Every application in this archetype inherits these skills.",
+      "archetypeHelpLabel": "More about archetype skills"
+    },
     "stageSkills": {
       "title": "Skills by stage",
       "runBy": "Run by <agentLink/>",
@@ -2173,6 +2218,21 @@
       "tabTargetProfiles": "Target profiles",
       "tabSkills": "Skills",
       "filterByArchetype": "Filter by archetype"
+    },
+    "archetype": {
+      "skills": "Skills",
+      "agenticDataUnavailableTitle": "Migration plans and skills could not be loaded",
+      "assignPlan": "Assign migration plan",
+      "changePlan": "Change migration plan",
+      "assignPlanFor": "Assign migration plan to {{profile}}",
+      "changePlanFor": "Change migration plan for {{profile}}",
+      "selectPlan": "Select a migration plan",
+      "noPlanOption": "No migration plan",
+      "planAssigned": "Migration plan for {{profile}} updated",
+      "plansNotLoaded": "Migration plans are not loaded yet.",
+      "noPlansTitle": "No migration plans yet",
+      "goToPlans": "Go to migration plans",
+      "deleteBodyWithPlan": "{{profile}} will be deleted. New runs of {{plan}} no longer use it. This action cannot be undone."
     },
     "provider": {
       "title": "Model providers",
