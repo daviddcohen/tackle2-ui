@@ -104,7 +104,14 @@ const AgentsPage = lazy(() => import("./pages/agentic/agents/agents"));
 const AgentDetail = lazy(
   () => import("./pages/agentic/agents/agent-detail/agent-detail")
 );
-const Skills = lazy(() => import("./pages/skills"));
+const SkillsPage = lazy(() => import("./pages/agentic/skills/skills"));
+const SkillDetail = lazy(
+  () => import("./pages/agentic/skills/skill-detail/skill-detail")
+);
+const SkillCollectionDetail = lazy(
+  () =>
+    import("./pages/agentic/skills/skill-collection-detail/skill-collection-detail")
+);
 const ModelsPage = lazy(() => import("./pages/agentic/models/models"));
 const ProvidersPage = lazy(
   () => import("./pages/administration/providers/providers")
@@ -190,9 +197,9 @@ export const agenticRoutes: IRoute<DevPathValues>[] = isAgenticEnabled
       { path: Paths.workflows, comp: Workflows },
       { path: Paths.agentDetails, comp: AgentDetail },
       { path: Paths.agents, comp: AgentsPage },
-      { path: Paths.skillCollectionDetails, comp: Skills }, // no details page yet
-      { path: Paths.skillDetails, comp: Skills }, // no details page yet
-      { path: Paths.skills, comp: Skills },
+      { path: Paths.skillCollectionDetails, comp: SkillCollectionDetail },
+      { path: Paths.skillDetails, comp: SkillDetail },
+      { path: Paths.skills, comp: SkillsPage },
     ]
   : [];
 

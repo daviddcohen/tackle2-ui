@@ -371,7 +371,9 @@
     "searchAvailableOptions": "Search available options",
     "searchChosenOptions": "Search chosen options",
     "systemQuestionnaireDisabled": "Disabled because it is a system questionnaire.",
-    "selectedOptions": "{{count}} of {{total}} options selected"
+    "selectedOptions": "{{count}} of {{total}} options selected",
+    "targetProfileCount_one": "{{count}} target profile",
+    "targetProfileCount_other": "{{count}} target profiles"
   },
   "proposedActions": {
     "refactor": "Refactor",
@@ -756,7 +758,8 @@
     "provider": "Provider",
     "targetBranch": "Target branch",
     "instructions": "Instructions",
-    "removeSelection": "Remove {{name}}"
+    "removeSelection": "Remove {{name}}",
+    "notAssigned": "Not assigned"
   },
   "titles": {
     "analysisProfiles": "Analysis Profiles",
@@ -1491,117 +1494,31 @@
       "autoModeViewerNote": "Connected to the active {{stage}} stage. Tool calls are approved automatically in auto mode."
     },
     "skills": {
-      "createSkillCard": "Create skill card",
-      "editSkillCard": "Edit skill card",
-      "createSkillCollection": "Create skill collection",
-      "editSkillCollection": "Edit skill collection",
-      "noSkillCardsTitle": "No skill cards",
-      "noSkillCardsBody": "Create one inline to get started, or point a card at an OCI image or a git repository.",
-      "noSkillCollectionsTitle": "No skill collections",
-      "noSkillCollectionsBody": "No SkillCollection resources found. Create one to get started.",
-      "ready": "Ready",
       "sourceImage": "image",
       "sourceInline": "inline",
       "sourceGit": "git",
-      "createFailed": "Create failed",
-      "updateFailed": "Update failed",
-      "nameValidationHelper": "Must match Kubernetes naming rules (lowercase alphanumeric, hyphens, dots).",
       "typeSkill": "Skill",
       "typeRule": "Rule",
-      "imagePlaceholder": "quay.io/org/skill-image:latest",
-      "versionPlaceholder": "1.0.0",
-      "tagsPlaceholder": "java, migration, eap",
-      "tagsHelper": "Comma-separated list of tags.",
-      "members": "Members",
-      "memberNameAriaLabel": "Member {{index}} name",
-      "memberKindAriaLabel": "Member {{index}} kind",
-      "memberValueAriaLabel": "Member {{index}} value",
-      "imageRefPlaceholder": "quay.io/org/image:tag",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
-      "removeMember": "Remove member",
-      "addMember": "Add member",
-      "memberNamesUnique": "Member names must be unique within a collection.",
-      "memberRequired": "At least one member with a name and reference is required.",
       "typeRuleHelp": "Rule — injected into every prompt of every agent that references it. Counts against the model's context window.",
       "typeSkillHelp": "Skill — listed to the agent by name and description; the full content is loaded when the agent judges it relevant.",
       "deliveryMode": "Delivery",
       "resolvedImage": "Resolved image",
-      "readyFaceValue": "Reference accepted by the controller. Whether the image actually exists is reported separately under Artifact.",
-      "resolvable": "Artifact",
       "resolvablePresent": "Present",
       "resolvableMissing": "Missing",
       "resolvableUnknown": "Unverified",
-      "resolvableHint": "Best-effort check that the image exists in its registry. It does not gate Ready — this only surfaces a missing artifact before a run tries to pull it.",
-      "resolvableMissingHint": "The controller could not find this artifact in its registry. A run using this card will fail to pull the image (ImagePullBackOff). Check the reference for a typo or an unpublished tag.",
-      "resolvableUnknownHint": "The controller could not confirm the artifact exists — for example a private registry it has no credentials for. The pod may still pull it with its own image pull secrets.",
-      "resolvableUnsupported": "This controller does not report artifact resolvability. Upgrade to check that image references exist before a run.",
-      "descriptionHelper": "Shown in the console. The agent reads the description inside the SKILL.md frontmatter.",
-      "sourceKindInline": "Inline",
-      "sourceKindImage": "Image",
-      "sourceKindGit": "Git",
-      "sourceSwitchInfo": "Saving will replace the current {{from}} source with the {{to}} source.",
-      "inlineContent": "SKILL.md",
-      "inlinePlaceholder": "Paste a SKILL.md here, or insert the template.",
-      "insertTemplate": "Insert SKILL.md template",
-      "insertTemplateBlocked": "Clear the content to insert the template again",
-      "inlineHelper": "A single SKILL.md. Inline skills cannot ship supporting files — use an image or git source for those.",
-      "templateDescription": "Describe when the agent should use this skill.",
-      "subPath": "Sub-path",
-      "subPathPlaceholder": "plan",
-      "subPathHelper": "Required when the image holds more than one skill, e.g. plan in quay.io/konveyor/skills:latest.",
-      "subPathGitPlaceholder": "skills/conventions",
-      "subPathGitHelper": "Directory of the skill inside the repository, when it is not at the root.",
-      "repositoryUrl": "Repository URL",
-      "gitUrlPlaceholder": "https://github.com/org/skills.git",
-      "ref": "Ref",
-      "refPlaceholder": "main, v1.2.0 or a commit SHA",
-      "refHelper": "Branch, tag or commit.",
-      "refUnpinnedWarning": "Unpinned: every run clones the default branch, so runs are not reproducible.",
-      "modeExplicit": "Group existing skills",
-      "modeEnumerate": "Enumerate an image",
-      "modeExplicitShort": "explicit member list",
-      "modeEnumerateShort": "enumerated image",
-      "modeSwitchInfo": "Saving will replace the collection's current {{from}} definition with the {{to}} definition.",
-      "enumerateHelper": "The controller reads the image and creates one skill card per skill it finds, owned by this collection. Requires a controller with the skill loader.",
-      "enumerateTypeHelper": "Load policy applied to every skill found in the image.",
-      "member": "Member {{index}}",
-      "memberTypeAriaLabel": "Member {{index}} type",
-      "memberIncomplete": "Every member needs a name and a reference. Remove the rows you do not need.",
-      "kindGit": "Git",
-      "selectSkillCard": "Select a skill card",
-      "noSkillCardsToSelect": "No skill cards exist yet. Create one first, or add the member as an image or git source.",
-      "skillCardMissing": "not found",
-      "skillCardDetails": "Skill card details",
-      "skillCollectionDetails": "Skill collection details",
-      "noSkillCardSelected": "No skill card selected",
-      "noSkillCollectionSelected": "No skill collection selected",
-      "content": "Content",
-      "referencedBy": "Referenced by",
-      "conditions": "Conditions",
-      "noConditions": "The controller has not reported any conditions yet.",
-      "contentNotReadable": "Content lives in the {{where}}; the console cannot read it.",
-      "frontmatterSummary": "Parsed from the SKILL.md frontmatter: the name the agent loads this skill by, and the description it uses to decide whether to load it.",
-      "viaCollection": "Via collection {{name}}",
-      "modeExplicitLabel": "Explicit",
-      "modeEnumeratedLabel": "Enumerated image",
-      "modeExplicitHelp": "Members are listed in the spec: existing skill cards, images or git repositories.",
-      "notEnumeratedYet": "The controller has not enumerated the image yet.",
-      "memberKindSkillCard": "skill card",
-      "cardNotFound": "not found",
-      "memberNoReference": "No reference set.",
       "validation": {
         "noFrontmatter": "Content must start with a YAML frontmatter block (a line containing only ---).",
         "unterminatedFrontmatter": "Frontmatter is not closed: add a line containing only --- after the YAML header.",
         "noName": "Frontmatter needs a name.",
-        "noDescription": "Frontmatter needs a description — it is the only thing the agent uses to decide whether to load this skill.",
+        "noDescription": "Frontmatter needs a description: it is the only thing the agent uses to decide whether to load this skill.",
         "descriptionTooLong": "Description is {{count}} characters; the limit is 1024.",
         "nameInvalid": "Name \"{{name}}\" must be lowercase letters, digits and single hyphens, and cannot start or end with a hyphen.",
         "nameTooLong": "Name is {{count}} characters; the limit is 64.",
         "unexpectedFields": "Frontmatter has fields the Agent Skills spec does not define: {{fields}}. Only name, description, license, compatibility, metadata and allowed-tools are allowed; put anything else under metadata.",
         "emptyBody": "The skill has no content after the frontmatter.",
         "nameDiffersFromCard": "The agent will see this skill as \"{{name}}\" (its frontmatter name), not as the skill card name.",
-        "invalidYaml": "The value of {{fields}} contains \": \" or ends with a colon, which YAML reads as a nested mapping. Wrap the value in double quotes."
+        "invalidYaml": "The value of {{fields}} contains \": \" or ends with a colon, which YAML reads as a nested mapping. Wrap the value in double quotes.",
+        "invalidYamlAt": "Frontmatter is not valid YAML (line {{line}})."
       }
     },
     "agent": {
@@ -1780,11 +1697,101 @@
           "label": "Stages have agents"
         }
       },
+      "filterByName": "Filter by name",
+      "plansTitle": "Migration plans",
       "stageNumber": "Stage {{number}}",
+      "targetProfilesField": {
+        "placeholder": "Select target profiles"
+      },
       "viewModels": "View models",
-      "stageTitle": "Stage {{number}}: {{stage}}"
+      "stageTitle": "Stage {{number}}: {{stage}}",
+      "loadingPlans": "Loading migration plans"
     },
     "skill": {
+      "importFile": "Import skill file",
+      "importFailed": "{{name}} was not imported",
+      "toolbarActions": "Skill actions",
+      "agentsReadOnly": "You need permission to edit agents to change this field.",
+      "branch": "Branch",
+      "branchHelp": "Branch, tag, or commit.",
+      "content": "Content",
+      "create": "Create skill",
+      "created": "Skill created",
+      "createFailed": "Skill could not be created",
+      "deleted": "Skill deleted",
+      "deleteDescription": "{{name}} will be deleted. This action cannot be undone.",
+      "deleteBlockedAttached": "This skill is attached to {{attachments, list}}. Remove it from them before deleting it.",
+      "deleteBlockedAttachedOne": {
+        "agent": "This skill is attached to {{attachments, list}}. Remove it from that agent before deleting it.",
+        "archetype": "This skill is attached to {{attachments, list}}. Remove it from that archetype before deleting it.",
+        "targetProfile": "This skill is attached to {{attachments, list}}. Remove it from that target profile before deleting it.",
+        "application": "This skill is attached to {{attachments, list}}. Remove it from that application before deleting it."
+      },
+      "deleteBlockedBoth": "This skill is attached to {{attachments, list}}, and is in {{collections}}. Remove it from them before deleting it.",
+      "deleteBlockedCollections_one": "This skill is in {{count}} skill collection. Remove it from that skill collection before deleting it.",
+      "deleteBlockedCollections_other": "This skill is in {{count}} skill collections. Remove it from them before deleting it.",
+      "deleteTitle": "Delete skill?",
+      "description": "Skills give agents migration knowledge. Attach a skill to an agent, archetype, target profile, or application, or add it to a skill collection, so agents can use it.",
+      "descriptionAgentsOnly": "Skills give agents migration knowledge. Attach a skill to an agent, or add it to a skill collection, so agents can use it.",
+      "edit": "Edit skill",
+      "emptyDescription": "Create a skill to give agents migration knowledge.",
+      "emptyTitle": "No skills yet",
+      "filterByName": "Filter by name",
+      "filterBySourceType": "Filter by source",
+      "imageReference": "Image reference",
+      "image": "Image",
+      "path": "Path",
+      "pathHelp": "Directory of SKILL.md, if not the root.",
+      "repositoryUrl": "Repository URL",
+      "sourceType": "Source type",
+      "sourceTypes": {
+        "git": "Git",
+        "inline": "Inline",
+        "oci": "OCI image"
+      },
+      "title": "Skills",
+      "updated": "Skill updated",
+      "updateFailed": "Skill could not be updated",
+      "validation": {
+        "contentMaximum": "Content must be at most 1 MB.",
+        "contentRequired": "Content is required for inline skills.",
+        "contentUploadOne": "Upload one file.",
+        "contentUploadType": "Upload a Markdown or text file.",
+        "frontmatterNameDuplicate": "A skill with this frontmatter name already exists. Change the name in the frontmatter.",
+        "imageRequired": "Image reference is required for OCI image skills.",
+        "nameDuplicate": "A skill with this name already exists.",
+        "nameRequired": "Name is required.",
+        "repositoryRequired": "Repository URL is required for Git skills.",
+        "repositoryUrl": "Enter the http or https URL of a public Git repository."
+      },
+      "repository": "Repository",
+      "notFoundTitle": "Skill not found",
+      "notFoundBody": "This skill may have been deleted, or the link is out of date.",
+      "notReadyTitle": "This skill is not ready",
+      "notReadySaveAddsFrontmatter": "Save to add the missing frontmatter.",
+      "backToSkills": "Back to skills",
+      "targetProfileOption": "{{profile}} ({{archetype}})",
+      "targetProfileLink": "<profileLink/> (<archetype/>)",
+      "usage": "Usage",
+      "usageSummary": {
+        "agents_one": "{{count}} agent",
+        "agents_other": "{{count}} agents",
+        "skillCollections_one": "{{count}} collection",
+        "skillCollections_other": "{{count}} collections",
+        "archetypes_one": "{{count}} archetype",
+        "archetypes_other": "{{count}} archetypes",
+        "targetProfiles_one": "{{count}} target profile",
+        "targetProfiles_other": "{{count}} target profiles",
+        "applications_one": "{{count}} application",
+        "applications_other": "{{count}} applications"
+      },
+      "contentHelp": "Markdown.",
+      "contentUpload": "Upload",
+      "contentClear": "Clear",
+      "repositoryHelp": "Public repositories only.",
+      "imageHelp": "For example, quay.io/org/skill-name:latest",
+      "imagePathHelp": "Directory of SKILL.md, if not the root.",
+      "generatedBy": "Managed by skill collection {{name}}.",
       "manageSkills": {
         "optionDescription": "{{policy}} · {{description}}"
       },
@@ -1797,7 +1804,44 @@
         "help": "Always followed: the agent gets the whole skill in every prompt of this stage. Available when needed: the agent sees the skill's name and description and opens it when it is relevant.",
         "helpLabel": "More information about how agents use it"
       },
-      "skillCollectionsUnavailable": "Skill collections could not be loaded. Saving leaves them unchanged."
+      "tabsLabel": "Skills and skill collections",
+      "collectionCount_one": "{{count}} skill collection",
+      "collectionCount_other": "{{count}} skill collections",
+      "associationFields": {
+        "agent": {
+          "helper": "Available in every stage these agents run. This also updates each agent's skills."
+        },
+        "skillCollection": {
+          "helper": "Available in every stage the agents of these collections run. This also updates each collection's skills."
+        },
+        "archetype": {
+          "helper": "Available in every stage when their applications are migrated.",
+          "helperOfOne_one": "{{count}} application in this archetype. Available in every stage when it is migrated.",
+          "helperOfOne_other": "{{count}} applications in this archetype. Available in every stage when they are migrated.",
+          "helperOfSeveral_one": "{{count}} application in these archetypes. Available in every stage when it is migrated.",
+          "helperOfSeveral_other": "{{count}} applications in these archetypes. Available in every stage when they are migrated.",
+          "placeholder": "Select archetypes"
+        },
+        "targetProfile": {
+          "helper": "Available in every stage of the runs that target these profiles."
+        },
+        "application": {
+          "helper": "Available in every stage when these applications are migrated, even in a migration plan that excludes it.",
+          "helperNoExclusions": "Available in every stage when these applications are migrated.",
+          "placeholder": "Select applications"
+        }
+      },
+      "agentsUnavailable": "Agents could not be loaded. Saving leaves them unchanged.",
+      "skillCollectionsUnavailable": "Skill collections could not be loaded. Saving leaves them unchanged.",
+      "skillCollectionsReadOnly": "You need permission to edit skill collections to change this field.",
+      "attachmentsUnavailable": "Attachments could not be loaded. Saving leaves them unchanged.",
+      "formDescription": "A skill gives agents migration knowledge from inline Markdown, a Git repository, or an OCI image.",
+      "editWarning": {
+        "both": "This skill is attached to {{attachments, list}}, and is in {{collections}}. Changes apply everywhere it is attached.",
+        "attachedOnly": "This skill is attached to {{attachments, list}}. Changes apply everywhere it is attached.",
+        "collectionsOnly": "This skill is in {{collections}}. Changes apply everywhere it is attached."
+      },
+      "editUsageUnchecked": "Usage could not be checked. Changes apply everywhere this skill is attached."
     },
     "bulkRun": {
       "title": "Run agent workflow",
@@ -1830,6 +1874,57 @@
       "noApplicationsTitle": "No applications in this archetype",
       "noApplicationsBody": "Archetype \"{{archetype}}\" has no matching applications, so there is nothing to run a workflow against."
     },
+    "skillDetail": {
+      "tabDetails": "Details",
+      "tabUsage": "Usage",
+      "testWithAgent": "Test with an agent",
+      "tabsLabel": "Skill details",
+      "createdAt": "Created",
+      "updatedAt": "Updated",
+      "contentDescription": "The Markdown that agents read when they use this skill.",
+      "attachedTo": "Attached to",
+      "attachedToTitle": "Attached to ({{count}})",
+      "attachedToDescription": "An agent can use this skill in every stage it runs. An archetype, target profile, or application adds it to every stage when a matching application is migrated.",
+      "notAttached": "This skill is not attached to an agent, archetype, target profile, or application.",
+      "notAttachedToAgent": "This skill is not attached to an agent.",
+      "applicationsInArchetype_one": "{{count}} application in this archetype",
+      "applicationsInArchetype_other": "{{count}} applications in this archetype",
+      "applicationsInArchetypes_one": "{{count}} application in these archetypes",
+      "applicationsInArchetypes_other": "{{count}} applications in these archetypes",
+      "applicationsAttachedTo": "Attached to {{skill}}.",
+      "applicationsInArchetypesOf": "In the archetypes that {{skill}} is attached to.",
+      "inCollections": "In skill collections",
+      "inCollectionsTitle": "In skill collections ({{count}})",
+      "inCollectionsDescription": "Agents that use these skill collections can use this skill in every stage they run.",
+      "notInAnyCollection": "This skill is not in any skill collection.",
+      "usedInPlans": "Used in migration plans",
+      "usedInPlansDescription": "The stages of each migration plan that get this skill.",
+      "usedInAnyPlan": "Archetypes and applications add it in any plan, so they are not listed here.",
+      "noPlans": "No agent, skill collection, or target profile gives this skill to a migration plan.",
+      "noPlansAgents": "No agent or skill collection gives this skill to a migration plan.",
+      "excludedNotCounted": "Not counted. This plan excludes this skill, except where it is attached to an application.",
+      "viewAll": "View all {{count}}",
+      "plansDialogDescription": "Migration plans that use {{skill}}."
+    },
+    "skillAttach": {
+      "attachFailed": "Not attached to {{owners}}",
+      "detachFailed": "Not detached from {{owners}}",
+      "failure": "{{reason}}: {{names}}",
+      "refused": {
+        "operatorManaged": "Managed by Konveyor",
+        "fromImage": "Its skills come from an image",
+        "fromSource": "The collection's source provides this skill",
+        "lastSkill": "A skill collection needs at least one skill",
+        "notFound": "Not found"
+      }
+    },
+    "skillCollectionDetail": {
+      "usedByAgents": "Used by agents",
+      "usedByAgentsTitle_one": "Used by agents ({{count}})",
+      "usedByAgentsTitle_other": "Used by agents ({{count}})",
+      "skillsTitle_one": "Skills ({{count}})",
+      "skillsTitle_other": "Skills ({{count}})"
+    },
     "execution": {
       "noPlanRunDecisionPending": "No plan run waits for a decision.",
       "preflightReason": {
@@ -1847,6 +1942,52 @@
       "startPlanGone": "Its migration plan was deleted.",
       "startOutcomeUnknown": "No answer from the Hub ({{reason}}). Check Plan runs before running it again.",
       "httpStatus": "HTTP {{status}}"
+    },
+    "skillCollection": {
+      "create": "Create skill collection",
+      "created": "Skill collection created",
+      "createFailed": "Skill collection could not be created",
+      "updateFailed": "Skill collection could not be updated",
+      "deleteDescription": "{{name}} will be deleted. Its skills are not deleted. This action cannot be undone.",
+      "deleteWithSkillsDescription": "{{name}} and its skills will be deleted. This action cannot be undone.",
+      "deleteTitle": "Delete skill collection?",
+      "deleted": "Skill collection deleted",
+      "edit": "Edit skill collection",
+      "members": "Skills",
+      "existingSkills": "Existing skills",
+      "selectSkills": "Select skills",
+      "title": "Skill collections",
+      "updated": "Skill collection updated",
+      "notFoundTitle": "Skill collection not found",
+      "notFoundBody": "This skill collection may have been deleted, or the link is out of date.",
+      "agents": "Agents",
+      "selectAgents": "Select agents",
+      "agentsUnavailable": "Agents could not be loaded.",
+      "agentsLocked_one": "{{names, list}} is managed by Konveyor and cannot be removed here.",
+      "agentsLocked_other": "{{names, list}} are managed by Konveyor and cannot be removed here.",
+      "agentsSaveFailed": "Some agent changes could not be saved",
+      "agentsSaveFailedCreated": "The skill collection was created.",
+      "agentsSaveFailedUpdated": "The skill collection was saved.",
+      "agentsSaved": "Saved: {{names}}",
+      "skillCount_one": "{{count}} skill",
+      "skillCount_other": "{{count}} skills",
+      "agentCount_one": "{{count}} agent",
+      "agentCount_other": "{{count}} agents",
+      "deleteInUse": "Used by agents.",
+      "deleteGeneratedInUse": "Its skills are used by {{names, list}}.",
+      "imageChangeDeletes": "Skills that the new image does not have will be deleted.",
+      "notReadyTitle": "This skill collection is not ready",
+      "enumeratingTitle": "Reading the skills in this image",
+      "emptyTitle": "No skill collections yet",
+      "emptyDescription": "Group skills that agents use together.",
+      "skillsHelperEntries": "Also has {{names, list}}, which cannot be changed here.",
+      "validation": {
+        "nameDuplicate": "A skill collection with this name already exists.",
+        "nameRequired": "Name is required.",
+        "imageRequired": "Image reference is required.",
+        "skillsRequired": "Select at least one skill."
+      },
+      "filterByName": "Filter by name"
     },
     "runStatus": {
       "pending": "Pending",
@@ -1884,9 +2025,12 @@
       "unknown": "Unknown"
     },
     "entity": {
-      "migrationPlan": "Migration plan"
+      "migrationPlan": "Migration plan",
+      "skill": "Skill"
     },
     "common": {
+      "paginationTop": "{{name}} pagination, top",
+      "paginationBottom": "{{name}} pagination, bottom",
       "filtersApplied_one": "{{count}} filter applied",
       "filtersApplied_other": "{{count}} filters applied",
       "actions": "Actions",
@@ -1913,6 +2057,21 @@
       "staleTitle": "The information shown could not be refreshed",
       "tryAgain": "Try again"
     },
+    "stageSkills": {
+      "runBy": "Run by <agentLink/>",
+      "everyStage": "Every stage",
+      "from": "From",
+      "origin": {
+        "agent": "Agent: <nameLink/>",
+        "collection": "Collection: <nameLink/>",
+        "archetype": "Archetype: <nameLink/>",
+        "targetProfileWithArchetype": "Target profile: <nameLink/> (<archetype/>)",
+        "targetProfile": "Target profile: <profile></profile>",
+        "application": "Application: <nameLink/>",
+        "applications": "Applications"
+      },
+      "excluded": "Excluded"
+    },
     "runWizard": {
       "selectValue": "{{label}}: {{value}}"
     },
@@ -1936,6 +2095,9 @@
       "usedInPlans": "Used in migration plans",
       "usedInPlansCount": "Used in migration plans ({{count}})",
       "parameterDefault": "Default"
+    },
+    "planDetail": {
+      "filterByArchetype": "Filter by archetype"
     },
     "provider": {
       "title": "Model providers",
