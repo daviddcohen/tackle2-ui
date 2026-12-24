@@ -226,7 +226,10 @@ describe("AgentDetail", () => {
         skills: [{ id: "3", name: "Skill A" }],
         skillCollections: [{ id: "4", name: "Collection B" }],
         capabilities: ["Code transformation"],
-        parameters: [{ name: "instructions", type: "string", description: "" }],
+        parameters: [
+          { name: "instructions", type: "string", description: "" },
+          { name: "java", type: "string", description: "", required: true },
+        ],
       },
       plans: [planUsingAgent],
     });
@@ -247,9 +250,15 @@ describe("AgentDetail", () => {
       "second-model",
       "Migrate.",
       "Code transformation",
-      "instructions",
     ]) {
       expect(await screen.findByText(text)).toBeInTheDocument();
+    }
+    // Only a required parameter says so.
+    for (const name of [
+      "instructions",
+      "java (agentic.agent.parameterRequired)",
+    ]) {
+      expect(screen.getByRole("cell", { name })).toBeInTheDocument();
     }
   });
 
