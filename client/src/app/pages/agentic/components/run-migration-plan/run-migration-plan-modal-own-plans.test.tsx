@@ -130,6 +130,24 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     expect(rowNames()).toEqual(order);
   });
 
+  it("moves an application that got a plan below those without one on a step change", async () => {
+    await openWizard();
+    await choosePlan("Claims Adjuster", liftPlan.name);
+    expect(rowNames()[0]).toBe("Claims Adjuster");
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: "Back" })
+    );
+    await toApplications();
+    expect(rowNames()).toEqual([
+      "Claims Intake",
+      "Ledger",
+      "Orders",
+      "Billing",
+      "Claims Adjuster",
+      "Archive",
+    ]);
+  });
+
   it("asks on Next while applications have no plan, and shows them on Go back", async () => {
     await openWizard();
     expect(
