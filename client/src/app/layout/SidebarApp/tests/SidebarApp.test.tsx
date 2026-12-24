@@ -1,9 +1,15 @@
 import { BrowserRouter as Router, MemoryRouter } from "react-router";
 
 import { UniversalPaths } from "@app/Paths";
+import { withoutCapabilities } from "@app/test-config/capabilities";
 import { render, screen } from "@app/test-config/test-utils";
 
 import { SidebarApp } from "../SidebarApp";
+
+jest.mock("@app/Constants", () => ({
+  ...jest.requireActual("@app/Constants"),
+  isAgenticEnabled: true,
+}));
 
 const mockHasSomeScopes = jest.fn();
 jest.mock("@app/auth", () => ({
@@ -29,7 +35,7 @@ describe("SidebarApp perspective on universal routes", () => {
     );
 
   const personaToggle = () =>
-    screen.getByRole("button", { name: "Select persona dropdown" });
+    screen.getByRole("button", { name: "sidebar.selectPersona" });
 
   beforeEach(() => {
     window.sessionStorage.clear();
@@ -61,5 +67,23 @@ describe("SidebarApp perspective on universal routes", () => {
 
     renderAt(UniversalPaths.tasks);
     expect(personaToggle()).toHaveTextContent("Migration");
+  });
+});
+
+describe("SidebarApp with every capability off", () => {
+  it("offers Models but no Providers, whose page is not registered", () => {
+    withoutCapabilities();
+    mockHasSomeScopes.mockReturnValue(true);
+    render(
+      <MemoryRouter initialEntries={["/general"]}>
+        <SidebarApp />
+      </MemoryRouter>
+    );
+    expect(
+      screen.getByRole("link", { name: "sidebar.models" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "sidebar.providers" })
+    ).toBeNull();
   });
 });

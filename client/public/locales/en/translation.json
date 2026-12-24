@@ -61,6 +61,7 @@
     "retrieveConfigurations": "Retrieve configurations",
     "runAgentWorkflow": "Run agent workflow",
     "rowActions": "Row actions",
+    "rowActionsFor": "Actions for {{name}}",
     "rowExpansion": "Row expansion",
     "rowSelect": "Row select",
     "run": "Run",
@@ -410,19 +411,23 @@
       "applications": "Applications",
       "analysisResults": "Analysis Results",
       "configuration": "Configuration",
-      "userManagement": "User Management"
+      "userManagement": "User Management",
+      "agenticMigration": "Agentic migration"
     },
     "users": "Users",
     "tokens": "Tokens",
     "roles": "Roles",
     "scopes": "Scopes",
-    "agentic": "Agentic",
     "agentRuns": "Agent runs",
     "agents": "Agents",
     "skills": "Skills",
     "workflows": "Workflows",
     "workflowRuns": "Workflow runs",
-    "gateways": "Gateways"
+    "models": "Models",
+    "plans": "Migration plans",
+    "planRuns": "Plan runs",
+    "providers": "Model providers",
+    "selectPersona": "{{persona}}, select persona"
   },
   "taskState": {
     "Canceled": "Canceled",
@@ -1629,6 +1634,70 @@
       "modelsUnavailable": "Models could not be loaded. Try again later.",
       "selectModel": "Select a model"
     },
+    "model": {
+      "usedByAgents_one": "{{count}} agent",
+      "usedByAgents_other": "{{count}} agents",
+      "status": "Status",
+      "create": "Create model",
+      "created": "Model created",
+      "createFailed": "Model could not be created",
+      "defaultLabel": "Default",
+      "defaultTooltip": "New agents start with this model selected.",
+      "defaultUpdated": "Default model updated",
+      "deleteBody": "{{model}} will be deleted. This action cannot be undone.",
+      "deleteDefault": "Choose another default model before deleting this one.",
+      "deleteInUse": "Used by agents.",
+      "deleteTitle": "Delete model?",
+      "deleted": "Model deleted",
+      "edit": "Edit model",
+      "emptyDescription": "Create a model for agents to run on.",
+      "emptyNoProviders": "Create a model provider first.",
+      "emptyCreatedOnHub": "Models are created as Gateway resources on the Hub.",
+      "goToProviders": "Go to model providers",
+      "createProviderFirst": "Create a model provider first.",
+      "emptyTitle": "No models yet",
+      "filterByName": "Filter by name",
+      "modelId": "Model ID",
+      "providerReadOnly": "Set on the Hub.",
+      "providerRuntime": "{{provider}}, set on the Hub.",
+      "providerPlaceholder": "Select a provider",
+      "providerSelect": "Provider select dropdown",
+      "modelSelect": "Model select dropdown",
+      "modelPlaceholder": "Select or type a model ID",
+      "modelIdHelp": "For example, claude-sonnet-4-5",
+      "updateFailed": "Model could not be updated",
+      "setDefault": "Set as default",
+      "setDefaultUnverified": "Only verified models can be the default.",
+      "setDefaultAlready": "Already the default model.",
+      "setDefaultTitle": "Change the default model?",
+      "setDefaultBody": "{{model}} will replace {{current}} as the default. Existing agents keep their model.",
+      "setDefaultBodyFirst": "{{model}} will become the default. Existing agents keep their model.",
+      "tableLabel": "Models",
+      "title": "Models",
+      "updated": "Model updated",
+      "usage": "Used by",
+      "usedByTitle_one": "Used by {{count}} agent",
+      "usedByTitle_other": "Used by {{count}} agents",
+      "pendingEffect": "Agents cannot use it until it is verified.",
+      "notVerifiedEffect": "Its endpoint and credential are not checked. Agents can still use it.",
+      "unreachableEffect": "Check its model provider.",
+      "unreachableEffectHub": "Ask a Hub administrator to check its endpoint and credential.",
+      "validation": {
+        "modelNoSpaces": "A model ID has no spaces.",
+        "modelRequired": "Model ID is required.",
+        "nameDuplicate": "A model with this name already exists.",
+        "nameRequired": "Name is required.",
+        "providerRequired": "Provider is required."
+      },
+      "providerOptionDescription": "{{type}} · {{status}}",
+      "providerEndpoint": "Endpoint: {{endpoint}}",
+      "modelListFailed": "Models could not be listed. Type the model ID.",
+      "modelIdOption": "{{name}} ({{id}})",
+      "modelIdCreate": "Use \"{{id}}\"",
+      "modelsLoading": "Loading models",
+      "editDescription": "Saving verifies the model again.",
+      "unreachableTitle": "This model is unreachable"
+    },
     "plan": {
       "configurationCheck": {
         "agentModels": {
@@ -1692,20 +1761,6 @@
       "noApplicationsTitle": "No applications in this archetype",
       "noApplicationsBody": "Archetype \"{{archetype}}\" has no matching applications, so there is nothing to run a workflow against."
     },
-    "gateways": {
-      "description": "LLM endpoints the agents run against: one provider and model per gateway. Gateways are managed cluster-side; this view is read-only.",
-      "emptyTitle": "No gateways",
-      "emptyBody": "No Gateway resources found. Agents need at least one to run.",
-      "endpoint": "Endpoint",
-      "contextWindow": "Context window",
-      "credential": "Credential",
-      "ready": "Ready",
-      "unverifiableProvider": "Unverifiable provider",
-      "unverifiableProviderTooltip": "The controller verifies a gateway by probing GET /v1/models, which the native {{provider}} API does not serve — verification reports {{reason}} and cannot pass (agentic-controller#167). Agents referencing this gateway stay Not Ready.",
-      "unverifiableAlertTitle_one": "{{names}} cannot pass the controller's verification",
-      "unverifiableAlertTitle_other": "{{count}} gateways cannot pass the controller's verification: {{names}}",
-      "unverifiableAlertBody": "The controller verifies a gateway by probing GET /v1/models on its endpoint, which the native aws-bedrock and gcp-vertex-ai APIs do not serve, so these gateways never become Ready and every Agent that references them stays Not Ready — runs are blocked behind that hold even with valid credentials. Tracked as <issue>agentic-controller#167</issue>."
-    },
     "execution": {
       "noPlanRunDecisionPending": "No plan run waits for a decision.",
       "preflightReason": {
@@ -1724,15 +1779,65 @@
       "startOutcomeUnknown": "No answer from the Hub ({{reason}}). Check Plan runs before running it again.",
       "httpStatus": "HTTP {{status}}"
     },
+    "runStatus": {
+      "pending": "Pending",
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "awaitingApproval": "Action required",
+      "notRun": "Not run",
+      "canceled": "Canceled"
+    },
+    "migrationStatus": {
+      "notConfigured": "Not configured",
+      "preflightBlocked": "Blocked",
+      "preflightReady": "Ready to start",
+      "reviewRequired": "Review before start"
+    },
+    "verificationStatus": {
+      "notVerified": "Not verified",
+      "pending": "Pending",
+      "unreachable": "Unreachable",
+      "verified": "Verified"
+    },
+    "runVerification": {
+      "passed": "Passed",
+      "failed": "Failed",
+      "incomplete": "Incomplete",
+      "notRun": "Not run",
+      "notReported": "Not reported",
+      "unknown": "Unknown"
+    },
+    "runPush": {
+      "pushed": "Pushed",
+      "noChanges": "No changes",
+      "failed": "Failed",
+      "unknown": "Unknown"
+    },
     "common": {
-      "unavailable": "Unavailable"
+      "filtersApplied_one": "{{count}} filter applied",
+      "filtersApplied_other": "{{count}} filters applied",
+      "unavailable": "Unavailable",
+      "nameReadOnly": "Names cannot be changed after creation.",
+      "nameNoLetters": "Name must include at least one Latin letter or digit (a-z or 0-9) to build its resource name.",
+      "urlUserInfo": "Enter the URL without a user name or password.",
+      "usageUnchecked": "Usage could not be checked. Try again later.",
+      "nameMaximum": "Name must be at most {{max}} characters.",
+      "descriptionMaximum": "Description must be at most {{max}} characters."
     },
     "fetchError": {
-      "title": "Unable to load agentic resources",
+      "title": "Unable to load data",
       "rbacTitle": "The Hub cannot read agentic resources",
-      "rbacHint": "The Hub's ServiceAccount was denied by Kubernetes RBAC. The Hub reads Agents, Gateways, AgentRuns and their credential Secrets from its own namespace only, so they must be created there, and the tackle-hub ServiceAccount needs a Role granting access to konveyor.io resources in that namespace.",
+      "rbacHint": "The Hub's ServiceAccount was denied by Kubernetes RBAC. The Hub reads agentic resources (Agents, Gateways, skills, workflows and runs) and their credential Secrets from its own namespace only, so they must be created there, and the Hub's ServiceAccount needs a Role granting access to konveyor.io resources in that namespace.",
       "serverSaid": "Server response:",
-      "retry": "Retry"
+      "retry": "Retry",
+      "serverResponseStatus": "Server response ({{status}}):",
+      "unreachable": "There was an error retrieving data. Check your connection and try again.",
+      "staleTitle": "The information shown could not be refreshed",
+      "tryAgain": "Try again"
+    },
+    "runWizard": {
+      "selectValue": "{{label}}: {{value}}"
     },
     "stageRunsTable": {
       "notFinished": "Not finished"
@@ -1746,6 +1851,46 @@
       "starting": "Starting"
     },
     "provider": {
+      "title": "Model providers",
+      "tableLabel": "Model providers",
+      "create": "Create model provider",
+      "edit": "Edit model provider",
+      "endpointHelp": "Without /v1. For example, {{example}}",
+      "endpointHelpPlain": "Without /v1.",
+      "endpointHelpRegional": "For example, {{example}}",
+      "unreachableTitle": "This model provider is unreachable",
+      "statusAlertAction": "Check the API endpoint and credential.",
+      "editDescription": "Saving verifies the model provider again.",
+      "providerType": "Provider type",
+      "providerTypePlaceholder": "Select a provider type",
+      "type": "Type",
+      "endpoint": "API endpoint",
+      "endpointColumn": "Endpoint",
+      "credential": "Credential",
+      "credentialHelp": "A credential of type {{kind}}.",
+      "credentialApiKey": "A Bearer Token credential.",
+      "credentialAnyKey": "Any value works for a service without authentication.",
+      "credentialOptional": "Empty uses the cluster's cloud identity.",
+      "credentialNone": "No credentials of type {{kind}} yet.",
+      "credentialNoneApiKey": "No Bearer Token credentials yet.",
+      "credentialCreate": "Create one in Credentials.",
+      "credentialKinds": {
+        "gcp-service-account": "Google Cloud Service Account",
+        "aws-access-key": "AWS Access Key"
+      },
+      "credentialFields": {
+        "serviceAccountKey": "Upload your service account key file or paste its contents below.",
+        "accessKeyId": "Access key ID",
+        "secretAccessKey": "Secret access key",
+        "encrypted": "[Encrypted]",
+        "upload": "Upload"
+      },
+      "credentialPlaceholder": "Select a credential",
+      "credentialSelect": "Credential select dropdown",
+      "emptyTitle": "No model providers yet",
+      "emptyDescription": "Create a model provider to connect to a service that hosts models.",
+      "filterByName": "Filter by name",
+      "filterByStatus": "Filter by status",
       "types": {
         "anthropic": "Anthropic",
         "openai": "OpenAI",
@@ -1756,7 +1901,32 @@
         "ollama": "Ollama",
         "other": "Other"
       },
-      "openaiCompatible": "OpenAI-compatible"
+      "otherDescription": "Another service with an OpenAI-compatible API, such as vLLM",
+      "openaiCompatible": "OpenAI-compatible",
+      "deleteTitle": "Delete model provider?",
+      "deleteBody": "{{provider}} will be deleted. This action cannot be undone.",
+      "deleted": "Model provider deleted",
+      "created": "Model provider created",
+      "createFailed": "Model provider could not be created",
+      "updateFailed": "Model provider could not be updated",
+      "updated": "Model provider updated",
+      "status": "Status",
+      "unreachableEffect": "Check the API endpoint and credential.",
+      "notVerifiedEffect": "Its endpoint and credential are not checked.",
+      "usedBy": "Used by",
+      "usedByModels_one": "{{count}} model",
+      "usedByModels_other": "{{count}} models",
+      "usedByTitle_one": "Used by {{count}} model",
+      "usedByTitle_other": "Used by {{count}} models",
+      "deleteInUse": "Used by models.",
+      "validation": {
+        "nameRequired": "Name is required.",
+        "nameDuplicate": "A model provider with this name already exists.",
+        "typeRequired": "Select a provider type.",
+        "endpointRequired": "API endpoint is required.",
+        "endpointUrl": "Enter a valid http or https URL. For example, https://api.example.com",
+        "credentialRequired": "Select a credential."
+      }
     }
   }
 }

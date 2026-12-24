@@ -54,14 +54,20 @@ export const DevPaths = {
 
   dependencies: "/dependencies",
   migrationTargets: "/migration-targets",
+
+  // Agentic migration
+  workflows: "/workflows",
+  migrationPlanDetails: "/migration-plans/:planId",
   agentRuns: "/agent-runs",
   agentRunDetails: "/agent-runs/:runName",
-  agents: "/agents",
-  skills: "/skills",
-  workflows: "/workflows",
   workflowRuns: "/workflow-runs",
   workflowRunDetails: "/workflow-runs/:runName",
-  gateways: "/gateways",
+  agents: "/agents",
+  agentDetails: "/agents/:agentId",
+  applicationDetails: "/applications/:applicationId",
+  skills: "/skills",
+  skillDetails: "/skills/:skillId",
+  skillCollectionDetails: "/skills/collections/:collectionId",
 } as const;
 
 export type DevPathValues = (typeof DevPaths)[keyof typeof DevPaths];
@@ -79,6 +85,8 @@ export type UniversalPathValues =
 export const AdminPaths = {
   // Administrator perspective
   general: "/general",
+  providers: "/providers",
+  models: "/models",
   identities: "/identities",
   repositories: "/repositories",
   repositoriesGit: "/repositories/git",

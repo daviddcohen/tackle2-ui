@@ -1,6 +1,6 @@
 import { type ComponentType, Suspense, lazy } from "react";
 import { ErrorBoundary } from "react-error-boundary";
-import { Navigate, Route, Routes, useLocation } from "react-router";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 
 import {
   AdminPathValues,
@@ -10,8 +10,10 @@ import {
   Paths,
   UniversalPathValues,
 } from "@app/Paths";
+import { capabilities } from "@app/agentic/capabilities";
 import { AppPlaceholder } from "@app/components/AppPlaceholder";
 import { ErrorFallback } from "@app/components/ErrorFallback";
+import { agenticConfigurationReadScopes } from "@app/scopes";
 
 import { isAgenticEnabled, isDevtoolsEnabled } from "./Constants";
 import { adminViewScopes, migrationViewScopes } from "./auth/roles-to-scopes";
@@ -88,18 +90,33 @@ const AssetGenerators = lazy(
   () => import("./pages/asset-generators/asset-generators")
 );
 
+// Agentic migration pages
+const Workflows = lazy(() => import("./pages/workflows"));
 const AgentRuns = lazy(() => import("./pages/agent-runs"));
 const AgentRunDetails = lazy(
   () => import("./pages/agent-runs/agent-run-detail-page")
 );
-const Agents = lazy(() => import("./pages/agents"));
-const Skills = lazy(() => import("./pages/skills"));
-const Workflows = lazy(() => import("./pages/workflows"));
 const WorkflowRuns = lazy(() => import("./pages/workflow-runs"));
-const Gateways = lazy(() => import("./pages/gateways"));
 const WorkflowRunDetails = lazy(
   () => import("./pages/workflow-runs/workflow-run-detail-page")
 );
+const Agents = lazy(() => import("./pages/agents"));
+const Skills = lazy(() => import("./pages/skills"));
+const ModelsPage = lazy(() => import("./pages/agentic/models/models"));
+const ProvidersPage = lazy(
+  () => import("./pages/administration/providers/providers")
+);
+
+/** No details page yet: a link to an application opens its drawer in the inventory. */
+const ApplicationDetail = () => {
+  const { applicationId } = useParams();
+  return (
+    <Navigate
+      to={`${Paths.applications}/?activeItem=${applicationId}`}
+      replace
+    />
+  );
+};
 
 export interface IRoute<T extends string = string> {
   path: T | `${T}/*`;
@@ -120,6 +137,7 @@ export const migrationRoutes: IRoute<DevPathValues>[] = [
   { path: Paths.viewArchetypes, comp: ViewArchetypes },
   { path: Paths.applicationAssessmentSummary, comp: AssessmentSummary },
   { path: Paths.archetypeAssessmentSummary, comp: AssessmentSummary },
+  { path: Paths.applicationDetails, comp: ApplicationDetail },
   { path: Paths.applications, comp: Applications },
   { path: `${Paths.controls}/*`, comp: Controls },
   { path: Paths.reports, comp: Reports },
@@ -148,22 +166,30 @@ export const migrationRoutes: IRoute<DevPathValues>[] = [
 ];
 
 /**
- * The agentic console. Registered only when AGENTIC_ENABLED opts the
- * deployment in — its pages talk to the hub's `/hub/agentic/*` endpoints, and
- * without that backend every page in this section fails on load, so a
- * deployment that has none gets no routes at all rather than routes that
- * error.
+ * The agentic migration UI. Registered only when AGENTIC_ENABLED opts the
+ * deployment in (it defaults on when MOCK stubs the agentic endpoints): its
+ * pages need the hub's agentic endpoints, so a deployment without that
+ * backend gets no routes at all rather than routes that error. A viewer
+ * without agentic read scopes is sent away like from any other route they
+ * cannot see.
+ *
+ * Detail ids are not constrained to digits: the mocks use numeric ids, but
+ * the agentic controller keys its resources by name, so the pages own
+ * invalid-id handling.
  */
 export const agenticRoutes: IRoute<DevPathValues>[] = isAgenticEnabled
   ? [
       { path: Paths.agentRunDetails, comp: AgentRunDetails },
       { path: Paths.agentRuns, comp: AgentRuns },
-      { path: Paths.agents, comp: Agents },
-      { path: Paths.skills, comp: Skills },
-      { path: Paths.workflows, comp: Workflows },
       { path: Paths.workflowRunDetails, comp: WorkflowRunDetails },
       { path: Paths.workflowRuns, comp: WorkflowRuns },
-      { path: Paths.gateways, comp: Gateways },
+      { path: Paths.migrationPlanDetails, comp: Workflows }, // no details page yet
+      { path: Paths.workflows, comp: Workflows },
+      { path: Paths.agentDetails, comp: Agents }, // no details page yet
+      { path: Paths.agents, comp: Agents },
+      { path: Paths.skillCollectionDetails, comp: Skills }, // no details page yet
+      { path: Paths.skillDetails, comp: Skills }, // no details page yet
+      { path: Paths.skills, comp: Skills },
     ]
   : [];
 
@@ -191,6 +217,20 @@ export const administrationRoutes: IRoute<AdminPathValues>[] = [
   { comp: ScopesPage, path: Paths.scopes },
 ];
 
+/**
+ * Agentic administration (Models, and Providers while the backend serves
+ * them, see `capabilities.providers`); see `agenticRoutes`.
+ */
+export const agenticAdministrationRoutes: IRoute<AdminPathValues>[] =
+  isAgenticEnabled
+    ? [
+        ...(capabilities.providers
+          ? [{ comp: ProvidersPage, path: Paths.providers }]
+          : []),
+        { comp: ModelsPage, path: Paths.models },
+      ]
+    : [];
+
 export const devtoolRoutes: IRoute<DevtoolPathValues>[] = isDevtoolsEnabled
   ? [
       {
@@ -209,7 +249,7 @@ export const AppRoutes = () => {
     <Suspense fallback={<AppPlaceholder />}>
       <ErrorBoundary FallbackComponent={ErrorFallback} key={location.pathname}>
         <Routes>
-          {[...migrationRoutes, ...agenticRoutes, ...universalRoutes].map(
+          {[...migrationRoutes, ...universalRoutes].map(
             ({ comp, path }, index) => (
               <Route
                 key={index}
@@ -223,15 +263,29 @@ export const AppRoutes = () => {
               />
             )
           )}
-          {administrationRoutes.map(({ comp, path }, index) => (
+          {agenticRoutes.map(({ comp, path }, index) => (
             <Route
-              key={index}
+              key={`agentic-${index}`}
               path={path}
               element={
-                <RouteWrapper comp={comp} requiredScopes={adminViewScopes} />
+                <RouteWrapper
+                  comp={comp}
+                  requiredScopes={agenticConfigurationReadScopes}
+                />
               }
             />
           ))}
+          {[...administrationRoutes, ...agenticAdministrationRoutes].map(
+            ({ comp, path }, index) => (
+              <Route
+                key={index}
+                path={path}
+                element={
+                  <RouteWrapper comp={comp} requiredScopes={adminViewScopes} />
+                }
+              />
+            )
+          )}
           {devtoolRoutes.map(({ comp, path }, index) => (
             <Route
               key={index}

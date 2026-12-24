@@ -14,15 +14,18 @@ import { isAgenticEnabled, isDevtoolsEnabled } from "@app/Constants";
 import { AdminPaths, DevPaths, DevtoolPaths, UniversalPaths } from "@app/Paths";
 import {
   administrationRoutes,
+  agenticAdministrationRoutes,
   agenticRoutes,
   devtoolRoutes,
   migrationRoutes,
   universalRoutes,
 } from "@app/Routes";
+import { capabilities } from "@app/agentic/capabilities";
 import { useHasSomeScopes } from "@app/auth";
 import { adminViewScopes } from "@app/auth/roles-to-scopes";
 import SimpleSelect from "@app/components/FilterToolbar/components/SimpleSelect";
 import { useSessionStorage } from "@app/hooks/useStorage";
+import { agenticConfigurationReadScopes } from "@app/scopes";
 
 import "./SidebarApp.css";
 
@@ -71,13 +74,15 @@ export const SidebarApp: React.FC = () => {
           element={<MigrationSidebar setLastPersona={setLastPersona} />}
         />
       ))}
-      {administrationRoutes.map(({ path }, index) => (
-        <Route
-          path={path}
-          key={index}
-          element={<AdminSidebar setLastPersona={setLastPersona} />}
-        />
-      ))}
+      {[...administrationRoutes, ...agenticAdministrationRoutes].map(
+        ({ path }, index) => (
+          <Route
+            path={path}
+            key={index}
+            element={<AdminSidebar setLastPersona={setLastPersona} />}
+          />
+        )
+      )}
       {devtoolRoutes.map(({ path }, index) => (
         <Route
           path={path}
@@ -107,6 +112,7 @@ const PersonaSidebar: FC<{
   selectedPersona: PersonaType;
   setLastPersona: (persona: PersonaType) => void;
 }> = ({ children, selectedPersona, setLastPersona }) => {
+  const { t } = useTranslation();
   const adminAccess = useHasSomeScopes(adminViewScopes);
 
   useEffect(() => {
@@ -125,7 +131,9 @@ const PersonaSidebar: FC<{
       <div className="perspective">
         <SimpleSelect
           toggleId="persona-select"
-          toggleAriaLabel="Select persona dropdown"
+          toggleAriaLabel={t("sidebar.selectPersona", {
+            persona: PersonaDefinition[selectedPersona]?.label,
+          })}
           isFullWidth
           value={selectedPersona}
           options={personaOptions.map((value) => ({
@@ -169,6 +177,8 @@ export const MigrationSidebar = ({
 }) => {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const canViewMigrationAutomation =
+    useHasSomeScopes(agenticConfigurationReadScopes) && isAgenticEnabled;
 
   return (
     <PersonaSidebar selectedPersona="MIGRATION" setLastPersona={setLastPersona}>
@@ -220,41 +230,6 @@ export const MigrationSidebar = ({
             </NavLink>
           </NavItem>
         </NavExpandable>
-        {isAgenticEnabled && (
-          <NavExpandable
-            title={t("sidebar.agentic")}
-            srText={t("sidebar.agentic")}
-            groupId="migration-agentic"
-            isExpanded
-          >
-            <NavItem isActive={isNavItemActive(pathname, DevPaths.agentRuns)}>
-              <NavLink to={DevPaths.agentRuns}>
-                {t("sidebar.agentRuns")}
-              </NavLink>
-            </NavItem>
-            <NavItem isActive={isNavItemActive(pathname, DevPaths.agents)}>
-              <NavLink to={DevPaths.agents}>{t("sidebar.agents")}</NavLink>
-            </NavItem>
-            <NavItem isActive={isNavItemActive(pathname, DevPaths.skills)}>
-              <NavLink to={DevPaths.skills}>{t("sidebar.skills")}</NavLink>
-            </NavItem>
-            <NavItem isActive={isNavItemActive(pathname, DevPaths.workflows)}>
-              <NavLink to={DevPaths.workflows}>
-                {t("sidebar.workflows")}
-              </NavLink>
-            </NavItem>
-            <NavItem
-              isActive={isNavItemActive(pathname, DevPaths.workflowRuns)}
-            >
-              <NavLink to={DevPaths.workflowRuns}>
-                {t("sidebar.workflowRuns")}
-              </NavLink>
-            </NavItem>
-            <NavItem isActive={isNavItemActive(pathname, DevPaths.gateways)}>
-              <NavLink to={DevPaths.gateways}>{t("sidebar.gateways")}</NavLink>
-            </NavItem>
-          </NavExpandable>
-        )}
         <NavExpandable
           title={t("sidebar.group.configuration")}
           srText={t("sidebar.group.configuration")}
@@ -282,6 +257,38 @@ export const MigrationSidebar = ({
             <NavLink to={UniversalPaths.tasks}>{t("sidebar.tasks")}</NavLink>
           </NavItem>
         </NavExpandable>
+        {canViewMigrationAutomation && (
+          <NavExpandable
+            title={t("sidebar.group.agenticMigration")}
+            srText={t("sidebar.group.agenticMigration")}
+            groupId="migration-agentic"
+            isExpanded
+          >
+            <NavItem isActive={isNavItemActive(pathname, DevPaths.workflows)}>
+              <NavLink to={DevPaths.workflows}>
+                {t("sidebar.workflows")}
+              </NavLink>
+            </NavItem>
+            <NavItem
+              isActive={isNavItemActive(pathname, DevPaths.workflowRuns)}
+            >
+              <NavLink to={DevPaths.workflowRuns}>
+                {t("sidebar.workflowRuns")}
+              </NavLink>
+            </NavItem>
+            <NavItem isActive={isNavItemActive(pathname, DevPaths.agentRuns)}>
+              <NavLink to={DevPaths.agentRuns}>
+                {t("sidebar.agentRuns")}
+              </NavLink>
+            </NavItem>
+            <NavItem isActive={isNavItemActive(pathname, DevPaths.agents)}>
+              <NavLink to={DevPaths.agents}>{t("sidebar.agents")}</NavLink>
+            </NavItem>
+            <NavItem isActive={isNavItemActive(pathname, DevPaths.skills)}>
+              <NavLink to={DevPaths.skills}>{t("sidebar.skills")}</NavLink>
+            </NavItem>
+          </NavExpandable>
+        )}
       </NavList>
     </PersonaSidebar>
   );
@@ -306,6 +313,22 @@ const AdminSidebar = ({
         <NavItem isActive={isNavItemActive(pathname, AdminPaths.identities)}>
           <NavLink to={AdminPaths.identities}>{t("terms.credentials")}</NavLink>
         </NavItem>
+        {isAgenticEnabled && (
+          <>
+            {capabilities.providers && (
+              <NavItem
+                isActive={isNavItemActive(pathname, AdminPaths.providers)}
+              >
+                <NavLink to={AdminPaths.providers}>
+                  {t("sidebar.providers")}
+                </NavLink>
+              </NavItem>
+            )}
+            <NavItem isActive={isNavItemActive(pathname, AdminPaths.models)}>
+              <NavLink to={AdminPaths.models}>{t("sidebar.models")}</NavLink>
+            </NavItem>
+          </>
+        )}
         <NavExpandable
           title="Repositories"
           srText="SR Link"
