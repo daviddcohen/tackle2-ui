@@ -2109,7 +2109,7 @@
       "questionAnsweredElsewhere": "Question closed in another session",
       "questionMissed": "Question closed before you answered",
       "questionExpired": "Nobody answered the agent's question, so the run fails",
-      "liveStageTitle": "{{stage}} asks for approval before each action",
+      "liveStageTitle": "{{stage}}'s requests are denied while its page is closed",
       "viewStage": "View stage",
       "confirmRejectTitle": "Reject and fail the run?",
       "cannotBeUndone": "This action cannot be undone.",
