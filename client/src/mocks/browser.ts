@@ -3,7 +3,7 @@ import { type HttpHandler, http } from "msw/http";
 import { passthrough } from "msw/utils/passthrough";
 
 import { config } from "./config";
-import stubNewWork from "./stub-new-work";
+import stubNewWork, { enabledSessions } from "./stub-new-work";
 
 /**
  * Handler to catch unhandled traffic to `/hub/*`, log it, and pass it through to the
@@ -21,6 +21,7 @@ const passthroughHandler: HttpHandler = http.all("/hub/*", ({ request }) => {
 });
 
 const handlers = [
+  ...enabledSessions,
   // TODO: Add handlers for a FULL hub mock data set
   ...stubNewWork,
   config.passthrough && passthroughHandler,

@@ -199,7 +199,7 @@ const mockAssessmentArray: Assessment[] = [
 
 const handlers = [
   http.get(hub`/questionnaires`, () => {
-    return HttpResponse.json(questionnaireData);
+    return HttpResponse.json(Object.values(questionnaireData));
   }),
 
   http.get(hub`/assessments`, () => {
