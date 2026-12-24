@@ -140,6 +140,7 @@ export const TrackerForm: React.FC<TrackerFormProps> = ({
   const validationSchema: yup.SchemaOf<FormValues> = yup.object().shape({
     name: yup
       .string()
+      .trim()
       .min(3, t("validation.minLength", { length: 3 }))
       .max(120, t("validation.maxLength", { length: 120 }))
       .test(

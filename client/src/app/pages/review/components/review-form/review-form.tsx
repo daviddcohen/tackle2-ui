@@ -1,5 +1,6 @@
 import * as React from "react";
 import { yupResolver } from "@hookform/resolvers/yup";
+import { AxiosError } from "axios";
 import { FieldErrors, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -34,6 +35,7 @@ import {
   useCreateReviewMutation,
   useUpdateReviewMutation,
 } from "@app/queries/reviews";
+import { getAxiosErrorMessage } from "@app/utils/utils";
 
 interface FormValues {
   action: ProposedAction;
@@ -153,8 +155,8 @@ export const ReviewForm: React.FC<IReviewFormProps> = ({
     } catch (error) {
       console.error("Error:", error);
       pushNotification({
-        title: "Review has been updated.",
-        variant: "info",
+        title: getAxiosErrorMessage(error as AxiosError),
+        variant: "danger",
       });
     }
   };

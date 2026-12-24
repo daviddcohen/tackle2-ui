@@ -59,7 +59,7 @@ export const useFetchApplications = (
   };
 };
 
-const ApplicationQueryKey = "application";
+export const ApplicationQueryKey = "application";
 
 export const useFetchApplicationById = (
   id?: number | string,

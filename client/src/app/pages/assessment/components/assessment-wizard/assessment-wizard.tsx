@@ -90,7 +90,7 @@ export const AssessmentWizard: React.FC<AssessmentWizardProps> = ({
       assessment?.application?.id,
     ]);
   };
-  const { mutate: updateAssessmentMutation } = useUpdateAssessmentMutation(
+  const { mutateAsync: updateAssessmentMutation } = useUpdateAssessmentMutation(
     onHandleUpdateAssessmentSuccess
   );
 
@@ -284,6 +284,11 @@ export const AssessmentWizard: React.FC<AssessmentWizardProps> = ({
     return { stakeholdersPayload, stakeholderGroupsPayload };
   };
 
+  const closeWizard = () => {
+    methods.reset();
+    onClose();
+  };
+
   const handleSaveAsDraft = async (formValues: AssessmentWizardValues) => {
     try {
       if (!assessment?.application?.id && !assessment?.archetype?.id) {
@@ -314,6 +319,7 @@ export const AssessmentWizard: React.FC<AssessmentWizardProps> = ({
         title: "Assessment has been saved as a draft.",
         variant: "info",
       });
+      closeWizard();
     } catch (error) {
       pushNotification({
         title: "Failed to save as a draft.",
@@ -353,6 +359,7 @@ export const AssessmentWizard: React.FC<AssessmentWizardProps> = ({
         title: "Assessment has been saved.",
         variant: "success",
       });
+      closeWizard();
     } catch (error) {
       pushNotification({
         title: "Failed to save.",
@@ -395,6 +402,7 @@ export const AssessmentWizard: React.FC<AssessmentWizardProps> = ({
         title: "Assessment has been saved.",
         variant: "success",
       });
+      closeWizard();
       if (isArchetype) {
         if (assessment?.archetype?.id) {
           getArchetypeById(assessment.archetype.id)
@@ -449,24 +457,16 @@ export const AssessmentWizard: React.FC<AssessmentWizardProps> = ({
 
     switch (saveAction) {
       case SAVE_ACTION_VALUE.SAVE:
-        handleSave(formValues);
-        methods.reset();
-        onClose();
-
+        await handleSave(formValues);
         break;
       case SAVE_ACTION_VALUE.SAVE_AS_DRAFT:
         await handleSaveAsDraft(formValues);
-        methods.reset();
-        onClose();
         break;
       case SAVE_ACTION_VALUE.SAVE_AND_REVIEW:
-        handleSaveAndReview(formValues);
-        methods.reset();
-        onClose();
+        await handleSaveAndReview(formValues);
         break;
       default:
-        methods.reset();
-        onClose();
+        closeWizard();
         break;
     }
   };
@@ -537,8 +537,7 @@ export const AssessmentWizard: React.FC<AssessmentWizardProps> = ({
       }
     }
     setAssessmentToCancel(null);
-    methods.reset();
-    onClose();
+    closeWizard();
   };
 
   const getWizardFooter = (
@@ -561,7 +560,9 @@ export const AssessmentWizard: React.FC<AssessmentWizardProps> = ({
           (step === sectionsWithUiId.length &&
             !shouldNextBtnBeEnabled(sectionsWithUiId[step - 1]))
         }
-        isSaveAsDraftDisabled={shouldDisableSaveAsDraft(sectionsWithUiId)}
+        isSaveAsDraftDisabled={
+          isSubmitting || shouldDisableSaveAsDraft(sectionsWithUiId)
+        }
         isFormInvalid={!isValid}
         onSave={(review) => {
           const saveActionValue = review

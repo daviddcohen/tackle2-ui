@@ -100,7 +100,7 @@ export const useFetchReviewById = (
   id?: number | string,
   refetchInterval: number | false = DEFAULT_REFETCH_INTERVAL
 ) => {
-  const { data, error, isFetching } = useQuery({
+  const { data, error, isFetching, isLoading, isFetchedAfterMount } = useQuery({
     queryKey: [reviewQueryKey, id],
     queryFn: () =>
       id === undefined ? Promise.resolve(null) : getReviewById(id),
@@ -111,7 +111,9 @@ export const useFetchReviewById = (
 
   return {
     review: data,
-    isFetching: isFetching,
+    // True until the current review is read. The later background reads do not
+    // count: the review form would be taken away while someone types in it.
+    isFetching: isFetching && (isLoading || !isFetchedAfterMount),
     fetchError: error,
   };
 };
