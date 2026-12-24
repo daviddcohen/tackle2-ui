@@ -36,7 +36,7 @@ interface PlanWizardProps {
   onClose: () => void;
 }
 
-/** The menus inside the wizard are appended to this element. */
+/** The agent menus of the stages are appended to this element. */
 const MODAL_ID = "plan-wizard";
 
 const SKILLS_STEP_ID = "step-skills";
