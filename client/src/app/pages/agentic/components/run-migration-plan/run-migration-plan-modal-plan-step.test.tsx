@@ -24,6 +24,7 @@ import {
   renderDialog,
   rowNamed,
   rowNames,
+  runFromSkills,
   serve,
   springPlan,
   startRuns,
@@ -94,6 +95,23 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
     expect(planMenu("Claims Intake")).toHaveTextContent(liftPlan.name);
   });
 
+  it("refuses the source branch of an application as the target branch", async () => {
+    serve({ migrations: ownViews });
+    renderDialog(inventory);
+    await choosePlanForAll(plan.name);
+    await waitFor(expectNextEnabled);
+    await userEvent.clear(branchField());
+    await userEvent.type(branchField(), "main");
+    await waitFor(() =>
+      expect(nextButton()).toHaveAccessibleDescription(
+        /^This is the source branch of 3 of the applications, Billing among them\./
+      )
+    );
+    expectNextDisabled();
+    await userEvent.type(branchField(), "tenance");
+    await waitFor(expectNextEnabled);
+  });
+
   it("runs one plan for every application that can run", async () => {
     const starts = serve({ migrations: ownViews });
     renderDialog(inventory);
@@ -108,7 +126,9 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
       expect(branchValue()).toMatch(/^konveyor\/spring-boot-3-\d{8}-\d{6}$/)
     );
     const branch = branchValue();
-    await startRuns();
+    await toSkills();
+    expect(within(dialog()).getByText("4 of 6 applications")).toBeVisible();
+    await runFromSkills();
     await closed();
     // Not Archive, which is blocked, nor Orders, which has a run in progress.
     expect(plansOf(starts)).toEqual({
@@ -144,14 +164,24 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
     expect(plansOf(starts)).toEqual({ 1: plan.id });
   });
 
-  it("says when none of the applications will run on the plan", async () => {
+  it("says when none of the applications will run on the plan, and why", async () => {
     serve();
     renderDialog(
       inventory.filter(({ name }) => ["Archive", "Orders"].includes(name))
     );
+    await planRadio("Assign one plan");
+    const notRunning = { name: "2 applications will not run" };
+    expect(within(dialog()).queryByRole("button", notRunning)).toBeNull();
     await choosePlanForAll(plan.name);
     expectNextDisabled();
     expect(footerLines()).toEqual(["None of the applications will run."]);
+    await userEvent.click(within(dialog()).getByRole("button", notRunning));
+    expect(
+      within(dialog())
+        .getAllByRole("row")
+        .slice(1)
+        .map(({ textContent }) => textContent)
+    ).toEqual(["ArchiveNo source repository", "OrdersRun in progress"]);
   });
 
   it("lists the applications that did not start on the one plan, and retries them", async () => {

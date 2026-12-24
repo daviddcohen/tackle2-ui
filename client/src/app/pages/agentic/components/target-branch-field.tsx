@@ -16,7 +16,7 @@ interface TargetBranchFieldProps<TFieldValues extends FieldValues> {
   control: Control<TFieldValues>;
   name: FieldPathByValue<TFieldValues, string>;
   fieldId: string;
-  check?: TargetBranchCheck;
+  check?: Pick<TargetBranchCheck, "error">;
   /** Null shows no helper text. */
   description?: string | null;
 }

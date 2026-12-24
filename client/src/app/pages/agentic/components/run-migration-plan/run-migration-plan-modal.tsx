@@ -118,8 +118,10 @@ export const RunMigrationPlanModal: React.FC<{
     withoutPlanCount,
     rerunPlanNames,
     blockerText,
+    branchError,
   } = state;
-  const isBranchReady = isShown && form.formState.isValid;
+  const isBranchReady =
+    isShown && form.formState.isValid && branchError == null;
   const canContinue = isBranchReady && state.isRunnable;
   // A plan that cannot run says so itself: no tick would help.
   const waitsText =
@@ -137,8 +139,9 @@ export const RunMigrationPlanModal: React.FC<{
   const errorIds = [
     blockerText != null && PLAN_HELPER_ID,
     !isLocked &&
-      branchState.error != null &&
-      (branchState.isDirty || branchState.isTouched) &&
+      (branchError != null ||
+        (branchState.error != null &&
+          (branchState.isDirty || branchState.isTouched))) &&
       `${BRANCH_FIELD_ID}-helper`,
   ].filter((id): id is string => typeof id === "string");
   const footer = {
@@ -174,6 +177,7 @@ export const RunMigrationPlanModal: React.FC<{
       control={form.control}
       name="targetBranch"
       fieldId={BRANCH_FIELD_ID}
+      check={{ error: branchError }}
       // No helper: its errors say when a branch cannot be used.
       description={null}
     />

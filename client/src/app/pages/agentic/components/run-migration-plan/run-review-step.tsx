@@ -204,7 +204,7 @@ const RunPlansTable: React.FC<{
 };
 
 /** The applications brought that will not run, and why. */
-const NotRunningSection: React.FC<{
+export const NotRunningSection: React.FC<{
   rows: RunMigrationPlanState["notRunningRows"];
 }> = ({ rows }) => {
   const { t } = useTranslation();

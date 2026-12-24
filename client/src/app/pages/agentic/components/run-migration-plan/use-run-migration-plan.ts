@@ -17,6 +17,8 @@ import { newStartId } from "@app/agentic/adapters";
 import { capabilities } from "@app/agentic/capabilities";
 import { Application } from "@app/api/models";
 
+import { targetBranchMessage } from "../target-branch";
+
 import { defaultRunBranch, isBranchTooLong } from "./run-branch";
 import { BULK_TOGGLE_ID } from "./run-dialog-elements";
 import {
@@ -287,6 +289,11 @@ export const useRunMigrationPlan = ({
     picksPlans: hasOwnPlans,
   });
   const { tickedRows, actedOnRows } = selection;
+  // Those that would run on another branch. Refused in the field, or they would
+  // drop out of the start with no word before Review.
+  const onSourceBranch = rows.filter(
+    (row) => row.isOnSourceBranch && (hasOwnPlans || selection.keepsTick(row))
+  );
 
   if (isReady && candidates.isSettled && !isChosen) {
     setChosen(true);
@@ -369,6 +376,14 @@ export const useRunMigrationPlan = ({
     /** The rows can show: read, and ticked where the dialog ticks them. */
     isShown,
     targetBranch: branch,
+    /** Why the applications refuse a valid target branch. */
+    branchError:
+      onSourceBranch.length > 0
+        ? targetBranchMessage(t, {
+            kind: "branchMatchesSource",
+            applications: onSourceBranch.map(({ name }) => name),
+          })
+        : undefined,
     plans,
     /** Each application has its own plan; one without a plan does not run. */
     hasOwnPlans,

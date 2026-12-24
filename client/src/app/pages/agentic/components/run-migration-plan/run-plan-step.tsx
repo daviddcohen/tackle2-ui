@@ -14,6 +14,7 @@ import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 import SimpleSelect from "@app/components/FilterToolbar/components/SimpleSelect";
 
 import { MENU_HEIGHT, inRunDialog } from "./run-dialog-elements";
+import { NotRunningSection } from "./run-review-step";
 import { planBlockerText } from "./run-row-plans";
 import { RunMigrationPlanState } from "./use-run-migration-plan";
 
@@ -35,7 +36,7 @@ export const RunPlanStep: React.FC<{
       ? t("agentic.runWizard.selectPlan")
       : t("agentic.plan.emptyTitle");
   return (
-    <Grid>
+    <Grid hasGutter>
       <GridItem lg={8}>
         {/* Only Next moves on: Enter in the target branch must not. */}
         <Form onSubmit={(event) => event.preventDefault()}>
@@ -104,6 +105,11 @@ export const RunPlanStep: React.FC<{
           {children}
         </Form>
       </GridItem>
+      {planChoice?.isOnePlan && state.isNoneRunning && (
+        <GridItem>
+          <NotRunningSection rows={state.notRunningRows} />
+        </GridItem>
+      )}
     </Grid>
   );
 };

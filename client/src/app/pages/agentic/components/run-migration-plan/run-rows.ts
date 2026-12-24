@@ -24,6 +24,8 @@ export interface RunRow {
   status: "ready" | "blocked";
   /** Why it is blocked or not configured. */
   reason?: string;
+  /** Only the target branch blocks it: it is the application's source branch. */
+  isOnSourceBranch?: boolean;
   /** Other applications of the inventory hold its repository. */
   sharesRepository: boolean;
   /** The branch its run pushes to (`runBranch`). */
@@ -177,7 +179,14 @@ export const toRunRows = ({
       targetBranchBlocker(application, row.branch)?.kind ===
       "branchMatchesSource"
     ) {
-      return blocked(reason("branchIsSource"));
+      return [
+        {
+          ...row,
+          status: "blocked",
+          reason: reason("branchIsSource"),
+          isOnSourceBranch: true,
+        },
+      ];
     }
     const active = activeRuns.find(
       (run) =>

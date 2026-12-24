@@ -109,9 +109,15 @@ const PlanSkillsSection: React.FC<{
           <FlexItem component="span">{section.plan.name}</FlexItem>
           <FlexItem component="span">
             <Content component="small" className={textStyles.textColorSubtle}>
-              {t("agentic.runWizard.planApplications", {
-                count: section.rows.length,
-              })}
+              {state.planChoice?.isOnePlan &&
+              section.rows.length < state.rows.length
+                ? t("agentic.stageSkills.applicationCount", {
+                    applications: section.rows.length,
+                    count: state.rows.length,
+                  })
+                : t("agentic.runWizard.planApplications", {
+                    count: section.rows.length,
+                  })}
             </Content>
           </FlexItem>
         </Flex>
