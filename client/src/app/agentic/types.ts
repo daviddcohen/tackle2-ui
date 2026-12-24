@@ -415,8 +415,6 @@ export interface MigrationPlan {
   readiness?: PlanReadiness;
   /** Absent also when it cannot be known. */
   runBlocker?: PlanRunBlocker;
-  /** The models a run has to name one of. Absent when it names none. */
-  runModels?: ModelProjection[];
   operatorManaged?: boolean;
   createTime?: string;
   updateTime?: string;
@@ -431,9 +429,9 @@ export type PlanReadiness = Readiness;
 
 /** A run waits for a plan that is not ready, and fails on the others. */
 export type PlanRunBlocker =
+  | { kind: "noModel"; agent: EntityRef }
+  | { kind: "severalModels"; agent: EntityRef; models: string[] }
   | { kind: "missingParameter"; agent: EntityRef; parameter: string }
-  | { kind: "noModel" }
-  | { kind: "modelsUnread" }
   | { kind: "notReady"; message?: string };
 
 export interface MigrationPlanRequest {
@@ -499,8 +497,6 @@ export interface StartPlanRunsRun {
   targetProfile?: IdRef<number> | null;
   archetype?: IdRef<number>;
   excludedSkills?: IdRef[];
-  /** Every stage runs on it. Absent when the agents settle their own. */
-  model?: EntityRef;
 }
 
 export interface StartPlanRunsResponse {

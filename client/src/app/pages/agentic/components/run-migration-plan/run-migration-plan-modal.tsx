@@ -48,8 +48,8 @@ const REVIEW_STEP_ID = "run-migration-plan-step-review";
 
 /**
  * "Run migration plan": step 1 chooses the applications, their plans and the
- * target branch, step 2 the model, target profile and skills of each plan, and
- * step 3 sums up what Run starts.
+ * target branch, step 2 the target profile and skills of each plan, and step 3
+ * sums up what Run starts.
  *
  * One Wizard from the first render, so focus stays where the Modal puts it
  * while the data is read. Mount it only while open: every opening starts from a
@@ -118,13 +118,8 @@ export const RunMigrationPlanModal: React.FC<{
       : hasOwnPlans
         ? t("agentic.runWizard.choosePlanToRun")
         : t("agentic.runWizard.selectApplications");
-  const canRun = canContinue && !state.isModelMissing;
-  // What the later steps wait for: a plan can stop being runnable meanwhile, or
-  // a model is still to be chosen.
-  const laterWaitsText =
-    blockerText ??
-    waitsText ??
-    (state.isModelMissing ? t("agentic.agent.selectModel") : undefined);
+  // What the later steps wait for: a plan can stop being runnable meanwhile.
+  const laterWaitsText = blockerText ?? waitsText;
   const branchState = form.getFieldState("targetBranch", form.formState);
   // The line and the errors that keep Next unavailable, as they are shown.
   const nextDescribedBy = [
@@ -282,7 +277,7 @@ export const RunMigrationPlanModal: React.FC<{
           footer={
             <NextStepFooter
               {...footer}
-              canContinue={canRun}
+              canContinue={canContinue}
               describedBy={laterWaitsText != null ? NEXT_WAITS_ID : undefined}
               waitsText={laterWaitsText}
             />
@@ -293,11 +288,11 @@ export const RunMigrationPlanModal: React.FC<{
         <WizardStep
           id={REVIEW_STEP_ID}
           name={t("terms.review")}
-          isDisabled={!canRun}
+          isDisabled={!canContinue}
           footer={
             <RunStepFooter
               {...footer}
-              canRun={canRun}
+              canRun={canContinue}
               waitsText={laterWaitsText}
               progress={progress}
               runCount={runningRows.length}

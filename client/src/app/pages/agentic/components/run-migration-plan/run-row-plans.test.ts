@@ -26,7 +26,7 @@ const toPlan = (id: string, fields: Partial<MigrationPlan> = {}) => ({
 const quarkus = toPlan("quarkus");
 const lift = toPlan("lift");
 const broken = toPlan("broken", {
-  runBlocker: { kind: "noModel" },
+  runBlocker: { kind: "noModel", agent: { id: "bare", name: "Bare" } },
 });
 
 const path = (id: number, planId: string): ApplicationMigrationPath => ({

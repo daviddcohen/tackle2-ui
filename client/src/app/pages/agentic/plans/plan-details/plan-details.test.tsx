@@ -284,24 +284,18 @@ describe("PlanDetailsPage", () => {
     }
   );
 
-  it("warns about an agent with no model only when no model can be used", async () => {
+  it("names the agent that has no model", async () => {
     stubAgentic(server, {
       agents: [{ ...migrator, model: { id: "", name: "" } }],
     });
     await openPage();
-    await screen.findByRole("row", { name: /Migrate.*Code Migrator.*None$/ });
-    expect(screen.queryByRole("img")).toBeNull();
-    expect(screen.queryByRole("link", { name: "View models" })).toBeNull();
-
-    stubAgentic(server, {
-      models: [{ ...claude, verificationStatus: "pending" }],
-    });
-    readAgain();
     expect(
-      await screen.findByText("No usable model for the stage agents")
+      await screen.findByText(
+        "The agent Code Migrator has no model. Give it one on the Agents page to run this plan."
+      )
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "View models" })
+      await screen.findByRole("img", { name: "Code Migrator has no model" })
     ).toBeInTheDocument();
   });
 

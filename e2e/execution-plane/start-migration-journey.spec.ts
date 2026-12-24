@@ -14,6 +14,7 @@ import {
   gotoWorld,
   main,
   openBulkRunMigration,
+  pickTypeahead,
   planRunRow,
   planRunRows,
   readPlanRun,
@@ -22,7 +23,6 @@ import {
   runAndLand,
   runDialogNext,
   runDialogTable,
-  runReviewTable,
   runSkillsTable,
   skillNameOf,
   startRuns,
@@ -117,14 +117,25 @@ test.describe("Start migration journey", () => {
     await waitForInventory(page);
   });
 
-  test("a plan whose agent has no model runs on the one chosen", async ({
-    page,
-  }) => {
-    // The scale world has such a plan. Stage 3: before any start.
+  test("a plan runs once its agent has a model", async ({ page }) => {
+    // The scale world has a plan whose agent has none. Stage 3: before any
+    // start.
     await gotoWorld(page, "/migration-plans/cobol-to-java", {
       scenario: "scale",
       stage: 3,
+      role: "admin",
     });
+    const noModel = "The agent Mainframe Analyzer has no model.";
+    await expect(main(page)).toContainText(noModel);
+    await main(page).getByRole("link", { name: "Mainframe Analyzer" }).click();
+    await runFromActions(page, "Edit");
+    await pickTypeahead(page, "gateway-select-toggle", /^GPT-4o /);
+    await dialog(page).getByRole("button", { name: "Save" }).click();
+    await expect(dialog(page)).toBeHidden();
+
+    await page.goBack();
+    await expect(main(page)).toContainText("GPT-4o");
+    await expect(main(page)).not.toContainText(noModel);
     await runFromActions(page, "Run migration plan");
     const runDialog = dialog(page, "Run migration plan");
     // No target profile leads to the plan, so the table opens empty.
@@ -137,14 +148,8 @@ test.describe("Start migration journey", () => {
       .first()
       .check();
     const creates = recordWorkflowRunCreates(page);
-    await goToRunSkills(runDialog);
-    await runDialog.getByRole("button", { name: /^Model: / }).click();
-    await page.getByRole("option", { name: /^GPT-4o / }).click();
-    await runDialogNext(runDialog).click();
-    await expect(runReviewTable(runDialog)).toContainText("GPT-4o");
-
     const [name] = await runAndLand(runDialog);
-    expect(creates.map(({ spec }) => spec.gateway)).toEqual(["2"]);
+    expect(creates.map(({ spec }) => spec.gateway)).toEqual([undefined]);
     expect((await readPlanRun(page, name)).phase).not.toBe("Failed");
   });
 

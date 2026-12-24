@@ -146,23 +146,23 @@ export const StageCard: React.FC<StageCardProps> = ({
           )
           .join(", ");
 
-  // An agent with no model of its own can run on any usable one.
   const ownModels = selectedAgent ? agentModels(selectedAgent) : [];
   const hasUsableModel =
     models == null ||
     models.some(
       (model) =>
-        isUsableModel(model) &&
-        (ownModels.length === 0 || ownModels.some(({ id }) => id === model.id))
+        isUsableModel(model) && ownModels.some(({ id }) => id === model.id)
     );
   const agentWarning =
-    selectedAgent == null || hasUsableModel
+    selectedAgent == null
       ? undefined
       : agentHasNoModel(selectedAgent)
         ? t("agentic.plan.agentNoModel", { agent: selectedAgent.name })
-        : t("agentic.plan.modelNotVerified", {
-            model: modelName(selectedAgent),
-          });
+        : hasUsableModel
+          ? undefined
+          : t("agentic.plan.modelNotVerified", {
+              model: modelName(selectedAgent),
+            });
 
   const moveUpLabel = t("agentic.plan.moveStageUp", { stage: stageLabel });
   const moveDownLabel = t("agentic.plan.moveStageDown", { stage: stageLabel });

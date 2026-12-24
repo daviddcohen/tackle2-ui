@@ -198,10 +198,7 @@ describe("MigrationPlansPage", () => {
     for (const [plan, reason] of [
       [unused.name, "A stage uses a model agents cannot use"],
       ["No stages yet", "This plan has no stages"],
-      [
-        "No model yet",
-        "The plan cannot run until there is a model that all its agents can use.",
-      ],
+      ["No model yet", "The agent Code Migrator has no model."],
     ]) {
       await user.click(
         await within(await row(plan)).findByRole("button", {

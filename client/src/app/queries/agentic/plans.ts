@@ -16,7 +16,6 @@ import {
 import { pollThroughTransientErrors } from "../agentic-polling";
 import { agenticRetry, isNotFoundError } from "../retry";
 
-import { translate } from "./application-migrations";
 import { dropDeleted, nameFrom, putSaved } from "./cached-rows";
 import { agenticKeys } from "./keys";
 import { useAgenticMutation } from "./mutation";
@@ -57,10 +56,7 @@ export const useFetchMigrationPlans = ({
         : undefined
     ),
     queryFn: () =>
-      getMigrationPlans(translate, {
-        runCounts: withRunCounts,
-        unlisted: withUnlisted,
-      }),
+      getMigrationPlans({ runCounts: withRunCounts, unlisted: withUnlisted }),
     enabled,
     ...(withUnlisted ? { cacheTime: 0 } : {}),
     retry: agenticRetry,
@@ -102,7 +98,7 @@ export const useFetchPlanAgentUses = () => {
 export const useFetchMigrationPlanById = (id: EntityId | undefined) => {
   const { data, isFetching, isLoading, error, refetch } = useQuery({
     queryKey: agenticKeys.detail("plans", id ?? ""),
-    queryFn: () => getMigrationPlanById(id ?? "", translate),
+    queryFn: () => getMigrationPlanById(id ?? ""),
     enabled: isUsableId(id),
     retry: agenticRetry,
     refetchInterval: (plan, query) =>

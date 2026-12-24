@@ -25,8 +25,6 @@ import {
   inventory,
   ledger,
   liftPlan,
-  migrator,
-  model,
   ordersRun,
   ownViews,
   pickOption,
@@ -141,10 +139,6 @@ describe("RunMigrationPlanModal, the start", () => {
           ? quota()
           : { name: `run-${applicationId}` },
     });
-    stubAgentic(server, {
-      agents: [{ ...migrator, model: { id: "", name: "" } }],
-      models: [model("Claude")],
-    });
     const { location } = renderDialog(inventory);
     await waitForRows();
     await choosePlan("Claims Adjuster", liftPlan.name);
@@ -176,9 +170,6 @@ describe("RunMigrationPlanModal, the start", () => {
     expect(
       within(dialog()).getByRole("group", { name: "Target profile" })
     ).toHaveTextContent("Java 8");
-    expect(
-      within(dialog()).getByRole("group", { name: "Model" })
-    ).toHaveTextContent("Claude (Acme)");
     expect(await includeBox()).toBeDisabled();
 
     isRefused = false;
@@ -191,7 +182,6 @@ describe("RunMigrationPlanModal, the start", () => {
     expect(retried).toEqual(refused);
     expect(retried).toMatchObject({
       workflowRef: liftPlan.id,
-      gateway: "claude",
       targetProfile: { id: 32 },
       excludedSkills: ["jakarta"],
       startLabel: starts[0].startLabel,

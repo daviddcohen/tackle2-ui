@@ -309,7 +309,6 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     const bare = { id: "bare", name: "Bare" };
     stubAgentic(server, {
       agents: [migrator, { ...migrator, ...bare, model: { id: "", name: "" } }],
-      models: [],
       plans: [
         { ...plan, stages: [{ ...plan.stages[0], agent: bare }] },
         springPlan,
@@ -318,9 +317,7 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     });
     await refetch();
     await waitFor(() => expect(statusOf("Billing")).toBe("Blocked"));
-    expect(await reasonOf("Billing")).toMatch(
-      /No usable model for this plan's agents\./
-    );
+    expect(await reasonOf("Billing")).toMatch(/The agent Bare has no model\./);
     expectNextDisabled();
     expect(footerLines()[0]).toBe(
       "Choose a migration plan for at least one application."
