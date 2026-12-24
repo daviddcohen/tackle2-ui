@@ -35,6 +35,17 @@ describe("isAgenticRbacError", () => {
     expect(isAgenticRbacError(axiosError(403, "forbidden"))).toBe(false);
   });
 
+  it("ignores a refused quota, which also says forbidden", () => {
+    expect(
+      isAgenticRbacError(
+        axiosError(403, {
+          error:
+            'agentruns.konveyor.io "migrate-x7k2p" is forbidden: exceeded quota: agent-runs, requested: count/agentruns.konveyor.io=1, used: count/agentruns.konveyor.io=5, limited: count/agentruns.konveyor.io=5',
+        })
+      )
+    ).toBe(false);
+  });
+
   it("recognises the denial on one named resource", () => {
     expect(
       isAgenticRbacError(
