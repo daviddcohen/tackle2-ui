@@ -1,0 +1,80 @@
+{
+  "kind": "AgentWorkflowRun",
+  "apiVersion": "konveyor.io/v1alpha1",
+  "metadata": {
+    "name": "ui-zls76",
+    "generateName": "ui-",
+    "namespace": "konveyor-tackle",
+    "uid": "c372af6c-d382-41c7-b855-d6b27aa8181b",
+    "resourceVersion": "700",
+    "generation": 1,
+    "creationTimestamp": "2026-12-09T12:32:17Z",
+    "labels": {
+      "konveyor.io/application": "1",
+      "example.com/seed": "coolstore-quarkus"
+    }
+  },
+  "spec": {
+    "workflowRef": "java-ee-to-quarkus",
+    "gateway": "gcp-vertex-ai",
+    "env": [
+      {
+        "name": "APP_ID",
+        "value": "1"
+      },
+      {
+        "name": "TARGET_BRANCH",
+        "value": "konveyor/quarkus"
+      },
+      {
+        "name": "HUB_BASE_URL",
+        "value": "http://hub.example:8080"
+      }
+    ],
+    "envFrom": [
+      {
+        "secretRef": {
+          "name": "agentic-run-bqk45"
+        }
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "observedGeneration": 1,
+    "currentStage": "plan",
+    "stages": [
+      {
+        "name": "plan",
+        "phase": "Pending",
+        "agentRunName": "ui-zls76-plan",
+        "agentRef": "migration-plan-agent",
+        "instructions": "Load the plan skill and follow its SKILL.md exactly. Build the migration plan from the Kantra analysis results in .konveyor/analysis.json, reading the build manifest, layout, and source for context. Use the output structure defined in SKILL.md as the exact structure for docs/plan.md — reproduce every required section and field. Do not invent your own document structure."
+      },
+      {
+        "name": "execute",
+        "phase": "Pending",
+        "agentRef": "migration-execute-agent",
+        "instructions": "Load the execute skill and follow its SKILL.md exactly. Execute each step in docs/plan.md to migrate the code from Java EE to Quarkus. Create .konveyor/handoff.md and write your results as an ## Execute section in it, as defined in SKILL.md."
+      },
+      {
+        "name": "verify",
+        "phase": "Pending",
+        "agentRef": "migration-verify-agent",
+        "instructions": "Load the verify skill and follow its SKILL.md exactly. Run the build from docs/plan.md, fix build errors until it compiles, then run tests and runtime verification — grounded in .konveyor/analysis.json and the ## Execute section of .konveyor/handoff.md. Append your results as a ## Verify section in .konveyor/handoff.md as defined in SKILL.md."
+      }
+    ],
+    "guide": "Migrate a Java EE application to Quarkus 3",
+    "startTime": "2026-12-09T12:32:20Z",
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "False",
+        "observedGeneration": 1,
+        "lastTransitionTime": "2026-12-09T12:32:17Z",
+        "reason": "StageRunning",
+        "message": "Stage \"plan\" is Pending"
+      }
+    ]
+  }
+}

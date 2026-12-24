@@ -1,0 +1,68 @@
+{
+  "kind": "AgentWorkflowRun",
+  "apiVersion": "konveyor.io/v1alpha1",
+  "metadata": {
+    "name": "ui-c5dpq",
+    "generateName": "ui-",
+    "namespace": "konveyor-tackle",
+    "uid": "3c31de64-d4da-48dd-b3c2-125a2c13c716",
+    "resourceVersion": "934",
+    "generation": 1,
+    "creationTimestamp": "2026-12-09T15:59:22Z",
+    "labels": {
+      "konveyor.io/application": "4",
+      "example.com/seed": "petclinic-spring"
+    }
+  },
+  "spec": {
+    "workflowRef": "spring-boot-upgrade",
+    "env": [
+      {
+        "name": "APP_ID",
+        "value": "4"
+      },
+      {
+        "name": "TARGET_BRANCH",
+        "value": "konveyor/spring-boot-3"
+      },
+      {
+        "name": "HUB_BASE_URL",
+        "value": "http://hub.example:8080"
+      }
+    ],
+    "envFrom": [
+      {
+        "secretRef": {
+          "name": "agentic-run-8k86z"
+        }
+      }
+    ]
+  },
+  "status": {
+    "phase": "Failed",
+    "observedGeneration": 1,
+    "currentStage": "upgrade",
+    "stages": [
+      {
+        "name": "upgrade",
+        "phase": "Failed",
+        "agentRunName": "ui-c5dpq-upgrade",
+        "agentRef": "spring-upgrade-agent",
+        "instructions": "Upgrade the service and make the build pass."
+      }
+    ],
+    "guide": "Upgrade a Spring Boot 2 service to Spring Boot 3",
+    "startTime": "2026-12-09T15:59:23Z",
+    "completionTime": "2026-12-09T16:00:29Z",
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "False",
+        "observedGeneration": 1,
+        "lastTransitionTime": "2026-12-09T15:59:22Z",
+        "reason": "StageFailed",
+        "message": "Stage \"upgrade\" did not succeed: {\"exitCode\":1,\"outcome\":\"failed\",\"stopReason\":\"git write access: no write access to https://github.com/spring-projects/spring-petclinic for branch konveyor/spring-boot-3: the application has no source credential (attach a Source Control credential with push access to the application in the Hub)\"}"
+      }
+    ]
+  }
+}

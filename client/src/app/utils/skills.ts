@@ -1,10 +1,12 @@
 /**
  * Skill helpers shared by the skills pages, the agent designer and the run
- * surfaces. Browser-safe; no YAML dependency — the frontmatter reader is a
- * small hand parser that mirrors upstream agentic-controller
- * `api/skill/frontmatter.go` (fences, allowed fields, limits, trimming) for
- * the subset of YAML a SKILL.md header actually uses.
+ * surfaces. `parseSkillFrontmatter` is a small hand parser that mirrors
+ * upstream agentic-controller `api/skill/frontmatter.go` (fences, allowed
+ * fields, limits, trimming) for the subset of YAML a SKILL.md header actually
+ * uses. `ownedFrontmatterBody` reads the header with js-yaml.
  */
+
+import * as yaml from "js-yaml";
 
 import type { Condition, SkillCardSpec } from "@app/api/agentic/contract";
 import { SKILL_RESOLVABLE_CONDITION } from "@app/api/agentic/contract";
@@ -254,6 +256,46 @@ function parseYamlMapping(yaml: string): {
   return { values, invalid };
 }
 
+/** The opening fence is line 1, so the header's first line is line 2. */
+const FIRST_HEADER_LINE = 2;
+
+/**
+ * Load the YAML header as a mapping. An empty header is an empty mapping; a
+ * header that does not parse, or whose root is not a mapping, is an error at
+ * a SKILL.md line, as the controller's Parse fails on it. The core schema
+ * keeps dates and other tagged values as plain strings.
+ */
+function loadYamlMapping(
+  header: string
+): { ok: true; values: Record<string, unknown> } | { ok: false; line: number } {
+  let doc: unknown;
+  try {
+    doc = yaml.load(header, { schema: yaml.CORE_SCHEMA });
+  } catch (err) {
+    const mark = (err as yaml.YAMLException).mark;
+    return { ok: false, line: FIRST_HEADER_LINE + (mark?.line ?? 0) };
+  }
+  if (doc == null) return { ok: true, values: {} };
+  if (typeof doc !== "object" || Array.isArray(doc))
+    return { ok: false, line: FIRST_HEADER_LINE };
+  return { ok: true, values: doc as Record<string, unknown> };
+}
+
+/**
+ * A scalar frontmatter value as the text the controller reads into a string
+ * field, trimmed; undefined when absent, empty, null or not a scalar.
+ */
+const scalarText = (value: unknown): string | undefined => {
+  if (
+    typeof value !== "string" &&
+    typeof value !== "number" &&
+    typeof value !== "boolean"
+  )
+    return undefined;
+  const text = String(value).trim();
+  return text === "" ? undefined : text;
+};
+
 /**
  * Parse a SKILL.md into its frontmatter (name, description, unexpected keys)
  * and body. Name and description are trimmed, as the controller does — a
@@ -405,4 +447,33 @@ export function buildSkillMarkdown(input: {
     body,
     "",
   ].join("\n");
+}
+
+/**
+ * The body, when the frontmatter only repeats the skill's own name and
+ * description. The form then edits just the body and the save writes the
+ * frontmatter again, so the description agents read follows the Description.
+ */
+export function ownedFrontmatterBody(
+  md: string,
+  expected: { name: string; description: string }
+): string | undefined {
+  const split = splitFrontmatter(md);
+  if (split.kind !== "ok") return undefined;
+  const loaded = loadYamlMapping(split.yaml);
+  if (!loaded.ok) return undefined;
+  const { values } = loaded;
+  const hasComment = split.yaml
+    .split("\n")
+    .some((line) => line.trim().startsWith("#"));
+  const body = split.body.trim();
+  const isOwned =
+    !hasComment &&
+    Object.keys(values).length === 2 &&
+    (scalarText(values.name) ?? "") === expected.name.trim() &&
+    (scalarText(values.description) ?? "") === expected.description.trim() &&
+    // The save adds the block only to content that starts without one.
+    body !== "" &&
+    splitFrontmatter(body).kind === "noFrontmatter";
+  return isOwned ? body : undefined;
 }

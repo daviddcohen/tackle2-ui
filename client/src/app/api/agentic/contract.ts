@@ -2,9 +2,10 @@
  * Contract types + helpers for the konveyor.io/v1alpha1 agent surface.
  *
  * Source of truth: github.com/konveyor/agentic-controller api/v1alpha1/*.go
- * (main @ 22fee493 — post-#169 parameter delivery and execution controls).
+ * at 38046470, the version tackle2-hub decodes with (its go.mod at 51cc9cf4).
  * Browser-safe: no node builtins, no kube client.
  */
+import type { ProposedRunPhase } from "./proposed";
 
 // ---------------------------------------------------------------- k8s meta
 
@@ -16,7 +17,19 @@ export interface ObjectMeta {
   annotations?: Record<string, string>;
   uid?: string;
   resourceVersion?: string;
+  /** Incremented by the API server on every spec change. */
+  generation?: number;
   creationTimestamp?: string;
+  /** Who wrote which fields, and when (server-side apply bookkeeping). */
+  managedFields?: ManagedFieldsEntry[];
+}
+
+export interface ManagedFieldsEntry {
+  manager?: string;
+  operation?: "Apply" | "Update";
+  time?: string;
+  /** "status" for a status update; absent for the main resource. */
+  subresource?: string;
 }
 
 export interface Condition {
@@ -44,6 +57,7 @@ export interface EnvFromSource {
 
 // ---------------------------------------------------------------- AgentRun
 
+/** The phase of an AgentRun, of a workflow run and of each of its stages. */
 export type AgentRunPhase = "Pending" | "Running" | "Succeeded" | "Failed";
 
 export interface AgentRunParam {
@@ -74,6 +88,18 @@ export interface GitConfig {
   userEmail: string;
 }
 
+/**
+ * A file from a Secret or a ConfigMap mounted into the agent container.
+ * Exactly one of `secretName` and `configMapName` is set.
+ */
+export interface FileMount {
+  secretName?: string;
+  configMapName?: string;
+  mountPath: string;
+  subPath?: string;
+  items?: { key: string; path: string; mode?: number }[];
+}
+
 export interface AgentRunSpec {
   agentRef: string;
   params?: AgentRunParam[];
@@ -82,15 +108,22 @@ export interface AgentRunSpec {
    * Name of a Gateway. The Agent's gateways list is a presence-gated
    * constraint (agentic-controller#215): when it names gateways this must
    * be one of them; when it is empty any Gateway is accepted. Optional only
-   * when the Agent declares exactly one (the controller defaults to it) —
+   * when the Agent declares exactly one (the controller defaults to it);
    * required when it declares none or several (validation fails fast).
    */
   gateway?: string;
   /** Resolved supervision mode and optional budget overrides. */
   execution?: ExecutionSpec;
+  /** Workflow parameter values, rendered under params.json.workflow. */
+  workflowParams?: Record<string, unknown>;
   gitConfig?: GitConfig;
   env?: EnvVar[];
   envFrom?: EnvFromSource[];
+  fileMounts?: FileMount[];
+  /** Seconds a finished run is kept before the controller deletes it. */
+  ttlSecondsAfterFinished?: number;
+  /** Seconds the run's pod may take to start before the run fails. */
+  startupDeadlineSeconds?: number;
 }
 
 /**
@@ -98,10 +131,105 @@ export interface AgentRunSpec {
  * connections (agentic-controller#160): True/Listening once the sandbox
  * pod passes its tcpSocket:4000 readiness probe, False/NotListening until
  * then, False/Finished once the run ends. The console dials on this and
- * on nothing else — a run whose controller never reports it is never
+ * on nothing else: a run whose controller never reports it is never
  * dialed (phase=Running predates the agent listening).
  */
 export const ACP_READY_CONDITION = "ACPReady";
+
+/** AgentRun terminal outcome condition: True once the run succeeded. */
+export const SUCCEEDED_CONDITION = "Succeeded";
+
+/**
+ * AgentRun condition on whether the tree the run pushed passed the plan's
+ * verification commands, re-run by the harness (agentic-controller#300).
+ */
+export const VERIFIED_CONDITION = "Verified";
+
+/**
+ * The condition that says whether a resource is ready. On an AgentWorkflowRun
+ * it also gives the reason why the run waits or failed.
+ */
+export const READY_CONDITION = "Ready";
+
+/** Reasons of the AgentRun `Succeeded` condition. */
+export const AGENT_RUN_REASONS = {
+  succeeded: "Succeeded",
+  failed: "Failed",
+  limitReached: "LimitReached",
+  refused: "Refused",
+  running: "Running",
+  startupDeadlineExceeded: "StartupDeadlineExceeded",
+} as const;
+
+/** Reasons of the AgentRun `Verified` condition. */
+export const VERIFICATION_REASONS = {
+  passed: "VerificationPassed",
+  failed: "VerificationFailed",
+  incomplete: "VerificationIncomplete",
+  notRun: "VerificationNotRun",
+  notReported: "VerificationNotReported",
+} as const;
+
+/**
+ * Reasons of the AgentWorkflowRun `Ready` condition that are not progress:
+ * why the run failed, or why it is held.
+ */
+export const WORKFLOW_RUN_REASONS = {
+  workflowNotFound: "WorkflowNotFound",
+  workflowNotReady: "WorkflowNotReady",
+  invalidParams: "InvalidParams",
+  agentRunCreationFailed: "AgentRunCreationFailed",
+  agentRunDeleted: "AgentRunDeleted",
+  stageFailed: "StageFailed",
+} as const;
+
+/** Reasons of the AgentWorkflow `Ready` condition. */
+export const WORKFLOW_READY_REASONS = {
+  allAgentsReady: "AllAgentsReady",
+  agentsNotReady: "AgentsNotReady",
+} as const;
+
+/** One verification command the harness re-ran, and what came of it. */
+export interface HarnessVerificationStep {
+  /** The plan's own label: Build, Test, Blackbox. */
+  label: string;
+  command?: string;
+  status: string;
+  /** Absent when the command did not run; 0 is a pass. */
+  exitCode?: number;
+  seconds?: number;
+  reason?: string;
+  /** A short tail of the output, only for a command that did not pass. */
+  output?: string;
+}
+
+/** What the harness measured itself (agentic-controller#300). */
+export interface HarnessVerification {
+  status: string;
+  reason?: string;
+  /** The commit the result describes: the tip of the pushed branch. */
+  commit?: string;
+  commands?: HarnessVerificationStep[];
+}
+
+/**
+ * What the run left on the branch it pushes to, recorded after the harness's
+ * final push (agentic-controller#349). Absent means unknown, never "nothing
+ * was pushed": the run ended before that push, or the harness predates it.
+ */
+export interface HarnessPush {
+  /** "pushed" | "noChanges" | "failed"; only "pushed" says commits are on the remote. */
+  status: string;
+  /** The push error, or what the remote holds that the branch does not account for. */
+  reason?: string;
+  branch?: string;
+  /** The commit the run started from. */
+  base?: string;
+  /** The branch tip on the remote after the final push; only with "pushed". */
+  commit?: string;
+  /** How many commits the run added; absent when not counted, 0 is measured. */
+  commits?: number;
+}
 
 /**
  * What the Konveyor migration harness writes to /dev/termination-log
@@ -113,10 +241,15 @@ export const ACP_READY_CONDITION = "ACPReady";
  */
 export interface HarnessTerminationData {
   exitCode?: number;
-  /** "succeeded" | "failed" | "limitReached" */
+  /** "succeeded" | "failed" | "limitReached" | "refused" */
   outcome?: string;
   /** "maxTurns" | "maxCost" */
   limitReached?: string;
+  /**
+   * The status word of the stage's handoff section, when it wrote one
+   * (agentic-controller#241); `outcome` says whether the harness acted on it.
+   */
+  handoffStatus?: string;
   /**
    * The only free-text field: the ACP stop reason ("end_turn", …), or why
    * the stage failed ("final push: …").
@@ -128,6 +261,10 @@ export interface HarnessTerminationData {
     contextSize?: number;
     cost?: number;
   };
+  /** Set when automatic Maven proxy conversion was skipped. */
+  mavenProxyWarning?: string;
+  verification?: HarnessVerification;
+  push?: HarnessPush;
 }
 
 export interface AgentRunStatus {
@@ -207,8 +344,25 @@ export const MANAGED_LABEL = "konveyor.io/managed";
 export const MANAGED_BY_LABEL = "app.kubernetes.io/managed-by";
 export const OPERATOR_DEFAULTS_MANAGER = "agentic-controller-defaults";
 
+/**
+ * Names the operator's related-image variable on a shipped default with a
+ * `spec.image`: the operator writes that variable's release image into
+ * `spec.image` (agentic-controller `config/defaults/README.md`). The
+ * shipped Agents run the Java agent image.
+ */
+export const RELATED_IMAGE_ANNOTATION = "konveyor.io/related-image";
+export const AGENT_JAVA_RELATED_IMAGE = "RELATED_IMAGE_AGENT_JAVA";
+
 /** Stamped on runs at create so per-application views are a label selector. */
 export const APPLICATION_LABEL = "konveyor.io/application";
+
+/**
+ * Labels the controller stamps on the AgentRun of each workflow stage
+ * (`internal/controller/doc.go`): the AgentWorkflowRun's name and the
+ * stage's name. Test runs (AgentRuns started directly) carry neither.
+ */
+export const WORKFLOW_RUN_LABEL = "konveyor.io/agentworkflowrun";
+export const STAGE_LABEL = "konveyor.io/stage";
 
 export const PARAM_SOURCES_ANNOTATION = "konveyor.io/param-sources";
 export const CREDENTIAL_SOURCES_ANNOTATION = "konveyor.io/credential-sources";
@@ -243,15 +397,12 @@ export function parseSourcesAnnotation(
 
 /**
  * The hub has no image-catalog endpoint, so the agent designer's image
- * field is free text. These are suggestions only (not validated against) —
- * the two agent images actually published by CI (.github/workflows/
- * build-images.yml) and pinned in the ROKS demo cluster's
- * agent-image-catalog ConfigMap override (deploy/roks/
- * agent-image-catalog.yaml). Any other image ref the user types is valid.
+ * field is free text. These are suggestions only (not validated against):
+ * the image the controller's shipped default Agents run
+ * (agentic-controller `config/defaults`). Any other image ref is valid.
  */
 export const BUILTIN_AGENT_IMAGES: string[] = [
-  "ghcr.io/ibolton336/agent-base:demo",
-  "ghcr.io/ibolton336/agent-java:demo",
+  "quay.io/konveyor/agent-java:latest",
 ];
 
 // --------------------------------------------------------------- SkillCard
@@ -272,7 +423,7 @@ export type SkillDeliveryMode = "image" | "inline" | "source";
 /**
  * SkillCard condition (image cards only, post agentic-controller#188)
  * reporting a best-effort registry check that the referenced artifact
- * actually exists — distinct from Ready, which only means the ref was
+ * actually exists, distinct from Ready, which only means the ref was
  * accepted. True/ArtifactPresent when the manifest was found,
  * False/ArtifactMissing on a definitive not-found (the run would
  * ImagePullBackOff), Unknown/ResolveInconclusive when the check could not
@@ -283,6 +434,13 @@ export type SkillDeliveryMode = "image" | "inline" | "source";
 export const SKILL_RESOLVABLE_CONDITION = "Resolvable";
 
 /**
+ * Reason of the SkillCollection `Ready` condition (False) while the Job that
+ * reads the skills in `spec.image` runs: progress, not a fault
+ * (`skillcollection_enumerate.go`).
+ */
+export const SKILL_COLLECTION_ENUMERATING_REASON = "Enumerating";
+
+/**
  * One skill (an AgentSkills.io directory). Exactly one of `image`, `source`,
  * `inline` is set; every field is optional here so pre-#157 objects still
  * parse. Use `skillSourceKind()` from `@app/utils/skills` to pick the source.
@@ -290,7 +448,7 @@ export const SKILL_RESOLVABLE_CONDITION = "Resolvable";
 export interface SkillCardSpec {
   displayName?: string;
   description?: string;
-  /** OCI image holding the skill (or several — then `subPath` selects one). */
+  /** OCI image holding the skill (or several, and then `subPath` selects one). */
   image?: string;
   /** Directory of the skill inside the image or repository. */
   subPath?: string;
@@ -329,7 +487,7 @@ export const SKILL_COLLECTION_LABEL = "konveyor.io/skillcollection";
 
 /**
  * One explicit member: `name` plus exactly one of `skillCardRef` | `image` |
- * `source`. `ref`/`subPath`/`type` apply to image and source entries only —
+ * `source`. `ref`/`subPath`/`type` apply to image and source entries only;
  * a `skillCardRef` entry's `type` is ignored (the card carries its own).
  */
 export interface SkillCollectionSkillRef {
@@ -363,7 +521,11 @@ export interface SkillCollection {
   status?: {
     observedGeneration?: number;
     conditions?: Condition[];
-    /** Names of the SkillCards the collection resolves to (enumerate mode). */
+    /**
+     * Names of the SkillCards the controller generates when it enumerates
+     * `spec.image`. Unset for a `skills` list: its `image` and `source`
+     * entries get no SkillCard.
+     */
     resolvedSkills?: string[];
   };
 }
@@ -382,7 +544,11 @@ export interface Gateway {
   kind?: string;
   metadata: ObjectMeta;
   spec: {
-    /** Runtime provider id ("anthropic", "openai", "aws-bedrock", ...). */
+    /**
+     * Runtime provider id ("anthropic", "openai", "aws_bedrock", ...). The
+     * controller normalizes it (lowercase, `-` to `_`), so "aws-bedrock" is
+     * accepted too.
+     */
     provider: string;
     endpoint: string;
     /** key absent = whole-Secret credential (e.g. AWS SigV4) via envFrom. */
@@ -392,6 +558,8 @@ export interface Gateway {
   status?: {
     observedGeneration?: number;
     connectionVerified?: boolean;
+    /** Hash of the credential the last successful verification used. */
+    verifiedCredentialHash?: string;
     conditions?: Condition[];
   };
 }
@@ -399,6 +567,8 @@ export interface Gateway {
 // ---------------------------------------------------------- AgentWorkflow
 
 export const STAGE_NAME_PATTERN = /^[a-z]([a-z0-9-]*[a-z0-9])?$/;
+
+// ---------------------------------------------------------- AgentWorkflow
 
 export interface AgentWorkflowStage {
   name: string;
@@ -427,9 +597,11 @@ export interface AgentWorkflow {
 export type AgentWorkflowRunPhase =
   "Pending" | "Running" | "Succeeded" | "Failed";
 
+// ------------------------------------------------------- AgentWorkflowRun
+
 export interface AgentWorkflowRunStageStatus {
   name: string;
-  phase?: AgentRunPhase;
+  phase: AgentRunPhase;
   agentRunName?: string;
   agentRef?: string;
   instructions?: string;
@@ -437,7 +609,7 @@ export interface AgentWorkflowRunStageStatus {
 }
 
 export interface AgentWorkflowRunStatus {
-  phase?: AgentWorkflowRunPhase;
+  phase?: AgentRunPhase;
   observedGeneration?: number;
   currentStage?: string;
   stages?: AgentWorkflowRunStageStatus[];
@@ -460,6 +632,9 @@ export interface AgentWorkflowRun {
     params?: AgentRunParam[];
     env?: EnvVar[];
     envFrom?: EnvFromSource[];
+    fileMounts?: FileMount[];
+    /** Seconds a finished run (and its stage AgentRuns) is kept. */
+    ttlSecondsAfterFinished?: number;
   };
   status?: AgentWorkflowRunStatus;
 }
@@ -474,17 +649,33 @@ export function defaultTargetBranch(): string {
   return `${TARGET_BRANCH_PREFIX}${Math.floor(Date.now() / 1000)}`;
 }
 
+/** An ASCII control character, a space, or a character a refname refuses. */
+const isForbiddenInRefname = (character: string) => {
+  const code = character.charCodeAt(0);
+  return code <= 0x20 || code === 0x7f || "~^:?*[\\".includes(character);
+};
+
+/**
+ * Why the harness cannot check out `branch`: go-git refuses these names when it
+ * creates `refs/heads/<branch>`. Surrounding spaces do not count, as the run
+ * dialog trims them.
+ */
 export function invalidTargetBranchReason(branch: string): string | undefined {
-  if (!branch.trim()) return "Target branch is required";
-  if (branch.includes("..")) return 'Branch name cannot contain ".."';
-  if (branch.includes("~") || branch.includes("^") || branch.includes(":"))
-    return "Branch name cannot contain ~, ^, or :";
-  if (
-    branch.startsWith("/") ||
-    branch.endsWith("/") ||
-    branch.endsWith(".lock")
-  )
-    return "Invalid branch name";
+  const name = branch.trim();
+  if (!name) return "Target branch is required";
+  if ([...name].some(isForbiddenInRefname))
+    return "Branch name cannot contain spaces, control characters or any of ~ ^ : ? * [ \\";
+  if (name.includes("..")) return 'Branch name cannot contain ".."';
+  if (name.includes("@{")) return 'Branch name cannot contain "@{"';
+  if (name.startsWith("-")) return 'Branch name cannot start with "-"';
+  if (name.endsWith(".")) return 'Branch name cannot end with "."';
+  const parts = name.split("/");
+  if (parts.some((part) => part === ""))
+    return 'Branch name cannot start or end with "/", or contain "//"';
+  if (parts.some((part) => part.startsWith(".") || part.endsWith(".lock")))
+    return 'No part of a branch name can start with "." or end with ".lock"';
+  if (parts.some((part) => part === "@"))
+    return 'No part of a branch name can be "@"';
   return undefined;
 }
 
@@ -505,8 +696,9 @@ export interface RunHubCoordinates {
 
 /**
  * Extract the Hub coordinates from a run's (or workflow run's) spec.env.
- * The shim injects HUB_TOKEN via valueFrom.secretKeyRef (no plain value),
- * so presence of the env entry — not a .value — is what counts.
+ * `hasToken` says whether that env has a HUB_TOKEN entry, with or without a
+ * plain value. A run the Hub created has none: the Hub writes only
+ * HUB_BASE_URL there and passes the token in a Secret, through spec.envFrom.
  */
 export function runHubCoordinates(
   env: EnvVar[] | undefined
@@ -560,8 +752,20 @@ export interface RunApi {
 
 // ---------------------------------------------------------------- waiting
 
-export function isTerminalPhase(p?: string): boolean {
-  return p === "Succeeded" || p === "Failed";
+const IS_TERMINAL_PHASE: Record<ProposedRunPhase, boolean> = {
+  Pending: false,
+  Running: false,
+  Succeeded: true,
+  Failed: true,
+  Cancelled: true,
+};
+
+/**
+ * True for a phase after which a run never changes, with the proposed
+ * `Cancelled` (`ProposedRunPhase`), which no controller reports today.
+ */
+export function isTerminalPhase(p?: ProposedRunPhase): boolean {
+  return p != null && IS_TERMINAL_PHASE[p] === true;
 }
 
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
