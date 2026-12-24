@@ -11,11 +11,14 @@ import {
 } from "@patternfly/react-core";
 import spacing from "@patternfly/react-styles/css/utilities/Spacing/spacing";
 
+import { EntityId } from "@app/agentic";
+import { capabilities } from "@app/agentic/capabilities";
 import SimpleSelect from "@app/components/FilterToolbar/components/SimpleSelect";
 
 import { MENU_HEIGHT, inRunDialog } from "./run-dialog-elements";
 import { CannotRunSection } from "./run-review-step";
 import { planBlockerText } from "./run-row-plans";
+import { countProposed, isHeldBack, takesPlan } from "./run-rows";
 import { RunMigrationPlanState } from "./use-run-migration-plan";
 
 const CHOICE_ID = "run-migration-plan-choice";
@@ -29,12 +32,23 @@ export const RunPlanStep: React.FC<{
   children: React.ReactNode;
 }> = ({ state, children }) => {
   const { t } = useTranslation();
-  const { plans, planChoice, setPlanChoice } = state;
+  const { plans, planChoice, setPlanChoice, rows } = state;
   const planForAll = t("agentic.runWizard.planForAll");
   const placeholder =
     plans.length > 0
       ? t("agentic.runWizard.selectPlan")
       : t("agentic.plan.emptyTitle");
+  const appliesTo = (planId: EntityId) =>
+    capabilities.targetProfilePlans
+      ? t("agentic.runWizard.appliesToApplications", {
+          // As one plan for all: without those in review or already running.
+          count: countProposed(
+            rows.filter((row) => takesPlan(row) && !isHeldBack(row)),
+            planId
+          ),
+          total: rows.length,
+        })
+      : undefined;
   return (
     <Grid hasGutter>
       <GridItem lg={8}>
@@ -84,7 +98,7 @@ export const RunPlanStep: React.FC<{
                       value: plan.id,
                       label: plan.name,
                       optionProps: {
-                        description: blocker,
+                        description: blocker ?? appliesTo(plan.id),
                         isAriaDisabled: blocker != null,
                       },
                     };

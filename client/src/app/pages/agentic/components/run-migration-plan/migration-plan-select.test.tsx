@@ -34,7 +34,6 @@ const renderSelect = (
       placeholder="Assign a plan"
       possible={[quarkus, lift]}
       all={every}
-      showAllText="Show all plans"
       onSelect={onSelect}
       {...props}
     />
