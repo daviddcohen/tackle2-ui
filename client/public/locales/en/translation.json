@@ -235,6 +235,7 @@
     "noParametersToDisplay": "No parameters to display",
     "affectedAppEffortTooltip": "This column shows the calculated effort for all incidents related to this file.",
     "applicationEffortTooltip": "This column shows the total application effort.",
+    "applicationNotFound": "Application not found",
     "appNotAssesedTitle": "Assessment has not been completed",
     "appNotAssessedBody": "In order to review an application it must be assessed first. Assess the application and try again.",
     "archetypeAlreadyAssessed": "An assessment for one or more of the archetypes this application is associated with exists.",
@@ -1624,6 +1625,10 @@
         "invalidYaml": "The value of {{fields}} contains \": \" or ends with a colon, which YAML reads as a nested mapping. Wrap the value in double quotes."
       }
     },
+    "agent": {
+      "modelsUnavailable": "Models could not be loaded. Try again later.",
+      "selectModel": "Select a model"
+    },
     "plan": {
       "configurationCheck": {
         "agentModels": {
@@ -1701,6 +1706,24 @@
       "unverifiableAlertTitle_other": "{{count}} gateways cannot pass the controller's verification: {{names}}",
       "unverifiableAlertBody": "The controller verifies a gateway by probing GET /v1/models on its endpoint, which the native aws-bedrock and gcp-vertex-ai APIs do not serve, so these gateways never become Ready and every Agent that references them stays Not Ready — runs are blocked behind that hold even with valid credentials. Tracked as <issue>agentic-controller#167</issue>."
     },
+    "execution": {
+      "noPlanRunDecisionPending": "No plan run waits for a decision.",
+      "preflightReason": {
+        "inProgress": "A plan run on this application has not ended yet.",
+        "inProgressWaiting": "A plan run on this application is waiting to start, and starts by itself once this is fixed: {{reason}}",
+        "missingParameter": "Agent {{agent}} requires the parameter {{parameter}}. On the Agents page, untick Required and give the parameter a default value to run this plan; for a read-only agent, ask a Hub administrator.",
+        "noCredential": "The application has no source credential to push with. Attach a Source Control credential that can push to its repository, or set one as the default.",
+        "noModel": "No usable model for this plan's agents. Ask a Hub administrator.",
+        "noRepository": "The application has no source repository.",
+        "notReady": "The migration plan is not ready: {{reason}}. Open it from Migration plans to see what to fix.",
+        "notReadyNoReason": "The migration plan is not ready. Open it from Migration plans to see what to fix.",
+        "unsupportedRepository": "The application's repository is not a Git repository. Plan runs support only Git."
+      },
+      "startModelUnusable": "The model {{model}} can no longer be used.",
+      "startPlanGone": "Its migration plan was deleted.",
+      "startOutcomeUnknown": "No answer from the Hub ({{reason}}). Check Plan runs before running it again.",
+      "httpStatus": "HTTP {{status}}"
+    },
     "common": {
       "unavailable": "Unavailable"
     },
@@ -1732,7 +1755,8 @@
         "azure_openai": "Azure OpenAI",
         "ollama": "Ollama",
         "other": "Other"
-      }
+      },
+      "openaiCompatible": "OpenAI-compatible"
     }
   }
 }

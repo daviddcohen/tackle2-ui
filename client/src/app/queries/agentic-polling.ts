@@ -1,4 +1,5 @@
 import type { QueryStatus } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 
 /**
  * Polling policy shared by the agentic `useFetch*` hooks.
@@ -21,3 +22,16 @@ export const pollUnlessErrored = (
   query: { state: { status: QueryStatus } },
   refetchInterval: number | false
 ): number | false => (query.state.status === "error" ? false : refetchInterval);
+
+const TRANSIENT_CLIENT_STATUSES = new Set([408, 429]);
+
+/** Asking again gets the same answer. */
+export const isClientError = (error: unknown) => {
+  const status = isAxiosError(error) ? error.response?.status : undefined;
+  return (
+    status != null &&
+    status >= 400 &&
+    status < 500 &&
+    !TRANSIENT_CLIENT_STATUSES.has(status)
+  );
+};

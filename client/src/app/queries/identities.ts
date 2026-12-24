@@ -11,7 +11,9 @@ import {
   updateIdentity,
 } from "@app/api/rest";
 
-const IdentitiesQueryKey = "identities";
+import { useFirstLoadState } from "./polling";
+
+export const IdentitiesQueryKey = "identities";
 
 export const useUpdateIdentityMutation = (
   onSuccess?: (identity: Identity) => void,
@@ -59,11 +61,23 @@ export const useFetchIdentities = (
   refetchInterval: number | false = false,
   enabled: boolean = true
 ) => {
-  const { data, isLoading, isSuccess, error, refetch } = useQuery({
+  const {
+    data,
+    isLoading: isQueryLoading,
+    isSuccess,
+    error: queryError,
+    errorUpdatedAt,
+    refetch,
+  } = useQuery({
     queryKey: [IdentitiesQueryKey],
     queryFn: getIdentities,
     refetchInterval,
     enabled,
+  });
+  const { isLoading, error } = useFirstLoadState({
+    isLoading: isQueryLoading,
+    error: queryError,
+    errorUpdatedAt,
   });
 
   const identitiesByKind = useMemo(() => {

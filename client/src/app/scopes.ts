@@ -29,7 +29,7 @@ export const ScopeGate = ({
 };
 
 // ---------------------------------------------------------------------------
-// Scope constant groups — imported by pages and components that need to gate
+// Scope constant groups imported by pages and components that need to gate
 // specific actions. Use with ScopeGate or useHasSomeScopes / useHasAllScopes.
 // ---------------------------------------------------------------------------
 
@@ -71,6 +71,25 @@ export const archetypesWriteScopes = [
   "archetypes:post",
   "archetypes:delete",
 ];
+
+export const agenticConfigurationReadScopes = [
+  "agentic.workflows:get",
+  "agentic.agents:get",
+  "agentic.skills:get",
+];
+
+/**
+ * Models are controller Gateways. Provider connections are part of the Model
+ * configuration (the hub has no separate provider resource), so the provider
+ * pages use these scopes too.
+ */
+export const agenticGatewaysWriteScopes = [
+  "agentic.gateways:post",
+  "agentic.gateways:put",
+  "agentic.gateways:delete",
+];
+
+export const agenticGatewaysReadScopes = ["agentic.gateways:get"];
 
 export const analysisProfileWriteScopes = [
   "analysis.profiles:put",
@@ -175,6 +194,8 @@ export const agenticSkillCollectionsWriteScopes = [
   "agentic.skillcollections:delete",
 ];
 
+export const agenticWorkflowsReadScopes = ["agentic.workflows:get"];
+
 export const agenticWorkflowsWriteScopes = [
   "agentic.workflows:post",
   "agentic.workflows:put",
@@ -184,8 +205,16 @@ export const agenticWorkflowsWriteScopes = [
 export const agenticAgentRunsCreateScopes = ["agentic.agentruns:post"];
 export const agenticAgentRunsDeleteScopes = ["agentic.agentruns:delete"];
 
+/**
+ * Reading plan runs and the migration status composed from them: the
+ * inventory's Migration column, filters and alerts, and the application's
+ * Migration and Plan runs tabs.
+ */
+export const agenticWorkflowRunsReadScopes = ["agentic.workflowruns:get"];
 export const agenticWorkflowRunsCreateScopes = ["agentic.workflowruns:post"];
 export const agenticWorkflowRunsDeleteScopes = ["agentic.workflowruns:delete"];
+/** Canceling a plan run: a PUT on its proposed cancel route (`runCancel`). */
+export const agenticWorkflowRunsCancelScopes = ["agentic.workflowruns:put"];
 
 /**
  * Opening a run's live ACP session: the hub mints the WebSocket nonce under

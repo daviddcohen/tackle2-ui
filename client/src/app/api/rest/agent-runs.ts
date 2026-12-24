@@ -10,30 +10,39 @@ import type {
   CreateRunInput,
   CreateWorkflowRunInput,
   Gateway,
+  ObjectMeta,
   SkillCard,
   SkillCardSpec,
   SkillCollection,
   SkillCollectionSpec,
 } from "../agentic/contract";
 import { APPLICATION_LABEL } from "../agentic/contract";
-import { prefixedUrlTag } from "../rest";
 
-const hubAgent = prefixedUrlTag("/hub/agentic");
+import { HUB_AGENTIC_PATHS } from "./agentic/paths";
 
-const AGENT_RUNS = hubAgent`/agentruns`;
-const AGENTS = hubAgent`/agents`;
-const SKILL_CARDS = hubAgent`/skills`;
-const SKILL_COLLECTIONS = hubAgent`/skillcollections`;
-const GATEWAYS = hubAgent`/gateways`;
-const WORKFLOWS = hubAgent`/workflows`;
-const WORKFLOW_RUNS = hubAgent`/workflowruns`;
+const {
+  agentRuns: AGENT_RUNS,
+  agents: AGENTS,
+  skills: SKILL_CARDS,
+  skillCollections: SKILL_COLLECTIONS,
+  gateways: GATEWAYS,
+  workflows: WORKFLOWS,
+  workflowRuns: WORKFLOW_RUNS,
+} = HUB_AGENTIC_PATHS;
+
+/**
+ * The metadata a create sends: a name, or the full metadata (name plus the
+ * annotations and labels the Hub keeps on create).
+ */
+const createMetadata = (meta: string | ObjectMeta): ObjectMeta =>
+  typeof meta === "string" ? { name: meta } : meta;
 
 // The catalog lists only hub-managed (konveyor.io/managed=true) agents and
 // workflows. The hub's list default is everything in the namespace, including
 // CRs applied with kubectl; older hubs ignore the filter and apply the label
 // selector themselves, so both return the same set.
-const MANAGED_AGENTS = hubAgent`/agents?filter=managed:true`;
-const MANAGED_WORKFLOWS = hubAgent`/workflows?filter=managed:true`;
+const MANAGED_AGENTS = `${AGENTS}?filter=managed:true`;
+const MANAGED_WORKFLOWS = `${WORKFLOWS}?filter=managed:true`;
 
 export const getAgentRuns = (): Promise<AgentRun[]> =>
   axios.get<AgentRun[]>(AGENT_RUNS).then(({ data }) => data);
@@ -99,6 +108,14 @@ export const createAgentRun = (input: CreateRunInput): Promise<AgentRun> =>
 export const getAgents = (): Promise<AgentResource[]> =>
   axios.get<AgentResource[]>(MANAGED_AGENTS).then(({ data }) => data);
 
+/**
+ * Every Agent, managed or not: for reference checks, since the Hub does
+ * not check references on delete and an Agent created with kubectl or
+ * GitOps uses Gateways too.
+ */
+export const getAllAgents = (): Promise<AgentResource[]> =>
+  axios.get<AgentResource[]>(AGENTS).then(({ data }) => data);
+
 // The hub's ACP WebSocket requires a nonce in BOTH auth modes (single-use,
 // ~30s TTL) — mint one per dial attempt, never reuse across retries. A 404
 // from the mint endpoint means a pre-nonce hub build; callers then dial
@@ -135,11 +152,11 @@ export const getAgent = (name: string): Promise<AgentResource> =>
     .then(({ data }) => data);
 
 export const createAgent = (
-  name: string,
+  meta: string | ObjectMeta,
   spec: AgentResourceSpec
 ): Promise<AgentResource> =>
   axios
-    .post<AgentResource>(AGENTS, { metadata: { name }, spec })
+    .post<AgentResource>(AGENTS, { metadata: createMetadata(meta), spec })
     .then(({ data }) => data);
 
 export const updateAgent = (
@@ -164,11 +181,11 @@ export const getSkillCard = (name: string): Promise<SkillCard> =>
     .then(({ data }) => data);
 
 export const createSkillCard = (
-  name: string,
+  meta: string | ObjectMeta,
   spec: SkillCardSpec
 ): Promise<SkillCard> =>
   axios
-    .post<SkillCard>(SKILL_CARDS, { metadata: { name }, spec })
+    .post<SkillCard>(SKILL_CARDS, { metadata: createMetadata(meta), spec })
     .then(({ data }) => data);
 
 export const updateSkillCard = (
@@ -198,11 +215,14 @@ export const getSkillCollection = (name: string): Promise<SkillCollection> =>
     .then(({ data }) => data);
 
 export const createSkillCollection = (
-  name: string,
+  meta: string | ObjectMeta,
   spec: SkillCollectionSpec
 ): Promise<SkillCollection> =>
   axios
-    .post<SkillCollection>(SKILL_COLLECTIONS, { metadata: { name }, spec })
+    .post<SkillCollection>(SKILL_COLLECTIONS, {
+      metadata: createMetadata(meta),
+      spec,
+    })
     .then(({ data }) => data);
 
 export const updateSkillCollection = (
@@ -221,7 +241,7 @@ export const deleteSkillCollection = (name: string): Promise<void> =>
     .delete(`${SKILL_COLLECTIONS}/${encodeURIComponent(name)}`)
     .then(() => undefined);
 
-// ------------------------------------------------------------ Gateways (read)
+// ------------------------------------------------------------ Gateways (CRUD)
 
 export const getGateways = (): Promise<Gateway[]> =>
   axios.get<Gateway[]>(GATEWAYS).then(({ data }) => data);
@@ -231,10 +251,51 @@ export const getGateway = (name: string): Promise<Gateway> =>
     .get<Gateway>(`${GATEWAYS}/${encodeURIComponent(name)}`)
     .then(({ data }) => data);
 
+/**
+ * Creates a Gateway. `credentialRef` may be left out only with the capability
+ * `providers`: the Hub then takes it from the Provider that the label
+ * `konveyor.io/provider` names.
+ */
+export const createGateway = (
+  meta: string | ObjectMeta,
+  spec: Omit<Gateway["spec"], "credentialRef"> &
+    Partial<Pick<Gateway["spec"], "credentialRef">>
+): Promise<Gateway> =>
+  axios
+    .post<Gateway>(GATEWAYS, { metadata: createMetadata(meta), spec })
+    .then(({ data }) => data);
+
+/**
+ * Replaces a Gateway's spec. `labels` is for the label `konveyor.io/provider`,
+ * which the Hub reads only with the capability `providers`.
+ */
+export const updateGateway = (
+  name: string,
+  spec: Gateway["spec"],
+  labels?: Record<string, string>
+): Promise<void> =>
+  axios
+    .put(`${GATEWAYS}/${encodeURIComponent(name)}`, {
+      metadata: labels != null ? { name, labels } : { name },
+      spec,
+    })
+    .then(() => undefined);
+
+export const deleteGateway = (name: string): Promise<void> =>
+  axios.delete(`${GATEWAYS}/${encodeURIComponent(name)}`).then(() => undefined);
+
 // --------------------------------------------------------- Workflows (CRUD)
 
 export const getWorkflows = (): Promise<AgentWorkflow[]> =>
   axios.get<AgentWorkflow[]>(MANAGED_WORKFLOWS).then(({ data }) => data);
+
+/**
+ * Every AgentWorkflow, managed or not: for reference checks, since the Hub
+ * does not check references on delete and a workflow applied with kubectl
+ * or GitOps names Agents too.
+ */
+export const getAllWorkflows = (): Promise<AgentWorkflow[]> =>
+  axios.get<AgentWorkflow[]>(WORKFLOWS).then(({ data }) => data);
 
 export const getWorkflow = (name: string): Promise<AgentWorkflow> =>
   axios
@@ -242,11 +303,11 @@ export const getWorkflow = (name: string): Promise<AgentWorkflow> =>
     .then(({ data }) => data);
 
 export const createWorkflow = (
-  name: string,
+  meta: string | ObjectMeta,
   spec: AgentWorkflowSpec
 ): Promise<AgentWorkflow> =>
   axios
-    .post<AgentWorkflow>(WORKFLOWS, { metadata: { name }, spec })
+    .post<AgentWorkflow>(WORKFLOWS, { metadata: createMetadata(meta), spec })
     .then(({ data }) => data);
 
 export const updateWorkflow = (
@@ -280,16 +341,11 @@ export const deleteWorkflowRun = (name: string): Promise<void> =>
     .delete(`${WORKFLOW_RUNS}/${encodeURIComponent(name)}`)
     .then(() => undefined);
 
-// AgentWorkflowRun["spec"] in contract.ts has neither `targetBranch` nor
-// `instructions` (only workflowRef/gateway/params/env/envFrom) — per the
-// Step 2 rule both CreateWorkflowRunInput fields are dropped here, not just
-// targetBranch. Neither reaches spec.env either; per design D3 that env
-// injection (including target branch) is the hub's job, not the client's.
-// No current caller populates `instructions` on this input (grep confirms
-// useStartAgentWorkflowRuns.ts sets only workflowRef/applicationRef/
-// targetBranch/params), so dropping it is a no-op today and a correctness
-// fix against the real hub's CRD schema, which would reject unknown spec
-// fields.
+// The workflow run carries the application the same way as an AgentRun: the
+// `konveyor.io/application` label plus APP_ID / TARGET_BRANCH in spec.env
+// (the creating client owns those; the Hub only adds HUB_BASE_URL and the
+// token Secret). `instructions` has no AgentWorkflowRun spec field and is not
+// sent: the Hub decodes request bodies strictly and would reject it.
 export const createWorkflowRun = (
   input: CreateWorkflowRunInput
 ): Promise<AgentWorkflowRun> =>

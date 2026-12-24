@@ -12,6 +12,7 @@ import "@app/i18n";
 import "@app/yup";
 import "@app/code-editor";
 import "@app/axios-auth";
+import "@app/api/rest/agentic/fresh-reads";
 
 const queryClient = new QueryClient();
 
