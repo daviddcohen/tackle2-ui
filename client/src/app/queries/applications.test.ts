@@ -241,21 +241,22 @@ describe("a refresh that fails after the first load", () => {
   it.each(cases)(
     "keeps the %s through an outage and catches up by itself",
     async (_name, path, useEntity) => {
-      let requests = 0;
+      let name: string | undefined = "Before";
       server.use(
-        http.get(path, () => {
-          requests += 1;
-          return requests > 1 && requests < 4
-            ? new HttpResponse(null, { status: 503 })
-            : HttpResponse.json({ id: 1, name: `Answer ${requests}` });
-        })
+        http.get(path, () =>
+          name != null
+            ? HttpResponse.json({ id: 1, name })
+            : new HttpResponse(null, { status: 503 })
+        )
       );
       const { result } = renderHook(() => useEntity());
+      await waitFor(() => expect(result.current.entity?.name).toBe("Before"));
+      name = undefined;
       await waitFor(() => expect(result.current.fetchError).not.toBeNull());
-      expect(result.current.entity?.name).toBe("Answer 1");
+      expect(result.current.entity?.name).toBe("Before");
+      name = "After";
       await waitFor(() => expect(result.current.fetchError).toBeNull());
-      expect(requests).toBeGreaterThan(3);
-      expect(result.current.entity?.name).not.toBe("Answer 1");
+      expect(result.current.entity?.name).toBe("After");
     }
   );
 });

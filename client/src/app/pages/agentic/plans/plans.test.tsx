@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw/http";
 import { MemoryRouter } from "react-router";
@@ -97,11 +98,17 @@ describe("MigrationPlansPage", () => {
     });
     return renderList();
   };
+  let queryClient: QueryClient;
   const renderList = () => {
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     render(
-      <MemoryRouter initialEntries={["/migration-plans"]}>
-        <MigrationPlansPage />
-      </MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/migration-plans"]}>
+          <MigrationPlansPage />
+        </MemoryRouter>
+      </QueryClientProvider>
     );
     return userEvent.setup();
   };
@@ -265,12 +272,14 @@ describe("MigrationPlansPage", () => {
     expect(writes.delete).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(writes.delete).toEqual(["2"]));
-    expect(
-      screen.getByRole("button", {
-        name: "Create migration plan",
-        hidden: true,
-      })
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", {
+          name: "Create migration plan",
+          hidden: true,
+        })
+      ).toHaveFocus()
+    );
   });
 
   it.each<[string, Partial<MigrationPlan>, string]>([
@@ -348,6 +357,8 @@ describe("MigrationPlansPage", () => {
         return screen.findByRole("textbox", { name: /^Description/ });
       };
       await user.type(await openDescription(), "New description");
+      // The wizard's own reads must have their answers before these change.
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
       stopListReads(server, "/hub/agentic/workflows", how);
       await saveFromReview(user);
       expect(await openDescription()).toHaveValue("New description");
@@ -366,6 +377,8 @@ describe("MigrationPlansPage", () => {
     await user.click(clear);
     await saveFromReview(user);
     await waitFor(async () => expect(await kebab()).toHaveFocus());
+    // The next test would record the reads that are still on their way.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
   it("has no target profiles, and asks for none, with every capability off", async () => {

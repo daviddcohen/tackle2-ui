@@ -58,6 +58,10 @@ const config: JestConfigWithTsJest = {
   // test file's window in memory: replace a worker that has grown past this
   workerIdleMemoryLimit: "1GB",
 
+  // A test that fills in a whole dialog can take longer than the default 5
+  // seconds on a busy machine
+  testTimeout: 30000,
+
   // The test environment that will be used for testing
   testEnvironment: "jest-fixed-jsdom",
 

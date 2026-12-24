@@ -150,11 +150,11 @@ describe("a stage of one of two runs started together", () => {
   it("shows its own skills, and those of the application for every stage", async () => {
     renderStage("1", "?tab=skills", CLAIMS_RUN);
     const table = await screen.findByRole("grid", { name: "Skills by stage" });
-    expect(
-      within(table)
-        .getAllByRole("rowheader")
-        .map((header) => header.textContent)
-    ).toEqual(["Stage 1: Prepare proposal", "Every stage"]);
+    const headers = await within(table).findAllByRole("rowheader");
+    expect(headers.map((header) => header.textContent)).toEqual([
+      "Stage 1: Prepare proposal",
+      "Every stage",
+    ]);
     expect(table).toHaveTextContent("API checklist");
     expect(table).toHaveTextContent("Claims Processing rules");
     expect(table).not.toHaveTextContent("Jakarta namespaces");

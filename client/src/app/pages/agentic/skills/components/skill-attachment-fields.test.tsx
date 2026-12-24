@@ -283,7 +283,7 @@ describe("Skill form pickers", () => {
     const user = userEvent.setup();
     renderModal(null);
 
-    await waitFor(() => expect(hubReads).toHaveLength(2));
+    await waitFor(() => expect(picker("Applications")).toBeEnabled());
     await user.click(picker("Applications"));
     expect(await option("Payments")).toHaveTextContent("Spring Boot, Java EE");
     expect(optionNames()).toEqual(["Billing", "Payments", "Warehouse"]);

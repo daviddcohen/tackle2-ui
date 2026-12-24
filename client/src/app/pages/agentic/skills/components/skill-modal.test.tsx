@@ -90,7 +90,7 @@ describe("SkillModal", () => {
     const unused = { ...skill, associations: [] };
     stubAgentic(server, { skills: [unused], skillCollections: [], agents: [] });
     renderModal(unused);
-    expect(await screen.findByText("Loading")).toBeInTheDocument();
+    await screen.findByText("Loading");
     await waitFor(() => expect(screen.queryByText("Loading")).toBeNull());
     expect(screen.queryByRole("heading", { name: /alert:/ })).toBeNull();
   });

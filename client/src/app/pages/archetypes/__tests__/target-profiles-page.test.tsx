@@ -281,9 +281,9 @@ describe("TargetProfilesPage", () => {
     serveAgentic();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(
-      await first.findByRole("link", { name: "Java EE to Quarkus" })
+      await screen.findByRole("link", { name: "Java EE to Quarkus" })
     ).toBeInTheDocument();
-    expect(first.queryByText("Unavailable")).toBeNull();
+    expect(screen.queryByText("Unavailable")).toBeNull();
   });
 
   it("does not say Not assigned when the plans' target profiles cannot be read", async () => {
@@ -325,8 +325,9 @@ describe("TargetProfilesPage", () => {
 
     serveAgentic({ skills: agenticError(403) });
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await first.findByRole("link", { name: "Java EE to Quarkus" });
-    expect(first.getByText("Unavailable")).toBeInTheDocument();
+    await screen.findByRole("link", { name: "Java EE to Quarkus" });
+    const readAgain = within(await row("Quarkus 3.x"));
+    expect(readAgain.getByText("Unavailable")).toBeInTheDocument();
     await openKebab("Quarkus 3.x");
     expect(
       screen.getByRole("menuitem", { name: "Delete" })
@@ -573,11 +574,13 @@ describe("TargetProfilesPage row actions", () => {
       within(dialog).getByRole("button", { name: "Delete" })
     );
     await waitFor(() =>
-      expect(screen.queryByRole("cell", { name: "Quarkus 3.x" })).toBeNull()
+      expect(notifications.pushNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Target profile Quarkus 3.x deleted" })
+      )
     );
     expect(saved.mock.calls).toEqual([[[liftAndShift]]]);
-    expect(notifications.pushNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Target profile Quarkus 3.x deleted" })
+    await waitFor(() =>
+      expect(screen.queryByRole("cell", { name: "Quarkus 3.x" })).toBeNull()
     );
     await waitFor(() =>
       expect(
@@ -589,7 +592,7 @@ describe("TargetProfilesPage row actions", () => {
 
 describe("TargetProfilesPage when somebody else deletes", () => {
   const typeName = async (dialog: HTMLElement) => {
-    const name = within(dialog).getByRole("textbox", { name: /Name/ });
+    const name = await within(dialog).findByRole("textbox", { name: /Name/ });
     await userEvent.clear(name);
     await userEvent.type(name, "Typed");
     return name;

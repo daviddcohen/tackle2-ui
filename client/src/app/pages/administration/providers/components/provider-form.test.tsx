@@ -130,9 +130,13 @@ describe("ProviderForm", () => {
   });
 
   it("keeps Create focusable while it saves", async () => {
-    renderForm(null, { replies: { create: () => new Promise(() => {}) } });
+    const { writes } = renderForm(null, {
+      replies: { create: () => new Promise(() => {}) },
+    });
     await fillRequired();
     await submit(createButton());
+    // The save has begun. The next test would record one still on its way.
+    await waitFor(() => expect(writes.create).toHaveLength(1));
     await waitFor(() =>
       expect(createButton()).toHaveAttribute("aria-disabled", "true")
     );

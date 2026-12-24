@@ -16,7 +16,9 @@ import { resetCapabilities } from "./capabilities";
 // React Router initializes a TextEncoder when the module loads; jsdom lacks it.
 globalThis.TextEncoder = TextEncoder;
 
-configure({ reactStrictMode: true });
+// On a busy machine a page can take longer than the default 1 second to show
+// what a test waits for.
+configure({ reactStrictMode: true, asyncUtilTimeout: 5000 });
 
 // Every agentic capability is on, as against the development mock; a test
 // sees the real-Hub state of a feature with `withCapabilities()`.

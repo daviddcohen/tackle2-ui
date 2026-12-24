@@ -189,7 +189,7 @@ describe("useTaskGroupManager", () => {
 
       expect(taskgroup).toBeDefined();
       expect(taskgroup?.id).toBe(100);
-      expect(capturedTaskgroupCreate).toBeDefined();
+      expect(capturedTaskgroupCreate).not.toBeNull();
     });
 
     it("returns existing taskgroup on subsequent calls", async () => {
@@ -218,7 +218,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -245,7 +245,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -264,7 +264,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -289,7 +289,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -313,7 +313,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -342,7 +342,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -369,7 +369,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -385,7 +385,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -407,7 +407,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -432,7 +432,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -459,7 +459,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -486,7 +486,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
@@ -502,7 +502,7 @@ describe("useTaskGroupManager", () => {
       });
 
       await waitFor(() => {
-        expect(capturedTaskgroupSubmit).toBeDefined();
+        expect(capturedTaskgroupSubmit).not.toBeNull();
       });
 
       const submittedData = capturedTaskgroupSubmit as Taskgroup;
