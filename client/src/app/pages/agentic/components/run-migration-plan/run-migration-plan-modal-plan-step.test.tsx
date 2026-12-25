@@ -216,7 +216,7 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
     await startRuns();
     await within(dialog()).findByText("1 application was not started");
     // Some started: the choices of the first step stay.
-    expect(stepNames()).toEqual(["Applications", "Skills", "Review"]);
+    expect(stepNames()).toEqual(["Applications", "Review"]);
     expect(
       within(dialog()).getByRole("group", { name: "Target branch" })
     ).toHaveTextContent(branch);

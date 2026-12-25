@@ -39,6 +39,7 @@ import {
   NextStepFooter,
   RunStepFooter,
 } from "./run-step-footers";
+import { rowsWithChoice } from "./run-target-profile-field";
 import { useRunCandidates } from "./use-run-candidates";
 import { useRunMigrationPlan } from "./use-run-migration-plan";
 import { OnStartRuns } from "./use-start-migrations";
@@ -62,9 +63,10 @@ const REVIEW_STEP_ID = "run-migration-plan-step-review";
  *   applications to run in Applications, the next step.
  *
  * Skills has the skills of each plan, and its target profile where an
- * application reaches the plan by several. Review sums up what Run starts. When
- * the Hub does not confirm every run of a start, Applications shows in every
- * case and says what happened. Once a run started, the first step is gone.
+ * application reaches the plan by several. It shows only while something on it
+ * can be changed. Review sums up what Run starts. When the Hub does not confirm
+ * every run of a start, Applications shows in every case and says what happened.
+ * Once a run started, the first step is gone.
  *
  * One Wizard from the first render, so focus stays where the Modal puts it
  * while the data is read. Mount it only while open: every opening starts from a
@@ -125,6 +127,7 @@ export const RunMigrationPlanModal: React.FC<{
     isLocked,
     runningRows,
     withoutPlanRows,
+    skills,
     rerunPlanNames,
     blockerText,
     branchError,
@@ -166,6 +169,9 @@ export const RunMigrationPlanModal: React.FC<{
   };
   const hasApplicationsStep =
     isPlanGiven || planChoice?.isOnePlan === false || state.hasNotStarted;
+  const hasSkillsStep =
+    !skills.isLocked &&
+    (skills.canExclude || rowsWithChoice(runningRows).length > 0);
   // On the first step the answer can change: from there the step list must not
   // pass by the applications.
   const [isOnPlanStep, setOnPlanStep] = React.useState(true);
@@ -340,6 +346,7 @@ export const RunMigrationPlanModal: React.FC<{
         <WizardStep
           id={SKILLS_STEP_ID}
           name={t("agentic.runWizard.stepSkills")}
+          isHidden={!hasSkillsStep}
           isDisabled={!canContinue || isStarting || isTableNext}
           footer={
             <NextStepFooter
@@ -360,7 +367,9 @@ export const RunMigrationPlanModal: React.FC<{
           // Closed as fixed in Chrome 132; still seen in Chromium 141, 156 and
           // 159.
           navItem={{
-            style: { counterReset: `steps-${hasApplicationsStep}-${isLocked}` },
+            style: {
+              counterReset: `steps-${hasApplicationsStep}-${hasSkillsStep}-${isLocked}`,
+            },
           }}
           isDisabled={!canContinue || isTableNext}
           footer={

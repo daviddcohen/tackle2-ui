@@ -69,7 +69,6 @@ const PlanSkillsSection: React.FC<{
           ? {
               onChange: (skill, included) =>
                 skills.setIncluded(section.plan.id, skill, included),
-              isDisabled: skills.isLocked,
               isLocked: section.isPlanExcluded,
               label: (skill) =>
                 t("agentic.runSkills.includeInRun", { skill: skill.name }),
@@ -127,7 +126,6 @@ const PlanSkillsSection: React.FC<{
         <RunTargetProfileField
           id={`${id}-target-profile`}
           rows={section.rows}
-          isFixed={skills.isLocked}
           onSelect={(targetProfileId) =>
             state.chooseTargetProfile(section.plan.id, targetProfileId)
           }
@@ -167,15 +165,11 @@ export const RunSkillsStep: React.FC<{ state: RunMigrationPlanState }> = ({
       {isAnyRead && (
         <StackItem>
           <Content component="p">
-            {!skills.canExclude
-              ? t("agentic.runWizard.usesEverySkill")
-              : state.isRerun
-                ? t("agentic.runWizard.rerunKeeps")
-                : skills.isLocked
-                  ? t("agentic.runWizard.retryKeeps")
-                  : t("agentic.runSkills.intro")}
+            {skills.canExclude
+              ? t("agentic.runSkills.intro")
+              : t("agentic.runWizard.usesEverySkill")}
           </Content>
-          {skills.canExclude && !skills.isLocked && (
+          {skills.canExclude && (
             <Content
               component="p"
               aria-live="polite"

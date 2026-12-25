@@ -34,14 +34,7 @@ const row = (
 });
 const renderField = (rows: RunRow[]) => {
   const onSelect = jest.fn();
-  render(
-    <RunTargetProfileField
-      id="field"
-      rows={rows}
-      isFixed={false}
-      onSelect={onSelect}
-    />
-  );
+  render(<RunTargetProfileField id="field" rows={rows} onSelect={onSelect} />);
   return onSelect;
 };
 const field = () => screen.getByRole("button", { name: /^Target profile/ });
