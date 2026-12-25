@@ -94,6 +94,33 @@ test.describe("Start migration at scale", () => {
     await expect(planRunRows(page)).toHaveCount(10);
   });
 
+  test("five plans fit on the Skills step without scrolling", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 780 });
+    const runDialog = await openWithEveryApplication(page);
+    // The Node.js applications have their plan already.
+    for (const [application, plan] of [
+      ["Case Manager", "Java EE to Quarkus"],
+      ["Gateway", LIFT_AND_SHIFT],
+      ["Portal", ".NET Framework to .NET 8"],
+      ["Scheduler", "Legacy Java runtime modernization"],
+    ])
+      await chooseRowPlan(runDialog, `Account Statements ${application}`, plan);
+    await runDialogNext(runDialog).click();
+    await dialog(page, /have no plan assigned$/)
+      .getByRole("button", { name: /^Continue with/ })
+      .click();
+    await expect(
+      runDialog.getByRole("button", { name: /applications?, \d+ skills?$/ })
+    ).toHaveCount(5);
+    expect(
+      await runDialog
+        .locator(".pf-v6-c-wizard__main")
+        .evaluate((body) => body.scrollHeight - body.clientHeight)
+    ).toBeLessThanOrEqual(0);
+  });
+
   test("giving an application on the first page a plan leaves the second page as it was", async ({
     page,
   }) => {

@@ -1997,6 +1997,8 @@
       "sharedRepositoryBranches": "Applications that share a repository push to this branch followed by their name and ID.",
       "planApplications_one": "{{count}} application",
       "planApplications_other": "{{count}} applications",
+      "planSummary_one": "{{applications}}, {{count}} skill",
+      "planSummary_other": "{{applications}}, {{count}} skills",
       "skillsOfPlan": "Skills by stage, {{plan}}"
     },
     "planRunsTable": {

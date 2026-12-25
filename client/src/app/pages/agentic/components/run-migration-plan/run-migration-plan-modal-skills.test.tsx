@@ -11,6 +11,7 @@ import {
   choosePlan,
   claimsIntake,
   dialog,
+  expandPlan,
   expectNextEnabled,
   expectRunEnabled,
   includeBox,
@@ -89,6 +90,29 @@ describe("RunMigrationPlanModal, skills and review", () => {
     await toReview();
     expect(reviewCells(plan.name)).toEqual([plan.name, "1", "1"]);
     expect(within(dialog()).queryByText("Excluded skills")).toBeNull();
+  });
+
+  it("lists several plans closed, each with its number of skills", async () => {
+    serve({ migrations: ownViews });
+    renderDialog(inventory);
+    await toApplications();
+    await choosePlan("Ledger", liftPlan.name);
+    await toSkills();
+    for (const { name } of [plan, liftPlan]) {
+      expect(
+        await within(dialog()).findByRole("button", {
+          name: `${name} 1 application, 1 skill`,
+        })
+      ).toHaveAttribute("aria-expanded", "false");
+    }
+    await expandPlan(plan.name);
+    await userEvent.click(await includeBox(plan.name));
+    expect(
+      within(dialog()).getByRole("button", { name: /1 application, 0 skills$/ })
+    ).toHaveTextContent(plan.name);
+    // The same number as on Review.
+    await toReview();
+    expect(reviewCells(plan.name)).toEqual([plan.name, "1", "0 of 1"]);
   });
 
   it("says when the skills cannot be read, and lets the run go on", async () => {
