@@ -1939,8 +1939,8 @@
       "excluded": "Excluded"
     },
     "runSkills": {
-      "intro": "A cleared skill is left out of every stage of these runs. The migration plan keeps it.",
-      "changeExcluded": "{{skill}} left out of every stage of these runs.",
+      "intro": "Excluding a skill excludes it from every stage of these runs. The migration plan keeps it.",
+      "changeExcluded": "{{skill}} excluded from every stage of these runs.",
       "changeIncluded": "{{skill}} included again in every stage of these runs.",
       "excludedByPlan": "Excluded by plan",
       "excludedByPlanTooltip": "The migration plan excludes this skill. To include it, edit the migration plan.",
@@ -1973,8 +1973,8 @@
       "continueWith_other": "Continue with {{count}} applications",
       "goBack": "Go back",
       "targetProfile": "Target profile",
-      "targetProfileNone_one": "{{count}} application has several target profiles and uses None, which leaves out those profiles' skills.",
-      "targetProfileNone_other": "{{count}} applications have several target profiles and use None, which leaves out those profiles' skills.",
+      "targetProfileNone_one": "{{count}} application has several target profiles and uses None, which excludes those profiles' skills.",
+      "targetProfileNone_other": "{{count}} applications have several target profiles and use None, which excludes those profiles' skills.",
       "usesThisPlan": "Uses this plan",
       "expandPlan": "Show applications and skills",
       "cannotRun_one": "{{count}} application will not run",
@@ -1996,7 +1996,7 @@
       "planApplications_one": "{{count}} application",
       "planApplications_other": "{{count}} applications",
       "skillsOfPlan": "Skills by stage, {{plan}}",
-      "rerunKeeps": "Each run leaves out the skills that any of its plan's earlier runs left out."
+      "rerunKeeps": "Each run excludes the skills that any of its plan's earlier runs excluded."
     },
     "planRunsTable": {
       "label": "Plan runs",
