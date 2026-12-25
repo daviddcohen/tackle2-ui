@@ -291,7 +291,7 @@ describe("PlanDetailsPage", () => {
     await openPage();
     expect(
       await screen.findByText(
-        "The agent Code Migrator has no model. Give it one on the Agents page to run this plan."
+        "The agent Code Migrator has no model. To run this plan, a Hub administrator has to give it one on the Agents page."
       )
     ).toBeInTheDocument();
     expect(

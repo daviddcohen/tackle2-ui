@@ -210,7 +210,7 @@ describe("startPlanRuns", () => {
       {
         applicationId: 2,
         reason:
-          "The agent modelless has no model. Give it one on the Agents page to run this plan.",
+          "The agent modelless has no model. To run this plan, a Hub administrator has to give it one on the Agents page.",
       },
       {
         applicationId: 99,
