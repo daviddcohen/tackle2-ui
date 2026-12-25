@@ -136,7 +136,7 @@ describe("RunMigrationPlanModal, skills and review", () => {
         .map(({ textContent }) => textContent)
     ).toEqual(["Claims Intake", "Ledger", "Orders"]);
 
-    const cannotRun = "1 application cannot run";
+    const cannotRun = "1 application will not run";
     await userEvent.click(
       within(dialog()).getByRole("button", { name: cannotRun })
     );

@@ -184,7 +184,7 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
       )
     );
     await planRadio("Assign one plan");
-    const cannotRun = { name: "3 applications cannot run" };
+    const cannotRun = { name: "3 applications will not run" };
     expect(within(dialog()).queryByRole("button", cannotRun)).toBeNull();
     await choosePlanForAll(plan.name);
     expectNextDisabled();
