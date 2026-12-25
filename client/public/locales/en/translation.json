@@ -1977,6 +1977,7 @@
       "targetProfileNone_other": "{{count}} applications have several target profiles and use None, which excludes those profiles' skills.",
       "usesThisPlan": "Uses this plan",
       "expandPlan": "Show applications and skills",
+      "includedSkills": "{{included}} of {{total}}",
       "cannotRun_one": "{{count}} application will not run",
       "cannotRun_other": "{{count}} applications will not run",
       "statusMigrated": "Migrated by this plan",

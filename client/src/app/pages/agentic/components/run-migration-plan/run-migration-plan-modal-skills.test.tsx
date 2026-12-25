@@ -71,6 +71,26 @@ describe("RunMigrationPlanModal, skills and review", () => {
     });
   });
 
+  it("names on Review the skill excluded for these runs, until it is included again", async () => {
+    serve();
+    renderDialog([billing], { plan: planRef });
+    await toGivenApplications();
+    await toSkills();
+    await userEvent.click(await includeBox());
+    await toReview();
+    expect(reviewCells(plan.name)).toEqual([plan.name, "1", "0 of 1"]);
+    expect(
+      within(dialog()).getByRole("list", { name: "Excluded skills" })
+    ).toHaveTextContent("Jakarta EE namespace migration");
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: "Back" })
+    );
+    await userEvent.click(await includeBox());
+    await toReview();
+    expect(reviewCells(plan.name)).toEqual([plan.name, "1", "1"]);
+    expect(within(dialog()).queryByText("Excluded skills")).toBeNull();
+  });
+
   it("says when the skills cannot be read, and lets the run go on", async () => {
     serve();
     stubAgentic(server, {
