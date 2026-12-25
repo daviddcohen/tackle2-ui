@@ -9,6 +9,7 @@ import {
   branchField,
   checkboxOf,
   choosePlan,
+  claimsIntake,
   dialog,
   expectNextEnabled,
   expectRunEnabled,
@@ -108,6 +109,25 @@ describe("RunMigrationPlanModal, skills and review", () => {
     await toSkills();
     await within(dialog()).findByText("No skills inherited");
     expectNextEnabled();
+  });
+
+  it("says under the target branch when an application pushes to its own", async () => {
+    serve();
+    renderDialog([billing, claimsIntake], { plan: planRef });
+    await toGivenApplications();
+    await toSkills();
+    await toReview();
+    const ownBranches =
+      "Applications that share a repository push to this branch followed by their name and ID.";
+    expect(within(dialog()).getByText(ownBranches)).toBeInTheDocument();
+    const back = () =>
+      userEvent.click(within(dialog()).getByRole("button", { name: "Back" }));
+    await back();
+    await back();
+    await userEvent.click(checkboxOf("Claims Intake"));
+    await toSkills();
+    await toReview();
+    expect(within(dialog()).queryByText(ownBranches)).toBeNull();
   });
 
   it("sums up what runs before Run, and why the rest does not", async () => {

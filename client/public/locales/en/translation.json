@@ -1993,6 +1993,7 @@
       "profileNoLongerUses": "{{profile}} no longer uses {{plan}}",
       "inProgressReason": "{{run}}: {{status}}. A new run starts another.",
       "sharedRepositoryTooltip": "Other applications share this repository: its run pushes to the target branch followed by the application's name and ID.",
+      "sharedRepositoryBranches": "Applications that share a repository push to this branch followed by their name and ID.",
       "planApplications_one": "{{count}} application",
       "planApplications_other": "{{count}} applications",
       "skillsOfPlan": "Skills by stage, {{plan}}",

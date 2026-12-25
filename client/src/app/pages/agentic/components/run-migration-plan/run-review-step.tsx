@@ -6,6 +6,8 @@ import {
   DescriptionListGroup,
   DescriptionListTerm,
   ExpandableSection,
+  HelperText,
+  HelperTextItem,
   Label,
   LabelGroup,
   Skeleton,
@@ -313,7 +315,7 @@ export const CannotRunSection: React.FC<{
 
 /** The Review step of the Run migration plan wizard: what Run starts. */
 export const RunReviewStep: React.FC<{ state: RunMigrationPlanState }> = ({
-  state: { skills, targetBranch, withoutPlanRows, cannotRunRows },
+  state: { skills, targetBranch, runningRows, withoutPlanRows, cannotRunRows },
 }) => {
   const { t } = useTranslation();
   const { onShown } = skills;
@@ -331,6 +333,13 @@ export const RunReviewStep: React.FC<{ state: RunMigrationPlanState }> = ({
             </DescriptionListTerm>
             <DescriptionListDescription>
               {targetBranch}
+              {runningRows.some(({ sharesRepository }) => sharesRepository) && (
+                <HelperText>
+                  <HelperTextItem>
+                    {t("agentic.runWizard.sharedRepositoryBranches")}
+                  </HelperTextItem>
+                </HelperText>
+              )}
             </DescriptionListDescription>
           </DescriptionListGroup>
         </DescriptionList>
