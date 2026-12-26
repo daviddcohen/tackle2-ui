@@ -159,7 +159,11 @@ export const MigrationPlanSelect: React.FC<{
       isOpen={isOpen}
       onOpenChange={setOpen}
       shouldFocusFirstItemOnOpen={!hasSearch}
-      popperProps={{ appendTo: inRunDialog, preventOverflow: true }}
+      popperProps={{
+        appendTo: inRunDialog,
+        preventOverflow: true,
+        maxWidth: "20rem",
+      }}
       toggleRef={toggleRef}
       toggle={
         <MenuToggle
