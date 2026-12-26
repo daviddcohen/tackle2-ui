@@ -44,6 +44,7 @@ import {
   springPlan,
   startRuns,
   statusOf,
+  stepNames,
   targetProfileField,
   toApplications,
   toGivenApplications,
@@ -173,14 +174,10 @@ describe("RunMigrationPlanModal, the start", () => {
     expect(
       within(dialog()).getByRole("button", { name: "View started runs" })
     ).toBeInTheDocument();
-    await toSkills();
-    expect(
-      within(dialog()).getByRole("group", { name: "Target profile" })
-    ).toHaveTextContent("Java 8");
-    expect(await includeBox()).toBeDisabled();
+    expect(stepNames()).toEqual(["Applications", "Review"]);
 
     isRefused = false;
-    await runFromSkills();
+    await startRuns();
     await closed();
     expect(applicationsOf(starts)).toEqual([1, 4, 4]);
     const [refused, retried] = starts.filter(
@@ -320,7 +317,7 @@ describe("RunMigrationPlanModal, the start", () => {
     await toGivenApplications();
     await startRuns();
     await within(dialog()).findByText("1 application was not started");
-    await toSkills();
+    await toReview();
     stubAgentic(server, { plans: [] });
     await refetch();
     await within(dialog()).findByText("Java EE to Quarkus no longer exists");

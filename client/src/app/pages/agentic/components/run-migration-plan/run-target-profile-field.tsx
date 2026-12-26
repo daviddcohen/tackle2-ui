@@ -1,7 +1,6 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Content,
   Divider,
   Form,
   FormGroup,
@@ -23,7 +22,7 @@ import { RunRow } from "./run-rows";
 const NONE = "none";
 
 /** The rows whose application reaches their plan by several target profiles. */
-const rowsWithChoice = (rows: readonly RunRow[]) =>
+export const rowsWithChoice = (rows: readonly RunRow[]) =>
   rows.filter(
     ({ targetProfile }) => (targetProfile?.candidates.length ?? 0) > 1
   );
@@ -58,10 +57,8 @@ const toOptions = (rows: readonly RunRow[]) => {
 export const RunTargetProfileField: React.FC<{
   id: string;
   rows: readonly RunRow[];
-  /** Run again, or a retry: plain text. */
-  isFixed: boolean;
   onSelect: (targetProfileId: number | null) => void;
-}> = ({ id, rows, isFixed, onSelect }) => {
+}> = ({ id, rows, onSelect }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = React.useState(false);
   const choosing = rowsWithChoice(rows);
@@ -105,76 +102,67 @@ export const RunTargetProfileField: React.FC<{
   const none = <SelectOption value={NONE}>{t("terms.none")}</SelectOption>;
   return (
     <Form onSubmit={(event) => event.preventDefault()}>
-      <FormGroup
-        label={label}
-        {...(isFixed ? { role: "group" } : { fieldId: id })}
-      >
-        {isFixed ? (
-          <Content component="p">{text}</Content>
-        ) : (
-          <Select
-            id={`${id}-select`}
-            isOpen={isOpen}
-            onOpenChange={setIsOpen}
-            // Every one in use: the applications can differ.
-            selected={[
-              ...used.map(({ path }) => path.targetProfile.id),
-              ...(noneCount > 0 ? [NONE] : []),
-            ]}
-            onSelect={(_event, value) => {
-              setIsOpen(false);
-              onSelect(value === NONE ? null : Number(value));
-            }}
-            shouldFocusToggleOnSelect
-            shouldFocusFirstItemOnOpen
-            maxMenuHeight={MENU_HEIGHT}
-            isScrollable
-            popperProps={{ appendTo: inRunDialog, preventOverflow: true }}
-            toggle={(ref) => (
-              <MenuToggle
-                ref={ref}
-                id={id}
-                aria-label={t("agentic.runWizard.selectValue", {
-                  label,
-                  value: text,
-                })}
-                aria-describedby={noneCount > 0 ? helperId : undefined}
-                onClick={() => setIsOpen(!isOpen)}
-                isExpanded={isOpen}
-              >
-                {text}
-              </MenuToggle>
-            )}
-          >
-            {archetypes.size === 1 ? (
-              <SelectList aria-label={label}>
-                {none}
-                {options.map(toOption)}
-              </SelectList>
-            ) : (
-              <>
-                {/* In a group: a bare list beside groups is squeezed flat. */}
-                <SelectGroup>
-                  <SelectList aria-label={label}>{none}</SelectList>
-                </SelectGroup>
-                {[...archetypes].map(([archetypeId, name]) => (
-                  <React.Fragment key={archetypeId}>
-                    <Divider />
-                    <SelectGroup label={name} labelHeadingLevel="h4">
-                      <SelectList aria-label={name}>
-                        {options
-                          .filter(
-                            ({ path }) => path.archetype.id === archetypeId
-                          )
-                          .map(toOption)}
-                      </SelectList>
-                    </SelectGroup>
-                  </React.Fragment>
-                ))}
-              </>
-            )}
-          </Select>
-        )}
+      <FormGroup label={label} fieldId={id}>
+        <Select
+          id={`${id}-select`}
+          isOpen={isOpen}
+          onOpenChange={setIsOpen}
+          // Every one in use: the applications can differ.
+          selected={[
+            ...used.map(({ path }) => path.targetProfile.id),
+            ...(noneCount > 0 ? [NONE] : []),
+          ]}
+          onSelect={(_event, value) => {
+            setIsOpen(false);
+            onSelect(value === NONE ? null : Number(value));
+          }}
+          shouldFocusToggleOnSelect
+          shouldFocusFirstItemOnOpen
+          maxMenuHeight={MENU_HEIGHT}
+          isScrollable
+          popperProps={{ appendTo: inRunDialog, preventOverflow: true }}
+          toggle={(ref) => (
+            <MenuToggle
+              ref={ref}
+              id={id}
+              aria-label={t("agentic.runWizard.selectValue", {
+                label,
+                value: text,
+              })}
+              aria-describedby={noneCount > 0 ? helperId : undefined}
+              onClick={() => setIsOpen(!isOpen)}
+              isExpanded={isOpen}
+            >
+              {text}
+            </MenuToggle>
+          )}
+        >
+          {archetypes.size === 1 ? (
+            <SelectList aria-label={label}>
+              {none}
+              {options.map(toOption)}
+            </SelectList>
+          ) : (
+            <>
+              {/* In a group: a bare list beside groups is squeezed flat. */}
+              <SelectGroup>
+                <SelectList aria-label={label}>{none}</SelectList>
+              </SelectGroup>
+              {[...archetypes].map(([archetypeId, name]) => (
+                <React.Fragment key={archetypeId}>
+                  <Divider />
+                  <SelectGroup label={name} labelHeadingLevel="h4">
+                    <SelectList aria-label={name}>
+                      {options
+                        .filter(({ path }) => path.archetype.id === archetypeId)
+                        .map(toOption)}
+                    </SelectList>
+                  </SelectGroup>
+                </React.Fragment>
+              ))}
+            </>
+          )}
+        </Select>
         {noneCount > 0 && (
           <FormHelperText id={helperId}>
             <HelperText>

@@ -50,7 +50,6 @@ export interface StageSkillsTableProps {
   hasLinks?: boolean;
   include?: {
     onChange: (skill: EntityRef, included: boolean) => void;
-    isDisabled?: boolean;
     /**
      * By default the skills attached to the application itself are locked,
      * because a plan cannot exclude them.
@@ -267,7 +266,7 @@ export const StageSkillsTable: React.FC<StageSkillsTableProps> = ({
                   : undefined
               }
               isChecked={!excluded}
-              isDisabled={include.isDisabled || isLocked}
+              isDisabled={isLocked}
               onChange={(_event, checked) => include.onChange(skill, checked)}
             />
           </Td>

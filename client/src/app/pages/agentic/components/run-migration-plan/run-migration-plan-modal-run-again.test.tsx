@@ -1,9 +1,8 @@
 import { waitFor, within } from "@app/test-config/test-utils";
 
 import {
+  billing,
   dialog,
-  expandPlan,
-  includeBox,
   inventory,
   liftPlan,
   liftRef,
@@ -13,12 +12,13 @@ import {
   reasonOf,
   renderDialog,
   rowNamed,
-  runFromSkills,
   serve,
   servePlansUnlisted,
+  startRuns,
   statusOf,
+  stepNames,
   toGivenApplications,
-  toSkills,
+  toReview,
 } from "./run-migration-plan-modal.helpers";
 import { RunAgainRun } from "./run-row-plans";
 
@@ -68,12 +68,9 @@ describe("RunMigrationPlanModal, run again", () => {
     expect(rowNamed("Claims Intake")).toHaveTextContent(liftPlan.name);
     expect(within(dialog()).getByText("3 selected")).toBeInTheDocument();
 
-    await toSkills();
-    await expandPlan(liftPlan.name);
-    const include = await includeBox(liftPlan.name);
-    expect(include).not.toBeChecked();
-    expect(include).toBeDisabled();
-    await runFromSkills();
+    // Nothing to change about the skills: Review follows.
+    expect(stepNames()).toEqual(["Migration plan", "Applications", "Review"]);
+    await startRuns();
     await waitFor(() => expect(starts).toHaveLength(3));
     const sent = (id: number) =>
       starts.find(({ applicationId }) => applicationId === id);
@@ -89,11 +86,26 @@ describe("RunMigrationPlanModal, run again", () => {
       archetype: { id: 1 },
       excludedSkills: ["jakarta"],
     });
-    // What the step shows for a plan holds for each of its runs.
+    // What one run of a plan excluded, each of its runs excludes.
     expect(sent(6)).toMatchObject({
       workflowRef: liftPlan.id,
       excludedSkills: ["jakarta"],
     });
     expect(sent(6)).not.toHaveProperty("targetProfile");
+  });
+
+  it("names on Review the skill an earlier run excluded", async () => {
+    serve();
+    renderDialog([billing], {
+      rerun: new Map<number, RunAgainRun>([
+        [1, { plan: planRef, excludedSkills: ["jakarta"] }],
+      ]),
+    });
+    await toGivenApplications();
+    await toReview();
+    expect(await within(dialog()).findByText("0 of 1")).toBeInTheDocument();
+    expect(
+      within(dialog()).getByRole("list", { name: "Excluded skills" })
+    ).toHaveTextContent("Jakarta EE namespace migration");
   });
 });

@@ -420,8 +420,8 @@ export const selectAll = async (item: string) => {
 export const planQuestion = () =>
   screen.queryByRole("dialog", { name: /no plan assigned$/ });
 
-/** Next, once it is available, and past its question: the Skills step. */
-export const toSkills = async () => {
+/** Next, once it is available, and past its question. */
+const pressNext = async () => {
   await waitFor(expectNextEnabled);
   await userEvent.click(nextButton());
   const question = planQuestion();
@@ -430,26 +430,39 @@ export const toSkills = async () => {
       within(question).getByRole("button", { name: /^Continue with/ })
     );
   }
+};
+
+/** From the step before Skills. */
+export const toSkills = async () => {
+  await pressNext();
   await waitForStep("Skills");
 };
 
-/** Next again, from Skills: Review. */
+/** From the step before Review. */
 export const toReview = async () => {
-  await userEvent.click(nextButton());
+  await pressNext();
   await within(dialog()).findByRole("button", { name: "Run" });
+};
+
+/** On Review: Run, once it is available. */
+const pressRun = async () => {
+  await waitFor(expectRunEnabled);
+  await userEvent.click(runButton());
 };
 
 /** From Skills: Review, then Run. */
 export const runFromSkills = async () => {
   await toReview();
-  await waitFor(expectRunEnabled);
-  await userEvent.click(runButton());
+  await pressRun();
 };
 
-/** From the step before Skills: every step, then Run. */
+/** From the step before Skills, or before Review without it: Run. */
 export const startRuns = async () => {
-  await toSkills();
-  await runFromSkills();
+  await pressNext();
+  if (within(dialog()).queryByRole("button", { name: "Run" }) == null) {
+    await toReview();
+  }
+  await pressRun();
 };
 
 /** Ticks or clears `option` in a filter of the table, and closes its menu. */

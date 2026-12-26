@@ -333,12 +333,15 @@ export const goToRunSkills = async (runDialog: Locator) => {
 
 /**
  * Presses Next until the wizard shows Review, with Run. From Skills or the
- * step before it.
+ * step before it. The wizard can have no Skills step.
  */
 export const goToRunReview = async (runDialog: Locator) => {
   await expect(runDialogNext(runDialog)).toBeVisible();
   const skills = runWizardStep(runDialog, "Skills");
-  if ((await skills.getAttribute("aria-current")) !== "step")
+  if (
+    (await skills.isVisible()) &&
+    (await skills.getAttribute("aria-current")) !== "step"
+  )
     await goToRunSkills(runDialog);
   await runDialogNext(runDialog).click();
   await expect(runDialogRun(runDialog)).toBeVisible();
