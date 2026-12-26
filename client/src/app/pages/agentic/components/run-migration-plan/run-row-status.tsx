@@ -87,7 +87,7 @@ export const cannotRunReason = (row: RunRow, t: TFunction) =>
 
 /**
  * What there is to know about a row, as a label beside its name. Where there is
- * a reason, the label opens it.
+ * a reason, the label opens it, or says it (`isReasonLabel`).
  */
 export const RunRowLabel: React.FC<{
   row: RunRow;
@@ -101,7 +101,9 @@ export const RunRowLabel: React.FC<{
     status,
     icon: StatusIcon,
   } = runRowPresentation(display, isPlanPerRow);
-  const reason = runRowReason(row, t);
+  const labelReason =
+    display === "blocked" && row.isReasonLabel ? row.reason : undefined;
+  const reason = labelReason == null ? runRowReason(row, t) : undefined;
   const label = (
     <Label
       isCompact
@@ -111,7 +113,7 @@ export const RunRowLabel: React.FC<{
       // With onClick it is a button, which the keyboard reaches.
       onClick={reason ? () => {} : undefined}
     >
-      {t(labelKey)}
+      {labelReason ?? t(labelKey)}
     </Label>
   );
   return reason ? (

@@ -24,6 +24,8 @@ export interface RunRow {
   status: "ready" | "blocked";
   /** Why it is blocked or not configured. */
   reason?: string;
+  /** The application itself blocks it: its label says the short `reason`. */
+  isReasonLabel?: boolean;
   /** Only the target branch blocks it: it is the application's source branch. */
   isOnSourceBranch?: boolean;
   /** Other applications of the inventory hold its repository. */
@@ -179,9 +181,16 @@ export const toRunRows = ({
     ];
     const check = runStartCheck(application, identities, migrationOf(id));
     if (check?.kind === "blocked") {
-      return blocked(
-        "blocker" in check ? reason(check.blocker.kind) : check.reason
-      );
+      return "blocker" in check
+        ? [
+            {
+              ...row,
+              status: "blocked",
+              reason: reason(check.blocker.kind),
+              isReasonLabel: true,
+            },
+          ]
+        : blocked(check.reason);
     }
     if (
       targetBranchBlocker(application, row.branch)?.kind ===

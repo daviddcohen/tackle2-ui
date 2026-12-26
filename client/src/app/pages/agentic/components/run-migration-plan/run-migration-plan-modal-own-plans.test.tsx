@@ -445,7 +445,9 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     });
     renderDialog(inventory);
     await toApplications();
-    await waitFor(() => expect(statusOf("Archive")).toBe("Blocked"));
+    await waitFor(() =>
+      expect(statusOf("Archive")).toBe("No source repository")
+    );
     // Nothing to propose a plan from, so nothing is "Not configured".
     expect(planMenu("Billing")).toHaveTextContent(assignAPlan);
     expect(statusOf("Ledger")).toBeUndefined();
