@@ -60,7 +60,7 @@ describe("RunTargetProfileField", () => {
     ]);
     expect(field()).toHaveTextContent("Java 8, None");
     expect(field()).toHaveAccessibleDescription(
-      "1 application has several target profiles and uses None, which leaves out those profiles' skills."
+      "1 application has several target profiles and uses None, which excludes those profiles' skills."
     );
     await userEvent.click(field());
     await userEvent.click(
