@@ -285,7 +285,7 @@ const runWizardStep = (runDialog: Locator, step: "Skills" | "Review") =>
 /** The Skills step's section of `plan`, while it is open. */
 const runPlanSection = (runDialog: Locator, plan: string) =>
   runDialog.getByRole("region", {
-    name: new RegExp(`^${escapeRegExp(plan)}\\s*\\d+ applications?$`),
+    name: new RegExp(`^${escapeRegExp(plan)}\\s*\\d+ applications?\\b`),
   });
 
 /**

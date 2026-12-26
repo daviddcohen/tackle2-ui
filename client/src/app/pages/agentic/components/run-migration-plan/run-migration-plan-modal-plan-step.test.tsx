@@ -138,7 +138,9 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
     );
     const branch = branchValue();
     await toSkills();
-    expect(within(dialog()).getByText("4 of 6 applications")).toBeVisible();
+    expect(
+      await within(dialog()).findByText("4 of 6 applications, 1 skill")
+    ).toBeVisible();
     await runFromSkills();
     await closed();
     // Not Archive, which is blocked, nor Orders, which has a run in progress.

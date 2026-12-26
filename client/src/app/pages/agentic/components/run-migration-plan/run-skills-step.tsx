@@ -20,6 +20,7 @@ import {
 import { LoadErrorAlert } from "@app/pages/agentic/components/load-error-alert";
 import { StageSkillsTable } from "@app/pages/agentic/components/stage-skills-table";
 
+import { includedSkills } from "./run-exclusions";
 import {
   RunTargetProfileField,
   hasUnchosenTargetProfile,
@@ -45,6 +46,15 @@ const PlanSkillsSection: React.FC<{
   const { skills } = state;
   const id = `${SECTION_ID}-${index}`;
   const headingId = `${id}-heading`;
+  const applications =
+    state.planChoice?.isOnePlan && section.rows.length < state.rows.length
+      ? t("agentic.stageSkills.applicationCount", {
+          applications: section.rows.length,
+          count: state.rows.length,
+        })
+      : t("agentic.runWizard.planApplications", {
+          count: section.rows.length,
+        });
   const body = section.isError ? (
     <LoadErrorAlert
       title={t("agentic.plan.skillsLoadFailed")}
@@ -108,15 +118,16 @@ const PlanSkillsSection: React.FC<{
           <FlexItem component="span">{section.plan.name}</FlexItem>
           <FlexItem component="span">
             <Content component="small" className={textStyles.textColorSubtle}>
-              {state.planChoice?.isOnePlan &&
-              section.rows.length < state.rows.length
-                ? t("agentic.stageSkills.applicationCount", {
-                    applications: section.rows.length,
-                    count: state.rows.length,
+              {section.resolved != null
+                ? t("agentic.runWizard.planSummary", {
+                    applications,
+                    count: includedSkills(
+                      section.resolved,
+                      section.rows.length
+                    ).filter(({ id }) => !section.exclusionsToSend.includes(id))
+                      .length,
                   })
-                : t("agentic.runWizard.planApplications", {
-                    count: section.rows.length,
-                  })}
+                : applications}
             </Content>
           </FlexItem>
         </Flex>
@@ -148,12 +159,13 @@ export const RunSkillsStep: React.FC<{ state: RunMigrationPlanState }> = ({
   const { skills } = state;
   const { onShown, lastChange } = skills;
   React.useEffect(() => onShown(), [onShown]);
-  // Open at first: the first plan, and any with a target profile to choose.
+  // Open at first: the only plan, and any with a target profile to choose.
   const [expandedIds, setExpandedIds] = React.useState<readonly EntityId[]>(
     () =>
       skills.sections
         .filter(
-          ({ rows }, index) => index === 0 || hasUnchosenTargetProfile(rows)
+          ({ rows }) =>
+            skills.sections.length === 1 || hasUnchosenTargetProfile(rows)
         )
         .map(({ plan }) => plan.id)
   );
