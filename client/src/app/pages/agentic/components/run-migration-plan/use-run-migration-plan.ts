@@ -402,7 +402,6 @@ export const useRunMigrationPlan = ({
       rows.some(({ id }) => areTargetProfilesUnread(migrationOf(id))),
     /** Run again: the plans the earlier runs ran, each once. */
     rerunPlanNames,
-    isRerun: rerun != null,
     isLocked,
     startId,
     rows,

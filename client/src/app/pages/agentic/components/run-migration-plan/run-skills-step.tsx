@@ -20,6 +20,7 @@ import {
 import { LoadErrorAlert } from "@app/pages/agentic/components/load-error-alert";
 import { StageSkillsTable } from "@app/pages/agentic/components/stage-skills-table";
 
+import { includedSkills } from "./run-exclusions";
 import {
   RunTargetProfileField,
   hasUnchosenTargetProfile,
@@ -45,6 +46,15 @@ const PlanSkillsSection: React.FC<{
   const { skills } = state;
   const id = `${SECTION_ID}-${index}`;
   const headingId = `${id}-heading`;
+  const applications =
+    state.planChoice?.isOnePlan && section.rows.length < state.rows.length
+      ? t("agentic.stageSkills.applicationCount", {
+          applications: section.rows.length,
+          count: state.rows.length,
+        })
+      : t("agentic.runWizard.planApplications", {
+          count: section.rows.length,
+        });
   const body = section.isError ? (
     <LoadErrorAlert
       title={t("agentic.plan.skillsLoadFailed")}
@@ -69,7 +79,6 @@ const PlanSkillsSection: React.FC<{
           ? {
               onChange: (skill, included) =>
                 skills.setIncluded(section.plan.id, skill, included),
-              isDisabled: skills.isLocked,
               isLocked: section.isPlanExcluded,
               label: (skill) =>
                 t("agentic.runSkills.includeInRun", { skill: skill.name }),
@@ -109,15 +118,16 @@ const PlanSkillsSection: React.FC<{
           <FlexItem component="span">{section.plan.name}</FlexItem>
           <FlexItem component="span">
             <Content component="small" className={textStyles.textColorSubtle}>
-              {state.planChoice?.isOnePlan &&
-              section.rows.length < state.rows.length
-                ? t("agentic.stageSkills.applicationCount", {
-                    applications: section.rows.length,
-                    count: state.rows.length,
+              {section.resolved != null
+                ? t("agentic.runWizard.planSummary", {
+                    applications,
+                    count: includedSkills(
+                      section.resolved,
+                      section.rows.length
+                    ).filter(({ id }) => !section.exclusionsToSend.includes(id))
+                      .length,
                   })
-                : t("agentic.runWizard.planApplications", {
-                    count: section.rows.length,
-                  })}
+                : applications}
             </Content>
           </FlexItem>
         </Flex>
@@ -127,7 +137,6 @@ const PlanSkillsSection: React.FC<{
         <RunTargetProfileField
           id={`${id}-target-profile`}
           rows={section.rows}
-          isFixed={skills.isLocked}
           onSelect={(targetProfileId) =>
             state.chooseTargetProfile(section.plan.id, targetProfileId)
           }
@@ -150,12 +159,13 @@ export const RunSkillsStep: React.FC<{ state: RunMigrationPlanState }> = ({
   const { skills } = state;
   const { onShown, lastChange } = skills;
   React.useEffect(() => onShown(), [onShown]);
-  // Open at first: the first plan, and any with a target profile to choose.
+  // Open at first: the only plan, and any with a target profile to choose.
   const [expandedIds, setExpandedIds] = React.useState<readonly EntityId[]>(
     () =>
       skills.sections
         .filter(
-          ({ rows }, index) => index === 0 || hasUnchosenTargetProfile(rows)
+          ({ rows }) =>
+            skills.sections.length === 1 || hasUnchosenTargetProfile(rows)
         )
         .map(({ plan }) => plan.id)
   );
@@ -167,15 +177,11 @@ export const RunSkillsStep: React.FC<{ state: RunMigrationPlanState }> = ({
       {isAnyRead && (
         <StackItem>
           <Content component="p">
-            {!skills.canExclude
-              ? t("agentic.runWizard.usesEverySkill")
-              : state.isRerun
-                ? t("agentic.runWizard.rerunKeeps")
-                : skills.isLocked
-                  ? t("agentic.runWizard.retryKeeps")
-                  : t("agentic.runSkills.intro")}
+            {skills.canExclude
+              ? t("agentic.runSkills.intro")
+              : t("agentic.runWizard.usesEverySkill")}
           </Content>
-          {skills.canExclude && !skills.isLocked && (
+          {skills.canExclude && (
             <Content
               component="p"
               aria-live="polite"

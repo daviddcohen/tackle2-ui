@@ -254,7 +254,7 @@ describe("ModelForm", () => {
     });
     expect(provider).toHaveAttribute("readonly");
     expect(provider).toHaveAccessibleDescription(
-      "agentic.model.providerReadOnly"
+      "agentic.model.providerReadOnly agentic.model.providerEndpoint"
     );
     expect(
       screen.queryByRole("textbox", { name: "terms.description" })

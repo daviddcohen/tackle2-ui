@@ -110,7 +110,11 @@ export const RunPlanStep: React.FC<{
                       plan: plans.find(({ id }) => id === planId),
                     })
                   }
-                  popperProps={{ appendTo: inRunDialog, preventOverflow: true }}
+                  popperProps={{
+                    appendTo: inRunDialog,
+                    preventOverflow: true,
+                    maxWidth: "20rem",
+                  }}
                   maxMenuHeight={MENU_HEIGHT}
                 />
               </FlexItem>

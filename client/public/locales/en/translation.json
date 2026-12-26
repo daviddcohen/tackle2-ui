@@ -1405,7 +1405,7 @@
         "stageAgentRuns": {
           "label": "Stage agents can run",
           "missingParameter": "Agent {{agent}} requires the parameter {{parameter}}",
-          "noModel": "The agent {{agent}} has no model. Give it one on the Agents page to run this plan.",
+          "noModel": "The agent {{agent}} has no model. To run this plan, a Hub administrator has to give it one on the Agents page.",
           "severalModels": "Agent {{agent}} has several models ({{models}}). Remove all but one from the Agent resource, outside the Hub, to run this plan: the agent form changes only the first model.",
           "title": "A stage agent cannot run"
         },
@@ -1750,7 +1750,7 @@
         "inProgressWaiting": "A plan run on this application is waiting to start, and starts by itself once this is fixed: {{reason}}",
         "missingParameter": "Agent {{agent}} requires the parameter {{parameter}}. On the Agents page, untick Required and give the parameter a default value to run this plan; for a read-only agent, ask a Hub administrator.",
         "noCredential": "The application has no source credential to push with. Attach a Source Control credential that can push to its repository, or set one as the default.",
-        "noModel": "The agent {{agent}} has no model. Give it one on the Agents page to run this plan.",
+        "noModel": "The agent {{agent}} has no model. To run this plan, a Hub administrator has to give it one on the Agents page.",
         "noRepository": "The application has no source repository.",
         "notReady": "The migration plan is not ready: {{reason}}. Open it from Migration plans to see what to fix.",
         "notReadyNoReason": "The migration plan is not ready. Open it from Migration plans to see what to fix.",
@@ -1939,8 +1939,8 @@
       "excluded": "Excluded"
     },
     "runSkills": {
-      "intro": "A cleared skill is left out of every stage of these runs. The migration plan keeps it.",
-      "changeExcluded": "{{skill}} left out of every stage of these runs.",
+      "intro": "Excluding a skill excludes it from every stage of these runs. The migration plan keeps it.",
+      "changeExcluded": "{{skill}} excluded from every stage of these runs.",
       "changeIncluded": "{{skill}} included again in every stage of these runs.",
       "excludedByPlan": "Excluded by plan",
       "excludedByPlanTooltip": "The migration plan excludes this skill. To include it, edit the migration plan.",
@@ -1973,12 +1973,13 @@
       "continueWith_other": "Continue with {{count}} applications",
       "goBack": "Go back",
       "targetProfile": "Target profile",
-      "targetProfileNone_one": "{{count}} application has several target profiles and uses None, which leaves out those profiles' skills.",
-      "targetProfileNone_other": "{{count}} applications have several target profiles and use None, which leaves out those profiles' skills.",
+      "targetProfileNone_one": "{{count}} application has several target profiles and uses None, which excludes those profiles' skills.",
+      "targetProfileNone_other": "{{count}} applications have several target profiles and use None, which excludes those profiles' skills.",
       "usesThisPlan": "Uses this plan",
       "expandPlan": "Show applications and skills",
-      "cannotRun_one": "{{count}} application cannot run",
-      "cannotRun_other": "{{count}} applications cannot run",
+      "includedSkills": "{{included}} of {{total}}",
+      "cannotRun_one": "{{count}} application will not run",
+      "cannotRun_other": "{{count}} applications will not run",
       "statusMigrated": "Migrated by this plan",
       "retryKeeps": "A retry keeps your choices.",
       "usesEverySkill": "Each run uses every skill listed.",
@@ -1993,10 +1994,12 @@
       "profileNoLongerUses": "{{profile}} no longer uses {{plan}}",
       "inProgressReason": "{{run}}: {{status}}. A new run starts another.",
       "sharedRepositoryTooltip": "Other applications share this repository: its run pushes to the target branch followed by the application's name and ID.",
+      "sharedRepositoryBranches": "Applications that share a repository push to this branch followed by their name and ID.",
       "planApplications_one": "{{count}} application",
       "planApplications_other": "{{count}} applications",
-      "skillsOfPlan": "Skills by stage, {{plan}}",
-      "rerunKeeps": "Each run leaves out the skills that any of its plan's earlier runs left out."
+      "planSummary_one": "{{applications}}, {{count}} skill",
+      "planSummary_other": "{{applications}}, {{count}} skills",
+      "skillsOfPlan": "Skills by stage, {{plan}}"
     },
     "planRunsTable": {
       "label": "Plan runs",

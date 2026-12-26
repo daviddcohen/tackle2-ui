@@ -80,8 +80,7 @@ describe("RunMigrationPlanModal, the applications", () => {
       "Orders",
       "Archive",
     ]);
-    expect(statusOf("Archive")).toBe("Blocked");
-    expect(await reasonOf("Archive")).toBe("No source repository");
+    expect(statusOf("Archive")).toBe("No source repository");
     expect(checkboxOf("Archive")).toBeDisabled();
     // A second run at once is the user's own decision.
     expect(statusOf("Orders")).toBe("Run in progress");

@@ -34,14 +34,7 @@ const row = (
 });
 const renderField = (rows: RunRow[]) => {
   const onSelect = jest.fn();
-  render(
-    <RunTargetProfileField
-      id="field"
-      rows={rows}
-      isFixed={false}
-      onSelect={onSelect}
-    />
-  );
+  render(<RunTargetProfileField id="field" rows={rows} onSelect={onSelect} />);
   return onSelect;
 };
 const field = () => screen.getByRole("button", { name: /^Target profile/ });
@@ -60,7 +53,7 @@ describe("RunTargetProfileField", () => {
     ]);
     expect(field()).toHaveTextContent("Java 8, None");
     expect(field()).toHaveAccessibleDescription(
-      "1 application has several target profiles and uses None, which leaves out those profiles' skills."
+      "1 application has several target profiles and uses None, which excludes those profiles' skills."
     );
     await userEvent.click(field());
     await userEvent.click(

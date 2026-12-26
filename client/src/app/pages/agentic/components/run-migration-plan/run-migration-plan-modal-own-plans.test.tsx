@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { ResolvePlanSkillsRequest } from "@app/agentic";
 import { stubAgentic } from "@app/test-config/agentic-stubs";
 import { recordProposedRequests } from "@app/test-config/agentic-stubs/proposed-requests";
-import { withoutCapabilities } from "@app/test-config/capabilities";
+import {
+  withCapabilities,
+  withoutCapabilities,
+} from "@app/test-config/capabilities";
 import { screen, waitFor, within } from "@app/test-config/test-utils";
 import { server } from "@mocks/server";
 
@@ -39,6 +42,7 @@ import {
   renderDialog,
   rowNamed,
   rowNames,
+  runButton,
   runFromSkills,
   selectAll,
   selectPlan,
@@ -47,9 +51,11 @@ import {
   springPlan,
   startRuns,
   statusOf,
+  stepNames,
   table,
   targetProfileField,
   toApplications,
+  toReview,
   toSkills,
   toggleFilter,
   waitForPlanSelect,
@@ -426,6 +432,19 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     expect(branchValue()).toBe(`konveyor/java-lift-and-shift-${stamp}-x`);
   });
 
+  it("has a Skills step for a target profile to choose where no skill can be excluded", async () => {
+    withCapabilities({ skillExclusions: false });
+    serve({ migrations: ownViews });
+    renderDialog([claimsAdjuster]);
+    await selectPlan(plan.name);
+    expect(stepNames()).toEqual(["Migration plan", "Review"]);
+    await selectPlan(liftPlan.name);
+    expect(stepNames()).toEqual(["Migration plan", "Skills", "Review"]);
+    await toSkills();
+    expect(targetProfileField()).toHaveTextContent("None");
+    expect(screen.queryByRole("checkbox", { name: /^Include/ })).toBeNull();
+  });
+
   it("asks for no proposed route and sends no proposed field, with every capability off", async () => {
     withoutCapabilities();
     const proposed = recordProposedRequests(server);
@@ -445,18 +464,20 @@ describe("RunMigrationPlanModal, each application with its own plan", () => {
     });
     renderDialog(inventory);
     await toApplications();
-    await waitFor(() => expect(statusOf("Archive")).toBe("Blocked"));
+    await waitFor(() =>
+      expect(statusOf("Archive")).toBe("No source repository")
+    );
     // Nothing to propose a plan from, so nothing is "Not configured".
     expect(planMenu("Billing")).toHaveTextContent(assignAPlan);
     expect(statusOf("Ledger")).toBeUndefined();
     await choosePlan("Ledger", springPlan.name);
-    await toSkills();
+    // Nothing to change about the skills: Review follows, and names them.
+    expect(stepNames()).toEqual(["Migration plan", "Applications", "Review"]);
+    await toReview();
     expect(
       await within(dialog()).findByText("Jakarta EE namespace migration")
     ).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /^Include/ })).toBeNull();
-    expect(within(dialog()).queryByText("Target profile")).toBeNull();
-    await runFromSkills();
+    await userEvent.click(runButton());
     await waitFor(() => expect(starts).toHaveLength(1));
     expect(starts[0].workflowRef).toBe(springPlan.id);
     for (const field of ["targetProfile", "archetype", "excludedSkills"]) {

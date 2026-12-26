@@ -9,7 +9,9 @@ import {
   branchField,
   checkboxOf,
   choosePlan,
+  claimsIntake,
   dialog,
+  expandPlan,
   expectNextEnabled,
   expectRunEnabled,
   includeBox,
@@ -70,6 +72,49 @@ describe("RunMigrationPlanModal, skills and review", () => {
     });
   });
 
+  it("names on Review the skill excluded for these runs, until it is included again", async () => {
+    serve();
+    renderDialog([billing], { plan: planRef });
+    await toGivenApplications();
+    await toSkills();
+    await userEvent.click(await includeBox());
+    await toReview();
+    expect(reviewCells(plan.name)).toEqual([plan.name, "1", "0 of 1"]);
+    expect(
+      within(dialog()).getByRole("list", { name: "Excluded skills" })
+    ).toHaveTextContent("Jakarta EE namespace migration");
+    await userEvent.click(
+      within(dialog()).getByRole("button", { name: "Back" })
+    );
+    await userEvent.click(await includeBox());
+    await toReview();
+    expect(reviewCells(plan.name)).toEqual([plan.name, "1", "1"]);
+    expect(within(dialog()).queryByText("Excluded skills")).toBeNull();
+  });
+
+  it("lists several plans closed, each with its number of skills", async () => {
+    serve({ migrations: ownViews });
+    renderDialog(inventory);
+    await toApplications();
+    await choosePlan("Ledger", liftPlan.name);
+    await toSkills();
+    for (const { name } of [plan, liftPlan]) {
+      expect(
+        await within(dialog()).findByRole("button", {
+          name: `${name} 1 application, 1 skill`,
+        })
+      ).toHaveAttribute("aria-expanded", "false");
+    }
+    await expandPlan(plan.name);
+    await userEvent.click(await includeBox(plan.name));
+    expect(
+      within(dialog()).getByRole("button", { name: /1 application, 0 skills$/ })
+    ).toHaveTextContent(plan.name);
+    // The same number as on Review.
+    await toReview();
+    expect(reviewCells(plan.name)).toEqual([plan.name, "1", "0 of 1"]);
+  });
+
   it("says when the skills cannot be read, and lets the run go on", async () => {
     serve();
     stubAgentic(server, {
@@ -110,6 +155,25 @@ describe("RunMigrationPlanModal, skills and review", () => {
     expectNextEnabled();
   });
 
+  it("says under the target branch when an application pushes to its own", async () => {
+    serve();
+    renderDialog([billing, claimsIntake], { plan: planRef });
+    await toGivenApplications();
+    await toSkills();
+    await toReview();
+    const ownBranches =
+      "Applications that share a repository push to this branch followed by their name and ID.";
+    expect(within(dialog()).getByText(ownBranches)).toBeInTheDocument();
+    const back = () =>
+      userEvent.click(within(dialog()).getByRole("button", { name: "Back" }));
+    await back();
+    await back();
+    await userEvent.click(checkboxOf("Claims Intake"));
+    await toSkills();
+    await toReview();
+    expect(within(dialog()).queryByText(ownBranches)).toBeNull();
+  });
+
   it("sums up what runs before Run, and why the rest does not", async () => {
     serve({ migrations: ownViews });
     renderDialog(inventory);
@@ -136,7 +200,7 @@ describe("RunMigrationPlanModal, skills and review", () => {
         .map(({ textContent }) => textContent)
     ).toEqual(["Claims Intake", "Ledger", "Orders"]);
 
-    const cannotRun = "1 application cannot run";
+    const cannotRun = "1 application will not run";
     await userEvent.click(
       within(dialog()).getByRole("button", { name: cannotRun })
     );

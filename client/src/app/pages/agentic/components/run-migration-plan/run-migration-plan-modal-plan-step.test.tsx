@@ -138,7 +138,9 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
     );
     const branch = branchValue();
     await toSkills();
-    expect(within(dialog()).getByText("4 of 6 applications")).toBeVisible();
+    expect(
+      await within(dialog()).findByText("4 of 6 applications, 1 skill")
+    ).toBeVisible();
     await runFromSkills();
     await closed();
     // Not Archive, which is blocked, nor Orders, which has a run in progress.
@@ -184,7 +186,7 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
       )
     );
     await planRadio("Assign one plan");
-    const cannotRun = { name: "3 applications cannot run" };
+    const cannotRun = { name: "3 applications will not run" };
     expect(within(dialog()).queryByRole("button", cannotRun)).toBeNull();
     await choosePlanForAll(plan.name);
     expectNextDisabled();
@@ -216,7 +218,7 @@ describe("RunMigrationPlanModal, the first step for several applications", () =>
     await startRuns();
     await within(dialog()).findByText("1 application was not started");
     // Some started: the choices of the first step stay.
-    expect(stepNames()).toEqual(["Applications", "Skills", "Review"]);
+    expect(stepNames()).toEqual(["Applications", "Review"]);
     expect(
       within(dialog()).getByRole("group", { name: "Target branch" })
     ).toHaveTextContent(branch);

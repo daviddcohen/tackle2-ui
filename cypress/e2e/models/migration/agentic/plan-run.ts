@@ -228,8 +228,6 @@ export class PlanRun {
       .invoke("val")
       .then((targetBranch) => {
         clickPrimary(/^Next$/);
-        cy.contains(runPlanCurrentStep, "Skills");
-        clickPrimary(/^Next$/);
         // Review says what Run starts: the plan, on the target branch.
         cy.contains(runPlanCurrentStep, "Review");
         cy.get(runPlanDialog)
