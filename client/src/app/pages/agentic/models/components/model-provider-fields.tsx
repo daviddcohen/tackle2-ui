@@ -3,7 +3,7 @@ import { useFormContext, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { TextInput } from "@patternfly/react-core";
 
-import { EntityRef, Provider } from "@app/agentic";
+import { EntityRef, Model, Provider } from "@app/agentic";
 import { providerTypeLabel } from "@app/agentic/adapters";
 import { capabilities } from "@app/agentic/capabilities";
 import { FilterSelectOptionProps } from "@app/components/FilterToolbar/FilterToolbar";
@@ -25,7 +25,7 @@ interface ModelProviderValues {
 interface ModelProviderFieldsProps {
   providers: Provider[];
   /** The edited model's provider, which may have no Provider resource. */
-  savedProvider?: EntityRef & { isRuntimeProvider?: boolean };
+  savedProvider?: EntityRef & Pick<Model, "isRuntimeProvider" | "endpoint">;
   isProviderReadOnly?: boolean;
 }
 
@@ -92,15 +92,21 @@ export const ModelProviderFields: React.FC<ModelProviderFieldsProps> = ({
     }
   };
 
-  const providerHelp = isProviderReadOnly
+  const setOnHub = isProviderReadOnly
     ? t("agentic.model.providerReadOnly")
-    : selectedProvider
-      ? t("agentic.model.providerEndpoint", {
-          endpoint: selectedProvider.endpoint,
-        })
-      : isRuntimeProvider
-        ? t("agentic.model.providerRuntime", { provider: savedProvider?.name })
-        : undefined;
+    : isRuntimeProvider
+      ? t("agentic.model.providerRuntime", { provider: savedProvider?.name })
+      : undefined;
+  const endpoint = setOnHub
+    ? savedProvider?.endpoint
+    : selectedProvider?.endpoint;
+  const providerHelp = (setOnHub || endpoint) && (
+    <>
+      {setOnHub}
+      {setOnHub && endpoint && <br />}
+      {endpoint && t("agentic.model.providerEndpoint", { endpoint })}
+    </>
+  );
 
   const modelHelp =
     selectedProvider != null && listError != null

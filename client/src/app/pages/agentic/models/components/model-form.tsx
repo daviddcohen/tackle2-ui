@@ -284,6 +284,7 @@ export const ModelForm: React.FC<ModelFormProps> = ({
                     ? {
                         ...model.provider,
                         isRuntimeProvider: model.isRuntimeProvider,
+                        endpoint: model.endpoint,
                       }
                     : undefined
                 }
