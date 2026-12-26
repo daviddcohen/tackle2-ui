@@ -1,4 +1,5 @@
 import * as React from "react";
+import { partition } from "lodash-es";
 import { useTranslation } from "react-i18next";
 import {
   DescriptionList,
@@ -112,11 +113,29 @@ const RunPlansTable: React.FC<{
           <Th>{columns.skills}</Th>
         </Tr>
       </Thead>
-      {sections.map(({ plan, rows, shown, isLoading }, index) => {
+      {sections.map((section, index) => {
+        const { plan, rows, resolved, exclusionsToSend, isLoading } = section;
         const isExpanded = expandedIds.includes(plan.id);
         const rowIndex = expandRowRanges.runDialogReview + index;
         const planSkills =
-          shown != null ? includedSkills(shown, rows.length) : undefined;
+          resolved != null
+            ? includedSkills(resolved, rows.length).map(
+                ({ id, name, applicationCount }) => ({
+                  id,
+                  name,
+                  note:
+                    applicationCount < rows.length
+                      ? t("agentic.stageSkills.applicationCount", {
+                          applications: applicationCount,
+                          count: rows.length,
+                        })
+                      : undefined,
+                })
+              )
+            : undefined;
+        const [excluded, included] = partition(planSkills, ({ id }) =>
+          exclusionsToSend.includes(id)
+        );
         return (
           <Tbody key={plan.id} isExpanded={isExpanded}>
             <Tr isContentExpanded={isExpanded}>
@@ -141,12 +160,15 @@ const RunPlansTable: React.FC<{
               <Td dataLabel={columns.skills}>
                 {isLoading ? (
                   <Skeleton screenreaderText={t("terms.loading")} />
+                ) : planSkills == null ? (
+                  <EmptyTextMessage message={t("agentic.common.unavailable")} />
+                ) : excluded.length > 0 ? (
+                  t("agentic.runWizard.includedSkills", {
+                    included: included.length,
+                    total: planSkills.length,
+                  })
                 ) : (
-                  (planSkills?.length ?? (
-                    <EmptyTextMessage
-                      message={t("agentic.common.unavailable")}
-                    />
-                  ))
+                  planSkills.length
                 )}
               </Td>
             </Tr>
@@ -174,22 +196,20 @@ const RunPlansTable: React.FC<{
                         <DescriptionListDescription>
                           <NameLabels
                             aria-label={columns.skills}
-                            items={planSkills.map(
-                              ({ id, name, applicationCount }) => ({
-                                id,
-                                name,
-                                note:
-                                  applicationCount < rows.length
-                                    ? t(
-                                        "agentic.stageSkills.applicationCount",
-                                        {
-                                          applications: applicationCount,
-                                          count: rows.length,
-                                        }
-                                      )
-                                    : undefined,
-                              })
-                            )}
+                            items={included}
+                          />
+                        </DescriptionListDescription>
+                      </DescriptionListGroup>
+                    )}
+                    {excluded.length > 0 && (
+                      <DescriptionListGroup>
+                        <DescriptionListTerm>
+                          {t("agentic.plan.reviewExcludedSkills")}
+                        </DescriptionListTerm>
+                        <DescriptionListDescription>
+                          <NameLabels
+                            aria-label={t("agentic.plan.reviewExcludedSkills")}
+                            items={excluded}
                           />
                         </DescriptionListDescription>
                       </DescriptionListGroup>

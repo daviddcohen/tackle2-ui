@@ -112,6 +112,8 @@ export const useRunSkills = ({
         [...resolved.stages, ...resolved.everyStage].every(
           ({ skills }) => skills.length === 0
         ),
+      /** The skills before the exclusions of these runs. */
+      resolved,
       shown:
         resolved != null ? withRunExclusions(resolved, exclusions) : undefined,
       isPlanExcluded: isPlanExcludedRow(
